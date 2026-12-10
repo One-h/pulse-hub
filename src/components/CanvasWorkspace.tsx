@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
+import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
   deriveMonitorFeedbackPillState,
@@ -52,6 +53,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   const { cancelAiAction, copyAiResult, adoptAiResult } = cardAi;
   const {
     setConfigTargetId,
+    setMarqueeMode,
     handleRemoveFromCanvas,
     handleExportWidget,
     handleDeleteWidget,
@@ -60,7 +62,17 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     handleRefreshArtifactLive,
     handlePromoteArtifact,
     handleArchiveArtifact,
+    handleFitToView,
+    handleAutoLayout,
+    handleSwitchCanvas,
+    handleCreateCanvas,
+    handleRenameCanvas,
+    handleDeleteCanvas,
+    handleRestoreArtifact,
+    handleDeleteArchivedArtifact,
+    handleClearArchivedArtifacts,
   } = canvas;
+  const { handleSetPulseTopologyEnabled, pulseTopologyEnabledRef } = bus;
   const {
     updateSessionLayout,
     updateSessionLayoutsBatch,
@@ -368,6 +380,78 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [canvas, desktop.activeCanvasId],
   );
 
+  const handleToggleMarqueeMode = useCallback(() => {
+    setMarqueeMode((prev) => !prev);
+  }, [setMarqueeMode]);
+
+  const handleDockFitToView = useCallback(() => {
+    handleFitToView();
+  }, [handleFitToView]);
+
+  const handleDockAutoLayout = useCallback(
+    (strategy: AutoLayoutStrategy) => {
+      void handleAutoLayout(strategy);
+    },
+    [handleAutoLayout],
+  );
+
+  const handleTogglePulseTopology = useCallback(() => {
+    handleSetPulseTopologyEnabled(!pulseTopologyEnabledRef.current);
+  }, [handleSetPulseTopologyEnabled, pulseTopologyEnabledRef]);
+
+  const handleDockSelectCanvas = useCallback(
+    (id: string) => {
+      void handleSwitchCanvas(id);
+    },
+    [handleSwitchCanvas],
+  );
+
+  const handleDockCreateCanvas = useCallback(
+    (name: string) => {
+      void handleCreateCanvas(name);
+    },
+    [handleCreateCanvas],
+  );
+
+  const handleDockRenameCanvas = useCallback(
+    (id: string, name: string) => {
+      void handleRenameCanvas(id, name);
+    },
+    [handleRenameCanvas],
+  );
+
+  const handleDockDeleteCanvas = useCallback(
+    (id: string) => {
+      void handleDeleteCanvas(id);
+    },
+    [handleDeleteCanvas],
+  );
+
+  const handleDockDeleteArchivedAcpSession = useCallback(
+    (sid: string) => {
+      void requestDeleteSession(sid);
+    },
+    [requestDeleteSession],
+  );
+
+  const handleDockRestoreArtifact = useCallback(
+    (wid: string) => {
+      return handleRestoreArtifact(wid);
+    },
+    [handleRestoreArtifact],
+  );
+
+  const handleDockDeleteArchivedArtifact = useCallback(
+    (wid: string) => {
+      return handleDeleteArchivedArtifact(wid);
+    },
+    [handleDeleteArchivedArtifact],
+  );
+
+  const handleDockClearArchivedArtifacts = useCallback(() => {
+    return handleClearArchivedArtifacts();
+  }, [handleClearArchivedArtifacts]);
+
   const isEdgeAdapted = Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt);
 
   return (
@@ -384,8 +468,6 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         configs={canvas.configs}
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
-        viewport={canvas.viewport}
-        viewportAnimating={canvas.viewportAnimating}
         marqueeMode={canvas.marqueeMode}
         spaceHeld={canvas.spaceHeld}
         windowHidden={desktop.windowHidden}
@@ -403,6 +485,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onAdoptAiResult={handleAdoptAiResult}
         onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
+        onFastPathViewport={canvas.applyFastPathViewport}
+        onCommitFastPathViewport={canvas.commitFastPathViewport}
         onDiveInBox={handleDiveInBox}
         onEdgeAdaptViewportSync={canvas.handleEdgeAdaptViewportSync}
         onChangeMarqueeMode={canvas.setMarqueeMode}
@@ -473,20 +557,19 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         bundles={canvas.bundles}
         acpSessions={acpSessions.sessions}
         highlightedWidgets={notifications.highlightedWidgets}
-        viewport={canvas.viewport}
         isEdgeAdapted={isEdgeAdapted}
         acpDrawerOpen={agent.acpOpen}
         visible={minimap.visible}
         collapsed={minimap.collapsed}
         onToggleCollapsed={minimap.toggleMinimapCollapsed}
         onViewportChange={canvas.setViewport}
+        onFastPathViewportChange={canvas.applyFastPathViewport}
         onViewportCommit={canvas.commitViewport}
         onViewportJump={canvas.jumpViewport}
         onFocusOffscreenCard={handleFocusOffscreenCard}
       />
 
       <BottomDock
-        viewport={canvas.viewport}
         marqueeMode={canvas.marqueeMode}
         selectedCount={canvas.selectedCount}
         canvases={canvas.canvases}
@@ -497,19 +580,17 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         galleryBusyId={canvas.galleryBusyId}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         onViewportChange={canvas.setViewport}
-        onToggleMarqueeMode={() => canvas.setMarqueeMode((prev) => !prev)}
+        onToggleMarqueeMode={handleToggleMarqueeMode}
         onResetViewport={canvas.handleResetViewport}
-        onFitToView={() => canvas.handleFitToView()}
-        onAutoLayout={(s) => void canvas.handleAutoLayout(s)}
-        onTogglePulseTopology={() =>
-          bus.handleSetPulseTopologyEnabled(!bus.pulseTopologyEnabledRef.current)
-        }
-        onSelectCanvas={(id) => void canvas.handleSwitchCanvas(id)}
-        onCreateCanvas={(name) => void canvas.handleCreateCanvas(name)}
-        onRenameCanvas={(id, name) => void canvas.handleRenameCanvas(id, name)}
-        onDeleteCanvas={(id) => void canvas.handleDeleteCanvas(id)}
+        onFitToView={handleDockFitToView}
+        onAutoLayout={handleDockAutoLayout}
+        onTogglePulseTopology={handleTogglePulseTopology}
+        onSelectCanvas={handleDockSelectCanvas}
+        onCreateCanvas={handleDockCreateCanvas}
+        onRenameCanvas={handleDockRenameCanvas}
+        onDeleteCanvas={handleDockDeleteCanvas}
         onAddWidgetToCanvas={handleAddUserWidgetToCanvas}
-        onRemoveWidgetFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
+        onRemoveWidgetFromCanvas={handleRemoveWidget}
         onInstallBuiltinWidget={handleInstallUserBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         agents={agent.agents}
@@ -528,13 +609,13 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         creatingAcpSession={acpSessions.creatingSession}
         onCreateAcpSessionCard={handleCreateUserAcpSessionCard}
         onPickAcpDirectory={acpSessions.pickDirectory}
-        onRemoveRecentAcpCwd={(dir) => void acpSessions.removeRecentCwd(dir)}
+        onRemoveRecentAcpCwd={acpSessions.removeRecentCwd}
         onRestoreAcpSession={handleRestoreUserAcpSession}
-        onDeleteArchivedAcpSession={(sid) => void requestDeleteSession(sid)}
+        onDeleteArchivedAcpSession={handleDockDeleteArchivedAcpSession}
         onPreviewArchivedArtifact={onOpenArtifactFocus}
-        onRestoreArchivedArtifact={(wid) => canvas.handleRestoreArtifact(wid)}
-        onDeleteArchivedArtifact={(wid) => canvas.handleDeleteArchivedArtifact(wid)}
-        onClearArchivedArtifacts={() => canvas.handleClearArchivedArtifacts()}
+        onRestoreArchivedArtifact={handleDockRestoreArtifact}
+        onDeleteArchivedArtifact={handleDockDeleteArchivedArtifact}
+        onClearArchivedArtifacts={handleDockClearArchivedArtifacts}
       />
     </>
   );

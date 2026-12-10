@@ -42,6 +42,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/agent-ops-widget.test.ts': 7000,
   'tests/browser/canvas-pan.test.ts': 6806,
   'tests/browser/canvas-offscreen-containment.test.ts': 11000,
+  'tests/browser/canvas-pan-zoom-fastpath.test.ts': 9500,
   'tests/browser/canvas-semantic-zoom.test.ts': 9000,
   'tests/browser/canvas-wheel-gesture-lock.test.ts': 8500,
   'tests/browser/acp-markdown.test.ts': 6542,

@@ -162,7 +162,6 @@ interface WidgetCardFrameProps {
   onRequestUnhide?: () => void;
   developerMode?: boolean;
   zoomLod?: SemanticZoomLod;
-  zoomScale?: number;
   offscreenCulled?: boolean;
   onDiveInCard?: (box: RenderedBox) => void;
 }
@@ -232,7 +231,6 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onRequestUnhide,
   developerMode,
   zoomLod = 'detail',
-  zoomScale = 1,
   offscreenCulled = false,
   onDiveInCard,
 }) {
@@ -511,7 +509,6 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         <SemanticCardShell
           cardId={id}
           lod={effectiveLod}
-          scale={zoomScale}
           width={displayW}
           height={semanticShellHeight}
           model={semanticModel}

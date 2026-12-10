@@ -15,25 +15,25 @@ import type { CanvasLayoutItem } from '../../generated/protocol';
 import {
   applyCardDragMove,
   applyCardResizeMove,
-  finishCardDragGesture,
-  finishCardResizeGesture,
   useCardDragHandlers,
 } from './cardDrag';
 import {
   computeMarqueeSelectionSnapshot,
   computeVisibleWidgetBounds,
   createMarqueePointerGesture,
-  finishMarqueePointerGesture,
 } from './marquee';
 import {
   applyPanPointerMove,
   createPanPointerGesture,
-  finishPanPointerGesture,
-  flushPanPointerFrame,
   isCanvasPanTarget,
   useWheelAndPinchZoom,
 } from './panZoom';
-import { activatePointerGesture, unlockInteractionUi } from './pointerLifecycle';
+import {
+  activatePointerGesture,
+  finishActivePointerGesture,
+  flushGestureFrame,
+  unlockInteractionUi,
+} from './pointerLifecycle';
 import type {
   DragPreviewState,
   FocusSelectRequest,
@@ -56,6 +56,12 @@ export {
 
 const EMPTY_EXTRA_LAYOUTS: CanvasLayoutItem[] = [];
 
+function useSyncedRef<T>(value: T): React.MutableRefObject<T> {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
+}
+
 export function useCanvasGestures({
   rootRef,
   cardFrameRefs,
@@ -66,6 +72,9 @@ export function useCanvasGestures({
   extraCardLayouts = EMPTY_EXTRA_LAYOUTS,
   visibleIdSet,
   viewport,
+  liveViewportRef,
+  committedViewportRef,
+  committedLodRef,
   viewportSize,
   rightReservedWidth = 0,
   pinnedSafeInsets,
@@ -74,6 +83,9 @@ export function useCanvasGestures({
   windowHidden,
   focusSelectRequest,
   onViewportChange,
+  onFastPathViewport,
+  onCommitFastPathViewport,
+  onFastPathStageActivity,
   onChangeMarqueeMode,
   onSpaceHeldChange,
   onSelectionCountChange,
@@ -81,11 +93,13 @@ export function useCanvasGestures({
   onBatchLayoutChange,
 }: UseCanvasGesturesParams) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [isPanning, setIsPanning] = useState(false);
+  const isPanningRef = useRef(false);
   const [isMarquee, setIsMarquee] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<Rect | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
   const [resizingPreview, setResizingPreview] = useState<ResizingPreviewState | null>(null);
+  const hasNonPanInteractionRef = useRef(false);
+  hasNonPanInteractionRef.current = Boolean(isMarquee || dragPreview || resizingPreview);
 
   const gestureRef = useRef<PointerGesture | null>(null);
   const detachListenersRef = useRef<(() => void) | null>(null);
@@ -98,41 +112,53 @@ export function useCanvasGestures({
   });
   const wheelGestureLockRef = useRef<WheelGestureLockState>(createWheelGestureLockState());
 
-  const viewportRef = useRef(viewport);
-  viewportRef.current = viewport;
-  const viewportSizeRef = useRef(viewportSize);
-  viewportSizeRef.current = viewportSize;
-  const rightReservedWidthRef = useRef(rightReservedWidth);
-  rightReservedWidthRef.current = rightReservedWidth;
-  const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
-  pinnedSafeInsetsRef.current = pinnedSafeInsets;
-  const activeCanvasIdRef = useRef(activeCanvasId);
-  activeCanvasIdRef.current = activeCanvasId;
-  const activeEdgeRef = useRef(activeEdge);
-  activeEdgeRef.current = activeEdge;
-  const isEdgeAdaptedRef = useRef(isEdgeAdapted);
-  isEdgeAdaptedRef.current = isEdgeAdapted;
-  const visibleBundlesRef = useRef(visibleBundles);
-  visibleBundlesRef.current = visibleBundles;
-  const extraCardLayoutsRef = useRef(extraCardLayouts);
-  extraCardLayoutsRef.current = extraCardLayouts;
-  const selectedIdsRef = useRef(selectedIds);
-  selectedIdsRef.current = selectedIds;
-  const marqueeModeRef = useRef(marqueeMode);
-  marqueeModeRef.current = marqueeMode;
-  const spaceHeldRef = useRef(spaceHeld);
-  spaceHeldRef.current = spaceHeld;
+  const internalViewportRef = useRef(viewport);
+  const lastPropViewportRef = useRef(viewport);
+  if (lastPropViewportRef.current !== viewport) {
+    lastPropViewportRef.current = viewport;
+    internalViewportRef.current = viewport;
+  }
+  const viewportRef = liveViewportRef ?? internalViewportRef;
+  const viewportSizeRef = useSyncedRef(viewportSize);
+  const rightReservedWidthRef = useSyncedRef(rightReservedWidth);
+  const pinnedSafeInsetsRef = useSyncedRef(pinnedSafeInsets);
+  const activeCanvasIdRef = useSyncedRef(activeCanvasId);
+  const activeEdgeRef = useSyncedRef(activeEdge);
+  const isEdgeAdaptedRef = useSyncedRef(isEdgeAdapted);
+  const visibleBundlesRef = useSyncedRef(visibleBundles);
+  const extraCardLayoutsRef = useSyncedRef(extraCardLayouts);
+  const selectedIdsRef = useSyncedRef(selectedIds);
+  const marqueeModeRef = useSyncedRef(marqueeMode);
+  const spaceHeldRef = useSyncedRef(spaceHeld);
 
-  const onViewportChangeRef = useRef(onViewportChange);
-  onViewportChangeRef.current = onViewportChange;
-  const onChangeMarqueeModeRef = useRef(onChangeMarqueeMode);
-  onChangeMarqueeModeRef.current = onChangeMarqueeMode;
-  const onSpaceHeldChangeRef = useRef(onSpaceHeldChange);
-  onSpaceHeldChangeRef.current = onSpaceHeldChange;
-  const onLayoutChangeRef = useRef(onLayoutChange);
-  onLayoutChangeRef.current = onLayoutChange;
-  const onBatchLayoutChangeRef = useRef(onBatchLayoutChange);
-  onBatchLayoutChangeRef.current = onBatchLayoutChange;
+  const onViewportChangeRef = useSyncedRef(onViewportChange);
+  const onFastPathViewportRef = useSyncedRef(onFastPathViewport);
+  const onCommitFastPathViewportRef = useSyncedRef(onCommitFastPathViewport);
+  const onFastPathStageActivityRef = useSyncedRef(onFastPathStageActivity);
+  const onChangeMarqueeModeRef = useSyncedRef(onChangeMarqueeMode);
+  const onSpaceHeldChangeRef = useSyncedRef(onSpaceHeldChange);
+  const onLayoutChangeRef = useSyncedRef(onLayoutChange);
+  const onBatchLayoutChangeRef = useSyncedRef(onBatchLayoutChange);
+
+  const setIsPanning = useCallback(
+    (active: boolean) => {
+      if (isPanningRef.current === active) return;
+      isPanningRef.current = active;
+      const rootEl = rootRef.current;
+      if (rootEl) {
+        rootEl.classList.toggle('is-panning', active);
+        rootEl.classList.toggle(
+          'canvas-interacting',
+          active || hasNonPanInteractionRef.current,
+        );
+      }
+      if (typeof document !== 'undefined') {
+        document.body.classList.toggle('ph-canvas-panning', active);
+      }
+      onFastPathStageActivityRef.current?.(active);
+    },
+    [rootRef],
+  );
 
   const commitBatchLayouts = useCallback(
     (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
@@ -158,7 +184,7 @@ export function useCanvasGestures({
     setMarqueeBox(null);
     setDragPreview(null);
     setResizingPreview(null);
-  }, []);
+  }, [setIsPanning]);
 
   const cancelActiveGesture = useCallback(() => {
     const g = gestureRef.current;
@@ -248,38 +274,13 @@ export function useCanvasGestures({
         rafRef.current = 0;
         const g = gestureRef.current;
         if (!g || !g.activated) return;
-
-        if (g.kind === 'pan') {
-          flushPanPointerFrame(g, onViewportChangeRef.current);
-          return;
-        }
-        if (g.kind === 'drag') {
-          setDragPreview({
-            ids: new Set(g.items.map((item) => item.widgetId)),
-            dx: g.dx,
-            dy: g.dy,
-          });
-          return;
-        }
-        if (g.kind === 'resize') {
-          setResizingPreview({
-            id: g.id,
-            corner: g.corner,
-            x: g.x,
-            y: g.y,
-            w: g.w,
-            h: g.h,
-          });
-          return;
-        }
-        updateMarqueeSelectionForCoords(
-          g.startX,
-          g.startY,
-          g.curX,
-          g.curY,
-          g.baseSelectedIds,
-          g.shiftKey,
-        );
+        flushGestureFrame(g, {
+          onViewportChange: onViewportChangeRef.current,
+          onFastPathViewport: onFastPathViewportRef.current,
+          setDragPreview,
+          setResizingPreview,
+          updateMarqueeSelectionForCoords,
+        });
       };
 
       const scheduleFrame = () => {
@@ -329,48 +330,34 @@ export function useCanvasGestures({
 
         if (e.type === 'pointercancel') {
           suppressStageClickRef.current = false;
+          if (g.kind === 'pan' && g.activated) {
+            onCommitFastPathViewportRef.current?.();
+          }
           clearGestureVisuals();
           return;
         }
 
         const scale = viewportRef.current.scale > 0 ? viewportRef.current.scale : 1;
-
-        if (g.kind === 'pan') {
-          finishPanPointerGesture(g, e, {
-            onViewportChange: onViewportChangeRef.current,
-            selectedIds: selectedIdsRef.current,
-            setSelectedIds,
-            setIsPanning,
-            suppressStageClickRef,
-          });
-        } else if (g.kind === 'drag') {
-          setDragPreview(null);
-          finishCardDragGesture(g, e, {
-            scale,
-            activeCanvasId: activeCanvasIdRef.current,
-            viewportSize: viewportSizeRef.current,
-            pinnedSafeInsets: pinnedSafeInsetsRef.current,
-            commitBatchLayouts,
-            setSelectedIds,
-          });
-        } else if (g.kind === 'resize') {
-          setResizingPreview(null);
-          finishCardResizeGesture(g, e, {
-            scale,
-            activeCanvasId: activeCanvasIdRef.current,
-            viewportSize: viewportSizeRef.current,
-            pinnedSafeInsets: pinnedSafeInsetsRef.current,
-            onLayoutChange: onLayoutChangeRef.current,
-          });
-        } else {
-          finishMarqueePointerGesture(g, e, {
-            selectedIds: selectedIdsRef.current,
-            setIsMarquee,
-            setMarqueeBox,
-            setSelectedIds,
-            updateMarqueeSelectionForCoords,
-          });
-        }
+        finishActivePointerGesture(g, e, {
+          scale,
+          activeCanvasId: activeCanvasIdRef.current,
+          viewportSize: viewportSizeRef.current,
+          pinnedSafeInsets: pinnedSafeInsetsRef.current,
+          selectedIds: selectedIdsRef.current,
+          onViewportChange: onViewportChangeRef.current,
+          onFastPathViewport: onFastPathViewportRef.current,
+          onCommitFastPathViewport: onCommitFastPathViewportRef.current,
+          onLayoutChange: onLayoutChangeRef.current,
+          commitBatchLayouts,
+          setSelectedIds,
+          setIsPanning,
+          setIsMarquee,
+          setMarqueeBox,
+          setDragPreview,
+          setResizingPreview,
+          suppressStageClickRef,
+          updateMarqueeSelectionForCoords,
+        });
       };
 
       window.addEventListener('pointermove', handleMove);
@@ -382,7 +369,7 @@ export function useCanvasGestures({
         window.removeEventListener('pointercancel', handleUpOrCancel);
       };
     },
-    [cancelActiveGesture, clearGestureVisuals, commitBatchLayouts, updateMarqueeSelectionForCoords],
+    [cancelActiveGesture, clearGestureVisuals, commitBatchLayouts, setIsPanning, updateMarqueeSelectionForCoords, viewportRef],
   );
 
   useWheelAndPinchZoom({
@@ -391,6 +378,8 @@ export function useCanvasGestures({
     webkitGestureStateRef,
     wheelGestureLockRef,
     viewportRef,
+    committedViewportRef,
+    committedLodRef,
     viewportSizeRef,
     rightReservedWidthRef,
     activeEdgeRef,
@@ -399,6 +388,9 @@ export function useCanvasGestures({
     extraCardLayoutsRef,
     spaceHeldRef,
     onViewportChangeRef,
+    onFastPathViewportRef,
+    onCommitFastPathViewportRef,
+    onFastPathStageActivityRef,
   });
 
   const startPanGesture = (
@@ -490,7 +482,7 @@ export function useCanvasGestures({
     beginGesture,
   });
 
-  const isInteracting = Boolean(isPanning || isMarquee || dragPreview || resizingPreview);
+  const isInteracting = Boolean(isMarquee || dragPreview || resizingPreview);
 
   const deselectIds = useCallback((ids: Iterable<string>) => {
     const toRemove = new Set(ids);
@@ -523,7 +515,7 @@ export function useCanvasGestures({
     selectedIds,
     activateCardSelection,
     deselectIds,
-    isPanning,
+    isPanningRef,
     isMarquee,
     marqueeBox,
     dragPreview,

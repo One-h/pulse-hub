@@ -95,6 +95,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  --ph-sz-scale-safe: clamp(0.1, var(--ph-sz-scale, var(--ph-stage-scale, 1)), 2);
   padding: var(--ph-sz-pad, 16px);
   color: var(--ph-text-primary);
   pointer-events: auto;
@@ -106,6 +107,18 @@
 
 /* L2 Summary View */
 .semantic-card-shell--summary {
+  --ph-sz-title-px: min(
+    clamp(18px, calc(13.5px / var(--ph-sz-scale-safe)), 44px),
+    max(18px, calc(var(--ph-sz-card-h, 240px) * 0.2))
+  );
+  --ph-sz-summary-px: clamp(14px, calc(11.5px / var(--ph-sz-scale-safe)), 34px);
+  --ph-sz-badge-px: clamp(12px, calc(10px / var(--ph-sz-scale-safe)), 26px);
+  --ph-sz-metric-px: min(
+    clamp(24px, calc(19px / var(--ph-sz-scale-safe)), 54px),
+    max(20px, calc(var(--ph-sz-card-h, 240px) * 0.25))
+  );
+  --ph-sz-icon-px: clamp(18px, calc(15px / var(--ph-sz-scale-safe)), 38px);
+  --ph-sz-pad: clamp(12px, calc(10px / var(--ph-sz-scale-safe)), 26px);
   justify-content: space-between;
   gap: 10px;
 }
@@ -291,8 +304,30 @@
   flex-shrink: 0;
 }
 
+.semantic-summary-icon svg,
+.semantic-overview-icon svg {
+  width: var(--ph-sz-icon-px, 24px);
+  height: var(--ph-sz-icon-px, 24px);
+  display: block;
+}
+
+.semantic-dive-in-btn svg {
+  width: calc(var(--ph-sz-icon-px, 24px) * 0.68);
+  height: calc(var(--ph-sz-icon-px, 24px) * 0.68);
+  display: block;
+}
+
 /* L3 Bird's-Eye Overview View */
 .semantic-card-shell--overview {
+  --ph-sz-title-px: min(
+    clamp(30px, calc(11.5px / var(--ph-sz-scale-safe)), 74px),
+    max(28px, calc(var(--ph-sz-card-h, 240px) * 0.34))
+  );
+  --ph-sz-icon-px: min(
+    clamp(26px, calc(14px / var(--ph-sz-scale-safe)), 56px),
+    max(22px, calc(var(--ph-sz-card-h, 240px) * 0.28))
+  );
+  --ph-sz-pad: clamp(12px, calc(9px / var(--ph-sz-scale-safe)), 26px);
   justify-content: center;
   align-items: stretch;
 }

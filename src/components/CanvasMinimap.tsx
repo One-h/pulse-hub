@@ -6,10 +6,13 @@ import {
   computeOffscreenMinimapSummary,
   computeViewportCenteredAtMinimapPoint,
   computeViewportFromMinimapDragDelta,
+  computeViewportWorldRect,
   isPointInsideMinimapRect,
   MINIMAP_HEIGHT,
+  MINIMAP_MIN_VIEWPORT_SIZE_PX,
   MINIMAP_WIDTH,
   pickNextOffscreenCard,
+  projectWorldRectToMinimap,
   type MinimapPoint,
   type MinimapProjectionBasis,
   type ProjectedMinimapCard,
@@ -22,6 +25,7 @@ import {
 import type { AcpSessionCardRecord, WidgetBundleDto } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
+import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
 import type { WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/canvas-minimap.css';
 import '../styles/canvas-offscreen-perf.css';
@@ -46,13 +50,14 @@ export interface CanvasMinimapProps {
   acpSessions: readonly AcpSessionCardRecord[];
   acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
   highlightedWidgets?: Readonly<Record<string, WidgetAlertHighlight>>;
-  viewport: ViewportState;
+  viewport?: ViewportState;
   isEdgeAdapted: boolean;
   acpDrawerOpen: boolean;
   visible: boolean;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onViewportChange: (next: ViewportState) => void;
+  onFastPathViewportChange?: (next: ViewportState) => void;
   onViewportCommit: (next: ViewportState) => void;
   onViewportJump: (next: ViewportState) => void;
   onFocusOffscreenCard: (card: ProjectedMinimapCard) => void;
@@ -113,19 +118,22 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   acpSessions,
   acpRuntimeById,
   highlightedWidgets,
-  viewport,
+  viewport: viewportProp,
   isEdgeAdapted,
   acpDrawerOpen,
   visible,
   collapsed,
   onToggleCollapsed,
   onViewportChange,
+  onFastPathViewportChange,
   onViewportCommit,
   onViewportJump,
   onFocusOffscreenCard,
 }) {
   const { t, resolvedLocale } = useI18n();
   const isHidden = isEdgeAdapted || !visible;
+  const viewportStore = useOptionalViewportStore();
+  const viewport = useCommittedViewport(viewportProp);
 
   // Subscribe only to ACP status transitions (never streaming chunks) when runtime map isn't passed directly.
   const acpRuntimeStore = useAcpRuntimeStore();
@@ -139,8 +147,17 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   const [lockedBasis, setLockedBasis] = useState<MinimapProjectionBasis | null>(null);
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const viewportRectRef = useRef<SVGRectElement | null>(null);
   const dragRef = useRef<MinimapDragSession | null>(null);
   const lastJumpedCardIdRef = useRef<string | null>(null);
+  const viewportSizeRef = useRef(viewportSize);
+  viewportSizeRef.current = viewportSize;
+  const liveViewportRef = useRef(
+    viewportProp === undefined && viewportStore ? viewportStore.getLiveViewport() : viewport,
+  );
+  if (viewportProp !== undefined) {
+    liveViewportRef.current = viewport;
+  }
 
   useEffect(() => {
     lastJumpedCardIdRef.current = null;
@@ -203,6 +220,43 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
     });
   }, [cards, lockedBasis, viewport, viewportSize, visibilityOptions]);
 
+  const projectionRef = useRef(projection);
+  projectionRef.current = projection;
+
+  useEffect(() => {
+    if (viewportProp !== undefined || !viewportStore || isHidden || collapsed) {
+      return;
+    }
+    const syncViewportRect = (liveViewport: ViewportState) => {
+      liveViewportRef.current = liveViewport;
+      const rectEl = viewportRectRef.current;
+      if (!rectEl) return;
+      const proj = projectionRef.current;
+      const basis: MinimapProjectionBasis = {
+        mapWidth: proj.mapWidth,
+        mapHeight: proj.mapHeight,
+        paddingPx: proj.paddingPx,
+        worldBounds: proj.worldBounds,
+        scale: proj.scale,
+        originX: proj.originX,
+        originY: proj.originY,
+      };
+      const worldRect = computeViewportWorldRect(liveViewport, viewportSizeRef.current);
+      const nextRect = projectWorldRectToMinimap(
+        worldRect,
+        basis,
+        MINIMAP_MIN_VIEWPORT_SIZE_PX,
+        MINIMAP_MIN_VIEWPORT_SIZE_PX,
+      );
+      rectEl.setAttribute('x', String(nextRect.x));
+      rectEl.setAttribute('y', String(nextRect.y));
+      rectEl.setAttribute('width', String(nextRect.width));
+      rectEl.setAttribute('height', String(nextRect.height));
+    };
+    syncViewportRect(viewportStore.getLiveViewport());
+    return viewportStore.subscribeLive(syncViewportRect);
+  }, [collapsed, isHidden, viewportProp, viewportStore]);
+
   const offscreen = useMemo(
     () => computeOffscreenMinimapSummary(projection.cards),
     [projection.cards],
@@ -247,10 +301,11 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
         originY: projection.originY,
       };
 
+      const currentViewport = liveViewportRef.current;
       const insideViewport = isPointInsideMinimapRect(localPoint, projection.viewportRect, 4);
       const startViewport = insideViewport
-        ? viewport
-        : computeViewportCenteredAtMinimapPoint(localPoint, basis, viewport, viewportSize);
+        ? currentViewport
+        : computeViewportCenteredAtMinimapPoint(localPoint, basis, currentViewport, viewportSize);
 
       dragRef.current = {
         pointerId: e.pointerId,
@@ -304,9 +359,13 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
         session.basis,
       );
       session.lastViewport = nextViewport;
-      onViewportChange(nextViewport);
+      if (onFastPathViewportChange) {
+        onFastPathViewportChange(nextViewport);
+      } else {
+        onViewportChange(nextViewport);
+      }
     },
-    [onViewportChange],
+    [onFastPathViewportChange, onViewportChange],
   );
 
   const finishDragSession = useCallback(
@@ -513,6 +572,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
           })}
 
           <rect
+            ref={viewportRectRef}
             className="canvas-minimap-viewport"
             data-testid="canvas-minimap-viewport"
             x={projection.viewportRect.x}
