@@ -71,6 +71,7 @@ import { CardAiResultPanel } from './CardAiResultPanel';
 import { CardResizeHandles } from './CardResizeHandles';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { PinToggleButton } from './PinToggleButton';
+import { RichArtifactView } from './RichArtifactView';
 import { SchemaCard } from './SchemaCard';
 import { SemanticCardShell } from './SemanticCardShell';
 import { SvgCard } from './SvgCard';
@@ -942,6 +943,18 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
           />
         ) : bundle.package.manifest.renderer === 'svg' ? (
           <SvgCard title={widgetTitle} state={widgetState} />
+        ) : artifact?.kind === 'rich' ? (
+          <RichArtifactView
+            widgetId={id}
+            artifactId={artifact.artifactId}
+            artifactVersion={artifact.version}
+            title={widgetTitle}
+            widgetState={widgetState}
+            permissions={bundle.package.manifest.permissions}
+            mode="card"
+            windowHidden={windowHidden}
+            onStateChange={onUpdateWidgetState ? handleSchemaStateChange : undefined}
+          />
         ) : (
           <SchemaCard
             title={widgetTitle}

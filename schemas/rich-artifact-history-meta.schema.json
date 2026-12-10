@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RichArtifactHistoryMeta",
+  "type": "object",
+  "required": [
+    "artifactId",
+    "latestSeq",
+    "minSeq",
+    "totalSteps",
+    "widgetId"
+  ],
+  "properties": {
+    "artifactId": {
+      "type": "string"
+    },
+    "latestSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "minSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "steps": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RichStepMeta"
+      }
+    },
+    "totalSteps": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "widgetId": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "RichStepMeta": {
+      "type": "object",
+      "required": [
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "addedBlockIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "addedShapeIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

@@ -571,3 +571,31 @@ export interface GraphForkResult {
   session: AcpSessionCardRecord;
   truncatedContext: string;
 }
+
+export interface RichStepMeta {
+  seq: number;
+  ts: number;
+  note?: string | null;
+  addedBlockIds: string[];
+  addedShapeIds: string[];
+}
+
+export interface RichArtifactHistoryMeta {
+  artifactId: string;
+  widgetId: string;
+  totalSteps: number;
+  minSeq: number;
+  latestSeq: number;
+  steps: RichStepMeta[];
+}
+
+export interface RichArtifactStepSnapshot {
+  artifactId: string;
+  widgetId: string;
+  seq: number;
+  ts: number;
+  note?: string | null;
+  addedBlockIds: string[];
+  addedShapeIds: string[];
+  state: Record<string, unknown>;
+}

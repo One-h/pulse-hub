@@ -9,7 +9,10 @@ import {
   type BlockPath,
   type FeedItem,
   type MetricRow,
+  type RichReplayMotionSignal,
   type SchemaBlock,
+  type SketchBlock,
+  type SketchStyle,
 } from './schemaBlocks';
 
 export type { SchemaTone, SchemaBlock } from './schemaBlocks';
@@ -20,6 +23,9 @@ interface SchemaCardProps {
   state: Record<string, unknown>;
   permissions?: WidgetPermissions;
   hideDefaultBadge?: boolean;
+  replayMotion?: RichReplayMotionSignal | null;
+  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  isExportingVideo?: boolean;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
 
@@ -32,6 +38,9 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   state,
   permissions = EMPTY_PERMISSIONS,
   hideDefaultBadge = false,
+  replayMotion = null,
+  onExportSketchVideo,
+  isExportingVideo = false,
   onStateChange,
 }) {
   const { t } = useI18n();
@@ -131,6 +140,9 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
               <SchemaBlockList
                 blocks={rawBlocks}
                 permissions={permissions}
+                replayMotion={replayMotion}
+                onExportSketchVideo={onExportSketchVideo}
+                isExportingVideo={isExportingVideo}
                 onToggleChecklist={handleToggleChecklist}
               />
             )}

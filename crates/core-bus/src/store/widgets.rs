@@ -293,6 +293,10 @@ impl StateStore {
                 "DELETE FROM artifact_graph_branches WHERE artifact_id = ?1",
                 params![aid],
             )?;
+            conn.execute(
+                "DELETE FROM artifact_rich_steps WHERE artifact_id = ?1",
+                params![aid],
+            )?;
         }
         Ok(affected > 0)
     }

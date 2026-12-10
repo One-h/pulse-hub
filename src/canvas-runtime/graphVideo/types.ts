@@ -151,13 +151,16 @@ export interface WebCodecsProbeResult {
   reason?: string;
 }
 
-export interface GraphVideoScheduledFrame {
+export interface VideoScheduleFrameBase {
   frameIndex: number;
   totalFrames: number;
   keyframeIndex: number;
   stepSeq: number;
   timestampUs: number;
   durationUs: number;
+}
+
+export interface GraphVideoScheduledFrame extends VideoScheduleFrameBase {
   transitionProgress: number;
   holdProgress: number;
   prevProgressRatio: number;

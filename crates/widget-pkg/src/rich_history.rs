@@ -1,0 +1,303 @@
+use crate::config::contains_control_chars;
+use crate::error::WidgetPkgError;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+
+pub const MAX_RICH_HISTORY_STEPS: usize = 120;
+pub const MAX_RICH_NOTE_LEN: usize = 600;
+const MAX_RICH_DIFF_DEPTH: usize = 16;
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RichStepMeta {
+    pub seq: u64,
+    pub ts: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub added_block_ids: Vec<String>,
+    #[serde(default)]
+    pub added_shape_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RichArtifactHistoryMeta {
+    pub artifact_id: String,
+    pub widget_id: String,
+    pub total_steps: usize,
+    pub min_seq: u64,
+    pub latest_seq: u64,
+    #[serde(default)]
+    pub steps: Vec<RichStepMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RichArtifactStepSnapshot {
+    pub artifact_id: String,
+    pub widget_id: String,
+    pub seq: u64,
+    pub ts: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub added_block_ids: Vec<String>,
+    #[serde(default)]
+    pub added_shape_ids: Vec<String>,
+    pub state: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RichStepDiff {
+    pub added_block_ids: Vec<String>,
+    pub added_shape_ids: Vec<String>,
+}
+
+pub fn sanitize_rich_step_note(raw: Option<&str>) -> Result<Option<String>, WidgetPkgError> {
+    let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if trimmed.len() > MAX_RICH_NOTE_LEN || contains_control_chars(trimmed) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "rich step note exceeds {MAX_RICH_NOTE_LEN} chars or contains control characters"
+        )));
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
+struct CollectedRichState<'a> {
+    blocks_by_id: HashMap<String, &'a Value>,
+    sketch_shapes_by_block_key: HashMap<String, Vec<(String, &'a Value)>>,
+}
+
+fn collect_blocks_recursive<'a>(
+    blocks: &'a [Value],
+    depth: usize,
+    anon_sketch_idx: &mut usize,
+    out: &mut CollectedRichState<'a>,
+) {
+    if depth > MAX_RICH_DIFF_DEPTH {
+        return;
+    }
+
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        let block_id = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        if let Some(ref id) = block_id {
+            out.blocks_by_id.insert(id.clone(), block);
+        }
+
+        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        match block_type {
+            "sketch" => {
+                let sketch_key = if let Some(ref id) = block_id {
+                    format!("id:{id}")
+                } else {
+                    let idx = *anon_sketch_idx;
+                    *anon_sketch_idx += 1;
+                    format!("anon:{idx}")
+                };
+                let mut shapes_list = Vec::new();
+                if let Some(shapes) = obj.get("shapes").and_then(Value::as_array) {
+                    for (idx, shape) in shapes.iter().enumerate() {
+                        let shape_id = shape
+                            .as_object()
+                            .and_then(|so| so.get("id"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|| format!("shape-{idx}"));
+                        shapes_list.push((shape_id, shape));
+                    }
+                }
+                out.sketch_shapes_by_block_key
+                    .insert(sketch_key, shapes_list);
+            }
+            "row" | "grid" => {
+                for key in ["children", "blocks"] {
+                    if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                        collect_blocks_recursive(arr, depth + 1, anon_sketch_idx, out);
+                    }
+                }
+            }
+            "tabs" => {
+                if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+                    for tab in tabs {
+                        if let Some(tab_blocks) = tab
+                            .as_object()
+                            .and_then(|t| t.get("blocks"))
+                            .and_then(Value::as_array)
+                        {
+                            collect_blocks_recursive(tab_blocks, depth + 1, anon_sketch_idx, out);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_rich_state<'a>(state: &'a Value) -> CollectedRichState<'a> {
+    let mut out = CollectedRichState {
+        blocks_by_id: HashMap::new(),
+        sketch_shapes_by_block_key: HashMap::new(),
+    };
+    let Some(blocks) = state.get("blocks").and_then(Value::as_array) else {
+        return out;
+    };
+    let mut anon_idx = 0usize;
+    collect_blocks_recursive(blocks, 0, &mut anon_idx, &mut out);
+    out
+}
+
+fn walk_diff_blocks(
+    blocks: &[Value],
+    depth: usize,
+    anon_sketch_idx: &mut usize,
+    prev: Option<&CollectedRichState<'_>>,
+    seen_blocks: &mut HashSet<String>,
+    seen_shapes: &mut HashSet<String>,
+    diff: &mut RichStepDiff,
+) {
+    if depth > MAX_RICH_DIFF_DEPTH {
+        return;
+    }
+
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        let block_id = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let is_container = matches!(block_type, "row" | "grid" | "tabs");
+
+        if let Some(ref id) = block_id {
+            let changed = match prev.and_then(|p| p.blocks_by_id.get(id)) {
+                None => true,
+                Some(prev_val) => !is_container && *prev_val != block,
+            };
+            if changed && seen_blocks.insert(id.clone()) {
+                diff.added_block_ids.push(id.clone());
+            }
+        }
+
+        match block_type {
+            "sketch" => {
+                let sketch_key = if let Some(ref id) = block_id {
+                    format!("id:{id}")
+                } else {
+                    let idx = *anon_sketch_idx;
+                    *anon_sketch_idx += 1;
+                    format!("anon:{idx}")
+                };
+                let prev_shape_map: HashMap<&str, &Value> = prev
+                    .and_then(|p| p.sketch_shapes_by_block_key.get(&sketch_key))
+                    .map(|list| {
+                        list.iter()
+                            .map(|(sid, sval)| (sid.as_str(), *sval))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+
+                if let Some(shapes) = obj.get("shapes").and_then(Value::as_array) {
+                    for (idx, shape) in shapes.iter().enumerate() {
+                        let shape_id = shape
+                            .as_object()
+                            .and_then(|so| so.get("id"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|| format!("shape-{idx}"));
+
+                        let shape_changed = match prev_shape_map.get(shape_id.as_str()) {
+                            None => true,
+                            Some(prev_shape) => *prev_shape != shape,
+                        };
+                        if shape_changed && seen_shapes.insert(shape_id.clone()) {
+                            diff.added_shape_ids.push(shape_id);
+                        }
+                    }
+                }
+            }
+            "row" | "grid" => {
+                for key in ["children", "blocks"] {
+                    if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                        walk_diff_blocks(
+                            arr,
+                            depth + 1,
+                            anon_sketch_idx,
+                            prev,
+                            seen_blocks,
+                            seen_shapes,
+                            diff,
+                        );
+                    }
+                }
+            }
+            "tabs" => {
+                if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+                    for tab in tabs {
+                        if let Some(tab_blocks) = tab
+                            .as_object()
+                            .and_then(|t| t.get("blocks"))
+                            .and_then(Value::as_array)
+                        {
+                            walk_diff_blocks(
+                                tab_blocks,
+                                depth + 1,
+                                anon_sketch_idx,
+                                prev,
+                                seen_blocks,
+                                seen_shapes,
+                                diff,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Compute newly added or modified `blockIds` and `sketch` `shapeIds` relative to `prev_state`.
+pub fn compute_rich_step_diff(prev_state: Option<&Value>, next_state: &Value) -> RichStepDiff {
+    let mut diff = RichStepDiff::default();
+    let Some(next_blocks) = next_state.get("blocks").and_then(Value::as_array) else {
+        return diff;
+    };
+
+    let prev_collected = prev_state.map(collect_rich_state);
+    let mut anon_idx = 0usize;
+    let mut seen_blocks = HashSet::new();
+    let mut seen_shapes = HashSet::new();
+    walk_diff_blocks(
+        next_blocks,
+        0,
+        &mut anon_idx,
+        prev_collected.as_ref(),
+        &mut seen_blocks,
+        &mut seen_shapes,
+        &mut diff,
+    );
+    diff
+}
