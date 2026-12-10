@@ -4,6 +4,7 @@ import type {
   SketchAlign,
   SketchBlock,
   SketchColor,
+  SketchLayoutMode,
   SketchPoint,
   SketchShapeKind,
   SketchStyle,
@@ -31,6 +32,8 @@ export const SKETCH_SHAPE_KINDS = [
   'polygon',
   'curve',
 ] as const;
+
+export const SKETCH_LAYOUTS = ['free', 'stack'] as const;
 
 export const MAX_SKETCH_SHAPES = 120;
 export const MAX_SKETCH_POINTS_PER_SHAPE = 128;
@@ -103,6 +106,18 @@ export function normalizeSketchStyle(raw: unknown): SketchStyle {
   return 'clean';
 }
 
+export function normalizeSketchLayout(raw: unknown): SketchLayoutMode {
+  if (typeof raw === 'string' && raw.trim().toLowerCase() === 'stack') {
+    return 'stack';
+  }
+  return 'free';
+}
+
+function normalizeSketchColumns(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.min(2, Math.max(1, Math.round(raw)));
+}
+
 export function normalizeSketchAlign(raw: unknown, fallback: SketchAlign): SketchAlign {
   if (typeof raw !== 'string') return fallback;
   const s = raw.trim().toLowerCase();
@@ -145,6 +160,8 @@ export interface NormalizedSketchShape {
   points: SketchPoint[];
   from?: string;
   to?: string;
+  group?: string;
+  columns?: number;
   text?: string;
   label?: string;
   size: number;
@@ -161,18 +178,33 @@ export interface NormalizedSketchBlock {
   width: number;
   height: number;
   style: SketchStyle;
+  layout: SketchLayoutMode;
+  columns?: number;
   shapes: NormalizedSketchShape[];
+}
+
+interface ParsedSketchShapeEntry {
+  shape: NormalizedSketchShape;
+  hasExplicitW: boolean;
+  hasExplicitH: boolean;
 }
 
 export function normalizeSketchBlock(
   block: Partial<SketchBlock> | unknown,
 ): NormalizedSketchBlock {
   const rec = isPlainRecord(block) ? block : {};
+  const layout = normalizeSketchLayout(rec.layout);
+  const blockColumns = normalizeSketchColumns(rec.columns);
   const width = Math.round(
     clampFinite(rec.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH, DEFAULT_SKETCH_WIDTH),
   );
   const height = Math.round(
-    clampFinite(rec.height, MIN_SKETCH_HEIGHT, MAX_SKETCH_HEIGHT, DEFAULT_SKETCH_HEIGHT),
+    clampFinite(
+      rec.height,
+      MIN_SKETCH_HEIGHT,
+      layout === 'stack' ? MAX_SKETCH_DIM : MAX_SKETCH_HEIGHT,
+      DEFAULT_SKETCH_HEIGHT,
+    ),
   );
   const style = normalizeSketchStyle(rec.style);
   const id = sanitizeSingleLine(rec.id, 128);
@@ -180,7 +212,7 @@ export function normalizeSketchBlock(
   const subtitle = sanitizeSingleLine(rec.subtitle, 400);
 
   const rawShapes = Array.isArray(rec.shapes) ? rec.shapes.slice(0, MAX_SKETCH_SHAPES) : [];
-  const shapes: NormalizedSketchShape[] = [];
+  const parsedEntries: ParsedSketchShapeEntry[] = [];
   const usedIds = new Set<string>();
 
   for (let idx = 0; idx < rawShapes.length; idx += 1) {
@@ -208,6 +240,8 @@ export function normalizeSketchBlock(
     const defaultW = kind === 'rect' || kind === 'ellipse' ? 140 : kind === 'text' ? 180 : 80;
     const defaultH = kind === 'rect' || kind === 'ellipse' ? 64 : kind === 'text' ? 28 : 0;
 
+    const hasExplicitW = typeof entry.w === 'number' && Number.isFinite(entry.w) && entry.w > 0;
+    const hasExplicitH = typeof entry.h === 'number' && Number.isFinite(entry.h) && entry.h > 0;
     const x = clampFinite(entry.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const y = clampFinite(entry.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const w = clampFinite(entry.w, 0, MAX_SKETCH_DIM, defaultW);
@@ -215,25 +249,48 @@ export function normalizeSketchBlock(
     const size = clampFinite(entry.size, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE, 13);
     const align = normalizeSketchAlign(entry.align, kind === 'text' ? 'left' : 'center');
     const color = normalizeSketchColor(entry.color);
+    const group = sanitizeSingleLine(entry.group, 128);
+    const shapeColumns = normalizeSketchColumns(entry.columns);
 
-    shapes.push({
-      id: shapeId,
-      kind,
-      x,
-      y,
-      w,
-      h,
-      points,
-      from: sanitizeSingleLine(entry.from, 128),
-      to: sanitizeSingleLine(entry.to, 128),
-      text: sanitizeMultilineText(entry.text, 2000),
-      label: sanitizeSingleLine(entry.label, 200),
-      size,
-      align,
-      color,
-      fill: entry.fill === true,
-      dashed: entry.dashed === true,
+    parsedEntries.push({
+      hasExplicitW,
+      hasExplicitH,
+      shape: {
+        id: shapeId,
+        kind,
+        x,
+        y,
+        w,
+        h,
+        points,
+        from: sanitizeSingleLine(entry.from, 128),
+        to: sanitizeSingleLine(entry.to, 128),
+        ...(group ? { group } : {}),
+        ...(shapeColumns ? { columns: shapeColumns } : {}),
+        text: sanitizeMultilineText(entry.text, 2000),
+        label: sanitizeSingleLine(entry.label, 200),
+        size,
+        align,
+        color,
+        fill: entry.fill === true,
+        dashed: entry.dashed === true,
+      },
     });
+  }
+
+  if (layout === 'stack') {
+    const stacked = layoutStackSketch(parsedEntries, width, blockColumns ?? 1);
+    return {
+      id,
+      title,
+      subtitle,
+      width,
+      height: stacked.height,
+      style,
+      layout,
+      ...(blockColumns ? { columns: blockColumns } : {}),
+      shapes: stacked.shapes,
+    };
   }
 
   return {
@@ -243,7 +300,9 @@ export function normalizeSketchBlock(
     width,
     height,
     style,
-    shapes,
+    layout,
+    ...(blockColumns ? { columns: blockColumns } : {}),
+    shapes: parsedEntries.map((item) => item.shape),
   };
 }
 
@@ -462,6 +521,7 @@ function intersectBoundaryPoint(
   targetX: number,
   targetY: number,
   gap: number,
+  clampHalfDist = true,
 ): SketchPoint {
   const dx = targetX - box.cx;
   const dy = targetY - box.cy;
@@ -485,7 +545,8 @@ function intersectBoundaryPoint(
 
   const ux = dx / dist;
   const uy = dy / dist;
-  const finalDist = Math.min(dist * 0.45, edgeDist + (dist > edgeDist + gap + 6 ? gap : 0));
+  const desiredDist = edgeDist + (dist > edgeDist + gap + 6 ? gap : 0);
+  const finalDist = clampHalfDist ? Math.min(dist * 0.45, desiredDist) : Math.min(dist, desiredDist);
   return [
     Number((box.cx + ux * finalDist).toFixed(2)),
     Number((box.cy + uy * finalDist).toFixed(2)),
@@ -500,15 +561,15 @@ export function resolveConnectorPoints(
   const toBox = shape.to ? boxById.get(shape.to) : undefined;
 
   if (fromBox && toBox && shape.points.length < 2) {
-    const pStart = intersectBoundaryPoint(fromBox, toBox.cx, toBox.cy, 2);
-    const pEnd = intersectBoundaryPoint(toBox, fromBox.cx, fromBox.cy, shape.kind === 'arrow' ? 3 : 2);
+    const pStart = intersectBoundaryPoint(fromBox, toBox.cx, toBox.cy, 2, true);
+    const pEnd = intersectBoundaryPoint(toBox, fromBox.cx, fromBox.cy, shape.kind === 'arrow' ? 3 : 2, true);
     return [pStart, pEnd];
   }
 
   if (shape.points.length >= 2) {
     const pts = shape.points.slice();
     if (fromBox) {
-      pts[0] = intersectBoundaryPoint(fromBox, pts[1][0], pts[1][1], 2);
+      pts[0] = intersectBoundaryPoint(fromBox, pts[1][0], pts[1][1], 2, false);
     }
     if (toBox) {
       const prev = pts[pts.length - 2];
@@ -517,6 +578,7 @@ export function resolveConnectorPoints(
         prev[0],
         prev[1],
         shape.kind === 'arrow' ? 3 : 2,
+        false,
       );
     }
     return pts;
@@ -525,16 +587,636 @@ export function resolveConnectorPoints(
   if (fromBox && !toBox) {
     const endX = shape.x + shape.w;
     const endY = shape.y + shape.h;
-    return [intersectBoundaryPoint(fromBox, endX, endY, 2), [endX, endY]];
+    return [intersectBoundaryPoint(fromBox, endX, endY, 2, false), [endX, endY]];
   }
   if (!fromBox && toBox) {
-    return [[shape.x, shape.y], intersectBoundaryPoint(toBox, shape.x, shape.y, 3)];
+    return [[shape.x, shape.y], intersectBoundaryPoint(toBox, shape.x, shape.y, 3, false)];
   }
 
   return [
     [shape.x, shape.y],
     [shape.x + (shape.w || 80), shape.y + shape.h],
   ];
+}
+
+const STACK_PAD_X = 20;
+const STACK_PAD_Y = 20;
+const STACK_COL_GAP = 16;
+const STACK_TOP_ROW_GAP = 30;
+const STACK_TOP_LABELED_ROW_GAP = 50;
+const STACK_GROUP_INNER_GAP = 22;
+const STACK_GROUP_LABELED_GAP = 40;
+const STACK_GROUP_PAD_X = 14;
+const STACK_GROUP_PAD_BOTTOM = 14;
+
+type StackNodeItem =
+  | { kind: 'leaf'; entry: ParsedSketchShapeEntry }
+  | {
+      kind: 'group';
+      container: ParsedSketchShapeEntry;
+      children: StackNodeItem[];
+      columns: number;
+    };
+
+function isConnectorEntry(shape: NormalizedSketchShape): boolean {
+  if (shape.kind === 'arrow') return true;
+  if (shape.kind === 'line' || shape.kind === 'curve') {
+    return Boolean(shape.from || shape.to);
+  }
+  return false;
+}
+
+function measureLabelLines(label: string | undefined, availW: number, fontSize: number): string[] {
+  if (!label) return [];
+  const labelFontSize = Math.min(12, Math.max(10, fontSize - 1));
+  return wrapSketchText(label, Math.max(36, availW), labelFontSize);
+}
+
+function computeStackLeafSize(
+  entry: ParsedSketchShapeEntry,
+  slotW: number,
+): { w: number; h: number } {
+  const { shape, hasExplicitW, hasExplicitH } = entry;
+  if (shape.kind === 'line') {
+    return { w: slotW, h: 12 };
+  }
+  if (shape.kind === 'curve') {
+    const w = hasExplicitW ? Math.min(slotW, Math.max(80, shape.w)) : slotW;
+    return { w, h: hasExplicitH ? Math.max(36, shape.h) : 44 };
+  }
+  if (shape.kind === 'text') {
+    const w = hasExplicitW ? Math.min(slotW, Math.max(80, shape.w)) : slotW;
+    const textVal = shape.text ?? shape.label ?? '';
+    const lines = textVal ? wrapSketchText(textVal, w, shape.size) : [];
+    const lineH = Math.round(shape.size * 1.38);
+    const computedH = Math.max(shape.size * 1.4 + 4, lines.length * lineH + 6);
+    return {
+      w,
+      h: hasExplicitH ? Math.max(computedH, shape.h) : computedH,
+    };
+  }
+  if (shape.kind === 'ellipse') {
+    const w = hasExplicitW
+      ? Math.min(slotW, Math.max(120, shape.w))
+      : slotW > 340
+        ? Math.round(slotW * 0.76)
+        : slotW;
+    const padX = Math.max(14, w * 0.14);
+    const availTextW = Math.max(40, w - padX * 2);
+    const labelLines = measureLabelLines(shape.label, w * 0.68, shape.size);
+    const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+    const lineH = Math.round(shape.size * 1.38);
+    const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
+    const labelLineH = Math.round(labelFontSize * 1.35);
+    const topReserve = labelLines.length > 0 ? 16 + labelLines.length * labelLineH + 6 : 16;
+    const computedH = Math.max(62, topReserve + lines.length * lineH + 16);
+    return {
+      w,
+      h: hasExplicitH ? Math.max(computedH, shape.h) : computedH,
+    };
+  }
+  if (shape.kind === 'polygon') {
+    const w = hasExplicitW
+      ? Math.min(slotW, Math.max(120, shape.w))
+      : slotW > 340
+        ? Math.round(slotW * 0.68)
+        : slotW;
+    const availTextW = Math.max(40, w * 0.56);
+    const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+    const lineH = Math.round(shape.size * 1.38);
+    const computedH = Math.max(64, lines.length * lineH + 34);
+    return {
+      w,
+      h: hasExplicitH ? Math.max(computedH, shape.h) : computedH,
+    };
+  }
+  // rect
+  const w = hasExplicitW ? Math.min(slotW, Math.max(100, shape.w)) : slotW;
+  const padX = 12;
+  const availTextW = Math.max(40, w - padX * 2);
+  const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
+  const labelLineH = Math.round(labelFontSize * 1.35);
+  const labelLines = measureLabelLines(shape.label, w - 20, shape.size);
+  const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+  const lineH = Math.round(shape.size * 1.38);
+  const topReserve =
+    labelLines.length > 0
+      ? Math.max(28, 12 + labelLines.length * labelLineH + 6)
+      : 10;
+  const minBaseH = labelLines.length > 0 && lines.length === 0 ? 38 : 44;
+  const computedH = Math.max(minBaseH, topReserve + lines.length * lineH + 12);
+  return {
+    w,
+    h: hasExplicitH ? Math.max(computedH, shape.h) : computedH,
+  };
+}
+
+function collectNodeDescendantIds(item: StackNodeItem, acc: Set<string>): void {
+  if (item.kind === 'leaf') {
+    acc.add(item.entry.shape.id);
+    return;
+  }
+  acc.add(item.container.shape.id);
+  for (const child of item.children) {
+    collectNodeDescendantIds(child, acc);
+  }
+}
+
+function rowHasLabeledConnectorBetween(
+  rowA: StackNodeItem[],
+  rowB: StackNodeItem[],
+  labeledConnectors: readonly NormalizedSketchShape[],
+): boolean {
+  if (labeledConnectors.length === 0) return false;
+  const idsA = new Set<string>();
+  const idsB = new Set<string>();
+  for (const item of rowA) collectNodeDescendantIds(item, idsA);
+  for (const item of rowB) collectNodeDescendantIds(item, idsB);
+  return labeledConnectors.some(
+    (c) =>
+      c.from &&
+      c.to &&
+      ((idsA.has(c.from) && idsB.has(c.to)) || (idsB.has(c.from) && idsA.has(c.to))),
+  );
+}
+
+function partitionStackRows(items: StackNodeItem[], containerCols: number): StackNodeItem[][] {
+  const rows: StackNodeItem[][] = [];
+  let idx = 0;
+  while (idx < items.length) {
+    const cur = items[idx];
+    const isDivider = cur.kind === 'leaf' && cur.entry.shape.kind === 'line';
+    if (isDivider) {
+      rows.push([cur]);
+      idx += 1;
+      continue;
+    }
+    const curWantsTwo =
+      cur.kind === 'leaf'
+        ? cur.entry.shape.columns === 2 || (containerCols === 2 && cur.entry.shape.columns !== 1)
+        : containerCols === 2 && cur.container.shape.columns !== 1;
+
+    if (curWantsTwo && idx + 1 < items.length) {
+      const next = items[idx + 1];
+      const nextIsDivider = next.kind === 'leaf' && next.entry.shape.kind === 'line';
+      const nextWantsTwo =
+        !nextIsDivider &&
+        (next.kind === 'leaf'
+          ? next.entry.shape.columns === 2 || (containerCols === 2 && next.entry.shape.columns !== 1)
+          : containerCols === 2 && next.container.shape.columns !== 1);
+      if (nextWantsTwo) {
+        rows.push([cur, next]);
+        idx += 2;
+        continue;
+      }
+    }
+    rows.push([cur]);
+    idx += 1;
+  }
+  return rows;
+}
+
+function layoutStackContainer(
+  items: StackNodeItem[],
+  startX: number,
+  startY: number,
+  availW: number,
+  containerCols: number,
+  isTopLevel: boolean,
+  labeledConnectors: readonly NormalizedSketchShape[],
+  orderedOut: NormalizedSketchShape[],
+): number {
+  if (items.length === 0) return 0;
+  const rows = partitionStackRows(items, containerCols);
+  const baseGap = isTopLevel ? STACK_TOP_ROW_GAP : STACK_GROUP_INNER_GAP;
+  const labeledGap = isTopLevel ? STACK_TOP_LABELED_ROW_GAP : STACK_GROUP_LABELED_GAP;
+
+  let curY = startY;
+  for (let rIdx = 0; rIdx < rows.length; rIdx += 1) {
+    const row = rows[rIdx];
+    const isTwoCol = row.length === 2;
+    const slotW = isTwoCol ? Math.floor((availW - STACK_COL_GAP) / 2) : availW;
+
+    const placedItems: Array<{
+      item: StackNodeItem;
+      slotX: number;
+      w: number;
+      h: number;
+      emitted: NormalizedSketchShape[];
+    }> = [];
+
+    for (let cIdx = 0; cIdx < row.length; cIdx += 1) {
+      const item = row[cIdx];
+      const slotX = startX + (isTwoCol && cIdx === 1 ? slotW + STACK_COL_GAP : 0);
+
+      if (item.kind === 'leaf') {
+        const { w, h } = computeStackLeafSize(item.entry, slotW);
+        const shape = item.entry.shape;
+        const x =
+          shape.kind === 'ellipse' || shape.kind === 'polygon'
+            ? Number((slotX + (slotW - w) / 2).toFixed(2))
+            : slotX;
+        shape.x = x;
+        shape.y = curY;
+        shape.w = w;
+        shape.h = h;
+        if (shape.kind === 'line') {
+          shape.points = [
+            [slotX, curY + 6],
+            [slotX + slotW, curY + 6],
+          ];
+        } else if (shape.kind === 'curve' && shape.points.length < 2) {
+          shape.points = [
+            [slotX, curY + h * 0.7],
+            [slotX + w * 0.35, curY + h * 0.25],
+            [slotX + w * 0.7, curY + h * 0.75],
+            [slotX + w, curY + h * 0.3],
+          ];
+        } else if (shape.kind === 'polygon' && shape.points.length >= 3) {
+          // Clear stale explicit polygon points when dimensions were auto-computed without points
+        }
+        placedItems.push({ item, slotX, w, h, emitted: [shape] });
+      } else {
+        const container = item.container.shape;
+        if (!container.label && container.text) {
+          container.label = container.text;
+          container.text = undefined;
+        } else if (container.label && container.text) {
+          // Group containers render label in header; avoid colliding body text with children
+          container.text = undefined;
+        }
+        const labelFontSize = Math.min(12, Math.max(10, container.size - 1));
+        const labelLineH = Math.round(labelFontSize * 1.35);
+        const labelLines = measureLabelLines(container.label, slotW - 20, container.size);
+        const headerH =
+          labelLines.length > 0 ? Math.max(30, 12 + labelLines.length * labelLineH + 6) : 14;
+        const innerStartX = slotX + STACK_GROUP_PAD_X;
+        const innerW = Math.max(80, slotW - STACK_GROUP_PAD_X * 2);
+        const childOut: NormalizedSketchShape[] = [];
+        const childrenH = layoutStackContainer(
+          item.children,
+          innerStartX,
+          curY + headerH,
+          innerW,
+          item.columns,
+          false,
+          labeledConnectors,
+          childOut,
+        );
+        const totalGroupH = Math.max(
+          headerH + STACK_GROUP_PAD_BOTTOM + (childrenH > 0 ? childrenH : 28),
+          item.container.hasExplicitH ? container.h : 0,
+        );
+        container.x = slotX;
+        container.y = curY;
+        container.w = slotW;
+        container.h = totalGroupH;
+        placedItems.push({
+          item,
+          slotX,
+          w: slotW,
+          h: totalGroupH,
+          emitted: [container, ...childOut],
+        });
+      }
+    }
+
+    const rowH = Math.max(...placedItems.map((p) => p.h));
+    if (isTwoCol) {
+      for (const p of placedItems) {
+        if (p.item.kind === 'group') {
+          p.item.container.shape.h = rowH;
+        } else if (p.item.entry.shape.kind === 'rect') {
+          p.item.entry.shape.h = rowH;
+        } else if (
+          (p.item.entry.shape.kind === 'ellipse' || p.item.entry.shape.kind === 'polygon') &&
+          p.h < rowH
+        ) {
+          p.item.entry.shape.y = Number((curY + (rowH - p.h) / 2).toFixed(2));
+        }
+      }
+    }
+
+    for (const p of placedItems) {
+      for (const s of p.emitted) {
+        orderedOut.push(s);
+      }
+    }
+
+    curY += rowH;
+    if (rIdx < rows.length - 1) {
+      const hasLabeledLink = rowHasLabeledConnectorBetween(row, rows[rIdx + 1], labeledConnectors);
+      curY += hasLabeledLink ? labeledGap : baseGap;
+    }
+  }
+
+  return curY - startY;
+}
+
+function sampleCubicBezier(
+  p0: SketchPoint,
+  p1: SketchPoint,
+  p2: SketchPoint,
+  p3: SketchPoint,
+  steps = 8,
+): SketchPoint[] {
+  const pts: SketchPoint[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const u = 1 - t;
+    const x =
+      u * u * u * p0[0] +
+      3 * u * u * t * p1[0] +
+      3 * u * t * t * p2[0] +
+      t * t * t * p3[0];
+    const y =
+      u * u * u * p0[1] +
+      3 * u * u * t * p1[1] +
+      3 * u * t * t * p2[1] +
+      t * t * t * p3[1];
+    pts.push([Number(x.toFixed(2)), Number(y.toFixed(2))]);
+  }
+  return pts;
+}
+
+function routeStackConnector(
+  connector: NormalizedSketchShape,
+  boxById: ReadonlyMap<string, ShapeBox>,
+  groupIds: ReadonlySet<string>,
+  parentGroupOf: ReadonlyMap<string, string>,
+  canvasWidth: number,
+): void {
+  if (connector.points.length >= 2) return;
+  const fromBox = connector.from ? boxById.get(connector.from) : undefined;
+  const toBox = connector.to ? boxById.get(connector.to) : undefined;
+  if (!fromBox || !toBox) return;
+
+  const tipGap = connector.kind === 'arrow' ? 3 : 2;
+  const sameRow =
+    Math.abs(fromBox.cy - toBox.cy) <= Math.max(fromBox.h, toBox.h) * 0.45 &&
+    Math.abs(fromBox.cx - toBox.cx) > 20;
+
+  if (sameRow) {
+    if (fromBox.cx < toBox.cx) {
+      connector.points = [
+        [Number((fromBox.x + fromBox.w + 2).toFixed(2)), Number(fromBox.cy.toFixed(2))],
+        [Number((toBox.x - tipGap).toFixed(2)), Number(toBox.cy.toFixed(2))],
+      ];
+    } else {
+      connector.points = [
+        [Number((fromBox.x - 2).toFixed(2)), Number(fromBox.cy.toFixed(2))],
+        [Number((toBox.x + toBox.w + tipGap).toFixed(2)), Number(toBox.cy.toFixed(2))],
+      ];
+    }
+    return;
+  }
+
+  const isDownward = toBox.y >= fromBox.y + fromBox.h - 2;
+  if (isDownward) {
+    const bandTop = fromBox.y + fromBox.h;
+    const bandBottom = toBox.y;
+    const minX = Math.min(fromBox.cx, toBox.cx) - 12;
+    const maxX = Math.max(fromBox.cx, toBox.cx) + 12;
+    const fromAncestors = new Set<string>();
+    const toAncestors = new Set<string>();
+    let cur = parentGroupOf.get(fromBox.id);
+    while (cur && !fromAncestors.has(cur)) {
+      fromAncestors.add(cur);
+      cur = parentGroupOf.get(cur);
+    }
+    cur = parentGroupOf.get(toBox.id);
+    while (cur && !toAncestors.has(cur)) {
+      toAncestors.add(cur);
+      cur = parentGroupOf.get(cur);
+    }
+
+    let maxObstacleRight = Math.max(fromBox.x + fromBox.w, toBox.x + toBox.w);
+    let hasObstacle = false;
+    for (const [id, box] of boxById.entries()) {
+      if (id === fromBox.id || id === toBox.id) continue;
+      if (groupIds.has(id) && (fromAncestors.has(id) || toAncestors.has(id))) continue;
+      if (box.y + box.h > bandTop + 2 && box.y < bandBottom - 2) {
+        if (box.x + box.w >= minX && box.x <= maxX) {
+          hasObstacle = true;
+          if (box.x + box.w > maxObstacleRight) {
+            maxObstacleRight = box.x + box.w;
+          }
+        }
+      }
+    }
+
+    if (hasObstacle) {
+      const laneX = Number(Math.min(canvasWidth - 6, maxObstacleRight + 10).toFixed(2));
+      connector.points = [
+        [Number((fromBox.x + fromBox.w + 2).toFixed(2)), Number(fromBox.cy.toFixed(2))],
+        [laneX, Number(fromBox.cy.toFixed(2))],
+        [laneX, Number(toBox.cy.toFixed(2))],
+        [Number((toBox.x + toBox.w + tipGap).toFixed(2)), Number(toBox.cy.toFixed(2))],
+      ];
+      return;
+    }
+
+    const p0: SketchPoint = [Number(fromBox.cx.toFixed(2)), Number((fromBox.y + fromBox.h + 2).toFixed(2))];
+    const p3: SketchPoint = [Number(toBox.cx.toFixed(2)), Number((toBox.y - tipGap).toFixed(2))];
+    if (Math.abs(p0[0] - p3[0]) <= 2) {
+      connector.points = [p0, [p0[0], p3[1]]];
+    } else {
+      const midY = Number(((p0[1] + p3[1]) / 2).toFixed(2));
+      connector.points = sampleCubicBezier(p0, [p0[0], midY], [p3[0], midY], p3, 8);
+    }
+    return;
+  }
+
+  // Upward / feedback edge routed cleanly along the right channel
+  const laneX = Number(
+    Math.min(canvasWidth - 6, Math.max(fromBox.x + fromBox.w, toBox.x + toBox.w) + 10).toFixed(2),
+  );
+  connector.points = [
+    [Number((fromBox.x + fromBox.w + 2).toFixed(2)), Number(fromBox.cy.toFixed(2))],
+    [laneX, Number(fromBox.cy.toFixed(2))],
+    [laneX, Number(toBox.cy.toFixed(2))],
+    [Number((toBox.x + toBox.w + tipGap).toFixed(2)), Number(toBox.cy.toFixed(2))],
+  ];
+}
+
+/**
+ * Deterministic vertical auto-stack layout engine for `layout: "stack"` sketch boards.
+ * Automatically sizes shapes by wrapped CJK/Latin line count, wraps grouped items in
+ * bounding frames, supports 2-column comparison rows, and routes vertical connectors.
+ */
+function layoutStackSketch(
+  entries: ParsedSketchShapeEntry[],
+  canvasWidth: number,
+  topLevelCols: number,
+): { height: number; shapes: NormalizedSketchShape[] } {
+  if (entries.length === 0) {
+    return { height: MIN_SKETCH_HEIGHT, shapes: [] };
+  }
+
+  const contentEntries: ParsedSketchShapeEntry[] = [];
+  const connectorEntries: ParsedSketchShapeEntry[] = [];
+  for (const entry of entries) {
+    if (isConnectorEntry(entry.shape)) {
+      connectorEntries.push(entry);
+    } else {
+      contentEntries.push(entry);
+    }
+  }
+
+  const entryById = new Map<string, ParsedSketchShapeEntry>();
+  for (const entry of contentEntries) {
+    entryById.set(entry.shape.id, entry);
+  }
+
+  // Identify explicit group containers (rect shapes referenced via `group` by at least one child)
+  const referencedGroups = new Set<string>();
+  for (const entry of contentEntries) {
+    if (entry.shape.group && entry.shape.group !== entry.shape.id) {
+      referencedGroups.add(entry.shape.group);
+    }
+  }
+
+  const explicitGroupIds = new Set<string>();
+  for (const gid of referencedGroups) {
+    const candidate = entryById.get(gid);
+    if (candidate && candidate.shape.kind === 'rect') {
+      explicitGroupIds.add(gid);
+    }
+  }
+
+  const childrenByGroup = new Map<string, ParsedSketchShapeEntry[]>();
+  const syntheticGroupByKey = new Map<string, ParsedSketchShapeEntry>();
+  const parentGroupOf = new Map<string, string>();
+  let syntheticCounter = 0;
+
+  for (const entry of contentEntries) {
+    const rawGroup = entry.shape.group;
+    if (!rawGroup || rawGroup === entry.shape.id) continue;
+
+    if (explicitGroupIds.has(rawGroup)) {
+      const list = childrenByGroup.get(rawGroup) ?? [];
+      list.push(entry);
+      childrenByGroup.set(rawGroup, list);
+      parentGroupOf.set(entry.shape.id, rawGroup);
+    } else {
+      // Implicit group frame synthesized from semantic group label
+      let synth = syntheticGroupByKey.get(rawGroup);
+      if (!synth) {
+        syntheticCounter += 1;
+        synth = {
+          hasExplicitW: false,
+          hasExplicitH: false,
+          shape: {
+            id: `__stack-group-${syntheticCounter}`,
+            kind: 'rect',
+            x: 0,
+            y: 0,
+            w: 140,
+            h: 64,
+            points: [],
+            label: rawGroup,
+            size: 13,
+            align: 'center',
+            color: 'gray',
+            fill: false,
+            dashed: true,
+          },
+        };
+        syntheticGroupByKey.set(rawGroup, synth);
+      }
+      const synthId = synth.shape.id;
+      const list = childrenByGroup.get(synthId) ?? [];
+      list.push(entry);
+      childrenByGroup.set(synthId, list);
+      parentGroupOf.set(entry.shape.id, synthId);
+    }
+  }
+
+  const buildNodeTree = (
+    entry: ParsedSketchShapeEntry,
+    visited: Set<string>,
+  ): StackNodeItem => {
+    const id = entry.shape.id;
+    const rawChildren = childrenByGroup.get(id);
+    if (rawChildren && rawChildren.length > 0 && !visited.has(id)) {
+      visited.add(id);
+      const childNodes = rawChildren.map((ch) => buildNodeTree(ch, visited));
+      visited.delete(id);
+      return {
+        kind: 'group',
+        container: entry,
+        children: childNodes,
+        columns: entry.shape.columns ?? 1,
+      };
+    }
+    return { kind: 'leaf', entry };
+  };
+
+  const topItems: StackNodeItem[] = [];
+  const emittedSynthetic = new Set<string>();
+  const visitedTree = new Set<string>();
+
+  for (const entry of contentEntries) {
+    const rawGroup = entry.shape.group;
+    if (rawGroup && rawGroup !== entry.shape.id) {
+      if (explicitGroupIds.has(rawGroup)) {
+        // Rendered inside its explicit group container
+        continue;
+      }
+      const synth = syntheticGroupByKey.get(rawGroup);
+      if (synth) {
+        if (!emittedSynthetic.has(synth.shape.id)) {
+          emittedSynthetic.add(synth.shape.id);
+          topItems.push(buildNodeTree(synth, visitedTree));
+        }
+        continue;
+      }
+    }
+    topItems.push(buildNodeTree(entry, visitedTree));
+  }
+
+  const labeledConnectors = connectorEntries
+    .map((e) => e.shape)
+    .filter((s) => Boolean(s.label || s.text));
+
+  const innerW = Math.max(80, canvasWidth - STACK_PAD_X * 2);
+  const orderedOut: NormalizedSketchShape[] = [];
+  const contentH = layoutStackContainer(
+    topItems,
+    STACK_PAD_X,
+    STACK_PAD_Y,
+    innerW,
+    topLevelCols,
+    true,
+    labeledConnectors,
+    orderedOut,
+  );
+
+  const totalHeight = Math.max(
+    MIN_SKETCH_HEIGHT,
+    Math.min(MAX_SKETCH_DIM, Math.ceil(STACK_PAD_Y + contentH + STACK_PAD_Y)),
+  );
+
+  const boxById = new Map<string, ShapeBox>();
+  for (const s of orderedOut) {
+    if (!isConnectorEntry(s)) {
+      boxById.set(s.id, resolveShapeBox(s, canvasWidth));
+    }
+  }
+  const allGroupIds = new Set<string>([
+    ...explicitGroupIds,
+    ...Array.from(syntheticGroupByKey.values()).map((s) => s.shape.id),
+  ]);
+
+  for (const entry of connectorEntries) {
+    routeStackConnector(entry.shape, boxById, allGroupIds, parentGroupOf, canvasWidth);
+    orderedOut.push(entry.shape);
+  }
+
+  return {
+    height: totalHeight,
+    shapes: orderedOut,
+  };
 }
 
 export function roundedRectSvgPath(
@@ -588,6 +1270,8 @@ export interface SketchTextLayout {
 
 export interface SketchLabelLayout {
   text: string;
+  lines?: string[];
+  lineHeight?: number;
   x: number;
   y: number;
   fontSize: number;
@@ -616,6 +1300,7 @@ export interface SketchRenderScene {
   width: number;
   height: number;
   style: SketchStyle;
+  layout: SketchLayoutMode;
   title?: string;
   subtitle?: string;
   shapes: RenderedSketchShape[];
@@ -624,11 +1309,13 @@ export interface SketchRenderScene {
 function computeClosedShapeTextLayout(
   shape: NormalizedSketchShape,
   box: ShapeBox,
-  hasLabel: boolean,
+  labelLineCount: number,
+  labelLineHeight = 15,
 ): SketchTextLayout | null {
   if (!shape.text) return null;
   const padX = shape.kind === 'ellipse' ? Math.max(12, box.w * 0.14) : 12;
-  const topReserve = hasLabel ? 26 : 8;
+  const topReserve =
+    labelLineCount > 0 ? 26 + Math.max(0, labelLineCount - 1) * labelLineHeight : 8;
   const bottomReserve = 8;
   const availW = Math.max(24, box.w - padX * 2);
   const fontSize = shape.size;
@@ -759,17 +1446,25 @@ export function buildSketchRenderScene(
       }
       if (shape.label) {
         const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
+        const labelLineHeight = Math.round(labelFontSize * 1.35);
         const wrappedLabel = wrapSketchText(shape.label, Math.max(36, box.w - 20), labelFontSize);
         if (wrappedLabel.length > 0) {
           labelLayout = {
-            text: wrappedLabel[0],
+            text: normalized.layout === 'stack' ? wrappedLabel.join(' ') : wrappedLabel[0],
+            lines: normalized.layout === 'stack' ? wrappedLabel : [wrappedLabel[0]],
+            lineHeight: labelLineHeight,
             x: Number((box.x + 10).toFixed(2)),
             y: Number((box.y + 17).toFixed(2)),
             fontSize: labelFontSize,
           };
         }
       }
-      textLayout = computeClosedShapeTextLayout(shape, box, Boolean(labelLayout));
+      textLayout = computeClosedShapeTextLayout(
+        shape,
+        box,
+        labelLayout?.lines?.length ?? (labelLayout ? 1 : 0),
+        labelLayout?.lineHeight,
+      );
     } else if (shape.kind === 'ellipse') {
       const box = boxById.get(shape.id) ?? resolveShapeBox(shape, normalized.width);
       const drawable = gen.ellipse(box.cx, box.cy, box.w, box.h, options);
@@ -779,14 +1474,28 @@ export function buildSketchRenderScene(
       }
       if (shape.label) {
         const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
-        labelLayout = {
-          text: shape.label,
-          x: Number(box.cx.toFixed(2)),
-          y: Number((box.y + 16).toFixed(2)),
-          fontSize: labelFontSize,
-        };
+        const labelLineHeight = Math.round(labelFontSize * 1.35);
+        const wrappedLabel =
+          normalized.layout === 'stack'
+            ? wrapSketchText(shape.label, Math.max(40, box.w * 0.68), labelFontSize)
+            : [shape.label];
+        if (wrappedLabel.length > 0) {
+          labelLayout = {
+            text: wrappedLabel.join(' '),
+            lines: wrappedLabel,
+            lineHeight: labelLineHeight,
+            x: Number(box.cx.toFixed(2)),
+            y: Number((box.y + 16).toFixed(2)),
+            fontSize: labelFontSize,
+          };
+        }
       }
-      textLayout = computeClosedShapeTextLayout(shape, box, Boolean(labelLayout));
+      textLayout = computeClosedShapeTextLayout(
+        shape,
+        box,
+        labelLayout?.lines?.length ?? (labelLayout ? 1 : 0),
+        labelLayout?.lineHeight,
+      );
     } else if (shape.kind === 'polygon') {
       const box = boxById.get(shape.id) ?? resolveShapeBox(shape, normalized.width);
       const polyPts: SketchPoint[] =
@@ -803,7 +1512,7 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      textLayout = computeClosedShapeTextLayout(shape, box, false);
+      textLayout = computeClosedShapeTextLayout(shape, box, 0);
     } else if (shape.kind === 'curve') {
       const curvePts: SketchPoint[] =
         shape.points.length >= 2
@@ -864,6 +1573,7 @@ export function buildSketchRenderScene(
     width: normalized.width,
     height: normalized.height,
     style: effectiveStyle,
+    layout: normalized.layout,
     title: normalized.title,
     subtitle: normalized.subtitle,
     shapes: rendered,

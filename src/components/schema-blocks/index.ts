@@ -9,6 +9,7 @@ export {
   hashSketchSeed,
   normalizeSketchBlock,
   normalizeSketchColor,
+  normalizeSketchLayout,
   wrapSketchText,
 } from './sketchLayout';
 export type {
