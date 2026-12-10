@@ -721,6 +721,9 @@ impl McpServer {
 
         let mut merged: HashMap<String, MergedAcpSession> = HashMap::new();
         for rec in store.list_acp_sessions_with_timeline_limit(None, 0)? {
+            if widget_pkg::is_acp_observer_session_id(&rec.session_id) {
+                continue;
+            }
             let is_drawer = rec.session_id == crate::acp::ACP_DRAWER_SESSION_ID;
             merged.insert(
                 rec.session_id.clone(),
@@ -745,6 +748,9 @@ impl McpServer {
         }
 
         for live in self.bus.acp_state().list_live_sessions() {
+            if widget_pkg::is_acp_observer_session_id(&live.session_id) {
+                continue;
+            }
             match merged.get_mut(&live.session_id) {
                 Some(entry) => {
                     entry.canvas_id = live.canvas_id;

@@ -13,6 +13,7 @@ import {
   ACP_DRAWER_SESSION_ID,
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
+  isAcpObserverSessionId,
   markAcpSessionRead,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
@@ -383,14 +384,24 @@ export function useAcpSessions({
   });
 
   const visibleSessions = useMemo(
-    () => sessions.filter((s) => s.visible && s.archivedAt == null && s.canvasId === activeCanvasId),
+    () =>
+      sessions.filter(
+        (s) =>
+          s.visible &&
+          s.archivedAt == null &&
+          s.canvasId === activeCanvasId &&
+          !isAcpObserverSessionId(s.sessionId),
+      ),
     [sessions, activeCanvasId],
   );
 
   const archivedSessions = useMemo(
     () =>
       sessions
-        .filter((s) => !s.visible || s.archivedAt != null)
+        .filter(
+          (s) =>
+            (!s.visible || s.archivedAt != null) && !isAcpObserverSessionId(s.sessionId),
+        )
         .sort((a, b) => (b.archivedAt ?? b.updatedAt) - (a.archivedAt ?? a.updatedAt)),
     [sessions],
   );
@@ -431,6 +442,7 @@ export function useAcpSessions({
     setSessionThoughtLevel: turnActions.setSessionThoughtLevel,
     setSessionPermissionMode: turnActions.setSessionPermissionMode,
     setSessionAutoDeliverArtifacts: turnActions.setSessionAutoDeliverArtifacts,
+    setSessionObserverPaused: turnActions.setSessionObserverPaused,
     updateSessionConfig: sessionActions.updateSessionConfig,
     resetSession: sessionActions.resetSession,
     disconnectSession: sessionActions.disconnectSession,

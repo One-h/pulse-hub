@@ -154,6 +154,7 @@ export interface AcpSessionCardRecord {
   thoughtLevelSwitchSupported?: boolean;
   permissionMode?: AcpPermissionMode;
   autoDeliverArtifacts?: boolean;
+  observerPaused?: boolean;
   promptCapabilities?: AcpPromptCapabilities | null;
   timeline?: AcpTimelineItem[];
   totalTimelineCount?: number | null;

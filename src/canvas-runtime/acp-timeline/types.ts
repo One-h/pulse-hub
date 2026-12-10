@@ -17,6 +17,14 @@ import { ACP_DRAWER_SESSION_ID } from '../cardGeometry';
 
 export { ACP_DRAWER_SESSION_ID };
 
+export const ACP_OBSERVER_SESSION_PREFIX = 'acp-observer-';
+
+export function isAcpObserverSessionId(sessionId: string | null | undefined): boolean {
+  return typeof sessionId === 'string' && sessionId.trim().startsWith(ACP_OBSERVER_SESSION_PREFIX);
+}
+
+export type AcpObserverRuntimeStatus = 'idle' | 'observing' | 'updating' | 'paused' | 'error';
+
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACP_CARD_HEIGHT = 440;
 export const ACP_TIMELINE_PAGE_LIMIT = 80;
@@ -175,6 +183,17 @@ export type AcpStreamEventPayload = {
       modeId?: string;
       promptCapabilities?: AcpPromptCapabilities | null;
       autoDeliverArtifacts?: boolean;
+      observerPaused?: boolean;
+    }
+  | {
+      kind: 'observerStatusChanged';
+      status: AcpObserverRuntimeStatus;
+      paused?: boolean;
+      updateCount?: number | null;
+      lastObservedSeq?: number | null;
+      engine?: string | null;
+      model?: string | null;
+      message?: string | null;
     }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }
@@ -234,6 +253,12 @@ export interface AcpSessionRuntimeState {
   status: AcpSessionStatus;
   lastError: string | null;
   hasUnreadReply?: boolean;
+  observerStatus?: AcpObserverRuntimeStatus;
+  observerUpdateCount?: number;
+  observerLastObservedSeq?: number;
+  observerEngine?: string | null;
+  observerModel?: string | null;
+  observerLastError?: string | null;
   items: AcpTimelineItem[];
   queuedPrompts: string[];
   queuedPromptSources?: Array<AcpDispatchSource | null>;

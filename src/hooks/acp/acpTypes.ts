@@ -61,6 +61,7 @@ export interface UpdateAcpSessionConfigPatch {
   engine?: string;
   cwd?: string;
   autoDeliverArtifacts?: boolean;
+  observerPaused?: boolean;
 }
 
 export interface UseAcpSessionsParams {
@@ -116,6 +117,7 @@ export interface UseAcpSessionsResult {
   setSessionThoughtLevel: (sessionId: string, thoughtLevel: string) => Promise<void>;
   setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
   setSessionAutoDeliverArtifacts: (sessionId: string, enabled: boolean) => Promise<void>;
+  setSessionObserverPaused: (sessionId: string, paused: boolean) => Promise<void>;
   updateSessionConfig: (
     sessionId: string,
     patch: UpdateAcpSessionConfigPatch,
@@ -169,6 +171,7 @@ export type AcpRecordPatch = Partial<
     | 'thoughtLevelSwitchSupported'
     | 'permissionMode'
     | 'autoDeliverArtifacts'
+    | 'observerPaused'
     | 'promptCapabilities'
     | 'archived'
     | 'remoteSessionId'

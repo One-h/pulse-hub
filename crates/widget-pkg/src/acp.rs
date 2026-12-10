@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
 pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 440;
+pub const ACP_OBSERVER_SESSION_PREFIX: &str = "acp-observer-";
+
+pub fn is_acp_observer_session_id(session_id: &str) -> bool {
+    session_id.trim().starts_with(ACP_OBSERVER_SESSION_PREFIX)
+}
 pub const DEFAULT_ACP_TIMELINE_WINDOW_LIMIT: usize = 80;
 pub const MAX_ACP_TIMELINE_PAGE_LIMIT: usize = 200;
 pub const MAX_RECENT_ACP_CWDS: usize = 15;
@@ -444,6 +449,8 @@ pub struct AcpSessionCardRecord {
     pub permission_mode: AcpPermissionMode,
     #[serde(default)]
     pub auto_deliver_artifacts: bool,
+    #[serde(default)]
+    pub observer_paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_capabilities: Option<AcpPromptCapabilities>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

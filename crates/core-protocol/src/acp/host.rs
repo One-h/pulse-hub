@@ -1,7 +1,8 @@
 use super::attachments::parse_prompt_capabilities;
 use super::permissions::{
-    is_readonly_safe_tool, parse_permission_options, permission_mode_for_acp_mode_id,
-    write_permission_outcome, PendingPermissionEntry, PendingPermissionMap,
+    is_observer_safe_tool, is_readonly_safe_tool, parse_permission_options,
+    permission_mode_for_acp_mode_id, write_permission_outcome, PendingPermissionEntry,
+    PendingPermissionMap,
 };
 use super::protocol::{
     extract_model_from_value, extract_session_title_from_value, format_tool_detail,
@@ -81,6 +82,7 @@ pub(super) struct SessionRoute {
     pub(super) pending_permissions: PendingPermissionMap,
     pub(super) permission_mode: Arc<StdMutex<AcpPermissionMode>>,
     pub(super) session_auto_allow: Arc<AtomicBool>,
+    pub(super) observer_zero_write: Arc<AtomicBool>,
     pub(super) suppress_replay_updates: Arc<AtomicBool>,
     pub(super) capabilities: Arc<StdMutex<AcpSessionCapabilitiesSnapshot>>,
     pub(super) model: Arc<StdMutex<Option<String>>>,
@@ -107,6 +109,7 @@ impl SessionRoute {
             session_auto_allow: Arc::new(AtomicBool::new(
                 initial_mode == AcpPermissionMode::AutoSession,
             )),
+            observer_zero_write: Arc::new(AtomicBool::new(false)),
             suppress_replay_updates: Arc::new(AtomicBool::new(false)),
             capabilities: Arc::new(StdMutex::new(caps)),
             model: Arc::new(StdMutex::new(initial_model)),
@@ -880,6 +883,31 @@ async fn handle_permission_request(
         .map(|g| *g)
         .unwrap_or(AcpPermissionMode::Ask);
 
+    if route.observer_zero_write.load(Ordering::SeqCst) {
+        if is_observer_safe_tool(&title, kind.as_deref(), raw_input.as_ref()) {
+            write_permission_outcome(
+                stdin,
+                req_id,
+                &perm_options,
+                AcpPermissionDecision::AllowOnce,
+            )
+            .await;
+            route.send_event(AcpEvent::PermissionApproved { title });
+        } else {
+            write_permission_outcome(stdin, req_id, &perm_options, AcpPermissionDecision::Reject)
+                .await;
+            route.send_event(AcpEvent::PermissionResolved {
+                request_id: format!(
+                    "observer-reject-{}",
+                    &Uuid::new_v4().simple().to_string()[..8]
+                ),
+                decision: AcpPermissionDecision::Reject,
+                title,
+            });
+        }
+        return;
+    }
+
     if current_mode == AcpPermissionMode::ReadOnly {
         if is_readonly_safe_tool(&title, kind.as_deref(), raw_input.as_ref()) {
             write_permission_outcome(
@@ -1168,6 +1196,7 @@ fn handle_session_update(route: &Arc<SessionRoute>, update: &Value) {
                     mode_id: emit_mode_id,
                     prompt_capabilities: None,
                     auto_deliver_artifacts: None,
+                    observer_paused: None,
                 });
             }
         }

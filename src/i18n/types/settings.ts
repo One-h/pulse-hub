@@ -161,6 +161,37 @@ export interface SettingsLocaleMessages {
       'ask' | 'auto_allow' | 'plan',
       { label: string; desc: string; title: string }
     >;
+    canvasObserver: {
+      title: string;
+      titleDev: string;
+      onPill: string;
+      offPill: string;
+      desc: string;
+      tip: string;
+      devTip: string;
+      toggleAria: string;
+      engineLabel: string;
+      engineAutoOption: string;
+      engineSelectAria: string;
+      modelLabel: string;
+      modelAutoOption: string;
+      modelSelectAria: string;
+      modelCustomPlaceholder: string;
+      modelCustomInputAria: string;
+      detectModelsBtn: string;
+      detectingModelsBtn: string;
+      detectModelsDesktopOnly: string;
+      detectModelsFailedSummary: string;
+      thoughtLevelLabel: string;
+      thoughtLevelAutoOption: string;
+      thoughtLevelSelectAria: string;
+      thresholdsSummary: string;
+      minToolCallsLabel: string;
+      minDurationSecLabel: string;
+      throttleSecLabel: string;
+      maxUpdatesPerTurnLabel: string;
+      devDiagnosticsTitle: string;
+    };
   };
   extensionsTab: {
     importTitle: string;

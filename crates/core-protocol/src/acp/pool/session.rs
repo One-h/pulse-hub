@@ -79,6 +79,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) interactive_permissions: StdMutex<bool>,
     pub(super) permission_mode: StdMutex<AcpPermissionMode>,
     pub(super) auto_deliver_artifacts: AtomicBool,
+    pub(super) observer_paused: AtomicBool,
     pub(super) model_id: StdMutex<Option<String>>,
     pub(super) available_models: StdMutex<Vec<AcpModelOption>>,
     pub(super) model_switch_supported: StdMutex<Option<bool>>,
@@ -138,6 +139,7 @@ impl ManagedAcpSession {
             interactive_permissions: rec.permission_mode != AcpPermissionMode::AutoSession,
             permission_mode: rec.permission_mode,
             auto_deliver_artifacts: rec.auto_deliver_artifacts,
+            observer_paused: rec.observer_paused,
             model_id: rec.model_id.or(rec.model),
             available_models: rec.available_models,
             model_switch_supported: Some(rec.model_switch_supported),
@@ -197,6 +199,7 @@ impl ManagedAcpSession {
             )),
             permission_mode: StdMutex::new(initial_perm_mode),
             auto_deliver_artifacts: AtomicBool::new(spec.auto_deliver_artifacts),
+            observer_paused: AtomicBool::new(spec.observer_paused),
             model_id: StdMutex::new(spec.model_id),
             available_models: StdMutex::new(spec.available_models),
             model_switch_supported: StdMutex::new(spec.model_switch_supported),
@@ -326,6 +329,16 @@ impl ManagedAcpSession {
     pub(super) fn set_auto_deliver_artifacts(&self, enabled: bool) {
         self.auto_deliver_artifacts
             .store(enabled, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(super) fn current_observer_paused(&self) -> bool {
+        self.observer_paused
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn set_observer_paused(&self, paused: bool) {
+        self.observer_paused
+            .store(paused, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub(super) fn snapshot_last_sent_auto_deliver_artifacts(&self) -> Option<bool> {
@@ -655,6 +668,7 @@ impl ManagedAcpSession {
             }
         }
         self.set_auto_deliver_artifacts(spec.auto_deliver_artifacts);
+        self.set_observer_paused(spec.observer_paused);
         if spec.remote_session_id.is_some() {
             if let Ok(mut g) = self.remote_session_id.lock() {
                 *g = spec.remote_session_id.clone();
@@ -694,6 +708,7 @@ impl ManagedAcpSession {
             thought_level_switch_supported,
             permission_mode: self.current_permission_mode(),
             auto_deliver_artifacts: self.current_auto_deliver_artifacts(),
+            observer_paused: self.current_observer_paused(),
             remote_session_id: self.current_remote_session_id(),
             prompt_capabilities: self.current_prompt_capabilities(),
         }

@@ -182,7 +182,10 @@ pub fn auto_layout_canvas(
         .store()
         .list_acp_sessions(Some(cid))
         .map_err(|e| e.to_string())?;
-    acp_sessions.retain(|s| s.session_id != core_protocol::ACP_DRAWER_SESSION_ID);
+    acp_sessions.retain(|s| {
+        s.session_id != core_protocol::ACP_DRAWER_SESSION_ID
+            && !widget_pkg::is_acp_observer_session_id(&s.session_id)
+    });
     let widgets = if cid == DEFAULT_CANVAS_ID {
         all_widgets
     } else {
@@ -969,7 +972,8 @@ pub async fn start_widget_ai_action(
                     | AcpEvent::ModelUpdated { .. }
                     | AcpEvent::TitleUpdated { .. }
                     | AcpEvent::StatusChanged { .. }
-                    | AcpEvent::QueueUpdated { .. } => continue,
+                    | AcpEvent::QueueUpdated { .. }
+                    | AcpEvent::ObserverStatusChanged { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);
             }

@@ -106,6 +106,7 @@ async fn mcp_acp_spawn_uses_440_default_height_and_preserves_persisted_legacy_ca
             thought_level_switch_supported: false,
             permission_mode: AcpPermissionMode::Ask,
             auto_deliver_artifacts: false,
+            observer_paused: false,
             prompt_capabilities: None,
             timeline: vec![],
             total_timeline_count: None,

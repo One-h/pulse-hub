@@ -1,5 +1,6 @@
 import type {
   AcpPermissionMode,
+  CanvasObserverSettings,
   DefaultAcpPermissionMode,
   DesktopSettings,
   EdgeDirection,
@@ -45,6 +46,57 @@ export interface HotkeyPreset {
 export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
 export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
 export const DEFAULT_ACP_PERMISSION_MODE: DefaultAcpPermissionMode = 'ask';
+
+export const DEFAULT_CANVAS_OBSERVER_SETTINGS: CanvasObserverSettings = {
+  enabled: false,
+  engine: null,
+  model: null,
+  thoughtLevel: null,
+  minToolCalls: 3,
+  minDurationSec: 15,
+  throttleSec: 15,
+  maxUpdatesPerTurn: 8,
+};
+
+function clampInt(raw: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+function cleanOptionalString(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function normalizeCanvasObserverSettings(
+  raw?: Partial<CanvasObserverSettings> | null,
+): CanvasObserverSettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_CANVAS_OBSERVER_SETTINGS };
+  }
+  return {
+    enabled: Boolean(raw.enabled),
+    engine: cleanOptionalString(raw.engine),
+    model: cleanOptionalString(raw.model),
+    thoughtLevel: cleanOptionalString(raw.thoughtLevel),
+    minToolCalls: clampInt(raw.minToolCalls, DEFAULT_CANVAS_OBSERVER_SETTINGS.minToolCalls, 1, 20),
+    minDurationSec: clampInt(
+      raw.minDurationSec,
+      DEFAULT_CANVAS_OBSERVER_SETTINGS.minDurationSec,
+      1,
+      300,
+    ),
+    throttleSec: clampInt(raw.throttleSec, DEFAULT_CANVAS_OBSERVER_SETTINGS.throttleSec, 1, 300),
+    maxUpdatesPerTurn: clampInt(
+      raw.maxUpdatesPerTurn,
+      DEFAULT_CANVAS_OBSERVER_SETTINGS.maxUpdatesPerTurn,
+      1,
+      30,
+    ),
+  };
+}
 
 export function normalizeDefaultAcpPermissionMode(raw: unknown): DefaultAcpPermissionMode {
   if (typeof raw !== 'string') return DEFAULT_ACP_PERMISSION_MODE;
@@ -207,6 +259,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   defaultAcpPermissionMode: DEFAULT_ACP_PERMISSION_MODE,
   autoDeliverCanvasArtifacts: false,
   autoResumeAcpSessionsOnRestart: true,
+  canvasObserver: { ...DEFAULT_CANVAS_OBSERVER_SETTINGS },
   checkUpdatesOnStartup: true,
   skippedUpdateVersion: null,
 };
@@ -348,6 +401,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.autoResumeAcpSessionsOnRestart === 'boolean'
             ? parsed.autoResumeAcpSessionsOnRestart
             : true,
+        canvasObserver: normalizeCanvasObserverSettings(parsed.canvasObserver),
         checkUpdatesOnStartup:
           typeof parsed.checkUpdatesOnStartup === 'boolean'
             ? parsed.checkUpdatesOnStartup
@@ -365,6 +419,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
   }
   return {
     ...DEFAULT_DESKTOP_SETTINGS,
+    canvasObserver: { ...DEFAULT_CANVAS_OBSERVER_SETTINGS },
     edgeSummon: createDefaultEdgeSummonConfig(),
   };
 }

@@ -10,6 +10,7 @@ import {
 import { useDeveloperMode } from '../../theme/developerMode';
 import '../../styles/agent-default-cwd.css';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { CanvasObserverSection } from './CanvasObserverSection';
 import { clearDefaultCwd, pickAndApplyDefaultCwd } from './defaultCwdPicker';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
@@ -261,6 +262,16 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
           />
         </label>
       </div>
+
+      <CanvasObserverSection
+        desktopSettings={desktopSettings}
+        agents={agents}
+        agentPref={agentPref}
+        savingDesktop={savingDesktop}
+        isDevMode={isDevMode}
+        onUpdateDesktopSettings={onUpdateDesktopSettings}
+        onNotify={onNotify}
+      />
 
       <div className="settings-section-box" data-testid="max-concurrent-acp-sessions-setting">
         <div

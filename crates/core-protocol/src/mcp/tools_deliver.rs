@@ -769,14 +769,30 @@ impl McpServer {
             .and_then(|pkg| pkg.manifest.artifact.as_ref())
             .map_or(1, |meta| meta.version.saturating_add(1));
 
-        let source_session_id = explicit_source_session_id
-            .or_else(|| {
-                existing_widget
-                    .as_ref()
-                    .and_then(|pkg| pkg.manifest.artifact.as_ref())
-                    .and_then(|meta| meta.source_session_id.clone())
-            })
-            .or_else(|| caller.map(|c| c.session_id.clone()));
+        let source_session_id = if caller.is_some_and(|c| c.is_observer) {
+            let target_sid = caller.map(|c| c.session_id.clone());
+            if let Some(existing_owner) = existing_widget
+                .as_ref()
+                .and_then(|pkg| pkg.manifest.artifact.as_ref())
+                .and_then(|meta| meta.source_session_id.as_deref())
+            {
+                if target_sid.as_deref() != Some(existing_owner) {
+                    return Err(McpError::ObserverToolForbidden(format!(
+                        "canvas_deliver: artifact '{raw_artifact_id}' belongs to another session"
+                    )));
+                }
+            }
+            target_sid
+        } else {
+            explicit_source_session_id
+                .or_else(|| {
+                    existing_widget
+                        .as_ref()
+                        .and_then(|pkg| pkg.manifest.artifact.as_ref())
+                        .and_then(|meta| meta.source_session_id.clone())
+                })
+                .or_else(|| caller.map(|c| c.session_id.clone()))
+        };
 
         let target_canvas = if let Some(ref cid) = explicit_canvas_id {
             self.resolve_target_canvas(Some(cid))?

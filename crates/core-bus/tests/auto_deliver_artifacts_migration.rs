@@ -129,6 +129,7 @@ fn sqlite_migrates_legacy_acp_sessions_table_and_persists_auto_deliver_artifacts
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: true,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: Vec::new(),
         total_timeline_count: None,
@@ -164,6 +165,16 @@ fn sqlite_migrates_legacy_acp_sessions_table_and_persists_auto_deliver_artifacts
         .expect("read disabled")
         .expect("exists");
     assert!(!disabled.auto_deliver_artifacts);
+
+    assert!(!disabled.observer_paused);
+    assert!(store2
+        .update_acp_session_observer_paused("fresh-auto-2", true, 310)
+        .expect("pause observer"));
+    let paused = store2
+        .get_acp_session("fresh-auto-2")
+        .expect("read paused")
+        .expect("exists");
+    assert!(paused.observer_paused);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

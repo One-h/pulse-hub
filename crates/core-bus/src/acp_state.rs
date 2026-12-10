@@ -20,6 +20,7 @@ pub struct AcpLiveSessionMeta {
     pub model: Option<String>,
     pub permission_mode: AcpPermissionMode,
     pub auto_deliver_artifacts: bool,
+    pub observer_paused: bool,
     pub cwd: String,
     pub remote_session_id: Option<String>,
     pub status: AcpSessionStatus,
@@ -95,6 +96,7 @@ impl AcpLiveStore {
                     existing.is_drawer = meta.is_drawer;
                     existing.permission_mode = meta.permission_mode;
                     existing.auto_deliver_artifacts = meta.auto_deliver_artifacts;
+                    existing.observer_paused = meta.observer_paused;
                     if meta.remote_session_id.is_some() {
                         existing.remote_session_id = meta.remote_session_id;
                     }
@@ -181,6 +183,18 @@ impl AcpLiveStore {
             auto_deliver_artifacts,
             updated_at,
         );
+    }
+
+    pub fn set_observer_paused(&self, session_id: &str, observer_paused: bool, updated_at: i64) {
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.observer_paused = observer_paused;
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ =
+            self.store
+                .update_acp_session_observer_paused(session_id, observer_paused, updated_at);
     }
 
     pub fn update_title(&self, session_id: &str, title: &str, updated_at: i64) {
@@ -865,6 +879,31 @@ impl AcpLiveStore {
         self.store.list_acp_timeline_entries(session_id)
     }
 
+    /// Return timeline entries with `seq >= min_seq` from the live in-memory tail when cached
+    /// (falling back to SQLite when not yet loaded), preserving in-flight streaming tail updates
+    /// without forcing a SQLite write on every incremental observer check.
+    pub fn get_live_timeline_since(
+        &self,
+        session_id: &str,
+        min_seq: u64,
+    ) -> Result<Vec<AcpTimelineEntry>, BusError> {
+        if let Ok(guard) = self.inner.read() {
+            if let Some(entries) = guard.timelines.get(session_id) {
+                let first_seq = entries.first().map(|e| e.seq).unwrap_or(u64::MAX);
+                if min_seq >= first_seq || entries.len() < MAX_LIVE_TIMELINE_CACHE_LEN {
+                    return Ok(entries
+                        .iter()
+                        .filter(|e| e.seq >= min_seq)
+                        .cloned()
+                        .collect());
+                }
+            }
+        }
+        self.flush_session(session_id);
+        let all = self.store.list_acp_timeline_entries(session_id)?;
+        Ok(all.into_iter().filter(|e| e.seq >= min_seq).collect())
+    }
+
     pub fn get_timeline_page(
         &self,
         session_id: &str,
@@ -990,6 +1029,7 @@ mod tests {
                 thought_level_switch_supported: false,
                 permission_mode: AcpPermissionMode::Ask,
                 auto_deliver_artifacts: false,
+                observer_paused: false,
                 prompt_capabilities: None,
                 timeline: vec![],
                 total_timeline_count: None,
@@ -1010,6 +1050,7 @@ mod tests {
             model: None,
             permission_mode: AcpPermissionMode::Ask,
             auto_deliver_artifacts: false,
+            observer_paused: false,
             cwd: "/tmp/repo".into(),
             remote_session_id: None,
             status: AcpSessionStatus::Running,

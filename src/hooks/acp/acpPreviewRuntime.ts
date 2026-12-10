@@ -16,6 +16,7 @@ import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getPreviewEngineModelPreset,
+  isAcpObserverSessionId,
   normalizeAcpEngineId,
   promoteQueuedPromptAt,
   type AcpSessionRuntimeState,
@@ -38,7 +39,11 @@ export function loadPreviewSessions(): AcpSessionCardRecord[] {
     const raw = window.localStorage.getItem(PREVIEW_ACP_SESSIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as AcpSessionCardRecord[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed as AcpSessionCardRecord[]).filter(
+          (rec) => !isAcpObserverSessionId(rec?.sessionId),
+        )
+      : [];
   } catch {
     return [];
   }
@@ -93,6 +98,7 @@ export function buildDefaultPreviewDrawerRecord(
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode,
     autoDeliverArtifacts,
+    observerPaused: false,
     promptCapabilities: getPreviewDefaultPromptCapabilities(effectiveEngine),
     timeline: [],
     archivedAt: null,
@@ -141,6 +147,7 @@ export function loadPreviewDrawerSession(
             typeof parsed.autoDeliverArtifacts === 'boolean'
               ? parsed.autoDeliverArtifacts
               : fallbackAutoDeliverArtifacts,
+          observerPaused: Boolean(parsed.observerPaused),
           promptCapabilities:
             parsed.promptCapabilities !== undefined
               ? parsed.promptCapabilities
@@ -220,6 +227,7 @@ export function hydratePreviewSessionDefaults(
         rec.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
       permissionMode: rec.permissionMode ?? 'ask',
       autoDeliverArtifacts: Boolean(rec.autoDeliverArtifacts),
+      observerPaused: Boolean(rec.observerPaused),
       promptCapabilities:
         rec.promptCapabilities !== undefined
           ? rec.promptCapabilities
@@ -313,6 +321,7 @@ export function buildPreviewSessionCardRecord(params: {
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode: params.initialPermissionMode,
     autoDeliverArtifacts: Boolean(params.initialAutoDeliverArtifacts),
+    observerPaused: false,
     promptCapabilities: getPreviewDefaultPromptCapabilities(params.effectiveEngine),
     timeline: [],
     archivedAt: null,

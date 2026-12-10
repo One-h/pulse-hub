@@ -61,6 +61,30 @@ pub fn build_default_acp_context_prompt_for_locale(
     )
 }
 
+/// Build localized auto-deliver guidance; when `observer_active` is true, keep guidance
+/// lightweight so the main session stays focused while the sidecar visual observer renders
+/// live progress artifacts.
+pub fn build_auto_deliver_artifacts_guidance_with_observer_for_locale(
+    session_id: &str,
+    locale: ResolvedLocale,
+    observer_active: bool,
+) -> String {
+    if !observer_active {
+        return build_auto_deliver_artifacts_guidance_for_locale(session_id, locale);
+    }
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，后台实时伴随绘图已启用）。\n\
+             职责分工：执行过程中的实时图谱与进度简报由伴随助手自动绘制，请专注推进核心任务，仅在需要交付最终正式报告、PR 卡、交互原型或待审批监控卡时调用 canvas_deliver。"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; live sidecar companion active).\n\
+             Role split: the background companion automatically visualizes ongoing progress graphs/briefs; focus on executing the core task and only call canvas_deliver for final formal deliverables, PR cards, prototypes, or live monitor proposals."
+        ),
+    }
+}
+
 /// Concise, positive scenario-routing canvas artifact guidance injected when
 /// `autoDeliverArtifacts == true` (defaults to `en-US` for backward-compatible callers).
 pub fn build_auto_deliver_artifacts_guidance(session_id: &str) -> String {
@@ -168,6 +192,26 @@ pub fn build_acp_context_prompt_with_options_for_locale(
     auto_deliver_artifacts: bool,
     locale: ResolvedLocale,
 ) -> String {
+    build_acp_context_prompt_for_session_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        auto_deliver_artifacts,
+        false,
+        locale,
+    )
+}
+
+/// Build the `[Pulse Hub Context]` block aligned with `locale`, using lighter guidance
+/// when `observer_active == true`.
+pub fn build_acp_context_prompt_for_session_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+    observer_active: bool,
+    locale: ResolvedLocale,
+) -> String {
     let base = build_default_acp_context_prompt_for_locale(
         canvas_id,
         active_canvas_id,
@@ -177,7 +221,11 @@ pub fn build_acp_context_prompt_with_options_for_locale(
     if auto_deliver_artifacts {
         format!(
             "{base}\n{}",
-            build_auto_deliver_artifacts_guidance_for_locale(session_id, locale)
+            build_auto_deliver_artifacts_guidance_with_observer_for_locale(
+                session_id,
+                locale,
+                observer_active,
+            )
         )
     } else {
         base
@@ -377,6 +425,102 @@ pub fn build_mcp_session_instructions(
     sections.join("\n\n")
 }
 
+/// Build MCP `InitializeResult.instructions` tailored for the restricted sidecar visual observer.
+pub fn build_mcp_observer_instructions(target_session_id: &str, locale: ResolvedLocale) -> String {
+    let target = clean_single_line_coord(target_session_id, "acp-session");
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "Pulse Hub 实时伴随画布观察者（目标主会话: {target}，locale: zh-CN）\n\
+             只读与绘图权限：你仅可使用 canvas_deliver、canvas_rich_patch、canvas_graph_patch、canvas_graph_read、canvas_context 与 acp_read；所有写入/调度/删除/执行工具均被禁止。\n\
+             归属绑定：你交付的所有产物会自动归属至目标主会话 {target}。\n\
+             绘图策略：优先使用 canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist 富 blocks）或 canvas_rich_patch 原地增量演进同一张核心卡；多分支排障用 graph，数据对比/进度用 rich，代码评审用 pr，原型/长文用 html/markdown。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "Pulse Hub Sidecar Visual Observer (targetSessionId: {target}, locale: en-US)\n\
+             Permissions: only canvas_deliver, canvas_rich_patch, canvas_graph_patch, canvas_graph_read, canvas_context, and acp_read are allowed; all messaging, spawning, deletion, and mutating tools are blocked.\n\
+             Attribution: all artifacts you deliver are automatically bound to target session {target}.\n\
+             Strategy: prefer patching one core card in-place via canvas_graph_patch (rich node blocks: kpi/table/bar_chart/callout/checklist) or canvas_rich_patch; use graph for multi-branch triage/flows, rich for metrics/tables/progress, pr for PR reviews, html/markdown for prototypes/long docs. Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
+        ),
+    }
+}
+
+/// Build the initial system context prompt for a sidecar visual observer session.
+pub fn build_observer_system_prompt(
+    target_session_id: &str,
+    canvas_id: &str,
+    locale: ResolvedLocale,
+) -> String {
+    let target = clean_single_line_coord(target_session_id, "acp-session");
+    let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "[Pulse Hub 伴随绘图观察者]\n\
+             目标主会话: {target} | 画布: {cid} | 语言: zh-CN\n\
+             你是只读旁观可视化助手：仅根据每次收到的增量执行流，用 canvas_deliver / canvas_graph_patch / canvas_rich_patch 持续维护清晰丰富的画布卡片。\n\
+             约束：1) 优先原地增量更新已有核心卡，避免刷屏；2) 善用 graph 富节点 blocks（table/kpi/bar_chart/callout/checklist）与 rich 简报卡；3) 若主会话已交付正式卡片则自动避让或补充；4) 不修改任何本地文件或调用执行命令；5) 最终只需简短确认已更新的 artifactId。"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "[Pulse Hub Sidecar Visual Observer]\n\
+             Target session: {target} | Canvas: {cid} | Locale: en-US\n\
+             You are a read-only visual companion. Based strictly on each incremental execution delta, maintain rich canvas artifacts using canvas_deliver / canvas_graph_patch / canvas_rich_patch.\n\
+             Rules: 1) Prefer in-place incremental patches over spawning duplicate cards; 2) Use rich graph node blocks (table/kpi/bar_chart/callout/checklist) and rich brief cards; 3) Avoid colliding with artifacts already delivered by the main session; 4) Never modify local files or run commands; 5) Reply briefly with updated artifactId."
+        ),
+    }
+}
+
+/// Build an incremental observation delta prompt containing only unobserved events since
+/// `prev_seq`, plus a compact summary of existing artifacts owned by the target session.
+#[allow(clippy::too_many_arguments)]
+pub fn build_observer_incremental_prompt(
+    target_session_id: &str,
+    canvas_id: &str,
+    target_status: &str,
+    prev_seq: u64,
+    new_seq: u64,
+    existing_artifacts_summary: &str,
+    delta_entries_text: &str,
+    update_index: u32,
+    max_updates: u32,
+    is_terminal: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let target = clean_single_line_coord(target_session_id, "acp-session");
+    let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    let artifacts_block = if existing_artifacts_summary.trim().is_empty() {
+        match locale {
+            ResolvedLocale::ZhCn => "（暂无已交付关联产物）".to_string(),
+            ResolvedLocale::EnUs => "(none yet)".to_string(),
+        }
+    } else {
+        existing_artifacts_summary.trim().to_string()
+    };
+    let phase = if is_terminal {
+        match locale {
+            ResolvedLocale::ZhCn => format!("终态收尾刷新（状态: {target_status}）"),
+            ResolvedLocale::EnUs => format!("FINAL WRAP-UP (status: {target_status})"),
+        }
+    } else {
+        match locale {
+            ResolvedLocale::ZhCn => format!("运行中增量刷新（状态: {target_status}）"),
+            ResolvedLocale::EnUs => format!("LIVE INCREMENTAL UPDATE (status: {target_status})"),
+        }
+    };
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "[伴随观察增量 · 第 {update_index}/{max_updates} 次 · {phase}]\n\
+             主会话: {target} | 画布: {cid} | 游标: seq {prev_seq} -> {new_seq}\n\
+             主会话现有关联产物（避免重复撞车，优先原地 patch）:\n{artifacts_block}\n\n\
+             本次新增脱敏执行增量:\n{delta_entries_text}"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "[Sidecar Observer Delta · Update {update_index}/{max_updates} · {phase}]\n\
+             Target: {target} | Canvas: {cid} | Cursor: seq {prev_seq} -> {new_seq}\n\
+             Existing target artifacts (avoid duplicates; prefer patching in-place):\n{artifacts_block}\n\n\
+             Sanitized incremental events:\n{delta_entries_text}"
+        ),
+    }
+}
+
 /// Build concise, session-agnostic MCP `InitializeResult.instructions` safe for shared-host
 /// multiplexing and external MCP clients (never embeds per-session `sessionId`, `canvasId`,
 /// `activeCanvasId`, or custom `systemPrompt`).
@@ -531,12 +675,40 @@ pub fn build_acp_initial_wire_prompt_with_options_for_locale(
     auto_deliver_artifacts: bool,
     locale: ResolvedLocale,
 ) -> String {
+    build_acp_initial_wire_prompt_for_session_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        system_prompt,
+        prior_timeline,
+        user_prompt,
+        auto_deliver_artifacts,
+        false,
+        locale,
+    )
+}
+
+/// Merge locale-aligned platform context (optionally lighter when `observer_active == true`),
+/// optional persisted `systemPrompt`, optional restored timeline context, and the user prompt.
+#[allow(clippy::too_many_arguments)]
+pub fn build_acp_initial_wire_prompt_for_session_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt: Option<&str>,
+    prior_timeline: Option<&[AcpTimelineItem]>,
+    user_prompt: &str,
+    auto_deliver_artifacts: bool,
+    observer_active: bool,
+    locale: ResolvedLocale,
+) -> String {
     let clean_user = user_prompt.trim();
-    let mut sections = vec![build_acp_context_prompt_with_options_for_locale(
+    let mut sections = vec![build_acp_context_prompt_for_session_for_locale(
         canvas_id,
         active_canvas_id,
         session_id,
         auto_deliver_artifacts,
+        observer_active,
         locale,
     )];
     if let Some(sp) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {

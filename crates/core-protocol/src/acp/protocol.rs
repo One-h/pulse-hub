@@ -986,7 +986,8 @@ pub(super) fn apply_event_to_timeline(
         | AcpEvent::TitleUpdated { .. }
         | AcpEvent::StatusChanged { .. }
         | AcpEvent::UserPrompt { .. }
-        | AcpEvent::QueueUpdated { .. } => {}
+        | AcpEvent::QueueUpdated { .. }
+        | AcpEvent::ObserverStatusChanged { .. } => {}
     }
 }
 

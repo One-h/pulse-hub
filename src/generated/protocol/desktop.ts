@@ -22,6 +22,17 @@ export interface EdgeSummonConfig {
   bottom: EdgeSummonSlot;
 }
 
+export interface CanvasObserverSettings {
+  enabled: boolean;
+  engine?: string | null;
+  model?: string | null;
+  thoughtLevel?: string | null;
+  minToolCalls: number;
+  minDurationSec: number;
+  throttleSec: number;
+  maxUpdatesPerTurn: number;
+}
+
 export interface DesktopSettings {
   alwaysOnTop: boolean;
   framelessGlass: boolean;
@@ -36,6 +47,7 @@ export interface DesktopSettings {
   defaultCwd?: string | null;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
   autoDeliverCanvasArtifacts: boolean;
+  canvasObserver: CanvasObserverSettings;
   autoResumeAcpSessionsOnRestart: boolean;
   checkUpdatesOnStartup: boolean;
   skippedUpdateVersion?: string | null;

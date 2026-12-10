@@ -1,11 +1,15 @@
 mod auto_resume;
 mod controls;
 mod lifecycle;
+mod observer;
 mod session;
 mod turns;
 
 pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
+pub use self::observer::AcpObserverSessionStatusSnapshot;
 pub use self::session::McpDeliveredInstructionsSnapshot;
+
+use self::observer::SidecarObserverManager;
 
 use self::session::ManagedAcpSession;
 use super::host::AcpEngineHostPool;
@@ -43,6 +47,7 @@ pub struct AcpSessionPool {
     acp_attachments_dir: Option<PathBuf>,
     forwarder_turn_finished_delay_ms: Arc<AtomicU64>,
     suppress_forwarder_turn_finished: Arc<AtomicBool>,
+    observer_manager: Arc<SidecarObserverManager>,
 }
 
 impl AcpSessionPool {
@@ -65,6 +70,7 @@ impl AcpSessionPool {
             acp_attachments_dir: None,
             forwarder_turn_finished_delay_ms: Arc::new(AtomicU64::new(0)),
             suppress_forwarder_turn_finished: Arc::new(AtomicBool::new(false)),
+            observer_manager: Arc::new(SidecarObserverManager::default()),
         }
     }
 
@@ -311,6 +317,10 @@ impl AcpSessionPool {
                 .as_ref()
                 .map(|r| r.auto_deliver_artifacts)
                 .unwrap_or_else(|| session.current_auto_deliver_artifacts()),
+            observer_paused: stored
+                .as_ref()
+                .map(|r| r.observer_paused)
+                .unwrap_or_else(|| session.current_observer_paused()),
             cwd,
             remote_session_id: stored
                 .as_ref()
@@ -470,6 +480,7 @@ impl AcpSessionPool {
                 model: rec.model.clone().or_else(|| rec.model_id.clone()),
                 permission_mode: rec.permission_mode,
                 auto_deliver_artifacts: rec.auto_deliver_artifacts,
+                observer_paused: rec.observer_paused,
                 cwd: rec.cwd.clone(),
                 remote_session_id: rec.remote_session_id.clone(),
                 status: rec.status,
@@ -509,6 +520,7 @@ impl AcpSessionPool {
                 model: rec.model.clone().or_else(|| rec.model_id.clone()),
                 permission_mode: rec.permission_mode,
                 auto_deliver_artifacts: rec.auto_deliver_artifacts,
+                observer_paused: rec.observer_paused,
                 cwd: rec.cwd.clone(),
                 remote_session_id: rec.remote_session_id.clone(),
                 status: rec.status,

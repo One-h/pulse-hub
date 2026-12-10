@@ -557,6 +557,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: vec![],
         total_timeline_count: None,
@@ -596,6 +597,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: vec![],
         total_timeline_count: None,
@@ -1063,6 +1065,7 @@ fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: vec![AcpTimelineItem::User {
             id: format!("u-{sid}"),

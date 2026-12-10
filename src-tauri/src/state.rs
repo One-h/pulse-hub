@@ -183,6 +183,7 @@ pub struct AcpUpdateSessionConfigArgs {
     pub clear_system_prompt: Option<bool>,
     pub pinned: Option<bool>,
     pub auto_deliver_artifacts: Option<bool>,
+    pub observer_paused: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -298,6 +299,14 @@ pub struct AcpSaveInlineAttachmentArgs {
 #[serde(rename_all = "camelCase")]
 pub struct AcpReadAttachmentPreviewArgs {
     pub path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpProbeEngineCapabilitiesArgs {
+    pub engine: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 #[derive(Deserialize)]

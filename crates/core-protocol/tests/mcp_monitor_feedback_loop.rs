@@ -103,6 +103,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str) {
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: true,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: vec![],
         total_timeline_count: None,

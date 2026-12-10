@@ -177,6 +177,8 @@ fn main() {
             commands::acp_prompt,
             commands::acp_disconnect,
             commands::acp_take_auto_resume_notice,
+            commands::acp_probe_engine_capabilities,
+            commands::acp_get_observer_status,
             commands::artifact_graph_read,
             commands::artifact_graph_fork,
             commands::start_widget_ai_action,

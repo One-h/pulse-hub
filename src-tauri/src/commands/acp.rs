@@ -2,8 +2,8 @@ use crate::desktop;
 use crate::state::{
     remove_widget_from_disk, AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs,
     AcpEnsureDrawerArgs, AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
-    AcpPrepareAttachmentPathsArgs, AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs,
-    AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
+    AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs,
+    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
     AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
     AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
@@ -12,8 +12,9 @@ use core_protocol::{
     decode_base64, detect_available_agents, infer_acp_engine, prepare_attachment_from_local_path,
     read_managed_image_preview_data_url, remove_managed_session_attachments,
     resolve_agent_command_for_engine, save_managed_attachment_bytes, AcpDrawerEnsureParams,
-    AcpError, AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch, AcpSessionSpec,
-    AcpSessionTimelineSnapshot, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
+    AcpEngineCapabilitiesProbe, AcpError, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
+    AcpSendOutcome, AcpSessionConfigPatch, AcpSessionSpec, AcpSessionTimelineSnapshot,
+    DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -22,11 +23,11 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    AcpPromptAttachment, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
-    AcpTimelineEntry, AcpTimelinePage, CanvasLayoutItem, CascadeArtifactsPolicy,
-    ACP_MAX_ATTACHMENTS_PER_PROMPT, ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_CARD_HEIGHT,
-    DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID,
-    MAX_ACP_TIMELINE_PAGE_LIMIT,
+    is_acp_observer_session_id, AcpPromptAttachment, AcpSessionCardRecord, AcpSessionStatus,
+    AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelinePage, CanvasLayoutItem,
+    CascadeArtifactsPolicy, ACP_MAX_ATTACHMENTS_PER_PROMPT, ACP_MAX_FILE_ATTACHMENT_BYTES,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    DEFAULT_CANVAS_ID, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 
 const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
@@ -46,6 +47,7 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
         }
         rec.permission_mode = live_meta.permission_mode;
         rec.auto_deliver_artifacts = live_meta.auto_deliver_artifacts;
+        rec.observer_paused = live_meta.observer_paused;
         rec.archived = live_meta.archived;
         rec.updated_at = rec.updated_at.max(live_meta.updated_at);
     }
@@ -73,6 +75,7 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
         }
         rec.permission_mode = live.permission_mode;
         rec.auto_deliver_artifacts = live.auto_deliver_artifacts;
+        rec.observer_paused = live.observer_paused;
         if live.remote_session_id.is_some() {
             rec.remote_session_id = live.remote_session_id;
         }
@@ -147,7 +150,9 @@ pub async fn acp_list_sessions(
         .store()
         .list_acp_sessions(canvas_id.as_deref())
         .map_err(|e| e.to_string())?;
-    records.retain(|rec| rec.session_id != DRAWER_SESSION_ID);
+    records.retain(|rec| {
+        rec.session_id != DRAWER_SESSION_ID && !is_acp_observer_session_id(&rec.session_id)
+    });
     for rec in &mut records {
         merge_record_with_live_state(&ctx, rec).await;
     }
@@ -228,7 +233,9 @@ pub async fn acp_create_session(
     let next_z = args.z_index.unwrap_or_else(|| {
         existing
             .iter()
-            .filter(|s| s.session_id != DRAWER_SESSION_ID)
+            .filter(|s| {
+                s.session_id != DRAWER_SESSION_ID && !is_acp_observer_session_id(&s.session_id)
+            })
             .map(|s| s.z_index)
             .max()
             .unwrap_or(0)
@@ -292,6 +299,7 @@ pub async fn acp_create_session(
         thought_level_switch_supported: false,
         permission_mode: perm_mode,
         auto_deliver_artifacts,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: Vec::new(),
         total_timeline_count: Some(0),
@@ -429,6 +437,7 @@ pub async fn acp_update_session_config(
         clear_system_prompt: args.clear_system_prompt.unwrap_or(false),
         pinned: args.pinned,
         auto_deliver_artifacts: args.auto_deliver_artifacts,
+        observer_paused: args.observer_paused,
     };
     ctx.acp_pool
         .update_session_config(&args.session_id, patch)
@@ -1155,6 +1164,25 @@ pub fn acp_take_auto_resume_notice(
     ctx: State<'_, AppContext>,
 ) -> Option<core_protocol::AcpAutoResumeNotice> {
     ctx.acp_pool.take_auto_resume_notice()
+}
+
+#[tauri::command]
+pub async fn acp_probe_engine_capabilities(
+    ctx: State<'_, AppContext>,
+    args: AcpProbeEngineCapabilitiesArgs,
+) -> Result<AcpEngineCapabilitiesProbe, String> {
+    ctx.acp_pool
+        .probe_engine_capabilities(&args.engine, args.cwd.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_get_observer_status(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Option<AcpObserverSessionStatusSnapshot> {
+    ctx.acp_pool.get_observer_status_snapshot(&session_id)
 }
 
 #[cfg(test)]

@@ -54,6 +54,7 @@ pub struct AcpAgentConfig {
 pub struct AcpClientOptions {
     pub interactive_permissions: bool,
     pub permission_mode: Option<AcpPermissionMode>,
+    pub observer_zero_write: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -256,6 +257,35 @@ pub enum AcpEvent {
             skip_serializing_if = "Option::is_none"
         )]
         auto_deliver_artifacts: Option<bool>,
+        #[serde(
+            default,
+            rename = "observerPaused",
+            skip_serializing_if = "Option::is_none"
+        )]
+        observer_paused: Option<bool>,
+    },
+    ObserverStatusChanged {
+        status: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paused: Option<bool>,
+        #[serde(
+            default,
+            rename = "updateCount",
+            skip_serializing_if = "Option::is_none"
+        )]
+        update_count: Option<u32>,
+        #[serde(
+            default,
+            rename = "lastObservedSeq",
+            skip_serializing_if = "Option::is_none"
+        )]
+        last_observed_seq: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        engine: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
     },
     StatusChanged {
         status: AcpSessionStatus,
@@ -291,6 +321,7 @@ pub struct AcpSessionSpec {
     pub interactive_permissions: bool,
     pub permission_mode: AcpPermissionMode,
     pub auto_deliver_artifacts: bool,
+    pub observer_paused: bool,
     pub model_id: Option<String>,
     pub available_models: Vec<AcpModelOption>,
     pub model_switch_supported: Option<bool>,
@@ -317,6 +348,7 @@ impl Default for AcpSessionSpec {
             interactive_permissions: true,
             permission_mode: AcpPermissionMode::Ask,
             auto_deliver_artifacts: false,
+            observer_paused: false,
             model_id: None,
             available_models: Vec::new(),
             model_switch_supported: None,
@@ -358,6 +390,8 @@ pub struct AcpSessionStatusInfo {
     pub permission_mode: AcpPermissionMode,
     #[serde(default)]
     pub auto_deliver_artifacts: bool,
+    #[serde(default)]
+    pub observer_paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -671,4 +705,17 @@ pub struct AcpSessionConfigPatch {
     pub clear_system_prompt: bool,
     pub pinned: Option<bool>,
     pub auto_deliver_artifacts: Option<bool>,
+    pub observer_paused: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpEngineCapabilitiesProbe {
+    pub engine: String,
+    pub available_models: Vec<AcpModelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_model_id: Option<String>,
+    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_thought_level: Option<String>,
 }

@@ -52,6 +52,7 @@ fn make_session(
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: vec![],
         total_timeline_count: None,
