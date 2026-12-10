@@ -218,7 +218,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       } else if (lastBlock.kind === 'process_group') {
         const lastEntry = lastBlock.entries[lastBlock.entries.length - 1];
         const entryTail = lastEntry
-          ? lastEntry.kind === 'thought' || lastEntry.kind === 'assistant'
+          ? lastEntry.kind === 'thought'
             ? lastEntry.text.length
             : lastEntry.kind === 'tool'
               ? `${lastEntry.status}:${lastEntry.detail?.length ?? 0}`

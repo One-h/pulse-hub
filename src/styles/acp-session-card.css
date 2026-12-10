@@ -1019,19 +1019,6 @@
   -webkit-user-select: text;
 }
 
-.acp-process-note-text {
-  padding: 4px 7px;
-  border-left: 2px solid color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border));
-  border-radius: 0 var(--ph-radius-sm) var(--ph-radius-sm) 0;
-  background: color-mix(in srgb, var(--ph-surface-elevated) 68%, transparent);
-  font-size: var(--ph-text-xs);
-  line-height: 1.48;
-  color: var(--ph-text-secondary);
-  overflow-wrap: break-word;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
 .acp-process-perm-row {
   display: flex;
   align-items: center;

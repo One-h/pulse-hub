@@ -274,22 +274,6 @@ function renderProcessEntry(
       );
     }
 
-    case 'assistant':
-      return (
-        <div
-          key={step.id}
-          className="acp-process-entry is-note"
-          data-process-entry-kind="assistant"
-        >
-          <div className="acp-process-entry-head">
-            <span className="acp-process-entry-tag">{labels.processEntryNoteLabel}</span>
-          </div>
-          <div className="acp-process-note-text">
-            <SafeMarkdownView content={step.text} variant="acp" />
-          </div>
-        </div>
-      );
-
     case 'permission': {
       const decisionLabel = step.resolution
         ? labels.permissionDecisions[step.resolution]

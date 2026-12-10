@@ -68,7 +68,6 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
                     detail: '当前仅合并严格相邻的 thought 与 tool',
                     ts: 1003,
                   },
-                  { sessionId: sid, kind: 'textChunk', text: '我已定位到分组入口，接下来检查卡片与抽屉渲染层。', ts: 1004 },
                   { sessionId: sid, kind: 'thoughtChunk', text: '检查 AcpTimelineBlock.tsx 与 AcpTimelineView.tsx 的渲染结构', ts: 1005 },
                   {
                     sessionId: sid,
@@ -184,11 +183,12 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
               expandedAfterClick: string | null;
               entryKinds: string[];
               hasLocationChip: boolean;
-              hasTransitionalNote: boolean;
               collapsedAfterSecondClick: string | null;
               liveExpandedBeforeStream: string | null;
               liveExpandedAfterStream: string | null;
               liveToolRowsAfterStream: number;
+              liveCompletedStepIcon: boolean;
+              totalGroupsAfterStream: number;
               focusExpandedDefault: string | null;
             }>(`(async () => {
               const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -205,7 +205,6 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
                 firstGroup.querySelectorAll('[data-process-entry-kind]'),
               ).map((el) => el.getAttribute('data-process-entry-kind') ?? '');
               const hasLocationChip = Boolean(firstGroup.querySelector('.acp-tool-step-location'));
-              const hasTransitionalNote = (firstGroup.textContent ?? '').includes('我已定位到分组入口');
 
               firstTrigger.click();
               await delay(80);
@@ -244,6 +243,8 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
               const liveTriggerAfter = liveGroup.querySelector('[data-testid="acp-process-trigger"]');
               const liveExpandedAfterStream = liveTriggerAfter.getAttribute('aria-expanded');
               const liveToolRowsAfterStream = liveGroup.querySelectorAll('.acp-tool-step-row').length;
+              const liveCompletedStepIcon = Boolean(liveGroup.querySelector('.acp-tool-step-icon.is-done'));
+              const totalGroupsAfterStream = card.querySelectorAll('.acp-process-group').length;
 
               // Open focus modal and verify process bars also default to collapsed there
               card.querySelector('.acp-focus-btn').click();
@@ -255,11 +256,12 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
                 expandedAfterClick,
                 entryKinds,
                 hasLocationChip,
-                hasTransitionalNote,
                 collapsedAfterSecondClick,
                 liveExpandedBeforeStream,
                 liveExpandedAfterStream,
                 liveToolRowsAfterStream,
+                liveCompletedStepIcon,
+                totalGroupsAfterStream,
                 focusExpandedDefault,
               };
             })()`);
@@ -268,7 +270,6 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
             expect(expandSnap.entryKinds).toEqual([
               'thought',
               'tool',
-              'assistant',
               'thought',
               'tool',
               'tool',
@@ -276,11 +277,12 @@ describe('L2/L3: ACP Per-Turn Process Group Collapse & Expand (Issue #249)', () 
               'tool',
             ]);
             expect(expandSnap.hasLocationChip).toBe(true);
-            expect(expandSnap.hasTransitionalNote).toBe(true);
             expect(expandSnap.collapsedAfterSecondClick).toBe('false');
             expect(expandSnap.liveExpandedBeforeStream).toBe('true');
             expect(expandSnap.liveExpandedAfterStream).toBe('true');
-            expect(expandSnap.liveToolRowsAfterStream).toBe(2);
+            expect(expandSnap.liveToolRowsAfterStream).toBe(1);
+            expect(expandSnap.liveCompletedStepIcon).toBe(true);
+            expect(expandSnap.totalGroupsAfterStream).toBe(3);
             expect(expandSnap.focusExpandedDefault).toBe('false');
             expect(page.errors).toEqual([]);
           },
