@@ -494,8 +494,8 @@ describe('L2: Multi-Card Canvas Wheel Gesture Lock, Boundary Release, Zoom Pass-
             })()`);
             await sleep(260);
 
-            // Zoom out via Ctrl+wheel until scale < 0.75
-            for (let i = 0; i < 4; i += 1) {
+            // Zoom out via Ctrl+wheel to ~0.66x (< 0.75 pass-through threshold, >= 0.55 detail LOD)
+            for (let i = 0; i < 2; i += 1) {
               await page.cdp.send('Input.dispatchMouseEvent', {
                 type: 'mouseWheel',
                 x: 640,
