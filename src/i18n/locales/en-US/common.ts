@@ -73,4 +73,12 @@ export const enUSCommon: CommonLocaleMessages = {
     blockedLinkTitle: 'Unsafe link blocked',
     externalLinkTitle: (href) => `Open in browser: ${href}`,
   },
+  focusModal: {
+    maximizeBtnAria: 'Fill window',
+    restoreBtnAria: 'Restore size',
+    maximizeBtnTitle: 'Fill window (double-click header to toggle)',
+    restoreBtnTitle: 'Restore size (double-click header to toggle)',
+    resizeHandleAria: 'Drag to resize',
+    resizeHandleTitle: 'Drag to resize',
+  },
 };

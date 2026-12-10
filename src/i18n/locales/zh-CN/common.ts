@@ -73,4 +73,12 @@ export const zhCNCommon: CommonLocaleMessages = {
     blockedLinkTitle: '已拦截不安全链接',
     externalLinkTitle: (href) => `在浏览器中打开：${href}`,
   },
+  focusModal: {
+    maximizeBtnAria: '铺满窗口',
+    restoreBtnAria: '还原尺寸',
+    maximizeBtnTitle: '铺满窗口（双击顶栏也可切换）',
+    restoreBtnTitle: '还原尺寸（双击顶栏也可切换）',
+    resizeHandleAria: '拖拽调整窗口大小',
+    resizeHandleTitle: '拖拽调整窗口大小',
+  },
 };
