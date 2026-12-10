@@ -85,7 +85,6 @@ export function stabilizeDisplayBlocks(
         prev.hasFailure === block.hasFailure &&
         prev.thoughtCount === block.thoughtCount &&
         prev.toolCount === block.toolCount &&
-        prev.noteCount === block.noteCount &&
         prev.resolvedPermissionCount === block.resolvedPermissionCount &&
         prev.failedToolCount === block.failedToolCount &&
         prev.ts === block.ts &&

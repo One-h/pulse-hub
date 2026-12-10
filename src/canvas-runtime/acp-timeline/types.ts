@@ -287,7 +287,6 @@ export type AcpProcessEntry =
       ts: number;
     }
   | Extract<AcpTimelineItem, { kind: 'tool' }>
-  | Extract<AcpTimelineItem, { kind: 'assistant' }>
   | Extract<AcpTimelineItem, { kind: 'permission' }>;
 
 export interface AcpProcessGroupBlock {
@@ -296,7 +295,6 @@ export interface AcpProcessGroupBlock {
   entries: AcpProcessEntry[];
   thoughtCount: number;
   toolCount: number;
-  noteCount: number;
   resolvedPermissionCount: number;
   failedToolCount: number;
   summaryText: string;

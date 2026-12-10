@@ -136,7 +136,7 @@ describe('L1: Per-Turn ACP Timeline Process Group (Issue #249)', () => {
     expect(enProc.summaryText).not.toMatch(CJK_RE);
   });
 
-  it('folds transitional assistant narration before subsequent thought/tool into process_group while keeping final reply visible', () => {
+  it('keeps transitional assistant narration visible in main chat flow and splits non-adjacent thought/tool runs into separate process_group blocks', () => {
     let state = createInitialAcpRuntimeState();
     state = appendUserPrompt(state, 'Check config and explain findings', 200);
     state = reduceAcpEvent(state, {
@@ -181,22 +181,36 @@ describe('L1: Per-Turn ACP Timeline Process Group (Issue #249)', () => {
     });
 
     const blocks = groupTimelineItems(state.items, 'en-US');
-    expect(blocks.map((b) => b.kind)).toEqual(['user', 'process_group', 'assistant']);
-
-    const proc = blocks[1];
-    if (proc.kind !== 'process_group') throw new Error('expected process_group');
-    expect(proc.noteCount).toBe(2);
-    expect(proc.thoughtCount).toBe(1);
-    expect(proc.toolCount).toBe(2);
-    expect(proc.entries.map((e) => e.kind)).toEqual([
+    expect(blocks.map((b) => b.kind)).toEqual([
+      'user',
       'assistant',
-      'tool',
+      'process_group',
       'assistant',
-      'thought',
-      'tool',
+      'process_group',
+      'assistant',
     ]);
 
-    const finalReply = blocks[2];
+    const firstAssistant = blocks[1];
+    if (firstAssistant.kind !== 'assistant') throw new Error('expected first assistant');
+    expect(firstAssistant.text).toBe('Let me inspect the config first.');
+
+    const proc1 = blocks[2];
+    if (proc1.kind !== 'process_group') throw new Error('expected first process_group');
+    expect(proc1.thoughtCount).toBe(0);
+    expect(proc1.toolCount).toBe(1);
+    expect(proc1.entries.map((e) => e.kind)).toEqual(['tool']);
+
+    const secondAssistant = blocks[3];
+    if (secondAssistant.kind !== 'assistant') throw new Error('expected second assistant');
+    expect(secondAssistant.text).toBe('Found an alias, checking tsconfig next.');
+
+    const proc2 = blocks[4];
+    if (proc2.kind !== 'process_group') throw new Error('expected second process_group');
+    expect(proc2.thoughtCount).toBe(1);
+    expect(proc2.toolCount).toBe(1);
+    expect(proc2.entries.map((e) => e.kind)).toEqual(['thought', 'tool']);
+
+    const finalReply = blocks[5];
     if (finalReply.kind !== 'assistant') throw new Error('expected final assistant');
     expect(finalReply.text).toBe('All configuration paths are consistent.');
   });
@@ -386,12 +400,6 @@ describe('L1: Per-Turn ACP Timeline Process Group (Issue #249)', () => {
     });
     state = reduceAcpEvent(state, {
       sessionId: 's-ui',
-      kind: 'textChunk',
-      text: 'Moving on to run the linter.',
-      ts: 403,
-    });
-    state = reduceAcpEvent(state, {
-      sessionId: 's-ui',
       kind: 'permissionRequest',
       requestId: 'p-1',
       title: 'Run pnpm lint',
@@ -474,11 +482,10 @@ describe('L1: Per-Turn ACP Timeline Process Group (Issue #249)', () => {
     expect(enExpandedHtml).toContain('data-testid="acp-process-body"');
     expect(enExpandedHtml).toContain('data-process-entry-kind="thought"');
     expect(enExpandedHtml).toContain('data-process-entry-kind="tool"');
-    expect(enExpandedHtml).toContain('data-process-entry-kind="assistant"');
     expect(enExpandedHtml).toContain('data-process-entry-kind="permission"');
+    expect(enExpandedHtml).not.toContain('data-process-entry-kind="assistant"');
     expect(enExpandedHtml).toContain('package.json:12');
     expect(enExpandedHtml).toContain('Found build and test scripts');
-    expect(enExpandedHtml).toContain('Moving on to run the linter.');
     expect(enExpandedHtml).toContain('Allowed once');
     expect(enExpandedHtml).not.toMatch(CJK_RE);
   });

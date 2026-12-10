@@ -58,7 +58,7 @@ function mergeProcessEntries(rawItems: readonly AcpTimelineItem[]): AcpProcessEn
       continue;
     }
 
-    if (cur.kind === 'tool' || cur.kind === 'assistant' || cur.kind === 'permission') {
+    if (cur.kind === 'tool' || cur.kind === 'permission') {
       entries.push(cur);
     }
     i += 1;
@@ -80,9 +80,6 @@ function computeActivePreview(entries: readonly AcpProcessEntry[]): string | nul
     case 'thought':
       return latest.preview || null;
     case 'tool':
-      return truncateSingleLine(latest.title, 64);
-    case 'assistant':
-      return truncateSingleLine(latest.text, 64);
     case 'permission':
       return truncateSingleLine(latest.title, 64);
   }
@@ -107,73 +104,25 @@ function buildProcessSummaryText(
   return parts.join(' · ');
 }
 
-function groupTurnItems(
-  turnItems: readonly AcpTimelineItem[],
+function isProcessCollapsibleItem(item: AcpTimelineItem): boolean {
+  if (item.kind === 'thought' || item.kind === 'tool') return true;
+  if (item.kind === 'permission') return Boolean(item.resolution);
+  return false;
+}
+
+function flushProcessRun(
+  rawProcessItems: readonly AcpTimelineItem[],
   locale: ResolvedLocale,
-  isLastTurn: boolean,
+  isTrailing: boolean,
   isSessionRunning: boolean,
 ): AcpDisplayBlock[] {
-  if (turnItems.length === 0) return [];
-
-  let firstWorkIdx = -1;
-  let lastWorkIdx = -1;
-  for (let i = 0; i < turnItems.length; i += 1) {
-    const item = turnItems[i];
-    if (item.kind === 'thought' || item.kind === 'tool') {
-      if (firstWorkIdx === -1) firstWorkIdx = i;
-      lastWorkIdx = i;
-    }
-  }
-
-  if (firstWorkIdx === -1) {
-    return turnItems as AcpDisplayBlock[];
-  }
-
-  const leadingMain: AcpDisplayBlock[] = [];
-  const rawProcessItems: AcpTimelineItem[] = [];
-  const trailingMain: AcpDisplayBlock[] = [];
-
-  for (let i = 0; i < turnItems.length; i += 1) {
-    const item = turnItems[i];
-    if (item.kind === 'thought' || item.kind === 'tool') {
-      rawProcessItems.push(item);
-      continue;
-    }
-    if (item.kind === 'permission') {
-      if (item.resolution != null) {
-        rawProcessItems.push(item);
-      } else if (i < firstWorkIdx) {
-        leadingMain.push(item);
-      } else {
-        trailingMain.push(item);
-      }
-      continue;
-    }
-    if (item.kind === 'error') {
-      if (i < firstWorkIdx) {
-        leadingMain.push(item);
-      } else {
-        trailingMain.push(item);
-      }
-      continue;
-    }
-    if (item.kind === 'assistant') {
-      if (i < lastWorkIdx) {
-        rawProcessItems.push(item);
-      } else {
-        trailingMain.push(item);
-      }
-    }
-  }
+  if (rawProcessItems.length === 0) return [];
 
   const entries = mergeProcessEntries(rawProcessItems);
-  if (entries.length === 0) {
-    return [...leadingMain, ...trailingMain];
-  }
+  if (entries.length === 0) return [];
 
   let thoughtCount = 0;
   let toolCount = 0;
-  let noteCount = 0;
   let resolvedPermissionCount = 0;
   let failedToolCount = 0;
   let hasRunningTool = false;
@@ -188,24 +137,29 @@ function groupTurnItems(
         if (isToolRunningStatus(entry.status)) hasRunningTool = true;
         if (isToolFailedStatus(entry.status)) failedToolCount += 1;
         break;
-      case 'assistant':
-        noteCount += 1;
-        break;
       case 'permission':
         resolvedPermissionCount += 1;
         break;
     }
   }
 
-  const isRunning = hasRunningTool || (isSessionRunning && isLastTurn && trailingMain.length === 0);
-  const anchorItem = turnItems[firstWorkIdx];
+  // Standalone resolved permissions without any thought/tool work stay as regular
+  // resolved permission blocks so their title and decision remain visible.
+  if (thoughtCount === 0 && toolCount === 0) {
+    return rawProcessItems.filter(
+      (item): item is Extract<AcpTimelineItem, { kind: 'permission' }> =>
+        item.kind === 'permission',
+    );
+  }
+
+  const isRunning = hasRunningTool || (isTrailing && isSessionRunning);
+  const anchorItem = rawProcessItems[0];
   const processBlock: AcpProcessGroupBlock = {
     id: `process-group-${anchorItem.id}`,
     kind: 'process_group',
     entries,
     thoughtCount,
     toolCount,
-    noteCount,
     resolvedPermissionCount,
     failedToolCount,
     summaryText: buildProcessSummaryText({ thoughtCount, toolCount, isRunning }, locale),
@@ -215,17 +169,16 @@ function groupTurnItems(
     ts: entries[entries.length - 1].ts,
   };
 
-  return [...leadingMain, processBlock, ...trailingMain];
+  return [processBlock];
 }
 
 /**
- * Groups timeline items per conversation turn:
- * - Each `user` message starts a new turn (leading non-`user` items form the initial turn).
- * - All alternating `thought`, `tool`, transitional `assistant` narration (before subsequent
- *   thought/tool work), and resolved `permission` items within a turn collapse into one
- *   chronological `process_group` with a stable ID anchored on the turn's first work item.
- * - Final `assistant` replies, pending `permission` prompts, and `error` cards always stay
- *   prominently visible in the main chat flow.
+ * Groups timeline items in strict chronological order:
+ * - Only adjacent `thought`, `tool`, and resolved `permission` (`Boolean(item.resolution)`)
+ *   items collapse into a compact `process_group` anchored on the run's first item ID.
+ * - `user`, `assistant`, pending `permission`, and `error` items always render directly in the
+ *   main conversation flow and naturally split surrounding `process_group` runs.
+ * - A trailing `process_group` (or one containing a running tool) stays marked `isRunning: true`.
  */
 export function groupTimelineItems(
   items: readonly AcpTimelineItem[],
@@ -234,26 +187,30 @@ export function groupTimelineItems(
 ): AcpDisplayBlock[] {
   const isSessionRunning = Boolean(options?.isSessionRunning);
   const blocks: AcpDisplayBlock[] = [];
-  let turnStart = 0;
+  let pendingProcess: AcpTimelineItem[] = [];
 
   for (let i = 0; i < items.length; i += 1) {
     const cur = items[i];
-    if (cur.kind !== 'user') continue;
-
-    if (i > turnStart) {
-      blocks.push(
-        ...groupTurnItems(items.slice(turnStart, i), locale, false, isSessionRunning),
-      );
+    if (isProcessCollapsibleItem(cur)) {
+      pendingProcess.push(cur);
+      continue;
     }
-    const cleanText = stripInjectedAcpPromptContext(cur.text);
-    blocks.push(cleanText === cur.text ? cur : { ...cur, text: cleanText });
-    turnStart = i + 1;
+
+    if (pendingProcess.length > 0) {
+      blocks.push(...flushProcessRun(pendingProcess, locale, false, isSessionRunning));
+      pendingProcess = [];
+    }
+
+    if (cur.kind === 'user') {
+      const cleanText = stripInjectedAcpPromptContext(cur.text);
+      blocks.push(cleanText === cur.text ? cur : { ...cur, text: cleanText });
+    } else if (cur.kind === 'assistant' || cur.kind === 'permission' || cur.kind === 'error') {
+      blocks.push(cur);
+    }
   }
 
-  if (turnStart < items.length) {
-    blocks.push(
-      ...groupTurnItems(items.slice(turnStart), locale, true, isSessionRunning),
-    );
+  if (pendingProcess.length > 0) {
+    blocks.push(...flushProcessRun(pendingProcess, locale, true, isSessionRunning));
   }
 
   return blocks;

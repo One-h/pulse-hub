@@ -191,10 +191,8 @@ export interface AcpLocaleMessages {
     processLabelRunning: string;
     processThoughtCount: (count: number) => string;
     processToolCount: (count: number) => string;
-    processNoteCount: (count: number) => string;
     processFailedCount: (count: number) => string;
     processEntryThoughtLabel: string;
-    processEntryNoteLabel: string;
     processEntryDetailToggle: string;
     processExpandTitle: string;
     processCollapseTitle: string;
