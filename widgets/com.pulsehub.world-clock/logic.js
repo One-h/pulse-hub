@@ -11,28 +11,47 @@ const ZONE_LABELS = {
 
 function formatClockInZone(date, timeZone, use24Hour) {
   try {
-    const fmt = new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: !use24Hour,
-    });
-    const hourFmt = new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      hour12: false,
-    });
-    const dayFmt = new Intl.DateTimeFormat('en-US', {
+    // Use a single en-US h23 formatter with formatToParts instead of 3 separate
+    // Intl.DateTimeFormat instances (2 locales) so cold worker execution stays well
+    // within the 50ms sandbox budget on slower CI hosts.
+    const parts = new Intl.DateTimeFormat('en-US', {
       timeZone,
       weekday: 'short',
       month: 'short',
       day: '2-digit',
-    });
-    const hourNum = Number(hourFmt.format(date)) || 0;
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(date);
+
+    let weekday = '';
+    let month = '';
+    let day = '';
+    let hourStr = '00';
+    let minuteStr = '00';
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part.type === 'weekday') weekday = part.value;
+      else if (part.type === 'month') month = part.value;
+      else if (part.type === 'day') day = part.value;
+      else if (part.type === 'hour') hourStr = part.value;
+      else if (part.type === 'minute') minuteStr = part.value;
+    }
+
+    const hourNum = (Number(hourStr) || 0) % 24;
+    let time;
+    if (use24Hour) {
+      time = String(hourNum).padStart(2, '0') + ':' + minuteStr;
+    } else {
+      const h12 = hourNum % 12 || 12;
+      const suffix = hourNum >= 12 ? 'pm' : 'am';
+      time = String(h12).padStart(2, '0') + ':' + minuteStr + ' ' + suffix;
+    }
+
     return {
       ok: true,
-      time: fmt.format(date),
-      day: dayFmt.format(date),
+      time,
+      day: weekday && month && day ? `${weekday}, ${month} ${day}` : '',
       hour: hourNum,
     };
   } catch {
