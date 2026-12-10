@@ -178,7 +178,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     if (!stageEl) return;
 
     const focusScrollParent = stageEl.closest(
-      '.artifact-focus-body, .artifact-graph-detail-body',
+      '.rich-artifact-card-body, .artifact-focus-body, .artifact-graph-detail-body',
     );
     const cardScrollParent = stageEl.closest('.schema-card-body');
     const boundedScrollParents = [focusScrollParent, cardScrollParent].filter(

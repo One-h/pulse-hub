@@ -22,7 +22,7 @@
 }
 
 /* Focus mode: scrollable reader body + pinned bottom replay bar */
-.artifact-focus-body--rich {
+.artifact-focus-body.artifact-focus-body--rich {
   padding: 0;
   overflow: hidden;
   display: flex;
@@ -31,10 +31,12 @@
 
 .rich-artifact-root--focus .rich-artifact-card-body {
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px 26px 24px;
 }
 
 .rich-artifact-root--focus .rich-artifact-card-body > .schema-card {
+  flex: 0 0 auto;
   width: 100%;
   max-width: 840px;
   margin: 0 auto;
@@ -46,6 +48,7 @@
 }
 
 .rich-artifact-root--focus .rich-artifact-card-body > .schema-card > .schema-card-body {
+  flex: 0 0 auto;
   overflow-y: visible;
 }
 

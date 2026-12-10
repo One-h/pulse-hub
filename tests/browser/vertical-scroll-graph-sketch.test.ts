@@ -738,9 +738,12 @@ describe('L3: Vertical Scroll Reading & Readable Scale Floor for Living Graph & 
               svgHeight: number;
               canScrollY: boolean;
               scrolledTop: number;
+              overflowY: string;
             }>(`(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
-              const body = modal?.querySelector('[data-testid="artifact-focus-body"]');
+              const body =
+                modal?.querySelector('.rich-artifact-card-body') ??
+                modal?.querySelector('[data-testid="artifact-focus-body"]');
               const sketch = modal?.querySelector('[data-testid="schema-sketch"]');
               const svg = sketch?.querySelector('[data-testid="schema-sketch-svg"]');
               const r = svg?.getBoundingClientRect();
@@ -752,6 +755,7 @@ describe('L3: Vertical Scroll Reading & Readable Scale Floor for Living Graph & 
                 svgHeight: Math.round(r?.height ?? 0),
                 canScrollY: Boolean(body && body.scrollHeight > body.clientHeight + 500),
                 scrolledTop: Math.round(body?.scrollTop ?? 0),
+                overflowY: body ? window.getComputedStyle(body).overflowY : '',
               };
             })()`);
             expect(focusSketchCheck.zoomMode).toBe('vertical-1x');
@@ -760,6 +764,7 @@ describe('L3: Vertical Scroll Reading & Readable Scale Floor for Living Graph & 
             expect(focusSketchCheck.svgHeight).toBe(2400);
             expect(focusSketchCheck.canScrollY).toBe(true);
             expect(focusSketchCheck.scrolledTop).toBeGreaterThanOrEqual(400);
+            expect(focusSketchCheck.overflowY).toBe('auto');
 
             await maybeCaptureScreenshot(page.cdp, 'issue-327-focus-sketch-vertical.png');
 
