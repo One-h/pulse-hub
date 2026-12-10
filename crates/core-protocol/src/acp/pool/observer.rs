@@ -322,6 +322,7 @@ impl SidecarObserverManager {
 }
 
 impl AcpSessionPool {
+    #[allow(clippy::too_many_arguments)]
     fn emit_observer_status_event(
         &self,
         main_session_id: &str,
@@ -585,16 +586,13 @@ impl AcpSessionPool {
                     }
                     st.events_since_last_refresh = st.events_since_last_refresh.saturating_add(1);
                 }
-                AcpEvent::ThoughtChunk { text } => {
-                    if !text.trim().is_empty() {
-                        st.turn_has_thought = true;
-                        st.turn_last_thought_len =
-                            st.turn_last_thought_len.saturating_add(text.len());
-                        if st.turn_last_thought_len >= 240 {
-                            st.turn_last_thought_len = 0;
-                            st.events_since_last_refresh =
-                                st.events_since_last_refresh.saturating_add(1);
-                        }
+                AcpEvent::ThoughtChunk { text } if !text.trim().is_empty() => {
+                    st.turn_has_thought = true;
+                    st.turn_last_thought_len = st.turn_last_thought_len.saturating_add(text.len());
+                    if st.turn_last_thought_len >= 240 {
+                        st.turn_last_thought_len = 0;
+                        st.events_since_last_refresh =
+                            st.events_since_last_refresh.saturating_add(1);
                     }
                 }
                 AcpEvent::PermissionRequest { .. }
