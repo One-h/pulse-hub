@@ -7,6 +7,10 @@ import {
   shouldInterceptCardPointerForPan,
   type Rect,
 } from '../../canvas-runtime/canvasInteraction';
+import {
+  createWheelGestureLockState,
+  type WheelGestureLockState,
+} from '../../canvas-runtime/wheelGestureLock';
 import type { CanvasLayoutItem } from '../../generated/protocol';
 import {
   applyCardDragMove,
@@ -92,6 +96,7 @@ export function useCanvasGestures({
     lastScale: 1,
     lastTs: 0,
   });
+  const wheelGestureLockRef = useRef<WheelGestureLockState>(createWheelGestureLockState());
 
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
@@ -191,6 +196,7 @@ export function useCanvasGestures({
     onSelectionCountChange,
     gestureRef,
     webkitGestureStateRef,
+    wheelGestureLockRef,
     selectedIdsRef,
     marqueeModeRef,
     spaceHeldRef,
@@ -383,6 +389,8 @@ export function useCanvasGestures({
     rootRef,
     cardFrameRefs,
     webkitGestureStateRef,
+    wheelGestureLockRef,
+    viewportRef,
     viewportSizeRef,
     rightReservedWidthRef,
     activeEdgeRef,
@@ -502,8 +510,18 @@ export function useCanvasGestures({
     });
   }, []);
 
+  const activateCardSelection = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      if (prev.size === 1 && prev.has(id)) {
+        return prev;
+      }
+      return new Set([id]);
+    });
+  }, []);
+
   return {
     selectedIds,
+    activateCardSelection,
     deselectIds,
     isPanning,
     isMarquee,

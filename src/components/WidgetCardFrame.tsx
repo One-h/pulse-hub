@@ -87,6 +87,7 @@ interface WidgetCardFrameProps {
   lowPower: boolean;
   cardPointerEventsEnabled: boolean;
   isSelected: boolean;
+  isCanvasZoomPassThrough?: boolean;
   isLineageHighlighted?: boolean;
   isLineageDimmed?: boolean;
   isLineageSpawning?: boolean;
@@ -120,6 +121,7 @@ interface WidgetCardFrameProps {
   onPromoteArtifact?: (widgetId: string) => void;
   onArchiveArtifact?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
+  onActivateCard?: (widgetId: string) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (
     layout: CanvasLayoutItem,
@@ -162,6 +164,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   lowPower,
   cardPointerEventsEnabled,
   isSelected,
+  isCanvasZoomPassThrough = false,
   isLineageHighlighted = false,
   isLineageDimmed = false,
   isLineageSpawning = false,
@@ -195,6 +198,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onPromoteArtifact,
   onArchiveArtifact,
   onShiftSelectPointerDown,
+  onActivateCard,
   onDragStart,
   onResizeStart,
   onUpdateWidgetState,
@@ -378,6 +382,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
     },
     [layout, onResizeStart],
   );
+
+  const handleActivateThisCard = useCallback(() => {
+    onActivateCard?.(id);
+  }, [id, onActivateCard]);
 
   return (
     <div
@@ -856,6 +864,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             permissions={bundle.package.manifest.permissions}
             mode="card"
             windowHidden={windowHidden}
+            isCardSelected={isSelected}
+            isCanvasZoomPassThrough={isCanvasZoomPassThrough}
+            onActivateCard={handleActivateThisCard}
             onRequestFork={onRequestGraphFork}
             onOpenFocus={onOpenArtifactFocus ? () => onOpenArtifactFocus(id) : undefined}
           />
