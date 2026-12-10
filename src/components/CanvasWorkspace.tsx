@@ -76,6 +76,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     setSessionAutoDeliverArtifacts,
     setSessionObserverPaused,
     runQueuedPrompt,
+    loadEarlierHistory,
   } = acpSessions;
   const { requestArchiveSession, requestDeleteSession } = sessionCascade;
 
@@ -246,6 +247,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
       void runQueuedPrompt(sid, idx, options);
     },
     [runQueuedPrompt],
+  );
+  const handleLoadEarlierAcpHistory = useCallback(
+    async (sid: string) => {
+      await loadEarlierHistory(sid);
+    },
+    [loadEarlierHistory],
   );
 
   const handleCreateUserAcpSessionCard = useCallback(
@@ -447,6 +454,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onToggleAcpObserverPaused={handleToggleAcpObserverPaused}
         onRunAcpQueuedPrompt={handleRunAcpQueuedPrompt}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
+        onLoadEarlierAcpHistory={handleLoadEarlierAcpHistory}
         resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}
         onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
