@@ -31,6 +31,7 @@ import {
   type MediaCompareBlock,
   type ProgressBlock,
   type RichReplayMotionSignal,
+  type RichSurfaceMode,
   type RowBlock,
   type SchemaBlock,
   type SchemaTone,
@@ -81,6 +82,10 @@ export interface SchemaBlockListProps {
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
   /** Whether a rich/sketch video export is currently in progress. */
   isExportingVideo?: boolean;
+  /** Card-level surface mode (`card` | `whiteboard`). */
+  surfaceMode?: RichSurfaceMode;
+  /** Card-level whiteboard ink style override (`clean` | `hand`). */
+  inkStyle?: SketchStyle;
   className?: string;
 }
 
@@ -774,6 +779,8 @@ interface InternalBlockListProps {
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
+  surfaceMode: RichSurfaceMode;
+  inkStyle?: SketchStyle;
 }
 
 const TabsBlockView: React.FC<{
@@ -794,6 +801,8 @@ const TabsBlockView: React.FC<{
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
+  surfaceMode: RichSurfaceMode;
+  inkStyle?: SketchStyle;
 }> = ({
   block,
   blockPath,
@@ -812,6 +821,8 @@ const TabsBlockView: React.FC<{
   enteringBlockIds,
   onExportSketchVideo,
   isExportingVideo,
+  surfaceMode,
+  inkStyle,
 }) => {
   const tabsRootRef = useRef<HTMLDivElement | null>(null);
   const validTabs = useMemo(
@@ -898,6 +909,8 @@ const TabsBlockView: React.FC<{
           enteringBlockIds={enteringBlockIds}
           onExportSketchVideo={onExportSketchVideo}
           isExportingVideo={isExportingVideo}
+          surfaceMode={surfaceMode}
+          inkStyle={inkStyle}
         />
       </div>
     </div>
@@ -922,6 +935,8 @@ const SchemaBlockItem: React.FC<{
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
+  surfaceMode: RichSurfaceMode;
+  inkStyle?: SketchStyle;
 }> = ({
   block,
   blockPath,
@@ -940,6 +955,8 @@ const SchemaBlockItem: React.FC<{
   enteringBlockIds,
   onExportSketchVideo,
   isExportingVideo,
+  surfaceMode,
+  inkStyle,
 }) => {
   if (!isObjectRecord(block) || typeof block.type !== 'string') {
     return null;
@@ -1013,6 +1030,8 @@ const SchemaBlockItem: React.FC<{
           compact={compact}
           isolateInteractions={isolateInteractions}
           replayMotion={replayMotion}
+          surfaceMode={surfaceMode}
+          inkStyleOverride={inkStyle}
           onExportVideo={onExportSketchVideo}
           isExportingVideo={isExportingVideo}
         />
@@ -1071,6 +1090,8 @@ const SchemaBlockItem: React.FC<{
                 enteringBlockIds={enteringBlockIds}
                 onExportSketchVideo={onExportSketchVideo}
                 isExportingVideo={isExportingVideo}
+                surfaceMode={surfaceMode}
+                inkStyle={inkStyle}
               />
             </div>
           ))}
@@ -1122,6 +1143,8 @@ const SchemaBlockItem: React.FC<{
                 enteringBlockIds={enteringBlockIds}
                 onExportSketchVideo={onExportSketchVideo}
                 isExportingVideo={isExportingVideo}
+                surfaceMode={surfaceMode}
+                inkStyle={inkStyle}
               />
             </div>
           ))}
@@ -1148,6 +1171,8 @@ const SchemaBlockItem: React.FC<{
           enteringBlockIds={enteringBlockIds}
           onExportSketchVideo={onExportSketchVideo}
           isExportingVideo={isExportingVideo}
+          surfaceMode={surfaceMode}
+          inkStyle={inkStyle}
         />
       );
     default:
@@ -1157,11 +1182,18 @@ const SchemaBlockItem: React.FC<{
 
   const inner = renderInner();
   if (!inner) return null;
-  if (!isBlockEntering) return <>{inner}</>;
+  const isFaded = block.faded === true;
+  if (!isBlockEntering && !isFaded) return <>{inner}</>;
   return (
     <div
-      className="schema-block-replay-wrap is-rich-block-entering"
-      data-rich-block-entering="true"
+      className={[
+        isBlockEntering ? 'schema-block-replay-wrap is-rich-block-entering' : '',
+        isFaded ? 'schema-block-faded' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-rich-block-entering={isBlockEntering ? 'true' : undefined}
+      data-block-faded={isFaded ? 'true' : undefined}
     >
       {inner}
     </div>
@@ -1186,6 +1218,8 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
   enteringBlockIds,
   onExportSketchVideo,
   isExportingVideo,
+  surfaceMode,
+  inkStyle,
 }) => (
   <div className={`schema-block-stack ${compact ? 'schema-block-stack--compact' : ''}`}>
     {blocks.map((block, idx) => (
@@ -1208,6 +1242,8 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
         enteringBlockIds={enteringBlockIds}
         onExportSketchVideo={onExportSketchVideo}
         isExportingVideo={isExportingVideo}
+        surfaceMode={surfaceMode}
+        inkStyle={inkStyle}
       />
     ))}
   </div>
@@ -1229,6 +1265,8 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
   replayMotion = null,
   onExportSketchVideo,
   isExportingVideo = false,
+  surfaceMode = 'card',
+  inkStyle,
   className,
 }) {
   const [localBlocks, setLocalBlocks] = useState<SchemaBlock[]>(blocks);
@@ -1346,6 +1384,8 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
         enteringBlockIds={enteringBlockIds}
         onExportSketchVideo={onExportSketchVideo}
         isExportingVideo={isExportingVideo}
+        surfaceMode={surfaceMode}
+        inkStyle={inkStyle}
       />
     </div>
   );

@@ -129,6 +129,26 @@
   flex-shrink: 0;
 }
 
+.schema-sketch-toolbar.is-floating-hover {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  padding: 2px 3px;
+  border-radius: 7px;
+  background: var(--ph-sketch-badge-bg, rgba(19, 21, 26, 0.92));
+  border: 1px solid var(--ph-card-border, var(--ph-border));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.schema-sketch-block:hover .schema-sketch-toolbar.is-floating-hover,
+.schema-sketch-block:focus-within .schema-sketch-toolbar.is-floating-hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .schema-sketch-style-toggle {
   display: inline-flex;
   align-items: center;

@@ -6,7 +6,9 @@ mod session;
 mod turns;
 
 pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
-pub use self::observer::AcpObserverSessionStatusSnapshot;
+pub use self::observer::{
+    build_existing_artifacts_summary_for_session, AcpObserverSessionStatusSnapshot,
+};
 pub use self::session::McpDeliveredInstructionsSnapshot;
 
 use self::observer::SidecarObserverManager;

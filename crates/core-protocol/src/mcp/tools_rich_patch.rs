@@ -1,7 +1,13 @@
-use super::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX, RICH_BLOCK_TYPES};
+use super::tools_deliver::{
+    assign_missing_sketch_ids_recursive, collect_sketch_block_ids,
+    collect_used_block_ids_recursive, sanitize_artifact_slug, validate_block_faded,
+    validate_rich_ink_style_value, validate_rich_surface_value, ARTIFACT_WIDGET_ID_PREFIX,
+    RICH_BLOCK_TYPES,
+};
 use super::{McpError, McpServer, ResolvedCallerSession};
 use core_bus::EventBus;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use widget_pkg::{contains_control_chars, ResolvedLocale, WidgetArtifactKind, WidgetPackage};
 
 pub const MAX_RICH_PATCH_OPS: usize = 64;
@@ -157,6 +163,7 @@ fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), McpError>
                 )));
             }
         }
+        validate_block_faded(obj, context)?;
         block_type.to_string()
     };
 
@@ -330,10 +337,170 @@ fn find_tab_by_id_mut<'a>(
     None
 }
 
+fn push_unique_sketch_ids(dst: &mut Vec<String>, ids: impl IntoIterator<Item = String>) {
+    for id in ids {
+        if !id.is_empty() && !dst.iter().any(|existing| existing == &id) {
+            dst.push(id);
+        }
+    }
+}
+
+fn merge_sketch_shapes(
+    existing_shapes: &mut Vec<Value>,
+    incoming: &[Value],
+    op_label: &str,
+) -> Result<(), McpError> {
+    let mut used_ids: HashSet<String> = existing_shapes
+        .iter()
+        .filter_map(|shape| {
+            shape
+                .as_object()
+                .and_then(|o| o.get("id"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        })
+        .collect();
+    let mut removed_ids: HashSet<String> = HashSet::new();
+    let mut next_auto_idx = existing_shapes.len();
+
+    for (item_idx, entry) in incoming.iter().enumerate() {
+        let entry_obj = entry.as_object().ok_or_else(|| {
+            McpError::InvalidParams(format!(
+                "{op_label}: shape[{item_idx}] for 'sketch' must be an object"
+            ))
+        })?;
+
+        let is_remove = match entry_obj.get("remove") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => {
+                return Err(McpError::InvalidParams(format!(
+                    "{op_label}: shape[{item_idx}] 'remove' must be a boolean"
+                )));
+            }
+        };
+
+        let explicit_id = match entry_obj.get("id") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    None
+                } else if trimmed.len() > 128 || contains_control_chars(trimmed) {
+                    return Err(McpError::InvalidParams(format!(
+                        "{op_label}: shape[{item_idx}] invalid 'id'"
+                    )));
+                } else {
+                    Some(trimmed.to_string())
+                }
+            }
+            Some(_) => {
+                return Err(McpError::InvalidParams(format!(
+                    "{op_label}: shape[{item_idx}] 'id' must be a string"
+                )));
+            }
+        };
+
+        if is_remove {
+            let target_id = explicit_id.ok_or_else(|| {
+                McpError::InvalidParams(format!(
+                    "{op_label}: shape[{item_idx}] with remove=true requires a non-empty 'id'"
+                ))
+            })?;
+            existing_shapes.retain(|shape| {
+                shape
+                    .as_object()
+                    .and_then(|o| o.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    != Some(target_id.as_str())
+            });
+            used_ids.remove(&target_id);
+            removed_ids.insert(target_id);
+            continue;
+        }
+
+        let shape_id = match explicit_id {
+            Some(id) => id,
+            None => loop {
+                let candidate = format!("shape-{next_auto_idx}");
+                next_auto_idx += 1;
+                if used_ids.insert(candidate.clone()) {
+                    break candidate;
+                }
+            },
+        };
+        removed_ids.remove(&shape_id);
+        used_ids.insert(shape_id.clone());
+
+        if let Some(existing_val) = existing_shapes.iter_mut().find(|shape| {
+            shape
+                .as_object()
+                .and_then(|o| o.get("id"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                == Some(shape_id.as_str())
+        }) {
+            if let Some(existing_obj) = existing_val.as_object_mut() {
+                for (k, v) in entry_obj {
+                    if k == "remove" {
+                        continue;
+                    }
+                    if v.is_null() {
+                        existing_obj.remove(k);
+                    } else {
+                        existing_obj.insert(k.clone(), v.clone());
+                    }
+                }
+                existing_obj.insert("id".into(), Value::String(shape_id));
+            }
+        } else {
+            let mut new_obj = Map::new();
+            for (k, v) in entry_obj {
+                if k == "remove" || v.is_null() {
+                    continue;
+                }
+                new_obj.insert(k.clone(), v.clone());
+            }
+            new_obj.insert("id".into(), Value::String(shape_id));
+            existing_shapes.push(Value::Object(new_obj));
+        }
+    }
+
+    if !removed_ids.is_empty() {
+        existing_shapes.retain(|shape| {
+            let Some(obj) = shape.as_object() else {
+                return true;
+            };
+            let has_explicit_points = obj
+                .get("points")
+                .and_then(Value::as_array)
+                .is_some_and(|pts| !pts.is_empty());
+            if has_explicit_points {
+                return true;
+            }
+            let dangling_from = obj
+                .get("from")
+                .and_then(Value::as_str)
+                .is_some_and(|id| removed_ids.contains(id.trim()));
+            let dangling_to = obj
+                .get("to")
+                .and_then(Value::as_str)
+                .is_some_and(|id| removed_ids.contains(id.trim()));
+            !(dangling_from || dangling_to)
+        });
+    }
+
+    Ok(())
+}
+
 fn apply_single_rich_op(
     blocks: &mut Vec<Value>,
     raw_op: &Value,
     op_idx: usize,
+    touched_sketch_ids: &mut Vec<String>,
 ) -> Result<(), McpError> {
     let op_obj = raw_op.as_object().ok_or_else(|| {
         McpError::InvalidParams(format!("rich patch op[{op_idx}] must be a JSON object"))
@@ -395,6 +562,17 @@ fn apply_single_rich_op(
                 }
             }
 
+            let merge_shapes = match patch.get("mergeShapes") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(b)) => *b,
+                Some(_) => {
+                    return Err(McpError::InvalidParams(format!(
+                        "rich patch op[{op_idx}] patch.mergeShapes must be a boolean"
+                    )));
+                }
+            };
+            validate_block_faded(patch, &format!("rich patch op[{op_idx}] patch"))?;
+
             let target = find_block_by_id_mut(blocks, block_id, 0).ok_or_else(|| {
                 McpError::InvalidParams(format!(
                     "rich patch op[{op_idx}] (update_block): block '{block_id}' not found"
@@ -405,18 +583,70 @@ fn apply_single_rich_op(
                     "rich patch op[{op_idx}] (update_block): target block '{block_id}' is not an object"
                 ))
             })?;
-            for (k, v) in patch {
-                target_obj.insert(k.clone(), v.clone());
+            let is_sketch_target = patch
+                .get("type")
+                .and_then(Value::as_str)
+                .or_else(|| target_obj.get("type").and_then(Value::as_str))
+                == Some("sketch");
+            if is_sketch_target && merge_shapes && patch.contains_key("shapes") {
+                let incoming_shapes = patch
+                    .get("shapes")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| {
+                        McpError::InvalidParams(format!(
+                            "rich patch op[{op_idx}] (update_block): patch.shapes must be an array when mergeShapes=true"
+                        ))
+                    })?;
+                for (k, v) in patch {
+                    if k == "shapes" || k == "mergeShapes" {
+                        continue;
+                    }
+                    target_obj.insert(k.clone(), v.clone());
+                }
+                if !target_obj.contains_key("shapes") {
+                    target_obj.insert("shapes".into(), Value::Array(Vec::new()));
+                }
+                let shapes_arr = target_obj
+                    .get_mut("shapes")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| {
+                        McpError::InvalidParams(format!(
+                            "rich patch op[{op_idx}] (update_block): block '{block_id}' field 'shapes' is not an array"
+                        ))
+                    })?;
+                merge_sketch_shapes(
+                    shapes_arr,
+                    incoming_shapes,
+                    &format!("rich patch op[{op_idx}] (update_block)"),
+                )?;
+            } else {
+                for (k, v) in patch {
+                    if k == "mergeShapes" {
+                        continue;
+                    }
+                    target_obj.insert(k.clone(), v.clone());
+                }
             }
+            target_obj.remove("mergeShapes");
             let target_type = target_obj
                 .get("type")
                 .and_then(Value::as_str)
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .to_string();
             if target_type == "sketch" {
                 widget_pkg::validate_and_normalize_sketch_block(
                     target,
                     &format!("rich patch op[{op_idx}] (update_block)"),
                 )?;
+                let resolved_id = target
+                    .as_object()
+                    .and_then(|o| o.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(block_id)
+                    .to_string();
+                push_unique_sketch_ids(touched_sketch_ids, [resolved_id]);
             } else if target_type == "callout" {
                 widget_pkg::normalize_callout_block(target);
             }
@@ -443,12 +673,24 @@ fn apply_single_rich_op(
                 }
             }
 
+            let mut used = HashSet::new();
+            collect_used_block_ids_recursive(blocks, 0, &mut used);
+            let mut next_num = 2usize;
+            assign_missing_sketch_ids_recursive(
+                std::slice::from_mut(&mut replacement),
+                0,
+                &mut used,
+                &mut next_num,
+            );
+            let sketch_ids = collect_sketch_block_ids(std::slice::from_ref(&replacement));
+
             let target = find_block_by_id_mut(blocks, block_id, 0).ok_or_else(|| {
                 McpError::InvalidParams(format!(
                     "rich patch op[{op_idx}] (replace_block): block '{block_id}' not found"
                 ))
             })?;
             *target = replacement;
+            push_unique_sketch_ids(touched_sketch_ids, sketch_ids);
             Ok(())
         }
         "append_block" => {
@@ -461,6 +703,16 @@ fn apply_single_rich_op(
                 &mut new_block,
                 &format!("rich patch op[{op_idx}] (append_block) block"),
             )?;
+            let mut used = HashSet::new();
+            collect_used_block_ids_recursive(blocks, 0, &mut used);
+            let mut next_num = 2usize;
+            assign_missing_sketch_ids_recursive(
+                std::slice::from_mut(&mut new_block),
+                0,
+                &mut used,
+                &mut next_num,
+            );
+            let appended_sketch_ids = collect_sketch_block_ids(std::slice::from_ref(&new_block));
 
             let tab_id = match op_obj.get("tabId") {
                 None | Some(Value::Null) => None,
@@ -504,6 +756,7 @@ fn apply_single_rich_op(
             } else {
                 blocks.push(new_block);
             }
+            push_unique_sketch_ids(touched_sketch_ids, appended_sketch_ids);
             Ok(())
         }
         "append_items" => {
@@ -538,6 +791,39 @@ fn apply_single_rich_op(
                 .unwrap_or_default()
                 .to_string();
 
+            if block_type == "sketch" {
+                if !target_obj.contains_key("shapes") {
+                    target_obj.insert("shapes".into(), Value::Array(Vec::new()));
+                }
+                let shapes_arr = target_obj
+                    .get_mut("shapes")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| {
+                        McpError::InvalidParams(format!(
+                            "rich patch op[{op_idx}] (append_items): block '{block_id}' field 'shapes' is not an array"
+                        ))
+                    })?;
+                merge_sketch_shapes(
+                    shapes_arr,
+                    items,
+                    &format!("rich patch op[{op_idx}] (append_items)"),
+                )?;
+                widget_pkg::validate_and_normalize_sketch_block(
+                    target,
+                    &format!("rich patch op[{op_idx}] (append_items)"),
+                )?;
+                let resolved_id = target
+                    .as_object()
+                    .and_then(|o| o.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(block_id)
+                    .to_string();
+                push_unique_sketch_ids(touched_sketch_ids, [resolved_id]);
+                return Ok(());
+            }
+
             let target_field = match block_type.as_str() {
                 "timeline" | "checklist" | "status_grid" | "bar_chart" => {
                     for (item_idx, entry) in items.iter().enumerate() {
@@ -571,7 +857,7 @@ fn apply_single_rich_op(
                 }
                 other => {
                     return Err(McpError::InvalidParams(format!(
-                        "rich patch op[{op_idx}] (append_items): block '{block_id}' of type '{other}' does not support append_items (supported: timeline, checklist, status_grid, bar_chart, table, log)"
+                        "rich patch op[{op_idx}] (append_items): block '{block_id}' of type '{other}' does not support append_items (supported: timeline, checklist, status_grid, bar_chart, table, log, sketch)"
                     )));
                 }
             };
@@ -652,6 +938,12 @@ fn apply_single_rich_op(
                     &format!("rich patch op[{op_idx}] (upsert_tab) tab.blocks[{b_idx}]"),
                 )?;
             }
+            let mut used = HashSet::new();
+            collect_used_block_ids_recursive(blocks, 0, &mut used);
+            collect_used_block_ids_recursive(&tab_blocks, 0, &mut used);
+            let mut next_num = 2usize;
+            assign_missing_sketch_ids_recursive(&mut tab_blocks, 0, &mut used, &mut next_num);
+            let tab_sketch_ids = collect_sketch_block_ids(&tab_blocks);
 
             let mut normalized_tab = Map::new();
             normalized_tab.insert("id".into(), json!(tab_id));
@@ -704,6 +996,7 @@ fn apply_single_rich_op(
             } else {
                 tabs_arr.push(tab_value);
             }
+            push_unique_sketch_ids(touched_sketch_ids, tab_sketch_ids);
             Ok(())
         }
         other => Err(McpError::InvalidParams(format!(
@@ -729,7 +1022,7 @@ impl McpServer {
     pub(super) fn canvas_rich_patch_tool_definition() -> Value {
         json!({
             "name": "canvas_rich_patch",
-            "description": "Patch an existing kind='rich' artifact in place by artifactId using ops (update_block, replace_block, append_block, append_items, upsert_tab) and optional metadata updates. Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
+            "description": "Patch a kind='rich' artifact by artifactId via ops (update_block, replace_block, append_block, append_items, upsert_tab) & metadata. Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId"],
@@ -740,9 +1033,11 @@ impl McpServer {
                     "badgeTone": { "type": "string" },
                     "footer": { "type": "string" },
                     "note": { "type": "string" },
+                    "surface": { "type": "string", "enum": ["card", "whiteboard"] },
+                    "inkStyle": { "type": "string", "enum": ["clean", "hand"] },
                     "ops": {
                         "type": "array",
-                        "description": "Atomic block ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items), upsert_tab(blockId,tab)",
+                        "description": "Ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items; sketch shapes upsert/remove by id), upsert_tab(blockId,tab)",
                         "items": {
                             "type": "object",
                             "required": ["op"],
@@ -820,6 +1115,16 @@ impl McpServer {
         let badge_tone = read_optional_meta_string(&args, "badgeTone", 32)?;
         let footer = read_optional_meta_string(&args, "footer", 1024)?;
         let note = read_optional_meta_string(&args, "note", widget_pkg::MAX_RICH_NOTE_LEN)?;
+        let surface = args
+            .get("surface")
+            .map(validate_rich_surface_value)
+            .transpose()?
+            .flatten();
+        let ink_style = args
+            .get("inkStyle")
+            .map(validate_rich_ink_style_value)
+            .transpose()?
+            .flatten();
 
         let raw_ops: Vec<Value> = match args.get("ops") {
             None | Some(Value::Null) => Vec::new(),
@@ -836,8 +1141,12 @@ impl McpServer {
             }
         };
 
-        let has_meta_update =
-            subtitle.is_some() || badge.is_some() || badge_tone.is_some() || footer.is_some();
+        let has_meta_update = subtitle.is_some()
+            || badge.is_some()
+            || badge_tone.is_some()
+            || footer.is_some()
+            || surface.is_some()
+            || ink_style.is_some();
         if raw_ops.is_empty() && !has_meta_update {
             return Err(McpError::InvalidParams(
                 "provide at least one operation in 'ops' or a top-level metadata update (subtitle, badge, badgeTone, footer)"
@@ -874,6 +1183,12 @@ impl McpServer {
         if let Some(f) = footer {
             next_state.insert("footer".into(), json!(f));
         }
+        if let Some(s) = surface {
+            next_state.insert("surface".into(), json!(s));
+        }
+        if let Some(ink) = ink_style {
+            next_state.insert("inkStyle".into(), json!(ink));
+        }
 
         let mut blocks = match next_state.get("blocks") {
             Some(Value::Array(arr)) => arr.clone(),
@@ -885,8 +1200,9 @@ impl McpServer {
             }
         };
 
+        let mut touched_sketch_ids: Vec<String> = Vec::new();
         for (idx, op) in raw_ops.iter().enumerate() {
-            apply_single_rich_op(&mut blocks, op, idx)?;
+            apply_single_rich_op(&mut blocks, op, idx, &mut touched_sketch_ids)?;
         }
 
         let block_count = blocks.len();
@@ -956,6 +1272,11 @@ impl McpServer {
             "blockCount": block_count,
             "replyHint": reply_hint,
         });
+        if !touched_sketch_ids.is_empty() {
+            if let Some(obj) = resp.as_object_mut() {
+                obj.insert("sketchBlockIds".into(), json!(touched_sketch_ids));
+            }
+        }
         if !layout_warnings.is_empty() {
             if let Some(obj) = resp.as_object_mut() {
                 obj.insert("layoutWarnings".into(), json!(layout_warnings));
