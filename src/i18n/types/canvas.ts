@@ -174,4 +174,27 @@ export interface CanvasLocaleMessages {
     offscreenJumpAria: (summaryLabel: string, cardTitle: string) => string;
     emptyHint: string;
   };
+  semanticZoom: {
+    diveInBtnTitle: string;
+    diveInBtnAria: (title: string) => string;
+    doubleClickHint: string;
+    acpEmptyProgress: string;
+    acpErrorFallback: string;
+    acpPermissionPrefix: (title: string) => string;
+    acpToolPrefix: (title: string) => string;
+    acpArtifactsCount: (count: number) => string;
+    acpChildSessionsCount: (count: number) => string;
+    artifactGraphStats: (nodes: number, steps: number) => string;
+    artifactPrChanges: (files: number, add: number, del: number) => string;
+    artifactRichFallback: string;
+    artifactMarkdownFallback: string;
+    artifactHtmlFallback: string;
+    artifactPrFallback: string;
+    artifactLiveActive: string;
+    artifactLivePending: string;
+    widgetNeedsSetup: string;
+    widgetAlertActive: string;
+    widgetWaitingData: string;
+    widgetReadyFallback: string;
+  };
 }

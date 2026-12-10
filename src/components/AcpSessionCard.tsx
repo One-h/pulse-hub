@@ -4,8 +4,13 @@ import type {
   AcpPermissionMode,
   AcpPromptAttachment,
   AcpSessionCardRecord,
+  RenderedBox,
 } from '../generated/protocol';
 import type { ResizeCorner } from '../canvas-runtime/Viewport';
+import {
+  extractAcpSemanticModel,
+  type SemanticZoomLod,
+} from '../canvas-runtime/semanticZoom';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
 import {
@@ -43,6 +48,7 @@ import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import { CardResizeHandles } from './CardResizeHandles';
 import { PinToggleButton } from './PinToggleButton';
+import { SemanticCardShell } from './SemanticCardShell';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
@@ -110,6 +116,9 @@ export interface AcpSessionCardProps {
     insets?: Partial<PinnedSafeInsets>;
   };
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
+  zoomLod?: SemanticZoomLod;
+  zoomScale?: number;
+  onDiveInCard?: (box: RenderedBox) => void;
 }
 
 const NOOP_CHANGE_MODEL = () => undefined;
@@ -173,6 +182,9 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   edgePromotedFromPinned = false,
   pinnedViewportBounds,
   cardRefCallback,
+  zoomLod = 'detail',
+  zoomScale = 1,
+  onDiveInCard,
 }) {
   const subscribedRuntime = useAcpSessionRuntime(
     runtimeProp === undefined ? session.sessionId : null,
@@ -212,9 +224,11 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         : clampedOrigin.y;
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [composerDraft, setComposerDraft] = useState('');
 
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
+  const effectiveLod: SemanticZoomLod = isPinned ? 'detail' : zoomLod;
   const effectiveStatus = runtime.status;
   const isUnreadDone = effectiveStatus === 'done' && Boolean(runtime.hasUnreadReply);
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
@@ -230,10 +244,10 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const cardAriaTitle = displayTitle;
 
   useEffect(() => {
-    if (isSelected && isUnreadDone) {
+    if (effectiveLod === 'detail' && isSelected && isUnreadDone) {
       onMarkRead?.(session.sessionId);
     }
-  }, [isSelected, isUnreadDone, onMarkRead, session.sessionId]);
+  }, [effectiveLod, isSelected, isUnreadDone, onMarkRead, session.sessionId]);
   const renderedBox = computeAcpCardRenderedBox({
     x: displayX,
     y: displayY,
@@ -277,9 +291,41 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
     [onResizeStart, session],
   );
 
+  const semanticShellHeight = Math.max(140, displayH) + WIDGET_HEADER_HEIGHT;
+  const semanticModel =
+    effectiveLod !== 'detail'
+      ? extractAcpSemanticModel({
+          session,
+          runtime,
+          linkedArtifactsTotal,
+          childCount,
+          locale: resolvedLocale,
+        })
+      : null;
+
+  const handleSemanticDragStart = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      onDragStart(session.sessionId, e);
+    },
+    [onDragStart, session.sessionId],
+  );
+
+  const handleDiveIn = useCallback(() => {
+    onDiveInCard?.(
+      computeAcpCardRenderedBox({
+        x: clampedOrigin.x,
+        y: clampedOrigin.y,
+        w: displayW,
+        h: displayH,
+      }),
+    );
+  }, [clampedOrigin.x, clampedOrigin.y, displayH, displayW, onDiveInCard]);
+
   return (
     <div
       ref={handleCardRef}
+      data-zoom-lod={effectiveLod}
+      data-semantic-tone={semanticModel?.tone}
       className={[
         'widget-frame',
         'acp-session-card',
@@ -315,12 +361,12 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
       onMouseEnter={() => onHoverCard?.(session.sessionId)}
       onMouseLeave={() => onHoverCard?.(null, session.sessionId)}
       onFocusCapture={() => {
-        if (isUnreadDone) {
+        if (effectiveLod === 'detail' && isUnreadDone) {
           onMarkRead?.(session.sessionId);
         }
       }}
       onPointerDown={(e) => {
-        if (isUnreadDone) {
+        if (effectiveLod === 'detail' && isUnreadDone) {
           onMarkRead?.(session.sessionId);
         }
         onShiftSelectPointerDown(session.sessionId, e);
@@ -335,8 +381,21 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         } as React.CSSProperties
       }
     >
-      <div
-        className={`widget-drag-bar acp-card-header${isEditingTitle ? ' is-editing-title' : ''}`}
+      {effectiveLod !== 'detail' && semanticModel ? (
+        <SemanticCardShell
+          cardId={session.sessionId}
+          lod={effectiveLod}
+          scale={zoomScale}
+          width={displayW}
+          height={semanticShellHeight}
+          model={semanticModel}
+          onDragStart={handleSemanticDragStart}
+          onDiveIn={handleDiveIn}
+        />
+      ) : (
+        <>
+          <div
+            className={`widget-drag-bar acp-card-header${isEditingTitle ? ' is-editing-title' : ''}`}
         title={isEditingTitle ? undefined : s.headerDoubleClickTitle}
         onPointerDown={(e) => {
           if (isEditingTitle) return;
@@ -564,6 +623,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}
           mode="card"
+          draftValue={composerDraft}
+          onDraftChange={setComposerDraft}
           onSendPrompt={onSendPrompt}
           onCancelTurn={onCancelTurn}
           onRespondPermission={onRespondPermission}
@@ -582,6 +643,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         displayH={displayH}
         onResizeStart={handleCornerResizeStart}
       />
+        </>
+      )}
     </div>
   );
 });

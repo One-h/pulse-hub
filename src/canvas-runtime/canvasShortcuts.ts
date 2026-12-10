@@ -100,6 +100,33 @@ export function isFitToViewShortcut(e: ShortcutKeyLike): boolean {
   return e.code === 'Digit1' || e.key === '!' || e.key === '1';
 }
 
+export type ViewportZoomShortcutAction = 'in' | 'out' | 'reset';
+
+/**
+ * Parses `Cmd/Ctrl + -`, `Cmd/Ctrl + =/+`, and `Cmd/Ctrl + 0` canvas zoom shortcuts.
+ */
+export function parseViewportZoomShortcut(e: ShortcutKeyLike): ViewportZoomShortcutAction | null {
+  if (e.isComposing || e.keyCode === 229 || e.altKey) {
+    return null;
+  }
+  if (!(e.metaKey || e.ctrlKey)) {
+    return null;
+  }
+  if (
+    !e.shiftKey &&
+    (e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract')
+  ) {
+    return 'out';
+  }
+  if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') {
+    return 'in';
+  }
+  if (!e.shiftKey && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0')) {
+    return 'reset';
+  }
+  return null;
+}
+
 /**
  * Parses Cmd/Ctrl+1..9 and Cmd/Ctrl+[ or ] canvas-switching shortcuts.
  */

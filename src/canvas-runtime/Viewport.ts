@@ -6,7 +6,7 @@ export interface ViewportState {
   scale: number;
 }
 
-export const MIN_SCALE = 0.4;
+export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 2.0;
 export const FIT_MIN_SCALE = 0.1;
 export const FIT_MAX_SCALE = 1.0;

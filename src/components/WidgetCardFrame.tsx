@@ -23,9 +23,15 @@ import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
 import {
+  WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../canvas-runtime/canvasInteraction';
+import {
+  extractArtifactSemanticModel,
+  extractWidgetSemanticModel,
+  type SemanticZoomLod,
+} from '../canvas-runtime/semanticZoom';
 import {
   clampPinnedPosition,
   type PinnedSafeInsets,
@@ -40,6 +46,7 @@ import type {
   ActionExecutionOutcome,
   ActionSpec,
   CanvasLayoutItem,
+  RenderedBox,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { ResizeCorner } from '../canvas-runtime/Viewport';
@@ -65,6 +72,7 @@ import { CardResizeHandles } from './CardResizeHandles';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { PinToggleButton } from './PinToggleButton';
 import { SchemaCard } from './SchemaCard';
+import { SemanticCardShell } from './SemanticCardShell';
 import { SvgCard } from './SvgCard';
 import { WidgetSetupCard } from './WidgetSetupCard';
 
@@ -150,6 +158,9 @@ interface WidgetCardFrameProps {
   };
   onRequestUnhide?: () => void;
   developerMode?: boolean;
+  zoomLod?: SemanticZoomLod;
+  zoomScale?: number;
+  onDiveInCard?: (box: RenderedBox) => void;
 }
 
 export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(function WidgetCardFrame({
@@ -214,6 +225,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   pinnedViewportBounds,
   onRequestUnhide,
   developerMode,
+  zoomLod = 'detail',
+  zoomScale = 1,
+  onDiveInCard,
 }) {
   const { resolvedLocale, t } = useI18n();
   const wf = t.widgetFrame;
@@ -379,10 +393,53 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
     [layout, onResizeStart],
   );
 
+  const effectiveLod: SemanticZoomLod = isPinned ? 'detail' : zoomLod;
+  const semanticShellHeight =
+    displayH +
+    WIDGET_HEADER_HEIGHT +
+    (artifact ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
+    (readiness.ready && barActions.length > 0 ? WIDGET_ACTION_BAR_HEIGHT : 0);
+
+  const semanticModel =
+    effectiveLod !== 'detail'
+      ? artifact
+        ? extractArtifactSemanticModel({
+            bundle,
+            widgetState,
+            hasAlert: Boolean(alertHighlight),
+            locale: resolvedLocale,
+          })
+        : extractWidgetSemanticModel({
+            bundle,
+            widgetState,
+            hasAlert: Boolean(alertHighlight),
+            readiness,
+            locale: resolvedLocale,
+          })
+      : null;
+
+  const handleSemanticDragStart = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      onDragStart(id, e);
+    },
+    [id, onDragStart],
+  );
+
+  const handleDiveIn = useCallback(() => {
+    onDiveInCard?.({
+      x: clampedOrigin.x,
+      y: clampedOrigin.y,
+      width: displayW + WIDGET_FRAME_BORDER_PX,
+      height: semanticShellHeight + WIDGET_FRAME_BORDER_PX,
+    });
+  }, [clampedOrigin.x, clampedOrigin.y, displayW, onDiveInCard, semanticShellHeight]);
+
   return (
     <div
       ref={handleFrameRef}
       data-widget-id={id}
+      data-zoom-lod={effectiveLod}
+      data-semantic-tone={semanticModel?.tone}
       data-artifact-card={artifact ? 'true' : undefined}
       data-artifact-kind={artifact ? artifact.kind : undefined}
       data-artifact-version={artifact ? artifact.version : undefined}
@@ -427,8 +484,21 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
       onMouseLeave={() => onHoverWidget(null, id)}
       onPointerDown={(e) => onShiftSelectPointerDown(id, e)}
     >
-      <div
-        className="widget-drag-bar"
+      {effectiveLod !== 'detail' && semanticModel ? (
+        <SemanticCardShell
+          cardId={id}
+          lod={effectiveLod}
+          scale={zoomScale}
+          width={displayW}
+          height={semanticShellHeight}
+          model={semanticModel}
+          onDragStart={handleSemanticDragStart}
+          onDiveIn={handleDiveIn}
+        />
+      ) : (
+        <>
+          <div
+            className="widget-drag-bar"
         onPointerDown={(e) => onDragStart(id, e)}
         onDoubleClick={() => {
           if (artifact) {
@@ -965,6 +1035,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         displayH={displayH}
         onResizeStart={handleCornerResizeStart}
       />
+        </>
+      )}
     </div>
   );
 });

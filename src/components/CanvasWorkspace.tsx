@@ -11,6 +11,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   CanvasLayoutItem,
+  RenderedBox,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { RunQueuedPromptOptions } from '../hooks/useAcpSessions';
@@ -290,6 +291,16 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     notifications.notificationSettings.autoRoutingPaused,
   ]);
 
+  const handleDiveInBox = useCallback(
+    (box: RenderedBox) => {
+      canvas.handleCenterOnBox(box, undefined, desktop.activeCanvasId, {
+        minComfortScale: 1.0,
+        maxComfortScale: 1.0,
+      });
+    },
+    [canvas, desktop.activeCanvasId],
+  );
+
   const isEdgeAdapted = Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt);
 
   return (
@@ -325,6 +336,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onAdoptAiResult={handleAdoptAiResult}
         onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
+        onDiveInBox={handleDiveInBox}
         onEdgeAdaptViewportSync={canvas.handleEdgeAdaptViewportSync}
         onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
