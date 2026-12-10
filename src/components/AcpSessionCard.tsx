@@ -111,6 +111,7 @@ export interface AcpSessionCardProps {
     options?: RunQueuedPromptOptions,
   ) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
+  onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
   onTogglePin?: (sessionId: string) => void;
@@ -184,6 +185,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onToggleObserverPaused,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
+  onLoadEarlierHistory,
   resolveTimelineArtifact,
   onLocateTimelineArtifact,
   onTogglePin,
@@ -649,6 +651,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           onRespondPermission={onRespondPermission}
           onRunQueuedPrompt={onRunQueuedPrompt}
           onRemoveQueuedPrompt={onRemoveQueuedPrompt}
+          onLoadEarlierHistory={onLoadEarlierHistory}
           resolveTimelineArtifact={resolveTimelineArtifact}
           onLocateTimelineArtifact={onLocateTimelineArtifact}
         />

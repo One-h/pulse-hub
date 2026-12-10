@@ -275,6 +275,12 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       blocks,
       tailContentSignature,
     });
+    const { prepareLoadEarlierHistory } = scroll;
+    const handleClickLoadEarlierHistory = useCallback(() => {
+      if (!onLoadEarlierHistory) return;
+      prepareLoadEarlierHistory();
+      void onLoadEarlierHistory(sessionId);
+    }, [onLoadEarlierHistory, prepareLoadEarlierHistory, sessionId]);
 
     const { settledBlocks, activeBlock } = useMemo(() => {
       if (scroll.isVirtualized) {
@@ -586,7 +592,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                           data-remaining-count={earlierHistoryRemaining}
                           disabled={Boolean(runtime.loadingEarlierHistory)}
                           title={s.loadEarlierTitle(earlierHistoryRemaining)}
-                          onClick={() => void onLoadEarlierHistory(sessionId)}
+                          onClick={handleClickLoadEarlierHistory}
                         >
                           {runtime.loadingEarlierHistory
                             ? s.loadingEarlierBtn
@@ -636,7 +642,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                           data-remaining-count={earlierHistoryRemaining}
                           disabled={Boolean(runtime.loadingEarlierHistory)}
                           title={s.loadEarlierTitle(earlierHistoryRemaining)}
-                          onClick={() => void onLoadEarlierHistory(sessionId)}
+                          onClick={handleClickLoadEarlierHistory}
                         >
                           {runtime.loadingEarlierHistory
                             ? s.loadingEarlierBtn

@@ -65,6 +65,7 @@ export interface UseAcpTimelineScrollResult {
   handleScroll: () => void;
   handleWheel: (e: React.WheelEvent<HTMLDivElement>) => void;
   handleLoadEarlier: () => void;
+  prepareLoadEarlierHistory: () => void;
   scrollToBottom: (options?: { smooth?: boolean }) => void;
 }
 
@@ -88,6 +89,10 @@ export function useAcpTimelineScroll({
 
   const [prevSessionKey, setPrevSessionKey] = useState(`${sessionId}:${mode}`);
   const [prevTotalBlocks, setPrevTotalBlocks] = useState(blocks.length);
+  const [prevFirstBlockId, setPrevFirstBlockId] = useState<string | null>(blocks[0]?.id ?? null);
+  const [prevLastBlockId, setPrevLastBlockId] = useState<string | null>(
+    blocks[blocks.length - 1]?.id ?? null,
+  );
   const [expandedHistoryCount, setExpandedHistoryCount] = useState(0);
   const [tailPinOffset, setTailPinOffset] = useState(0);
   const [isStickyBottom, setIsStickyBottom] = useState(true);
@@ -110,6 +115,25 @@ export function useAcpTimelineScroll({
     scrollTop: number;
     scrollHeight: number;
   } | null>(null);
+  const pendingRemotePrependRef = useRef(false);
+  const committedTimelineRef = useRef<{
+    sessionKey: string;
+    totalBlocks: number;
+    firstId: string | null;
+    lastId: string | null;
+    wasShowingHead: boolean;
+    isVirtualized: boolean;
+    anchorBlockOffset: number;
+  }>({
+    sessionKey: `${sessionId}:${mode}`,
+    totalBlocks: blocks.length,
+    firstId: blocks[0]?.id ?? null,
+    lastId: blocks[blocks.length - 1]?.id ?? null,
+    wasShowingHead: mode !== 'card' || blocks.length <= ACP_CARD_WINDOW_DEFAULT,
+    isVirtualized:
+      (mode === 'focus' || mode === 'drawer') && blocks.length > ACP_FOCUS_VIRTUALIZE_THRESHOLD,
+    anchorBlockOffset: 0,
+  });
   const programmaticScrollRef = useRef<'instant' | 'smooth' | null>(null);
   const lastMetricsRef = useRef<TimelineScrollSnapshot | null>(null);
   const lastViewportWidthRef = useRef(0);
@@ -118,21 +142,51 @@ export function useAcpTimelineScroll({
   const bottomSettleRafRef = useRef<number | null>(null);
 
   const currentSessionKey = `${sessionId}:${mode}`;
+  const currentFirstBlockId = blocks[0]?.id ?? null;
+  const currentLastBlockId = blocks[blocks.length - 1]?.id ?? null;
   if (currentSessionKey !== prevSessionKey) {
     setPrevSessionKey(currentSessionKey);
     setPrevTotalBlocks(blocks.length);
+    setPrevFirstBlockId(currentFirstBlockId);
+    setPrevLastBlockId(currentLastBlockId);
     setExpandedHistoryCount(0);
     setTailPinOffset(0);
     setIsStickyBottom(true);
     setHasUnreadBelow(false);
     setVirtualRangeState(null);
-  } else if (blocks.length !== prevTotalBlocks) {
+  } else if (
+    blocks.length !== prevTotalBlocks ||
+    currentFirstBlockId !== prevFirstBlockId ||
+    currentLastBlockId !== prevLastBlockId
+  ) {
     const delta = blocks.length - prevTotalBlocks;
+    const isPrepended =
+      delta > 0 &&
+      prevTotalBlocks > 0 &&
+      prevFirstBlockId !== null &&
+      currentFirstBlockId !== prevFirstBlockId &&
+      (blocks.some((b, idx) => idx > 0 && b.id === prevFirstBlockId) ||
+        (prevLastBlockId !== null &&
+          blocks.some((b, idx) => idx >= prevTotalBlocks - 1 && b.id === prevLastBlockId)));
+
     setPrevTotalBlocks(blocks.length);
-    if (mode === 'card' && delta > 0 && !isStickyBottom && prevTotalBlocks > 0) {
-      setTailPinOffset((prev) => prev + delta);
-    } else if (blocks.length < prevTotalBlocks) {
-      setTailPinOffset(0);
+    setPrevFirstBlockId(currentFirstBlockId);
+    setPrevLastBlockId(currentLastBlockId);
+
+    if (isPrepended) {
+      if (mode === 'card') {
+        const currentEffectiveLimit =
+          ACP_CARD_WINDOW_DEFAULT + expandedHistoryCount + tailPinOffset;
+        if (prevTotalBlocks <= currentEffectiveLimit) {
+          setExpandedHistoryCount((prev) => prev + delta);
+        }
+      }
+    } else if (delta !== 0) {
+      if (mode === 'card' && delta > 0 && !isStickyBottom && prevTotalBlocks > 0) {
+        setTailPinOffset((prev) => prev + delta);
+      } else if (blocks.length < prevTotalBlocks) {
+        setTailPinOffset(0);
+      }
     }
   }
 
@@ -215,6 +269,7 @@ export function useAcpTimelineScroll({
   useEffect(() => {
     measuredHeightsRef.current.clear();
     pendingPrependAnchorRef.current = null;
+    pendingRemotePrependRef.current = false;
     programmaticScrollRef.current = null;
     lastMetricsRef.current = null;
     lastViewportWidthRef.current = 0;
@@ -336,6 +391,18 @@ export function useAcpTimelineScroll({
       setViewportHeight(el.clientHeight);
     }
 
+    const updateCommittedTimeline = () => {
+      committedTimelineRef.current = {
+        sessionKey: currentSessionKey,
+        totalBlocks: blocks.length,
+        firstId: blocks[0]?.id ?? null,
+        lastId: blocks[blocks.length - 1]?.id ?? null,
+        wasShowingHead: !isCardMode || windowSlice.hiddenCount === 0,
+        isVirtualized,
+        anchorBlockOffset: isVirtualized ? (virtualLayout.offsets[0] ?? 0) : 0,
+      };
+    };
+
     if (pendingPrependAnchorRef.current) {
       const anchor = pendingPrependAnchorRef.current;
       pendingPrependAnchorRef.current = null;
@@ -346,7 +413,92 @@ export function useAcpTimelineScroll({
         clearInstantScrollFlagNextFrame();
       }
       lastMetricsRef.current = captureMetrics(el);
+      updateCommittedTimeline();
       return;
+    }
+
+    const prevCommitted = committedTimelineRef.current;
+    const sameSession = prevCommitted.sessionKey === currentSessionKey;
+    const currentFirstId = blocks[0]?.id ?? null;
+    const delta = blocks.length - prevCommitted.totalBlocks;
+    const anchorShiftIndex =
+      sameSession &&
+      delta > 0 &&
+      prevCommitted.totalBlocks > 0 &&
+      prevCommitted.firstId !== null &&
+      currentFirstId !== prevCommitted.firstId
+        ? blocks.findIndex((b) => b.id === prevCommitted.firstId)
+        : -1;
+    const commitPrepended =
+      sameSession &&
+      delta > 0 &&
+      prevCommitted.totalBlocks > 0 &&
+      prevCommitted.firstId !== null &&
+      currentFirstId !== prevCommitted.firstId &&
+      (anchorShiftIndex > 0 ||
+        (prevCommitted.lastId !== null &&
+          blocks.some(
+            (b, idx) => idx >= prevCommitted.totalBlocks - 1 && b.id === prevCommitted.lastId,
+          )));
+
+    if (commitPrepended) {
+      const wasRemoteTrigger = pendingRemotePrependRef.current;
+      pendingRemotePrependRef.current = false;
+      const shouldPreserveAnchor =
+        !isCardMode || prevCommitted.wasShowingHead || wasRemoteTrigger;
+
+      if (shouldPreserveAnchor && (!isStickyBottomRef.current || wasRemoteTrigger)) {
+        cancelBottomSettle();
+        if (isVirtualized) {
+          const targetIndex = anchorShiftIndex > 0 ? anchorShiftIndex : delta;
+          const prevScrollTop = lastMetricsRef.current?.scrollTop ?? el.scrollTop;
+          const newOffsetOfOldFirst = virtualLayout.offsets[targetIndex] ?? 0;
+          const oldOffsetOfOldFirst = prevCommitted.isVirtualized
+            ? prevCommitted.anchorBlockOffset
+            : 0;
+          const nextTop = Math.max(
+            0,
+            prevScrollTop + Math.max(0, newOffsetOfOldFirst - oldOffsetOfOldFirst),
+          );
+          const nextRange = computeVirtualRange(
+            virtualLayout,
+            nextTop,
+            el.clientHeight || viewportHeight,
+          );
+          programmaticScrollRef.current = 'instant';
+          el.scrollTop = nextTop;
+          clearInstantScrollFlagNextFrame();
+          setVirtualRangeState((prev) =>
+            prev && prev.startIndex === nextRange.startIndex && prev.endIndex === nextRange.endIndex
+              ? prev
+              : { startIndex: nextRange.startIndex, endIndex: nextRange.endIndex },
+          );
+          const nextSticky = isNearTimelineBottom(el);
+          if (nextSticky !== isStickyBottomRef.current) {
+            isStickyBottomRef.current = nextSticky;
+            setIsStickyBottom(nextSticky);
+          }
+          lastMetricsRef.current = captureMetrics(el);
+          updateCommittedTimeline();
+          return;
+        }
+
+        const anchor = lastMetricsRef.current ?? captureMetrics(el);
+        const nextTop = computePrependScrollTop(anchor.scrollTop, anchor.scrollHeight, el.scrollHeight);
+        if (Math.abs(el.scrollTop - nextTop) > 0.5) {
+          programmaticScrollRef.current = 'instant';
+          el.scrollTop = nextTop;
+          clearInstantScrollFlagNextFrame();
+        }
+        const nextSticky = isNearTimelineBottom(el);
+        if (nextSticky !== isStickyBottomRef.current) {
+          isStickyBottomRef.current = nextSticky;
+          setIsStickyBottom(nextSticky);
+        }
+        lastMetricsRef.current = captureMetrics(el);
+        updateCommittedTimeline();
+        return;
+      }
     }
 
     measureVirtualChildren(el);
@@ -368,10 +520,14 @@ export function useAcpTimelineScroll({
     } else {
       lastMetricsRef.current = captureMetrics(el);
     }
+    updateCommittedTimeline();
   }, [
     alignToBottomInstant,
     blocks,
+    cancelBottomSettle,
     clearInstantScrollFlagNextFrame,
+    currentSessionKey,
+    isCardMode,
     isVirtualized,
     measureVersion,
     measureVirtualChildren,
@@ -379,6 +535,8 @@ export function useAcpTimelineScroll({
     scheduleBottomSettle,
     tailContentSignature,
     viewportHeight,
+    virtualLayout,
+    windowSlice.hiddenCount,
     windowSlice.startIndex,
   ]);
 
@@ -453,6 +611,8 @@ export function useAcpTimelineScroll({
         isStickyBottomRef.current = true;
         setIsStickyBottom(true);
         setHasUnreadBelow(false);
+      } else {
+        lastMetricsRef.current = captureMetrics(el);
       }
     });
 
@@ -546,6 +706,15 @@ export function useAcpTimelineScroll({
     setExpandedHistoryCount((prev) => prev + ACP_CARD_WINDOW_STEP);
   }, [cancelBottomSettle]);
 
+  const prepareLoadEarlierHistory = useCallback(() => {
+    cancelBottomSettle();
+    pendingRemotePrependRef.current = true;
+    const el = scrollRef.current;
+    if (el) {
+      lastMetricsRef.current = captureMetrics(el);
+    }
+  }, [cancelBottomSettle]);
+
   const scrollToBottom = useCallback(
     (options?: { smooth?: boolean }) => {
       const el = scrollRef.current;
@@ -609,6 +778,7 @@ export function useAcpTimelineScroll({
     handleScroll,
     handleWheel,
     handleLoadEarlier,
+    prepareLoadEarlierHistory,
     scrollToBottom,
   };
 }
