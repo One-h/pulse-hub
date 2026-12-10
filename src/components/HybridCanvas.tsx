@@ -13,6 +13,7 @@ import {
   isArchivedArtifact,
 } from '../canvas-runtime/artifactDeliverables';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
+import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -189,6 +190,10 @@ interface HybridCanvasProps {
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
   onArchiveArtifact?: (widgetId: string) => void;
+  artifactSourceStateByWidget?: Record<string, ArtifactSourceUiState>;
+  onReloadArtifactSource?: (widgetId: string) => void;
+  onRevealArtifactSourceFile?: (widgetId: string) => void;
+  onExportArtifactFile?: (widgetId: string) => void;
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
@@ -300,6 +305,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onRefreshArtifactLive,
   onPromoteArtifact,
   onArchiveArtifact,
+  artifactSourceStateByWidget,
+  onReloadArtifactSource,
+  onRevealArtifactSourceFile,
+  onExportArtifactFile,
   onFocusParentAcpSession,
   onFocusAcpFamily,
   focusSelectRequest = null,
@@ -1004,6 +1013,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onRefreshArtifactLive={onRefreshArtifactLive}
         onPromoteArtifact={onPromoteArtifact}
         onArchiveArtifact={onArchiveArtifact}
+        artifactSourceState={artifactSourceStateByWidget?.[id] ?? null}
+        onReloadArtifactSource={onReloadArtifactSource}
+        onRevealArtifactSourceFile={onRevealArtifactSourceFile}
+        onExportArtifactFile={onExportArtifactFile}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
         onActivateCard={gestures.activateCardSelection}
         onDragStart={gestures.handleCardDragStart}

@@ -5,7 +5,10 @@ use crate::state::{
     AutoLayoutCanvasResult, StartWidgetAiActionArgs, StartWidgetAiActionResp, WidgetAiStreamEvent,
     WidgetBundleDto,
 };
-use core_bus::{ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus};
+use core_bus::{
+    extract_artifact_export_content, sanitize_managed_path_segment, ActionExecutionResult,
+    AgentTaskState, AiActionBackfillOutcome, EventBus,
+};
 use core_protocol::{
     compute_auto_layout_for_canvas, compute_restore_artifact_layout, decode_base64,
     detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
@@ -14,11 +17,13 @@ use core_protocol::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
-    render_ai_prompt_template, resolve_action_cwd, AffectedArtifactsSummary, BusEvent,
-    CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
+    render_ai_prompt_template, resolve_action_cwd, AffectedArtifactsSummary,
+    ArtifactFileExportResult, ArtifactSourceReloadResult, BusEvent, CanvasLayoutItem,
+    WidgetArtifactKind, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
 };
 
 #[tauri::command]
@@ -705,6 +710,211 @@ pub fn widget_list_archived_artifacts(
     Ok(out)
 }
 
+pub fn remove_managed_artifact_file_if_owned(artifacts_dir: &Path, pkg: &WidgetPackage) {
+    let Some(art) = pkg.manifest.artifact.as_ref() else {
+        return;
+    };
+    if art.source_managed != Some(true) {
+        return;
+    }
+    let Some(ref raw_path) = art.source_path else {
+        return;
+    };
+    if let (Ok(canon_dir), Ok(canon_file)) = (
+        std::fs::canonicalize(artifacts_dir),
+        std::fs::canonicalize(raw_path),
+    ) {
+        if canon_file.starts_with(&canon_dir) && canon_file.is_file() {
+            let _ = std::fs::remove_file(canon_file);
+        }
+    }
+}
+
+pub fn default_artifact_export_filename(pkg: &WidgetPackage, default_ext: &str) -> String {
+    let artifact = pkg.manifest.artifact.as_ref();
+    if let Some(raw_path) = artifact.and_then(|a| a.source_path.as_deref()) {
+        if let Some(name) = Path::new(raw_path).file_name().and_then(|n| n.to_str()) {
+            let trimmed = name.trim();
+            if !trimmed.is_empty()
+                && !trimmed.chars().any(char::is_control)
+                && !trimmed.contains('/')
+                && !trimmed.contains('\\')
+            {
+                let ext = Path::new(trimmed)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_ascii_lowercase)
+                    .unwrap_or_default();
+                let valid_ext = match artifact.map(|a| a.kind) {
+                    Some(WidgetArtifactKind::Markdown) => {
+                        matches!(ext.as_str(), "md" | "markdown" | "txt")
+                    }
+                    Some(WidgetArtifactKind::Html) => matches!(ext.as_str(), "html" | "htm"),
+                    _ => false,
+                };
+                if valid_ext {
+                    return trimmed.to_string();
+                }
+            }
+        }
+    }
+    let slug = artifact
+        .map(|a| sanitize_managed_path_segment(&a.artifact_id, "artifact"))
+        .unwrap_or_else(|| sanitize_managed_path_segment(&pkg.manifest.id, "artifact"));
+    format!("{slug}.{default_ext}")
+}
+
+#[tauri::command]
+pub fn reload_artifact_from_source(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<ArtifactSourceReloadResult, String> {
+    ctx.bus
+        .reload_artifact_from_source(&widget_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn sync_artifact_sources(
+    ctx: State<'_, AppContext>,
+    widget_ids: Vec<String>,
+) -> Result<Vec<ArtifactSourceReloadResult>, String> {
+    ctx.bus
+        .sync_artifact_sources(&widget_ids)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn reveal_artifact_source_file(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<(), String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
+    let source_path = pkg
+        .manifest
+        .artifact
+        .and_then(|a| a.source_path)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "artifact does not have a bound local file".to_string())?;
+    let target = PathBuf::from(&source_path);
+    if !target.is_absolute() {
+        return Err("artifact sourcePath must be an absolute path".to_string());
+    }
+    let meta = std::fs::metadata(&target)
+        .map_err(|_| format!("source file does not exist: {source_path}"))?;
+    if !meta.is_file() {
+        return Err(format!("source path is not a regular file: {source_path}"));
+    }
+    tokio::task::spawn_blocking(move || crate::platform::reveal_file_in_file_manager(&target))
+        .await
+        .map_err(|e| format!("Failed to reveal artifact source file: {e}"))?
+}
+
+#[tauri::command]
+pub async fn export_artifact_file(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    target_path: Option<String>,
+) -> Result<ArtifactFileExportResult, String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
+    let state = ctx
+        .bus
+        .store()
+        .get_widget_state(&widget_id)
+        .map_err(|e| e.to_string())?;
+    let (content, ext) = extract_artifact_export_content(&pkg, state.as_ref().map(|s| &s.state))
+        .map_err(|e| e.to_string())?;
+    let filename = default_artifact_export_filename(&pkg, ext);
+
+    let dest_path = if let Some(raw_target) = target_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let p = PathBuf::from(raw_target);
+        if !p.is_absolute() {
+            return Err("targetPath must be an absolute path".to_string());
+        }
+        p
+    } else if app
+        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
+        .is_some()
+    {
+        let mut builder = app
+            .dialog()
+            .file()
+            .set_file_name(&filename)
+            .add_filter(ext.to_ascii_uppercase(), &[ext]);
+        if let Some(default_dir) = pkg
+            .manifest
+            .artifact
+            .as_ref()
+            .and_then(|a| a.source_path.as_deref())
+            .and_then(|p| Path::new(p).parent())
+            .filter(|d| d.is_dir())
+        {
+            builder = builder.set_directory(default_dir);
+        } else if ctx.export_dir.is_dir() {
+            builder = builder.set_directory(&ctx.export_dir);
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            builder = builder.set_parent(&window);
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        builder.save_file(move |selected| {
+            let resolved = selected.and_then(|fp| fp.into_path().ok());
+            let _ = tx.send(resolved);
+        });
+        match rx
+            .await
+            .map_err(|_| "save file dialog closed unexpectedly".to_string())?
+        {
+            Some(chosen) => chosen,
+            None => {
+                return Ok(ArtifactFileExportResult {
+                    saved: false,
+                    cancelled: true,
+                    path: None,
+                    filename,
+                    size_bytes: 0,
+                });
+            }
+        }
+    } else {
+        std::fs::create_dir_all(&ctx.export_dir).map_err(|e| e.to_string())?;
+        ctx.export_dir.join(&filename)
+    };
+
+    if let Some(parent) = dest_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&dest_path, content.as_bytes()).map_err(|e| e.to_string())?;
+    let resolved_name = dest_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(ToString::to_string)
+        .unwrap_or(filename);
+    Ok(ArtifactFileExportResult {
+        saved: true,
+        cancelled: false,
+        path: Some(dest_path.to_string_lossy().to_string()),
+        filename: resolved_name,
+        size_bytes: content.len(),
+    })
+}
+
 #[tauri::command]
 pub fn widget_clear_archived_artifacts(
     ctx: State<'_, AppContext>,
@@ -713,10 +923,20 @@ pub fn widget_clear_archived_artifacts(
     if !confirmed {
         return Err("clearing archived artifacts requires explicit confirmation".into());
     }
+    let archived_pkgs = ctx
+        .bus
+        .store()
+        .list_archived_artifacts()
+        .map_err(|e| e.to_string())?;
     let summary = ctx
         .bus
         .clear_archived_artifacts()
         .map_err(|e| e.to_string())?;
+    for pkg in &archived_pkgs {
+        if summary.widget_ids.contains(&pkg.manifest.id) {
+            remove_managed_artifact_file_if_owned(&ctx.artifacts_dir, pkg);
+        }
+    }
     for wid in &summary.widget_ids {
         remove_widget_from_disk(&ctx.widgets_dir, wid);
     }
@@ -737,6 +957,9 @@ pub fn delete_widget(
         .bus
         .cleanup_widget_feedback_rules(&widget_id, "ui:delete")
         .map_err(|e| e.to_string())?;
+    if let Ok(Some(existing)) = ctx.bus.store().get_widget(&widget_id) {
+        remove_managed_artifact_file_if_owned(&ctx.artifacts_dir, &existing);
+    }
     remove_widget_from_disk(&ctx.widgets_dir, &widget_id);
     let deleted = ctx
         .bus

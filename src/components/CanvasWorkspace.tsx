@@ -71,6 +71,10 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     handleRestoreArtifact,
     handleDeleteArchivedArtifact,
     handleClearArchivedArtifacts,
+    artifactSourceStateByWidget,
+    handleReloadArtifactFromSource,
+    handleRevealArtifactSourceFile,
+    handleExportArtifactFile,
   } = canvas;
   const { handleSetPulseTopologyEnabled, pulseTopologyEnabledRef } = bus;
   const {
@@ -193,6 +197,24 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
       void handleArchiveArtifact(id);
     },
     [handleArchiveArtifact],
+  );
+  const handleReloadSourceSync = useCallback(
+    (id: string) => {
+      void handleReloadArtifactFromSource(id, { explicit: true });
+    },
+    [handleReloadArtifactFromSource],
+  );
+  const handleRevealSourceSync = useCallback(
+    (id: string) => {
+      void handleRevealArtifactSourceFile(id);
+    },
+    [handleRevealArtifactSourceFile],
+  );
+  const handleExportFileSync = useCallback(
+    (id: string) => {
+      void handleExportArtifactFile(id);
+    },
+    [handleExportArtifactFile],
   );
   const handleFocusParentAcp = useCallback(
     (info: ParentCardResolution) => {
@@ -522,6 +544,10 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onRefreshArtifactLive={handleRefreshLive}
         onPromoteArtifact={handlePromoteLive}
         onArchiveArtifact={handleArchiveArtifactSync}
+        artifactSourceStateByWidget={artifactSourceStateByWidget}
+        onReloadArtifactSource={handleReloadSourceSync}
+        onRevealArtifactSourceFile={handleRevealSourceSync}
+        onExportArtifactFile={handleExportFileSync}
         onFocusParentAcpSession={handleFocusParentAcp}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}

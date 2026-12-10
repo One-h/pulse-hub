@@ -200,6 +200,14 @@ export const AppModals: React.FC = React.memo(function AppModals() {
           focusArtifactBundle !== null &&
           canvas.liveBusyWidgetId === focusArtifactBundle.package.manifest.id
         }
+        sourceFileState={
+          focusArtifactBundle !== null
+            ? canvas.artifactSourceStateByWidget[focusArtifactBundle.package.manifest.id] ?? null
+            : null
+        }
+        onReloadSourceFile={(id) => void canvas.handleReloadArtifactFromSource(id, { explicit: true })}
+        onRevealSourceFile={(id) => void canvas.handleRevealArtifactSourceFile(id)}
+        onExportSourceFile={(id) => void canvas.handleExportArtifactFile(id)}
         onRequestActivateLive={canvas.handleRequestActivateArtifactLive}
         onPauseLive={(id) => void canvas.handlePauseArtifactLive(id)}
         onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}
@@ -228,6 +236,10 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         lastAdoptedAiAction={null}
         developerMode={developerMode}
         liveBusyWidgetId={canvas.liveBusyWidgetId}
+        artifactSourceStateByWidget={canvas.artifactSourceStateByWidget}
+        onReloadSourceFile={(id) => void canvas.handleReloadArtifactFromSource(id, { explicit: true })}
+        onRevealSourceFile={(id) => void canvas.handleRevealArtifactSourceFile(id)}
+        onExportSourceFile={(id) => void canvas.handleExportArtifactFile(id)}
         onFocusParentSession={(info) => void onFocusParentAcpSession(info)}
         onRenameTitle={(sid, nextTitle) =>
           void acpSessions.updateSessionConfig(sid, { title: nextTitle })

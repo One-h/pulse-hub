@@ -95,7 +95,7 @@ async fn tools_list_exposes_canvas_deliver_and_default_prompt_stays_within_three
     let required = deliver["inputSchema"]["required"]
         .as_array()
         .expect("required fields");
-    for field in ["artifactId", "kind", "title", "content"] {
+    for field in ["artifactId", "kind", "title"] {
         assert!(required.iter().any(|v| v.as_str() == Some(field)));
     }
 

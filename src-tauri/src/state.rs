@@ -371,6 +371,7 @@ pub struct AppContext {
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
+    pub artifacts_dir: PathBuf,
     pub acp_attachments_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
     pub window_focused: Arc<AtomicBool>,

@@ -6,7 +6,10 @@ use crate::layout::{
     find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
     RenderedBox,
 };
-use core_bus::EventBus;
+use core_bus::{
+    managed_extension_for_kind, read_validated_artifact_source, sanitize_managed_path_segment,
+    sha256_hex, write_managed_artifact_source, BusError, EventBus,
+};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{
@@ -549,7 +552,6 @@ fn build_markdown_state(
     title: &str,
     content: &Value,
     summary: Option<&str>,
-    source_path: Option<&str>,
 ) -> Result<Value, McpError> {
     let md = content
         .as_str()
@@ -577,9 +579,6 @@ fn build_markdown_state(
             }
         ]),
     );
-    if let Some(path) = source_path {
-        state.insert("footer".into(), json!(path));
-    }
     Ok(Value::Object(state))
 }
 
@@ -886,10 +885,10 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver/update an artifact card by artifactId to hold full reports, then keep chat to a concise brief (1-3 sentence). Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://...\",\"status\":\"open\"}, graph={}, markdown=\"# Title\", html=\"<html>...</html>\". Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
+            "description": "Deliver/update an artifact card by artifactId to hold full reports, then keep chat to a concise brief (1-3 sentence). Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://...\",\"status\":\"open\"}, graph={}, markdown=\"# Title\", html=\"<html>...</html>\" (or sourcePath). Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
             "inputSchema": {
                 "type": "object",
-                "required": ["artifactId", "kind", "title", "content"],
+                "required": ["artifactId", "kind", "title"],
                 "properties": {
                     "artifactId": { "type": "string", "description": "Stable ID for updates" },
                     "kind": { "type": "string", "enum": ["markdown", "html", "pr", "rich", "graph"] },
@@ -905,11 +904,11 @@ impl McpServer {
                     "canvasId": { "type": "string" },
                     "summary": { "type": "string" },
                     "sourceUrl": { "type": "string" },
-                    "sourcePath": { "type": "string" },
+                    "sourcePath": { "type": "string", "description": "Local file path (md/html can omit content)" },
                     "liveProposal": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Optional live proposal ({resolvers?,sources?,topics?,permissions?,actions?,acpFeedback?}, pending)"
+                        "description": "Live proposal ({resolvers?,sources?,topics?,permissions?,actions?,acpFeedback?})"
                     },
                     "w": { "type": "integer", "minimum": 240, "maximum": 1600 },
                     "h": { "type": "integer", "minimum": 160, "maximum": 1200 }
@@ -954,10 +953,35 @@ impl McpServer {
             ));
         }
 
+        let explicit_source_path = read_optional_trimmed_string(&args, "sourcePath", 1024)?;
+
         let fallback_empty_graph = json!({});
-        let raw_content = match args.get("content").filter(|v| !v.is_null()) {
-            Some(v) => v,
-            None if kind == WidgetArtifactKind::Graph => &fallback_empty_graph,
+        let (normalized_content, loaded_file_meta, content_was_explicit) = match args
+            .get("content")
+            .filter(|v| !v.is_null())
+        {
+            Some(raw_content) => (normalize_structured_content(kind, raw_content)?, None, true),
+            None if kind == WidgetArtifactKind::Graph => (fallback_empty_graph, None, false),
+            None if matches!(
+                kind,
+                WidgetArtifactKind::Markdown | WidgetArtifactKind::Html
+            ) =>
+            {
+                let Some(ref raw_path) = explicit_source_path else {
+                    return Err(McpError::InvalidParams(format!(
+                            "missing 'content' (or 'sourcePath') for kind '{}'. Minimal valid example: {}",
+                            kind.as_str(),
+                            minimal_content_example(kind)
+                        )));
+                };
+                let read =
+                    read_validated_artifact_source(kind, raw_path).map_err(|err| match err {
+                        BusError::InvalidArtifactSource(msg) => McpError::InvalidParams(msg),
+                        other => McpError::Bus(other),
+                    })?;
+                let text = read.content.clone();
+                (Value::String(text), Some(read), false)
+            }
             None => {
                 return Err(McpError::InvalidParams(format!(
                     "missing 'content' for kind '{}'. Minimal valid example: {}",
@@ -966,7 +990,6 @@ impl McpServer {
                 )));
             }
         };
-        let normalized_content = normalize_structured_content(kind, raw_content)?;
         let content = &normalized_content;
 
         let explicit_source_session_id =
@@ -978,7 +1001,7 @@ impl McpServer {
                 Some(n) => Some(n),
                 None => match content.get("note") {
                     None | Some(Value::Null) => None,
-                    Some(Value::String(raw)) => widget_pkg::sanitize_rich_step_note(Some(raw))?,
+                    Some(Value::String(ref raw)) => widget_pkg::sanitize_rich_step_note(Some(raw))?,
                     Some(_) => {
                         return Err(McpError::InvalidParams(
                             "'content.note' must be a string".into(),
@@ -994,7 +1017,6 @@ impl McpServer {
             Some(raw) => Some(validate_artifact_source_url(&raw)?),
             None => None,
         };
-        let source_path = read_optional_trimmed_string(&args, "sourcePath", 1024)?;
         let requested_w =
             read_optional_dimension(&args, "w", MIN_ARTIFACT_WIDTH, MAX_ARTIFACT_WIDTH)?;
         let requested_h =
@@ -1073,6 +1095,70 @@ impl McpServer {
             self.resolve_target_canvas(None)?
         };
 
+        let (
+            source_path,
+            source_mtime_ms,
+            source_hash,
+            source_managed,
+            pending_managed_write_content,
+        ) = if let Some(ref read) = loaded_file_meta {
+            (
+                Some(read.path.clone()),
+                Some(read.mtime_ms),
+                Some(read.hash.clone()),
+                Some(false),
+                None,
+            )
+        } else if matches!(
+            kind,
+            WidgetArtifactKind::Markdown | WidgetArtifactKind::Html
+        ) {
+            if let Some(ref raw_path) = explicit_source_path {
+                // Backward compatibility: caller supplied both content and sourcePath (do not overwrite external file).
+                let text = content.as_str().unwrap_or_default();
+                let (mtime_ms, hash) = if std::path::Path::new(raw_path).is_absolute() {
+                    match read_validated_artifact_source(kind, raw_path) {
+                        Ok(read) if read.content == text => (Some(read.mtime_ms), Some(read.hash)),
+                        _ => (None, None),
+                    }
+                } else {
+                    (None, None)
+                };
+                (Some(raw_path.clone()), mtime_ms, hash, Some(false), None)
+            } else if content_was_explicit {
+                let text = content
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| {
+                        McpError::InvalidParams(format!(
+                            "content for kind '{}' must be a non-empty string. Minimal valid example: {}",
+                            kind.as_str(),
+                            minimal_content_example(kind)
+                        ))
+                    })?;
+                let ext = managed_extension_for_kind(kind)
+                    .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                let safe_canvas = sanitize_managed_path_segment(&target_canvas.id, "default");
+                let safe_slug = sanitize_managed_path_segment(&sanitized_slug, "artifact");
+                let planned_path = self
+                    .artifacts_dir()
+                    .join(&safe_canvas)
+                    .join(format!("{safe_slug}.{ext}"));
+                let planned_hash = sha256_hex(text.as_bytes());
+                (
+                    Some(planned_path.to_string_lossy().to_string()),
+                    None,
+                    Some(planned_hash),
+                    Some(true),
+                    Some(text.to_string()),
+                )
+            } else {
+                (None, None, None, None, None)
+            }
+        } else {
+            (explicit_source_path, None, None, None, None)
+        };
+
         let (default_w, default_h) = default_artifact_size(kind);
         let init_w = requested_w.unwrap_or(default_w);
         let init_h = requested_h.unwrap_or(default_h);
@@ -1081,12 +1167,7 @@ impl McpServer {
         let (renderer, view_js, view_html, initial_state, resolved_source_url, pending_graph_ops) =
             match kind {
                 WidgetArtifactKind::Markdown => {
-                    let state = build_markdown_state(
-                        title,
-                        content,
-                        summary.as_deref(),
-                        source_path.as_deref(),
-                    )?;
+                    let state = build_markdown_state(title, content, summary.as_deref())?;
                     (
                         RendererKind::Schema,
                         "export function render() { return false; }".to_string(),
@@ -1283,13 +1364,16 @@ impl McpServer {
             }
         };
 
-        let artifact_meta = WidgetArtifactMeta {
+        let mut artifact_meta = WidgetArtifactMeta {
             kind,
             source_session_id: source_session_id.clone(),
             artifact_id: raw_artifact_id.to_string(),
             version: next_version,
             source_url: resolved_source_url,
             source_path,
+            source_mtime_ms,
+            source_hash,
+            source_managed,
             live_proposal: resolved_live_proposal,
             live_status: resolved_live_status,
             archived_at: None,
@@ -1334,7 +1418,7 @@ impl McpServer {
             artifact: Some(artifact_meta.clone()),
         };
 
-        let pkg = WidgetPackage {
+        let mut pkg = WidgetPackage {
             manifest,
             logic_js: Some(logic_js),
             view_js,
@@ -1343,6 +1427,42 @@ impl McpServer {
 
         // Strict parity: 100% identical widget-pkg validation & static sandbox scan.
         pkg.validate()?;
+
+        // Persist managed artifact file only after strict package/sandbox validation succeeds.
+        if let Some(ref managed_text) = pending_managed_write_content {
+            let written = write_managed_artifact_source(
+                &self.artifacts_dir(),
+                &target_canvas.id,
+                &sanitized_slug,
+                kind,
+                managed_text,
+            )
+            .map_err(|err| match err {
+                BusError::InvalidArtifactSource(msg) => McpError::InvalidParams(msg),
+                other => McpError::Bus(other),
+            })?;
+            artifact_meta.source_path = Some(written.path);
+            artifact_meta.source_mtime_ms = Some(written.mtime_ms);
+            artifact_meta.source_hash = Some(written.hash);
+            artifact_meta.source_managed = Some(true);
+            pkg.manifest.artifact = Some(artifact_meta.clone());
+            let refreshed_logic_js = if artifact_meta.live_status == ArtifactLiveStatus::Active {
+                if let Some(proposal) = artifact_meta.live_proposal.as_ref() {
+                    build_artifact_live_logic_js(
+                        &artifact_meta,
+                        title,
+                        summary.as_deref().or(proposal.summary.as_deref()),
+                        proposal,
+                    )?
+                } else {
+                    build_artifact_static_logic_js(&artifact_meta, title, summary.as_deref())?
+                }
+            } else {
+                build_artifact_static_logic_js(&artifact_meta, title, summary.as_deref())?
+            };
+            pkg.logic_js = Some(refreshed_logic_js);
+            pkg.validate()?;
+        }
 
         let existing_layouts = store.list_layouts_for_canvas(&target_canvas.id)?;
         let existing_layout = existing_layouts
@@ -1550,6 +1670,20 @@ impl McpServer {
             "hasLiveProposal": has_live_proposal,
             "permissionReset": permission_reset,
         });
+        if let Some(ref sp) = artifact_meta.source_path {
+            if let Some(obj) = widget_updated_payload.as_object_mut() {
+                obj.insert("sourcePath".into(), json!(sp));
+                if let Some(mtime) = artifact_meta.source_mtime_ms {
+                    obj.insert("sourceMtimeMs".into(), json!(mtime));
+                }
+                if let Some(ref hash) = artifact_meta.source_hash {
+                    obj.insert("sourceHash".into(), json!(hash));
+                }
+                if let Some(managed) = artifact_meta.source_managed {
+                    obj.insert("sourceManaged".into(), json!(managed));
+                }
+            }
+        }
         if let (Some(obj), Some(ref step)) =
             (widget_updated_payload.as_object_mut(), &rich_step_meta)
         {
@@ -1611,6 +1745,20 @@ impl McpServer {
                 "renderedBox": rendered_entry.rendered_box,
             }
         });
+        if let Some(ref sp) = artifact_meta.source_path {
+            if let Some(obj) = response.as_object_mut() {
+                obj.insert("sourcePath".into(), json!(sp));
+                if let Some(mtime) = artifact_meta.source_mtime_ms {
+                    obj.insert("sourceMtimeMs".into(), json!(mtime));
+                }
+                if let Some(ref hash) = artifact_meta.source_hash {
+                    obj.insert("sourceHash".into(), json!(hash));
+                }
+                if let Some(managed) = artifact_meta.source_managed {
+                    obj.insert("sourceManaged".into(), json!(managed));
+                }
+            }
+        }
         if let (Some(obj), Some(ref step)) = (response.as_object_mut(), &rich_step_meta) {
             obj.insert("stepSeq".into(), json!(step.seq));
         }

@@ -9,6 +9,10 @@ import {
   isArchivedArtifact,
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
+import {
+  isFileBackedArtifact,
+  type ArtifactSourceUiState,
+} from '../canvas-runtime/artifactSourceFiles';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type {
@@ -22,6 +26,10 @@ import type { DesignTokens } from '../theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactLiveControls } from './ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
+import {
+  ArtifactSourceFileControls,
+  ArtifactSourceMissingBanner,
+} from './ArtifactSourceFileControls';
 import { FocusModalResizeHandles } from './FocusModalResizeHandles';
 import { useResizableFocusModal } from '../hooks/useResizableFocusModal';
 import '../styles/artifact-card.css';
@@ -38,6 +46,10 @@ export interface ArtifactFocusModalProps {
   lastAdoptedAiAction?: ActionAdoptSignal | null;
   developerMode?: boolean;
   liveBusy?: boolean;
+  sourceFileState?: ArtifactSourceUiState | null;
+  onReloadSourceFile?: (widgetId: string) => void;
+  onRevealSourceFile?: (widgetId: string) => void;
+  onExportSourceFile?: (widgetId: string) => void;
   onRequestActivateLive?: (widgetId: string) => void;
   onPauseLive?: (widgetId: string) => void;
   onRefreshLive?: (widgetId: string) => void;
@@ -69,6 +81,10 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   lastAdoptedAiAction = null,
   developerMode,
   liveBusy = false,
+  sourceFileState = null,
+  onReloadSourceFile,
+  onRevealSourceFile,
+  onExportSourceFile,
   onRequestActivateLive,
   onPauseLive,
   onRefreshLive,
@@ -306,7 +322,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           </div>
         </div>
 
-        {(sourceCopy || hasLiveProposal || liveStatus === 'active') && (
+        {(sourceCopy || hasLiveProposal || liveStatus === 'active' || isFileBackedArtifact(artifact)) && (
           <div className="artifact-focus-lineage-row" data-testid="artifact-focus-lineage-row">
             {sourceCopy && sourceInfo ? (
               sourceInfo.clickable && onFocusSourceSession ? (
@@ -341,6 +357,18 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               <span />
             )}
 
+            <ArtifactSourceFileControls
+              widgetId={widgetId}
+              title={title}
+              artifact={artifact}
+              sourceState={sourceFileState}
+              variant="focus"
+              developerMode={isDevMode}
+              onReloadSource={onReloadSourceFile}
+              onRevealSourceFile={onRevealSourceFile}
+              onExportFile={onExportSourceFile}
+            />
+
             <ArtifactLiveControls
               bundle={bundle}
               liveBusy={liveBusy}
@@ -352,6 +380,10 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               onAfterPromote={onClose}
             />
           </div>
+        )}
+
+        {isFileBackedArtifact(artifact) && sourceFileState?.status === 'missing' && (
+          <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="focus" />
         )}
 
         <ArtifactPreviewBody

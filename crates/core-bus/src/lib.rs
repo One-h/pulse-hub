@@ -2,6 +2,7 @@ pub mod acp_state;
 pub mod agent_monitor;
 pub mod artifact_archive;
 pub mod artifact_live;
+pub mod artifact_source;
 pub mod bus;
 pub mod command_path;
 pub mod error;
@@ -20,6 +21,12 @@ pub use acp_state::{AcpLiveSessionMeta, AcpLiveStore, AcpPermissionDelta, AcpToo
 pub use agent_monitor::{
     normalize_engine_id, AgentMonitorSnapshot, AgentTaskState, EngineStatusSummary, ProbeRoots,
     WaitingTaskItem, AGENT_PUSH_TOPIC, AGENT_STATUS_DEFAULT_TOPIC,
+};
+pub use artifact_source::{
+    extract_artifact_export_content, is_file_backed_artifact_kind, managed_extension_for_kind,
+    read_validated_artifact_source, sanitize_managed_path_segment, sha256_hex,
+    validate_source_extension, write_managed_artifact_source, ArtifactSourceFileRead,
+    MAX_ARTIFACT_SOURCE_BYTES,
 };
 pub use bus::{
     effective_poll_interval, ActionExecutionResult, AiActionBackfillOutcome, EventBus,

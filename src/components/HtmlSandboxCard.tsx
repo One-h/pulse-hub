@@ -88,6 +88,11 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
 
   const [frozen, setFrozen] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const htmlVersionRef = useRef<{ html: string; seq: number }>({ html, seq: 0 });
+  if (htmlVersionRef.current.html !== html) {
+    htmlVersionRef.current = { html, seq: htmlVersionRef.current.seq + 1 };
+  }
+  const htmlRenderKey = htmlVersionRef.current.seq;
 
   const postToSandbox = (payload: Record<string, unknown>) => {
     try {
@@ -333,6 +338,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
         </button>
       ) : (
         <iframe
+          key={htmlRenderKey}
           ref={iframeRef}
           className="html-sandbox-iframe"
           title={title}
