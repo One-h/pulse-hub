@@ -7,8 +7,10 @@ use super::super::types::{
     ACP_DRAWER_SESSION_ID,
 };
 use super::AcpSessionPool;
-use core_bus::{normalize_engine_id, redact_sensitive_string, sanitize_context_value, EventBus};
-use serde_json::json;
+use core_bus::{
+    normalize_engine_id, redact_sensitive_string, sanitize_context_value, EventBus, StateStore,
+};
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +25,161 @@ use widget_pkg::{
 
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
 const OBSERVER_PROMPT_TIMEOUT: Duration = Duration::from_secs(90);
+const MAX_OBSERVER_SKETCH_SHAPE_IDS: usize = 6;
+
+fn collect_sketch_summary_tags_recursive(
+    blocks: &[Value],
+    depth: usize,
+    anon_idx: &mut usize,
+    secret_plaintexts: &[String],
+    out: &mut Vec<String>,
+) {
+    if depth > 16 {
+        return;
+    }
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        if block_type == "sketch" {
+            let idx = *anon_idx;
+            *anon_idx += 1;
+            let raw_block_id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .unwrap_or_else(|| {
+                    if idx == 0 {
+                        "sketch-main".to_string()
+                    } else {
+                        format!("sketch-{}", idx + 1)
+                    }
+                });
+            let clean_block_id = redact_sensitive_string(&raw_block_id, secret_plaintexts);
+
+            let mut shape_ids: Vec<String> = Vec::new();
+            if let Some(shapes) = obj.get("shapes").and_then(Value::as_array) {
+                for shape in shapes {
+                    let Some(so) = shape.as_object() else {
+                        continue;
+                    };
+                    let kind = so
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .map(str::to_ascii_lowercase)
+                        .unwrap_or_default();
+                    if matches!(kind.as_str(), "arrow" | "line" | "curve") {
+                        continue;
+                    }
+                    if let Some(sid) = so
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        shape_ids.push(redact_sensitive_string(sid, secret_plaintexts));
+                    }
+                }
+            }
+            let start = shape_ids
+                .len()
+                .saturating_sub(MAX_OBSERVER_SKETCH_SHAPE_IDS);
+            let tail = &shape_ids[start..];
+            if tail.is_empty() {
+                out.push(format!("[sketch blockId=\"{clean_block_id}\"]"));
+            } else {
+                out.push(format!(
+                    "[sketch blockId=\"{clean_block_id}\" shapes=\"{}\"]",
+                    tail.join(",")
+                ));
+            }
+            continue;
+        }
+
+        for key in ["children", "blocks"] {
+            if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                collect_sketch_summary_tags_recursive(
+                    arr,
+                    depth + 1,
+                    anon_idx,
+                    secret_plaintexts,
+                    out,
+                );
+            }
+        }
+        if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+            for tab in tabs {
+                if let Some(tab_blocks) = tab
+                    .as_object()
+                    .and_then(|t| t.get("blocks"))
+                    .and_then(Value::as_array)
+                {
+                    collect_sketch_summary_tags_recursive(
+                        tab_blocks,
+                        depth + 1,
+                        anon_idx,
+                        secret_plaintexts,
+                        out,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Build the compact existing-artifacts summary passed to the sidecar observer prompt,
+/// surfacing each `rich` artifact's `sketch` `blockId` and up to the last 6 non-connector `shapeId`s.
+pub fn build_existing_artifacts_summary_for_session(
+    store: &StateStore,
+    main_session_id: &str,
+    secret_plaintexts: &[String],
+) -> String {
+    store
+        .list_widgets()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|pkg| {
+            let art = pkg.manifest.artifact?;
+            if art.archived_at.is_some()
+                || art.source_session_id.as_deref() != Some(main_session_id)
+            {
+                return None;
+            }
+            let clean_title = redact_sensitive_string(&pkg.manifest.name, secret_plaintexts);
+            let mut sketch_tags = Vec::new();
+            if let Ok(Some(st)) = store.get_widget_state(&pkg.manifest.id) {
+                if let Some(arr) = st.state.get("blocks").and_then(Value::as_array) {
+                    let mut anon_idx = 0usize;
+                    collect_sketch_summary_tags_recursive(
+                        arr,
+                        0,
+                        &mut anon_idx,
+                        secret_plaintexts,
+                        &mut sketch_tags,
+                    );
+                }
+            }
+            let sketch_suffix = if sketch_tags.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", sketch_tags.join(" "))
+            };
+            Some(format!(
+                "- artifactId=\"{}\" kind={} title=\"{}\" v{}{}",
+                art.artifact_id,
+                art.kind.as_str(),
+                truncate_chars(&clean_title, 80),
+                art.version,
+                sketch_suffix
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 struct ActiveObserverClient {
     client: Arc<AcpSessionClient>,
@@ -1093,48 +1250,11 @@ impl AcpSessionPool {
             }
         }
 
-        let existing_artifacts_summary = self
-            .bus
-            .store()
-            .list_widgets()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|pkg| {
-                let art = pkg.manifest.artifact?;
-                if art.archived_at.is_some()
-                    || art.source_session_id.as_deref() != Some(main_session_id)
-                {
-                    return None;
-                }
-                let clean_title = redact_sensitive_string(&pkg.manifest.name, &secret_plaintexts);
-                let has_sketch = self
-                    .bus
-                    .store()
-                    .get_widget_state(&pkg.manifest.id)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|st| {
-                        st.state
-                            .get("blocks")
-                            .and_then(|b| b.as_array())
-                            .is_some_and(|arr| {
-                                arr.iter().any(|blk| {
-                                    blk.get("type").and_then(|t| t.as_str()) == Some("sketch")
-                                })
-                            })
-                    });
-                let sketch_tag = if has_sketch { " [sketch]" } else { "" };
-                Some(format!(
-                    "- artifactId=\"{}\" kind={} title=\"{}\" v{}{}",
-                    art.artifact_id,
-                    art.kind.as_str(),
-                    truncate_chars(&clean_title, 80),
-                    art.version,
-                    sketch_tag
-                ))
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
+        let existing_artifacts_summary = build_existing_artifacts_summary_for_session(
+            self.bus.store(),
+            main_session_id,
+            &secret_plaintexts,
+        );
 
         let target_status_str = terminal_status
             .or_else(|| {

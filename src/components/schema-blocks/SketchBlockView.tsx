@@ -6,7 +6,7 @@ import {
   synthesizeSketchVideoSnapshots,
 } from '../../canvas-runtime/richVideoExport';
 import { useI18n } from '../../i18n';
-import type { RichReplayMotionSignal, SketchBlock, SketchStyle } from '../schemaBlocks';
+import type { RichReplayMotionSignal, RichSurfaceMode, SketchBlock, SketchStyle } from '../schemaBlocks';
 import {
   buildSketchRenderScene,
   computeSketchDisplayLayout,
@@ -23,6 +23,8 @@ export interface SketchBlockViewProps {
   compact?: boolean;
   isolateInteractions?: boolean;
   replayMotion?: RichReplayMotionSignal | null;
+  surfaceMode?: RichSurfaceMode;
+  inkStyleOverride?: SketchStyle;
   onExportVideo?: (block: SketchBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
 }
@@ -125,10 +127,29 @@ function buildStandaloneSvgMarkup(
   bgRect.setAttribute('width', String(scene.width));
   bgRect.setAttribute('height', String(scene.height));
   bgRect.setAttribute('fill', boardBg);
+  const firstPattern = defs.querySelector('pattern');
+  const hasDotRect = Boolean(clone.querySelector('.schema-sketch-dot-bg-rect'));
+  const dotBgRect = !hasDotRect && firstPattern?.id
+    ? (() => {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rect.setAttribute('x', '0');
+        rect.setAttribute('y', '0');
+        rect.setAttribute('width', String(scene.width));
+        rect.setAttribute('height', String(scene.height));
+        rect.setAttribute('fill', `url(#${firstPattern.id})`);
+        return rect;
+      })()
+    : null;
   if (defs.nextSibling) {
     clone.insertBefore(bgRect, defs.nextSibling);
+    if (dotBgRect) {
+      clone.insertBefore(dotBgRect, bgRect.nextSibling);
+    }
   } else {
     clone.appendChild(bgRect);
+    if (dotBgRect) {
+      clone.appendChild(dotBgRect);
+    }
   }
 
   return new XMLSerializer().serializeToString(clone);
@@ -139,6 +160,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   compact = false,
   isolateInteractions = false,
   replayMotion = null,
+  surfaceMode = 'card',
+  inkStyleOverride,
   onExportVideo,
   isExportingVideo = false,
 }) => {
@@ -153,6 +176,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
 
   const normalized = useMemo(() => normalizeSketchBlock(block), [block]);
   const [styleMode, setStyleMode] = useState<SketchStyle>(normalized.style);
+  const isWhiteboard = surfaceMode === 'whiteboard' && !compact;
+  const effectiveStyle: SketchStyle = isWhiteboard && inkStyleOverride ? inkStyleOverride : styleMode;
   const [zoomPref, setZoomPref] = useState<SketchZoomPreference>('auto');
   const [stageMetrics, setStageMetrics] = useState<{
     stageWidth: number;
@@ -168,8 +193,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   }, [normalized.width]);
 
   const scene = useMemo(
-    () => buildSketchRenderScene(normalized, styleMode),
-    [normalized, styleMode],
+    () => buildSketchRenderScene(normalized, effectiveStyle),
+    [normalized, effectiveStyle],
   );
 
   useEffect(() => {
@@ -424,7 +449,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     (e: React.MouseEvent<HTMLButtonElement>) => {
       if (isolateInteractions) e.stopPropagation();
       if (onExportVideo) {
-        onExportVideo({ ...block, style: styleMode }, styleMode);
+        onExportVideo({ ...block, style: effectiveStyle }, effectiveStyle);
         return;
       }
       if (localExportingVideo) return;
@@ -432,20 +457,20 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       const snapshots = synthesizeSketchVideoSnapshots(block, {
         artifactId: block.id ?? 'sketch-board',
         title: scene.title ?? block.id ?? 'Sketch',
-        styleOverride: styleMode,
+        styleOverride: effectiveStyle,
       });
       const plan = planRichVideoKeyframes(snapshots, {
         artifactId: block.id ?? 'sketch-board',
         title: scene.title ?? block.id ?? 'Sketch',
         locale: resolvedLocale,
-        sketchStyleOverride: styleMode,
+        sketchStyleOverride: effectiveStyle,
       });
       const palette = resolveGraphVideoPalette(document.documentElement);
       void exportRichReplayVideo({
         plan,
         palette,
         locale: resolvedLocale,
-        sketchStyleOverride: styleMode,
+        sketchStyleOverride: effectiveStyle,
       })
         .then((res) => {
           triggerBrowserBlobDownload(res.blob, res.filename);
@@ -460,13 +485,13 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     },
     [
       block,
+      effectiveStyle,
       flashExportSaved,
       isolateInteractions,
       localExportingVideo,
       onExportVideo,
       resolvedLocale,
       scene.title,
-      styleMode,
     ],
   );
 
@@ -477,9 +502,10 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   if (scene.shapes.length === 0) {
     return (
       <div
-        className="schema-sketch-block"
+        className={`schema-sketch-block ${isWhiteboard ? 'is-whiteboard-surface' : ''}`}
         data-testid="schema-sketch"
-        data-sketch-style={styleMode}
+        data-sketch-style={effectiveStyle}
+        data-sketch-surface={isWhiteboard ? 'whiteboard' : 'card'}
         data-sketch-layout={scene.layout}
         data-sketch-settled="true"
       >
@@ -490,132 +516,144 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   }
 
   const isSettled = enteringIds.size === 0;
-  const strokeWidth = styleMode === 'hand' ? 1.4 : 1.35;
+  const strokeWidth = effectiveStyle === 'hand' ? 1.4 : 1.35;
+  const showHeading = Boolean(scene.title || (!compact && scene.subtitle));
+
+  const renderToolbar = (floatingHover: boolean) => (
+    <div
+      className={`schema-sketch-toolbar ${floatingHover ? 'is-floating-hover' : ''}`}
+      onPointerDown={stopProp}
+    >
+      {!isWhiteboard && (
+        <div
+          className="schema-sketch-style-toggle"
+          role="group"
+          aria-label={t.cards.sketchStyleToggleAria}
+        >
+          <button
+            type="button"
+            className={`schema-sketch-tool-btn ${effectiveStyle === 'clean' ? 'is-active' : ''}`}
+            data-testid="sketch-style-clean-btn"
+            aria-pressed={effectiveStyle === 'clean'}
+            onClick={(e) => {
+              if (isolateInteractions) e.stopPropagation();
+              setStyleMode('clean');
+            }}
+          >
+            {t.cards.sketchStyleClean}
+          </button>
+          <button
+            type="button"
+            className={`schema-sketch-tool-btn ${effectiveStyle === 'hand' ? 'is-active' : ''}`}
+            data-testid="sketch-style-hand-btn"
+            aria-pressed={effectiveStyle === 'hand'}
+            onClick={(e) => {
+              if (isolateInteractions) e.stopPropagation();
+              setStyleMode('hand');
+            }}
+          >
+            {t.cards.sketchStyleHand}
+          </button>
+        </div>
+      )}
+
+      {!compact && displayLayout.canToggleZoom && (
+        <div
+          className="schema-sketch-style-toggle"
+          role="group"
+          aria-label={t.cards.sketchZoomToggleAria}
+        >
+          <button
+            type="button"
+            className={`schema-sketch-tool-btn ${displayLayout.mode === 'fit' ? 'is-active' : ''}`}
+            data-testid="sketch-zoom-fit-btn"
+            aria-pressed={displayLayout.mode === 'fit'}
+            onClick={(e) => {
+              if (isolateInteractions) e.stopPropagation();
+              setZoomPref('fit');
+            }}
+          >
+            {t.cards.sketchZoomFit}
+          </button>
+          <button
+            type="button"
+            className={`schema-sketch-tool-btn ${displayLayout.mode === 'full' ? 'is-active' : ''}`}
+            data-testid="sketch-zoom-full-btn"
+            aria-pressed={displayLayout.mode === 'full'}
+            onClick={(e) => {
+              if (isolateInteractions) e.stopPropagation();
+              setZoomPref('full');
+            }}
+          >
+            {t.cards.sketchZoomFull}
+          </button>
+        </div>
+      )}
+
+      {!compact && (
+        <>
+          <button
+            type="button"
+            className="schema-sketch-tool-btn schema-sketch-export-btn"
+            data-testid="sketch-export-svg-btn"
+            title={t.cards.sketchExportSvgTitle}
+            onClick={handleExportSvg}
+          >
+            {exportSavedKind === 'svg' ? t.cards.sketchExportDone : t.cards.sketchExportSvg}
+          </button>
+          <button
+            type="button"
+            className="schema-sketch-tool-btn schema-sketch-export-btn"
+            data-testid="sketch-export-png-btn"
+            title={t.cards.sketchExportPngTitle}
+            onClick={handleExportPng}
+          >
+            {exportSavedKind === 'png' ? t.cards.sketchExportDone : t.cards.sketchExportPng}
+          </button>
+          <button
+            type="button"
+            className="schema-sketch-tool-btn schema-sketch-export-btn"
+            data-testid="sketch-export-video-btn"
+            title={t.cards.sketchExportVideoTitle}
+            disabled={isExportingVideo || localExportingVideo}
+            onClick={handleExportVideo}
+          >
+            {exportSavedKind === 'video' ? t.cards.sketchExportDone : t.cards.sketchExportVideo}
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   return (
     <div
-      className="schema-sketch-block"
+      className={`schema-sketch-block ${isWhiteboard ? 'is-whiteboard-surface' : ''}`}
       data-testid="schema-sketch"
-      data-sketch-style={styleMode}
+      data-sketch-style={effectiveStyle}
+      data-sketch-surface={isWhiteboard ? 'whiteboard' : 'card'}
       data-sketch-zoom-mode={displayLayout.mode}
       data-sketch-scale={displayLayout.scale.toFixed(3)}
       data-sketch-layout={scene.layout}
       data-shape-count={scene.shapes.length}
       data-sketch-settled={isSettled ? 'true' : 'false'}
     >
-      <div className="schema-sketch-header">
-        <div className="schema-sketch-heading">
-          {scene.title && (
-            <div className="schema-sketch-title" title={scene.title}>
-              {scene.title}
-            </div>
-          )}
-          {!compact && scene.subtitle && (
-            <div className="schema-sketch-subtitle" title={scene.subtitle}>
-              {scene.subtitle}
-            </div>
-          )}
-        </div>
-
-        <div className="schema-sketch-toolbar" onPointerDown={stopProp}>
-          <div
-            className="schema-sketch-style-toggle"
-            role="group"
-            aria-label={t.cards.sketchStyleToggleAria}
-          >
-            <button
-              type="button"
-              className={`schema-sketch-tool-btn ${styleMode === 'clean' ? 'is-active' : ''}`}
-              data-testid="sketch-style-clean-btn"
-              aria-pressed={styleMode === 'clean'}
-              onClick={(e) => {
-                if (isolateInteractions) e.stopPropagation();
-                setStyleMode('clean');
-              }}
-            >
-              {t.cards.sketchStyleClean}
-            </button>
-            <button
-              type="button"
-              className={`schema-sketch-tool-btn ${styleMode === 'hand' ? 'is-active' : ''}`}
-              data-testid="sketch-style-hand-btn"
-              aria-pressed={styleMode === 'hand'}
-              onClick={(e) => {
-                if (isolateInteractions) e.stopPropagation();
-                setStyleMode('hand');
-              }}
-            >
-              {t.cards.sketchStyleHand}
-            </button>
+      {(showHeading || compact) && (
+        <div className="schema-sketch-header">
+          <div className="schema-sketch-heading">
+            {scene.title && (
+              <div className="schema-sketch-title" title={scene.title}>
+                {scene.title}
+              </div>
+            )}
+            {!compact && scene.subtitle && (
+              <div className="schema-sketch-subtitle" title={scene.subtitle}>
+                {scene.subtitle}
+              </div>
+            )}
           </div>
-
-          {!compact && displayLayout.canToggleZoom && (
-            <div
-              className="schema-sketch-style-toggle"
-              role="group"
-              aria-label={t.cards.sketchZoomToggleAria}
-            >
-              <button
-                type="button"
-                className={`schema-sketch-tool-btn ${displayLayout.mode === 'fit' ? 'is-active' : ''}`}
-                data-testid="sketch-zoom-fit-btn"
-                aria-pressed={displayLayout.mode === 'fit'}
-                onClick={(e) => {
-                  if (isolateInteractions) e.stopPropagation();
-                  setZoomPref('fit');
-                }}
-              >
-                {t.cards.sketchZoomFit}
-              </button>
-              <button
-                type="button"
-                className={`schema-sketch-tool-btn ${displayLayout.mode === 'full' ? 'is-active' : ''}`}
-                data-testid="sketch-zoom-full-btn"
-                aria-pressed={displayLayout.mode === 'full'}
-                onClick={(e) => {
-                  if (isolateInteractions) e.stopPropagation();
-                  setZoomPref('full');
-                }}
-              >
-                {t.cards.sketchZoomFull}
-              </button>
-            </div>
-          )}
-
-          {!compact && (
-            <>
-              <button
-                type="button"
-                className="schema-sketch-tool-btn schema-sketch-export-btn"
-                data-testid="sketch-export-svg-btn"
-                title={t.cards.sketchExportSvgTitle}
-                onClick={handleExportSvg}
-              >
-                {exportSavedKind === 'svg' ? t.cards.sketchExportDone : t.cards.sketchExportSvg}
-              </button>
-              <button
-                type="button"
-                className="schema-sketch-tool-btn schema-sketch-export-btn"
-                data-testid="sketch-export-png-btn"
-                title={t.cards.sketchExportPngTitle}
-                onClick={handleExportPng}
-              >
-                {exportSavedKind === 'png' ? t.cards.sketchExportDone : t.cards.sketchExportPng}
-              </button>
-              <button
-                type="button"
-                className="schema-sketch-tool-btn schema-sketch-export-btn"
-                data-testid="sketch-export-video-btn"
-                title={t.cards.sketchExportVideoTitle}
-                disabled={isExportingVideo || localExportingVideo}
-                onClick={handleExportVideo}
-              >
-                {exportSavedKind === 'video' ? t.cards.sketchExportDone : t.cards.sketchExportVideo}
-              </button>
-            </>
-          )}
+          {compact && renderToolbar(false)}
         </div>
-      </div>
+      )}
 
       <div
         ref={stageRef}
@@ -628,6 +666,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
           .join(' ')}
         data-testid="schema-sketch-stage"
       >
+        {!compact && renderToolbar(true)}
         <svg
           ref={svgRef}
           className="schema-sketch-svg"
@@ -655,13 +694,16 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
             </pattern>
           </defs>
 
-          <rect
-            x={0}
-            y={0}
-            width={scene.width}
-            height={scene.height}
-            fill={`url(#${dotPatternId})`}
-          />
+          {!isWhiteboard && (
+            <rect
+              className="schema-sketch-dot-bg-rect"
+              x={0}
+              y={0}
+              width={scene.width}
+              height={scene.height}
+              fill={`url(#${dotPatternId})`}
+            />
+          )}
 
           <g className="schema-sketch-shapes">
             {scene.shapes.map((item, idx) => {
