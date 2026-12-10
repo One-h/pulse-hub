@@ -9,6 +9,7 @@ pub mod manifest;
 pub mod notifications;
 pub mod package;
 pub mod resolvers;
+pub mod rich_history;
 pub mod sketch;
 pub mod sketch_check;
 pub mod sources;
@@ -69,6 +70,7 @@ pub use package::{
     WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
 pub use resolvers::*;
+pub use rich_history::*;
 pub use sketch::*;
 pub use sketch_check::*;
 pub use sources::{

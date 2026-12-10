@@ -100,6 +100,9 @@ const requiredSchemas = [
   'graph-projection.schema.json',
   'graph-artifact-snapshot.schema.json',
   'graph-fork-result.schema.json',
+  'rich-step-meta.schema.json',
+  'rich-artifact-history-meta.schema.json',
+  'rich-artifact-step-snapshot.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -236,6 +239,9 @@ const requiredInterfaces = [
   'GraphProjection',
   'GraphArtifactSnapshot',
   'GraphForkResult',
+  'RichStepMeta',
+  'RichArtifactHistoryMeta',
+  'RichArtifactStepSnapshot',
 ];
 
 for (const iface of requiredInterfaces) {

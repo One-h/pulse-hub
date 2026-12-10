@@ -11,6 +11,9 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   HitlInboxSnapshot,
+  RichArtifactHistoryMeta,
+  RichArtifactStepSnapshot,
+  RichStepMeta,
   WidgetBundleDto,
   WidgetManifest,
   WidgetPackage,
@@ -31,6 +34,7 @@ const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
 const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
 export const PREVIEW_CUSTOM_WIDGETS_KEY = 'pulse-hub:preview:custom-widgets';
 export const PREVIEW_HITL_KEY = 'pulse-hub:preview:hitl';
+export const PREVIEW_RICH_HISTORY_KEY = 'pulse-hub:preview:rich-history';
 
 export function loadPreviewHitlSnapshot(): HitlInboxSnapshot {
   const empty: HitlInboxSnapshot = {
@@ -292,6 +296,10 @@ export function removePreviewCustomPackage(widgetId: string): void {
     if (widgetId in configs) {
       delete configs[widgetId];
       writeJsonMap(PREVIEW_CONFIGS_KEY, configs);
+    }
+    const artifactMatch = existing.find((item) => item.manifest.id === widgetId)?.manifest.artifact;
+    if (artifactMatch?.artifactId) {
+      removePreviewRichHistory(artifactMatch.artifactId);
     }
   } catch {
     // Ignore storage errors
@@ -614,5 +622,101 @@ export async function executePreviewAction(
       status: 'ok',
       mode: 'browser-preview-proxy',
     },
+  };
+}
+
+export interface RichPreviewHistoryStep {
+  seq: number;
+  ts: number;
+  note?: string | null;
+  addedBlockIds: string[];
+  addedShapeIds: string[];
+  state: Record<string, unknown>;
+}
+
+export interface RichPreviewHistoryEntry {
+  artifactId: string;
+  widgetId: string;
+  steps: RichPreviewHistoryStep[];
+}
+
+export function loadPreviewRichHistoryMap(): Record<string, RichPreviewHistoryEntry> {
+  return readJsonMap<RichPreviewHistoryEntry>(PREVIEW_RICH_HISTORY_KEY);
+}
+
+export function savePreviewRichHistoryMap(
+  map: Record<string, RichPreviewHistoryEntry>,
+): void {
+  writeJsonMap(PREVIEW_RICH_HISTORY_KEY, map);
+}
+
+export function removePreviewRichHistory(artifactId: string): void {
+  const map = loadPreviewRichHistoryMap();
+  if (artifactId in map) {
+    delete map[artifactId];
+    savePreviewRichHistoryMap(map);
+  }
+}
+
+export function getPreviewRichHistoryMeta(artifactId: string): RichArtifactHistoryMeta | null {
+  const map = loadPreviewRichHistoryMap();
+  const entry = map[artifactId];
+  if (!entry || !Array.isArray(entry.steps)) {
+    return null;
+  }
+  const steps: RichStepMeta[] = entry.steps
+    .slice()
+    .sort((a, b) => a.seq - b.seq)
+    .map((step) => ({
+      seq: step.seq,
+      ts: step.ts,
+      note: step.note ?? null,
+      addedBlockIds: Array.isArray(step.addedBlockIds) ? step.addedBlockIds : [],
+      addedShapeIds: Array.isArray(step.addedShapeIds) ? step.addedShapeIds : [],
+    }));
+  const totalSteps = steps.length;
+  const minSeq = totalSteps > 0 ? steps[0].seq : 0;
+  const latestSeq = totalSteps > 0 ? steps[totalSteps - 1].seq : 0;
+  return {
+    artifactId: entry.artifactId || artifactId,
+    widgetId: entry.widgetId || `com.pulsehub.artifact.${artifactId}`,
+    totalSteps,
+    minSeq,
+    latestSeq,
+    steps,
+  };
+}
+
+export function readPreviewRichStepSnapshot(
+  artifactId: string,
+  upToSeq?: number | null,
+): RichArtifactStepSnapshot | null {
+  const map = loadPreviewRichHistoryMap();
+  const entry = map[artifactId];
+  if (!entry || !Array.isArray(entry.steps) || entry.steps.length === 0) {
+    return null;
+  }
+  const sorted = entry.steps.slice().sort((a, b) => a.seq - b.seq);
+  let target: RichPreviewHistoryStep | undefined;
+  if (typeof upToSeq === 'number' && Number.isFinite(upToSeq)) {
+    for (let i = sorted.length - 1; i >= 0; i -= 1) {
+      if (sorted[i].seq <= upToSeq) {
+        target = sorted[i];
+        break;
+      }
+    }
+  } else {
+    target = sorted[sorted.length - 1];
+  }
+  if (!target) return null;
+  return {
+    artifactId: entry.artifactId || artifactId,
+    widgetId: entry.widgetId || `com.pulsehub.artifact.${artifactId}`,
+    seq: target.seq,
+    ts: target.ts,
+    note: target.note ?? null,
+    addedBlockIds: Array.isArray(target.addedBlockIds) ? target.addedBlockIds : [],
+    addedShapeIds: Array.isArray(target.addedShapeIds) ? target.addedShapeIds : [],
+    state: target.state ?? {},
   };
 }

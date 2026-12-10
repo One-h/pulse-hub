@@ -20,11 +20,11 @@ use widget_pkg::{
     OsNotificationPermissionInfo, OsNotificationTestResult, PromoteWidgetResolverResult,
     RenderedBox, RenderedLayoutEntry, ResolverExtractSource, ResolverExtractSpec,
     ResolverInvalidationRule, ResolverSpec, ResolverStepKind, ResolverStepSpec,
-    RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
-    SharedResolverRuntimeStatus, SharedResolverSpec, SharedResolverSummary,
-    SharedResolverTestResult, SharedResolverTestVarPreview, TopicSummary, WidgetArtifactKind,
-    WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
-    WidgetVerifyResult,
+    RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta, RouteToAcpSessionAction,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, SharedResolverRuntimeStatus,
+    SharedResolverSpec, SharedResolverSummary, SharedResolverTestResult,
+    SharedResolverTestVarPreview, TopicSummary, WidgetArtifactKind, WidgetArtifactMeta,
+    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -419,6 +419,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "graph-fork-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(GraphForkResult))?,
+        ),
+        (
+            "rich-step-meta.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RichStepMeta))?,
+        ),
+        (
+            "rich-artifact-history-meta.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RichArtifactHistoryMeta))?,
+        ),
+        (
+            "rich-artifact-step-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RichArtifactStepSnapshot))?,
         ),
     ];
 

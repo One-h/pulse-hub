@@ -748,6 +748,23 @@ impl McpServer {
             read_optional_trimmed_string(&args, "sourceSessionId", 128)?;
         let explicit_canvas_id = read_optional_trimmed_string(&args, "canvasId", 128)?;
         let summary = read_optional_trimmed_string(&args, "summary", 400)?;
+        let explicit_rich_note = if kind == WidgetArtifactKind::Rich {
+            match read_optional_trimmed_string(&args, "note", widget_pkg::MAX_RICH_NOTE_LEN)? {
+                Some(n) => Some(n),
+                None => match content.get("note") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(raw)) => widget_pkg::sanitize_rich_step_note(Some(raw))?,
+                    Some(_) => {
+                        return Err(McpError::InvalidParams(
+                            "'content.note' must be a string".into(),
+                        ));
+                    }
+                },
+            }
+        } else {
+            None
+        };
+        let rich_step_note = explicit_rich_note.or_else(|| summary.clone());
         let explicit_source_url = match read_optional_trimmed_string(&args, "sourceUrl", 2048)? {
             Some(raw) => Some(validate_artifact_source_url(&raw)?),
             None => None,
@@ -1264,6 +1281,16 @@ impl McpServer {
 
         store.upsert_widget(&pkg, now_ms)?;
         store.save_widget_state(&widget_id, &final_state, now_ms)?;
+        let rich_step_meta = if kind == WidgetArtifactKind::Rich {
+            Some(store.append_rich_step(
+                raw_artifact_id,
+                rich_step_note.as_deref(),
+                &final_state,
+                now_ms,
+            )?)
+        } else {
+            None
+        };
         store.upsert_layout(&layout_item)?;
 
         if should_schedule_sources {
@@ -1286,20 +1313,26 @@ impl McpServer {
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));
         let has_live_proposal = artifact_meta.live_proposal.is_some();
 
+        let mut widget_updated_payload = json!({
+            "widgetId": widget_id,
+            "artifactId": raw_artifact_id,
+            "kind": kind.as_str(),
+            "version": next_version,
+            "sourceSessionId": source_session_id,
+            "canvasId": target_canvas.id,
+            "updated": updated,
+            "liveStatus": artifact_meta.live_status.as_str(),
+            "hasLiveProposal": has_live_proposal,
+            "permissionReset": permission_reset,
+        });
+        if let (Some(obj), Some(ref step)) =
+            (widget_updated_payload.as_object_mut(), &rich_step_meta)
+        {
+            obj.insert("stepSeq".into(), json!(step.seq));
+        }
         self.bus.publish(
             "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": raw_artifact_id,
-                "kind": kind.as_str(),
-                "version": next_version,
-                "sourceSessionId": source_session_id,
-                "canvasId": target_canvas.id,
-                "updated": updated,
-                "liveStatus": artifact_meta.live_status.as_str(),
-                "hasLiveProposal": has_live_proposal,
-                "permissionReset": permission_reset,
-            }),
+            widget_updated_payload,
             "mcp:canvas_deliver",
         );
         self.bus.publish(
@@ -1326,7 +1359,7 @@ impl McpServer {
         let app_locale = store.load_desktop_settings()?.locale.resolve();
         let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
 
-        let mut resp = json!({
+        let mut response = json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": raw_artifact_id,
@@ -1353,11 +1386,14 @@ impl McpServer {
                 "renderedBox": rendered_entry.rendered_box,
             }
         });
+        if let (Some(obj), Some(ref step)) = (response.as_object_mut(), &rich_step_meta) {
+            obj.insert("stepSeq".into(), json!(step.seq));
+        }
         if !layout_warnings.is_empty() {
-            if let Some(obj) = resp.as_object_mut() {
+            if let Some(obj) = response.as_object_mut() {
                 obj.insert("layoutWarnings".into(), json!(layout_warnings));
             }
         }
-        Ok(resp)
+        Ok(response)
     }
 }

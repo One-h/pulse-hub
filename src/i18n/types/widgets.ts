@@ -170,6 +170,8 @@ export interface WidgetsLocaleMessages {
     sketchExportSvgTitle: string;
     sketchExportPng: string;
     sketchExportPngTitle: string;
+    sketchExportVideo: string;
+    sketchExportVideoTitle: string;
     sketchExportDone: string;
   };
   artifactCard: {
@@ -286,6 +288,40 @@ export interface WidgetsLocaleMessages {
       feedbackPillLastMinutesAgo: (mins: number) => string;
       feedbackPillLastHoursAgo: (hours: number) => string;
       feedbackTimelineSourceLabel: (monitorTitle: string) => string;
+    };
+  };
+  richReplay: {
+    stepCounter: (current: number, total: number) => string;
+    stepPrefix: (seq: number) => string;
+    replayExpandBtn: string;
+    replayCollapseBtn: string;
+    replayPlayAria: string;
+    replayPauseAria: string;
+    replayPrevAria: string;
+    replayNextAria: string;
+    replaySliderAria: string;
+    replaySpeedTitle: (speed: string) => string;
+    replayingBadge: string;
+    jumpToLatestBtn: string;
+    defaultStepNote: (seq: number) => string;
+    videoExport: {
+      exportBtn: string;
+      exportBtnTitle: string;
+      exportingProgress: (current: number, total: number) => string;
+      exportingFrameProgress: (percent: number, current: number, total: number) => string;
+      finalizingProgress: string;
+      cancelBtn: string;
+      doneMessage: (filename: string) => string;
+      revealFolderBtn: string;
+      dismissAria: string;
+      unsupportedSummary: string;
+      unsupportedSuggestion: string;
+      emptySummary: string;
+      emptySuggestion: string;
+      failedSummary: string;
+      failedSuggestion: string;
+      revealFailedSummary: string;
+      revealFailedSuggestion: string;
     };
   };
 }
