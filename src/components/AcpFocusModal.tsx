@@ -33,6 +33,11 @@ import { AcpFocusArtifactPane } from './AcpFocusArtifactPane';
 import { AcpFocusLinkedArtifactsBar } from './AcpFocusLinkedArtifactsBar';
 import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
+import { FocusModalResizeHandles } from './FocusModalResizeHandles';
+import {
+  useResizableFocusModal,
+  type FocusModalSizeMode,
+} from '../hooks/useResizableFocusModal';
 import { useDeveloperMode } from '../theme/developerMode';
 import { THEMES, type DesignTokens } from '../theme/tokens';
 import { AcpTimelineView } from './AcpTimelineView';
@@ -151,6 +156,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   const isDevMode = useDeveloperMode(developerMode);
   const s = t.acpSession;
   const fa = s.focusArtifacts;
+  const fm = t.focusModal;
   const subscribedRuntime = useAcpSessionRuntime(
     runtimeProp === undefined ? session?.sessionId ?? null : null,
   );
@@ -178,6 +184,24 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   } = useAcpFocusLinkedArtifacts({
     sessionId: session?.sessionId ?? null,
     bundles,
+  });
+
+  const isWideSplit = isSplitExpanded && layoutMode === 'split';
+  const focusSizeMode: FocusModalSizeMode = isWideSplit ? 'acp-split' : 'acp-single';
+  const {
+    modalRef,
+    isMaximized,
+    isResizing: isResizingModal,
+    hasCustomSize,
+    activeDirection: activeResizeDirection,
+    modalSizeStyle,
+    modalClassName: resizeModalClassName,
+    toggleMaximize,
+    handleResizeStart,
+    handleHeaderDoubleClick,
+  } = useResizableFocusModal({
+    mode: focusSizeMode,
+    isOpen: Boolean(session && runtime),
   });
 
   useEffect(() => {
@@ -222,7 +246,6 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
   const hasLineageRow = Boolean(parentBadge) || childCount > 0;
 
-  const isWideSplit = isSplitExpanded && layoutMode === 'split';
   const isNarrowTabs = isSplitExpanded && layoutMode === 'tabs';
   const shouldRenderArtifactPane =
     isSplitExpanded &&
@@ -237,6 +260,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     isWideSplit ? 'is-split-open' : '',
     isNarrowTabs ? 'is-narrow-tabs' : '',
     isResizing ? 'is-resizing-split' : '',
+    resizeModalClassName,
   ]
     .filter(Boolean)
     .join(' ');
@@ -256,7 +280,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
       }}
     >
       <div
+        ref={modalRef}
         className={modalClassName}
+        style={modalSizeStyle}
         role="dialog"
         aria-modal="true"
         aria-label={s.focusModalAria(engineMeta.label)}
@@ -264,8 +290,14 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
         data-layout-mode={isWideSplit ? 'split' : isNarrowTabs ? 'tabs' : 'single'}
         data-split-open={isSplitExpanded ? 'true' : 'false'}
         data-linked-artifact-count={linkedArtifacts.length}
+        data-maximized={isMaximized ? 'true' : 'false'}
+        data-resizing-modal={isResizingModal ? 'true' : 'false'}
+        data-custom-size={hasCustomSize ? 'true' : 'false'}
       >
-        <div className={`acp-focus-header acp-status-${runtime.status}`}>
+        <div
+          className={`acp-focus-header acp-status-${runtime.status}`}
+          onDoubleClick={handleHeaderDoubleClick}
+        >
           <div className={`acp-status-bar status-${runtime.status}`} aria-hidden="true" />
           <div className="acp-focus-header-top">
             <div className="acp-header-meta">
@@ -312,7 +344,25 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               <span className={`acp-status-pill status-${runtime.status}`}>
                 {runtime.status === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
               </span>
-              <button type="button" className="ghost-btn" onClick={onClose}>
+              <button
+                type="button"
+                className={`focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
+                data-testid="acp-focus-maximize-btn"
+                aria-pressed={isMaximized}
+                aria-label={isMaximized ? fm.restoreBtnAria : fm.maximizeBtnAria}
+                title={isMaximized ? fm.restoreBtnTitle : fm.maximizeBtnTitle}
+                onClick={toggleMaximize}
+              >
+                <span className="focus-modal-maximize-icon" aria-hidden="true">
+                  {isMaximized ? '⤡' : '⤢'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                data-testid="acp-focus-close-btn"
+                onClick={onClose}
+              >
                 {s.exitFocusBtn}
               </button>
             </div>
@@ -500,6 +550,12 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             />
           )}
         </div>
+
+        <FocusModalResizeHandles
+          disabled={isMaximized}
+          activeDirection={activeResizeDirection}
+          onResizeStart={handleResizeStart}
+        />
       </div>
     </div>
   );

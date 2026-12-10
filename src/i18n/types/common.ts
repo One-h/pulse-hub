@@ -73,4 +73,12 @@ export interface CommonLocaleMessages {
     blockedLinkTitle: string;
     externalLinkTitle: (href: string) => string;
   };
+  focusModal: {
+    maximizeBtnAria: string;
+    restoreBtnAria: string;
+    maximizeBtnTitle: string;
+    restoreBtnTitle: string;
+    resizeHandleAria: string;
+    resizeHandleTitle: string;
+  };
 }

@@ -22,6 +22,8 @@ import type { DesignTokens } from '../theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactLiveControls } from './ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
+import { FocusModalResizeHandles } from './FocusModalResizeHandles';
+import { useResizableFocusModal } from '../hooks/useResizableFocusModal';
 import '../styles/artifact-card.css';
 import '../styles/archived-artifacts.css';
 
@@ -83,6 +85,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode(developerMode);
   const ac = t.artifactCard;
+  const fm = t.focusModal;
   const subscribedWidgetState = useWidgetState(
     widgetStateProp === undefined ? bundle?.package.manifest.id ?? null : null,
   );
@@ -121,6 +124,22 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   }, [bundle, onClose]);
 
   const artifact = bundle?.package.manifest.artifact ?? null;
+  const {
+    modalRef,
+    isMaximized,
+    isResizing: isResizingModal,
+    hasCustomSize,
+    activeDirection: activeResizeDirection,
+    modalSizeStyle,
+    modalClassName: resizeModalClassName,
+    toggleMaximize,
+    handleResizeStart,
+    handleHeaderDoubleClick,
+  } = useResizableFocusModal({
+    mode: 'artifact',
+    isOpen: Boolean(bundle && artifact),
+  });
+
   if (!bundle || !artifact) return null;
 
   const manifest = bundle.package.manifest;
@@ -161,15 +180,20 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
       }}
     >
       <div
-        className="modal-card artifact-focus-modal"
+        ref={modalRef}
+        className={`modal-card artifact-focus-modal ${resizeModalClassName}`}
+        style={modalSizeStyle}
         role="dialog"
         aria-modal="true"
         aria-label={ac.focusModalAria(title)}
         data-testid="artifact-focus-modal"
         data-artifact-kind={artifact.kind}
         data-artifact-version={artifact.version}
+        data-maximized={isMaximized ? 'true' : 'false'}
+        data-resizing-modal={isResizingModal ? 'true' : 'false'}
+        data-custom-size={hasCustomSize ? 'true' : 'false'}
       >
-        <div className="artifact-focus-header">
+        <div className="artifact-focus-header" onDoubleClick={handleHeaderDoubleClick}>
           <div className="artifact-focus-title-group">
             <span
               className="artifact-kind-badge"
@@ -259,6 +283,20 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
 
             <button
               type="button"
+              className={`focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
+              data-testid="artifact-focus-maximize-btn"
+              aria-pressed={isMaximized}
+              aria-label={isMaximized ? fm.restoreBtnAria : fm.maximizeBtnAria}
+              title={isMaximized ? fm.restoreBtnTitle : fm.maximizeBtnTitle}
+              onClick={toggleMaximize}
+            >
+              <span className="focus-modal-maximize-icon" aria-hidden="true">
+                {isMaximized ? '⤡' : '⤢'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               className="ghost-btn"
               data-testid="artifact-focus-close-btn"
               onClick={onClose}
@@ -331,6 +369,12 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           onUpdateWidgetState={onUpdateWidgetState}
           onSandboxStateUpdate={onSandboxStateUpdate}
           onTriggerActionById={onTriggerActionById}
+        />
+
+        <FocusModalResizeHandles
+          disabled={isMaximized}
+          activeDirection={activeResizeDirection}
+          onResizeStart={handleResizeStart}
         />
       </div>
     </div>
