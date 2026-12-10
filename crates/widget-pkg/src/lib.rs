@@ -9,6 +9,7 @@ pub mod manifest;
 pub mod notifications;
 pub mod package;
 pub mod resolvers;
+pub mod sketch;
 pub mod sources;
 
 pub use acp::*;
@@ -67,6 +68,7 @@ pub use package::{
     WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
 pub use resolvers::*;
+pub use sketch::*;
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
     validate_url_against_allowed_hosts, validate_url_against_permissions, DataSourceSpec,

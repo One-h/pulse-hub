@@ -287,6 +287,59 @@ export interface FlowBlock {
   edges: FlowEdgeItem[];
 }
 
+export type SketchStyle = 'clean' | 'hand';
+export type SketchAlign = 'left' | 'center' | 'right';
+export type SketchShapeKind =
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'text'
+  | 'polygon'
+  | 'curve';
+export type SketchColor =
+  | 'default'
+  | 'gray'
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'teal'
+  | 'blue'
+  | 'violet'
+  | 'pink';
+export type SketchPoint = [number, number];
+
+export interface SketchShape {
+  id: string;
+  kind: SketchShapeKind;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  points?: SketchPoint[];
+  from?: string;
+  to?: string;
+  text?: string;
+  label?: string;
+  size?: number;
+  align?: SketchAlign;
+  color?: SketchColor;
+  fill?: boolean;
+  dashed?: boolean;
+}
+
+export interface SketchBlock {
+  type: 'sketch';
+  id?: string;
+  title?: string;
+  subtitle?: string;
+  width?: number;
+  height?: number;
+  style?: SketchStyle;
+  shapes: SketchShape[];
+}
+
 export type SchemaBlock =
   | KpiBlock
   | ProgressBlock
@@ -304,7 +357,8 @@ export type SchemaBlock =
   | MediaCompareBlock
   | TimelineBlock
   | CalloutBlock
-  | FlowBlock;
+  | FlowBlock
+  | SketchBlock;
 
 export type BlockPath = Array<number | string>;
 
@@ -1114,3 +1168,19 @@ export function toggleChecklistItemInState(
     blocks: nextBlocks,
   };
 }
+
+export {
+  buildSketchRenderScene,
+  hashSketchSeed,
+  MAX_SKETCH_SHAPES,
+  normalizeSketchBlock,
+  normalizeSketchColor,
+  normalizeSketchStyle,
+  SKETCH_COLORS,
+  SKETCH_SHAPE_KINDS,
+  wrapSketchText,
+  type NormalizedSketchBlock,
+  type NormalizedSketchShape,
+  type RenderedSketchShape,
+  type SketchRenderScene,
+} from './schema-blocks/sketchLayout';

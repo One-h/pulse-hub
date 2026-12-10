@@ -1107,12 +1107,30 @@ impl AcpSessionPool {
                     return None;
                 }
                 let clean_title = redact_sensitive_string(&pkg.manifest.name, &secret_plaintexts);
+                let has_sketch = self
+                    .bus
+                    .store()
+                    .get_widget_state(&pkg.manifest.id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|st| {
+                        st.state
+                            .get("blocks")
+                            .and_then(|b| b.as_array())
+                            .is_some_and(|arr| {
+                                arr.iter().any(|blk| {
+                                    blk.get("type").and_then(|t| t.as_str()) == Some("sketch")
+                                })
+                            })
+                    });
+                let sketch_tag = if has_sketch { " [sketch]" } else { "" };
                 Some(format!(
-                    "- artifactId=\"{}\" kind={} title=\"{}\" v{}",
+                    "- artifactId=\"{}\" kind={} title=\"{}\" v{}{}",
                     art.artifact_id,
                     art.kind.as_str(),
                     truncate_chars(&clean_title, 80),
-                    art.version
+                    art.version,
+                    sketch_tag
                 ))
             })
             .collect::<Vec<_>>()

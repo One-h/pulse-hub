@@ -27,7 +27,7 @@ pub const MAX_GRAPH_NODE_TOTAL_BLOCKS: usize = 32;
 pub const MAX_GRAPH_NODE_BLOCK_DEPTH: usize = 6;
 pub const MAX_GRAPH_NODE_BLOCKS_BYTES: usize = 32_768;
 
-/// Canonical list of all 17 SchemaCard Rich Block types supported in both `kind: "rich"` cards
+/// Canonical list of all 18 SchemaCard Rich Block types supported in both `kind: "rich"` cards
 /// and Living Graph rich nodes (`GraphNode.blocks`).
 pub const RICH_BLOCK_TYPES: &[&str] = &[
     "kpi",
@@ -41,6 +41,7 @@ pub const RICH_BLOCK_TYPES: &[&str] = &[
     "log",
     "callout",
     "flow",
+    "sketch",
     "media_compare",
     "image",
     "markdown",
@@ -1031,6 +1032,9 @@ fn validate_and_normalize_single_graph_block(
                     )?;
                 }
             }
+        }
+        "sketch" => {
+            crate::sketch::validate_and_normalize_sketch_block(block, context)?;
         }
         _ => {}
     }

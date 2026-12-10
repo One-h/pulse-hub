@@ -162,6 +162,15 @@ export interface WidgetsLocaleMessages {
     timelineStatusLabels: Record<'done' | 'active' | 'pending' | 'warning' | 'error', string>;
     flowEmpty: string;
     flowSwitchTabHint: (tabLabel: string) => string;
+    sketchEmpty: string;
+    sketchStyleClean: string;
+    sketchStyleHand: string;
+    sketchStyleToggleAria: string;
+    sketchExportSvg: string;
+    sketchExportSvgTitle: string;
+    sketchExportPng: string;
+    sketchExportPngTitle: string;
+    sketchExportDone: string;
   };
   artifactCard: {
     kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich' | 'graph', string>;

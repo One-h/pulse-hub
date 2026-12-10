@@ -1,5 +1,11 @@
-import type { SchemaBlock, SchemaTone } from '../../components/schemaBlocks';
+import type { SchemaBlock, SchemaTone, SketchColor } from '../../components/schemaBlocks';
 import { normalizeBarChartBlock, normalizeTone } from '../../components/schemaBlocks';
+import {
+  normalizeSketchBlock,
+  resolveConnectorPoints,
+  resolveShapeBox,
+  type ShapeBox,
+} from '../../components/schema-blocks/sketchLayout';
 import type { GraphVideoThemePalette } from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +72,56 @@ function readTableCellText(cell: unknown): { text: string; tone: SchemaTone | nu
   }
   if (cell === null || cell === undefined) return { text: '—', tone: null };
   return { text: String(cell), tone: null };
+}
+
+function sketchColorPair(
+  color: SketchColor,
+  palette: GraphVideoThemePalette,
+): { ink: string; fill: string } {
+  const isLight = palette.mode === 'light';
+  switch (color) {
+    case 'gray':
+      return isLight
+        ? { ink: '#6b7280', fill: 'rgba(107, 114, 128, 0.09)' }
+        : { ink: '#9ca3af', fill: 'rgba(156, 163, 175, 0.12)' };
+    case 'red':
+      return isLight
+        ? { ink: '#e11d48', fill: 'rgba(225, 29, 72, 0.09)' }
+        : { ink: '#fb7185', fill: 'rgba(251, 113, 133, 0.14)' };
+    case 'orange':
+      return isLight
+        ? { ink: '#ea580c', fill: 'rgba(234, 88, 12, 0.095)' }
+        : { ink: '#fb923c', fill: 'rgba(251, 146, 60, 0.14)' };
+    case 'yellow':
+      return isLight
+        ? { ink: '#ca8a04', fill: 'rgba(202, 138, 4, 0.10)' }
+        : { ink: '#facc15', fill: 'rgba(250, 204, 21, 0.13)' };
+    case 'green':
+      return isLight
+        ? { ink: '#059669', fill: 'rgba(5, 150, 105, 0.09)' }
+        : { ink: '#34d399', fill: 'rgba(52, 211, 153, 0.13)' };
+    case 'teal':
+      return isLight
+        ? { ink: '#0d9488', fill: 'rgba(13, 148, 136, 0.09)' }
+        : { ink: '#2dd4bf', fill: 'rgba(45, 212, 191, 0.13)' };
+    case 'blue':
+      return isLight
+        ? { ink: '#2563eb', fill: 'rgba(37, 99, 235, 0.09)' }
+        : { ink: '#60a5fa', fill: 'rgba(96, 165, 250, 0.15)' };
+    case 'violet':
+      return isLight
+        ? { ink: '#7c3aed', fill: 'rgba(124, 58, 237, 0.09)' }
+        : { ink: '#a78bfa', fill: 'rgba(167, 139, 250, 0.15)' };
+    case 'pink':
+      return isLight
+        ? { ink: '#db2777', fill: 'rgba(219, 39, 119, 0.09)' }
+        : { ink: '#f472b6', fill: 'rgba(244, 114, 182, 0.14)' };
+    case 'default':
+    default:
+      return isLight
+        ? { ink: '#1f2937', fill: 'rgba(31, 41, 55, 0.06)' }
+        : { ink: '#e5e7eb', fill: 'rgba(229, 231, 235, 0.08)' };
+  }
 }
 
 function drawSingleBlockPreview(
@@ -544,6 +600,171 @@ function drawSingleBlockPreview(
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(truncateText(ctx, summary || 'Flow', w - 14), x + 7, y + boxH / 2 + 0.5);
+      return boxH;
+    }
+
+    case 'sketch': {
+      const sketch = normalizeSketchBlock(rawBlock);
+      const headerH = sketch.title ? 15 : 4;
+      const targetAspectH = Math.round(((w - 8) * sketch.height) / Math.max(120, sketch.width));
+      const boxH = Math.min(availH, Math.max(54, headerH + targetAspectH + 6));
+
+      drawRoundedRectPath(ctx, x, y, w, boxH, 6);
+      ctx.fillStyle = surfaceFill;
+      ctx.fill();
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+
+      if (sketch.title) {
+        ctx.font = `600 8.5px ${palette.fontSans}`;
+        ctx.fillStyle = palette.textPrimary;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(truncateText(ctx, sketch.title, w - 14), x + 7, y + 4);
+      }
+
+      const vx = x + 5;
+      const vy = y + headerH;
+      const vw = Math.max(20, w - 10);
+      const vh = Math.max(20, boxH - headerH - 5);
+      const scale = Math.min(vw / sketch.width, vh / sketch.height);
+      const offX = vx + (vw - sketch.width * scale) / 2;
+      const offY = vy + (vh - sketch.height * scale) / 2;
+      const mapX = (px: number) => offX + px * scale;
+      const mapY = (py: number) => offY + py * scale;
+
+      const boxById = new Map<string, ShapeBox>();
+      for (const s of sketch.shapes) {
+        if (s.kind !== 'line' && s.kind !== 'arrow') {
+          boxById.set(s.id, resolveShapeBox(s, sketch.width));
+        }
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(vx, vy, vw, vh);
+      ctx.clip();
+
+      for (const s of sketch.shapes) {
+        const { ink, fill } = sketchColorPair(s.color, palette);
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1;
+        ctx.setLineDash(s.dashed ? [3, 2] : []);
+
+        if (s.kind === 'rect') {
+          const b = boxById.get(s.id) ?? resolveShapeBox(s, sketch.width);
+          const rx = mapX(b.x);
+          const ry = mapY(b.y);
+          const rw = Math.max(2, b.w * scale);
+          const rh = Math.max(2, b.h * scale);
+          drawRoundedRectPath(ctx, rx, ry, rw, rh, Math.min(4, rw / 3, rh / 3));
+          if (s.fill) {
+            ctx.fillStyle = fill;
+            ctx.fill();
+          }
+          ctx.stroke();
+
+          const caption = s.label ?? s.text;
+          if (caption && rw >= 22 && rh >= 11) {
+            const fontPx = Math.max(6.5, Math.min(9.5, s.size * scale));
+            ctx.font = `500 ${fontPx.toFixed(1)}px ${palette.fontSans}`;
+            ctx.fillStyle = s.label ? ink : palette.textPrimary;
+            ctx.textAlign = s.label ? 'left' : 'center';
+            ctx.textBaseline = s.label ? 'top' : 'middle';
+            const tx = s.label ? rx + 3 : rx + rw / 2;
+            const ty = s.label ? ry + 2.5 : ry + rh / 2;
+            ctx.fillText(truncateText(ctx, caption, rw - 6), tx, ty);
+          }
+        } else if (s.kind === 'ellipse') {
+          const b = boxById.get(s.id) ?? resolveShapeBox(s, sketch.width);
+          const ecx = mapX(b.cx);
+          const ecy = mapY(b.cy);
+          const erx = Math.max(2, (b.w * scale) / 2);
+          const ery = Math.max(2, (b.h * scale) / 2);
+          ctx.beginPath();
+          ctx.ellipse(ecx, ecy, erx, ery, 0, 0, Math.PI * 2);
+          if (s.fill) {
+            ctx.fillStyle = fill;
+            ctx.fill();
+          }
+          ctx.stroke();
+
+          if (s.text && erx >= 10) {
+            const fontPx = Math.max(6.5, Math.min(9.5, s.size * scale));
+            ctx.font = `500 ${fontPx.toFixed(1)}px ${palette.fontSans}`;
+            ctx.fillStyle = palette.textPrimary;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(truncateText(ctx, s.text, erx * 1.5), ecx, ecy);
+          }
+        } else if (s.kind === 'polygon') {
+          const pts = s.points;
+          if (pts.length >= 3) {
+            ctx.beginPath();
+            pts.forEach(([px, py], i) => {
+              if (i === 0) ctx.moveTo(mapX(px), mapY(py));
+              else ctx.lineTo(mapX(px), mapY(py));
+            });
+            ctx.closePath();
+            if (s.fill) {
+              ctx.fillStyle = fill;
+              ctx.fill();
+            }
+            ctx.stroke();
+          }
+        } else if (s.kind === 'curve') {
+          const pts = s.points;
+          if (pts.length >= 2) {
+            ctx.beginPath();
+            pts.forEach(([px, py], i) => {
+              if (i === 0) ctx.moveTo(mapX(px), mapY(py));
+              else ctx.lineTo(mapX(px), mapY(py));
+            });
+            ctx.stroke();
+          }
+        } else if (s.kind === 'line' || s.kind === 'arrow') {
+          const pts = resolveConnectorPoints(s, boxById);
+          if (pts.length >= 2) {
+            ctx.beginPath();
+            pts.forEach(([px, py], i) => {
+              if (i === 0) ctx.moveTo(mapX(px), mapY(py));
+              else ctx.lineTo(mapX(px), mapY(py));
+            });
+            ctx.stroke();
+            if (s.kind === 'arrow') {
+              const pPrev = pts[pts.length - 2];
+              const pTip = pts[pts.length - 1];
+              const x1 = mapX(pPrev[0]);
+              const y1 = mapY(pPrev[1]);
+              const x2 = mapX(pTip[0]);
+              const y2 = mapY(pTip[1]);
+              const ang = Math.atan2(y2 - y1, x2 - x1);
+              const len = 4.5;
+              ctx.setLineDash([]);
+              ctx.beginPath();
+              ctx.moveTo(x2 - len * Math.cos(ang - 0.45), y2 - len * Math.sin(ang - 0.45));
+              ctx.lineTo(x2, y2);
+              ctx.lineTo(x2 - len * Math.cos(ang + 0.45), y2 - len * Math.sin(ang + 0.45));
+              ctx.stroke();
+            }
+          }
+        } else if (s.kind === 'text') {
+          const label = s.text ?? s.label;
+          if (label) {
+            const fontPx = Math.max(6.5, Math.min(9.5, s.size * scale));
+            ctx.font = `600 ${fontPx.toFixed(1)}px ${palette.fontSans}`;
+            ctx.fillStyle = ink;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(truncateText(ctx, label, Math.max(24, s.w * scale)), mapX(s.x), mapY(s.y));
+          }
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
       return boxH;
     }
 

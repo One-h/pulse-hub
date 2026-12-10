@@ -181,6 +181,15 @@ export const enUSWidgets: WidgetsLocaleMessages = {
     },
     flowEmpty: 'No flow steps',
     flowSwitchTabHint: (tabLabel) => `Click to open "${tabLabel}" tab`,
+    sketchEmpty: 'No sketch shapes',
+    sketchStyleClean: 'Clean',
+    sketchStyleHand: 'Hand',
+    sketchStyleToggleAria: 'Switch between clean and hand-drawn style',
+    sketchExportSvg: 'SVG',
+    sketchExportSvgTitle: 'Save as vector file',
+    sketchExportPng: 'PNG',
+    sketchExportPngTitle: 'Save as HD image',
+    sketchExportDone: 'Saved',
   },
   artifactCard: {
     kindLabels: {

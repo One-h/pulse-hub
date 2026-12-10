@@ -1200,6 +1200,22 @@ function estimateSingleBlockSize(
       const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
       return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
     }
+    case 'sketch': {
+      const rawW =
+        typeof rawBlock.width === 'number' && Number.isFinite(rawBlock.width)
+          ? Math.min(2000, Math.max(120, rawBlock.width))
+          : 560;
+      const rawH =
+        typeof rawBlock.height === 'number' && Number.isFinite(rawBlock.height)
+          ? Math.min(1600, Math.max(80, rawBlock.height))
+          : 340;
+      const w = clampW(compact ? 320 : 372);
+      const aspectH = Math.round(((w - 16) * rawH) / rawW);
+      return {
+        w,
+        h: 26 + Math.max(96, Math.min(compact ? 196 : 236, aspectH)),
+      };
+    }
     case 'row': {
       const children = Array.isArray(rawBlock.children)
         ? rawBlock.children

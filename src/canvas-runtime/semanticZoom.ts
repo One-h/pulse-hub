@@ -402,6 +402,12 @@ function findFirstMarkdownOrCallout(blocks: readonly SchemaBlock[]): string {
       const sentence = firstMeaningfulSentence(blk.content, 108);
       if (sentence) return sentence;
     }
+    if (blk.type === 'sketch') {
+      const title = typeof blk.title === 'string' ? blk.title.trim() : '';
+      const sub = typeof blk.subtitle === 'string' ? blk.subtitle.trim() : '';
+      const text = [title, sub].filter(Boolean).join(' · ');
+      if (text) return firstMeaningfulSentence(text, 108);
+    }
     if (blk.type === 'row' || blk.type === 'grid') {
       const found = findFirstMarkdownOrCallout([...(blk.children ?? []), ...(blk.blocks ?? [])]);
       if (found) return found;

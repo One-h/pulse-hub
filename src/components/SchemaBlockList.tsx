@@ -6,6 +6,7 @@ import {
   BarChartBlockView,
   FlowBlockView,
   MediaCompareBlockView,
+  SketchBlockView,
   TimelineBlockView,
 } from './schema-blocks';
 import {
@@ -32,6 +33,7 @@ import {
   type RowBlock,
   type SchemaBlock,
   type SchemaTone,
+  type SketchBlock,
   type SparklineBlock,
   type StatusGridBlock,
   type StatusGridItem,
@@ -966,6 +968,14 @@ const SchemaBlockItem: React.FC<{
           onSelectTab={onSelectTab}
         />
       );
+    case 'sketch':
+      return (
+        <SketchBlockView
+          block={block as SketchBlock}
+          compact={compact}
+          isolateInteractions={isolateInteractions}
+        />
+      );
     case 'checklist':
       return (
         <ChecklistBlockView
@@ -1130,7 +1140,7 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
 );
 
 /**
- * Shared renderer for all 17 SchemaCard rich blocks, reused verbatim by both `SchemaCard`
+ * Shared renderer for all 18 SchemaCard rich blocks, reused verbatim by both `SchemaCard`
  * and `ArtifactGraphCard` (compact inside graph canvas nodes, full-size inside the inspector).
  */
 export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(function SchemaBlockList({

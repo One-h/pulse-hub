@@ -124,36 +124,74 @@ fn read_required_id<'a>(
     Ok(raw)
 }
 
-fn validate_rich_block(block: &Value, context: &str) -> Result<(), McpError> {
-    let obj = block
-        .as_object()
-        .ok_or_else(|| McpError::InvalidParams(format!("{context} must be a JSON object")))?;
-    let block_type = obj
-        .get("type")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            McpError::InvalidParams(format!("{context} missing non-empty 'type' string"))
-        })?;
-    if !RICH_BLOCK_TYPES.contains(&block_type) {
-        return Err(McpError::InvalidParams(format!(
-            "{context} has unsupported block type '{block_type}' (allowed: {})",
-            RICH_BLOCK_TYPES.join(", ")
-        )));
-    }
-    if let Some(raw_id) = obj.get("id").filter(|v| !v.is_null()) {
-        let id = raw_id
-            .as_str()
+fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), McpError> {
+    let block_type = {
+        let obj = block
+            .as_object()
+            .ok_or_else(|| McpError::InvalidParams(format!("{context} must be a JSON object")))?;
+        let block_type = obj
+            .get("type")
+            .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
-                McpError::InvalidParams(format!("{context} 'id' must be a non-empty string"))
+                McpError::InvalidParams(format!("{context} missing non-empty 'type' string"))
             })?;
-        if id.len() > 128 || contains_control_chars(id) {
+        if !RICH_BLOCK_TYPES.contains(&block_type) {
             return Err(McpError::InvalidParams(format!(
-                "{context} 'id' exceeds 128 chars or contains control characters"
+                "{context} has unsupported block type '{block_type}' (allowed: {})",
+                RICH_BLOCK_TYPES.join(", ")
             )));
+        }
+        if let Some(raw_id) = obj.get("id").filter(|v| !v.is_null()) {
+            let id = raw_id
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    McpError::InvalidParams(format!("{context} 'id' must be a non-empty string"))
+                })?;
+            if id.len() > 128 || contains_control_chars(id) {
+                return Err(McpError::InvalidParams(format!(
+                    "{context} 'id' exceeds 128 chars or contains control characters"
+                )));
+            }
+        }
+        block_type.to_string()
+    };
+
+    if block_type == "sketch" {
+        widget_pkg::validate_and_normalize_sketch_block(block, context)?;
+    } else if matches!(block_type.as_str(), "row" | "grid") {
+        if let Some(obj) = block.as_object_mut() {
+            for key in ["children", "blocks"] {
+                if let Some(arr) = obj.get_mut(key).and_then(Value::as_array_mut) {
+                    for (idx, child) in arr.iter_mut().enumerate() {
+                        validate_rich_block(child, &format!("{context}.{key}[{idx}]"))?;
+                    }
+                }
+            }
+        }
+    } else if block_type == "tabs" {
+        if let Some(tabs) = block
+            .as_object_mut()
+            .and_then(|o| o.get_mut("tabs"))
+            .and_then(Value::as_array_mut)
+        {
+            for (t_idx, tab) in tabs.iter_mut().enumerate() {
+                if let Some(tab_blocks) = tab
+                    .as_object_mut()
+                    .and_then(|t| t.get_mut("blocks"))
+                    .and_then(Value::as_array_mut)
+                {
+                    for (b_idx, child) in tab_blocks.iter_mut().enumerate() {
+                        validate_rich_block(
+                            child,
+                            &format!("{context}.tabs[{t_idx}].blocks[{b_idx}]"),
+                        )?;
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -368,6 +406,12 @@ fn apply_single_rich_op(
             for (k, v) in patch {
                 target_obj.insert(k.clone(), v.clone());
             }
+            if target_obj.get("type").and_then(Value::as_str) == Some("sketch") {
+                widget_pkg::validate_and_normalize_sketch_block(
+                    target,
+                    &format!("rich patch op[{op_idx}] (update_block)"),
+                )?;
+            }
             Ok(())
         }
         "replace_block" => {
@@ -378,7 +422,7 @@ fn apply_single_rich_op(
                 ))
             })?;
             validate_rich_block(
-                &replacement,
+                &mut replacement,
                 &format!("rich patch op[{op_idx}] (replace_block) block"),
             )?;
             if let Some(rep_obj) = replacement.as_object_mut() {
@@ -400,13 +444,13 @@ fn apply_single_rich_op(
             Ok(())
         }
         "append_block" => {
-            let new_block = op_obj.get("block").cloned().ok_or_else(|| {
+            let mut new_block = op_obj.get("block").cloned().ok_or_else(|| {
                 McpError::InvalidParams(format!(
                     "rich patch op[{op_idx}] (append_block) requires 'block' object"
                 ))
             })?;
             validate_rich_block(
-                &new_block,
+                &mut new_block,
                 &format!("rich patch op[{op_idx}] (append_block) block"),
             )?;
 
@@ -585,15 +629,16 @@ fn apply_single_rich_op(
                     )));
                 }
             };
-            let tab_blocks = raw_tab
+            let mut tab_blocks = raw_tab
                 .get("blocks")
                 .and_then(Value::as_array)
                 .ok_or_else(|| {
                     McpError::InvalidParams(format!(
                         "rich patch op[{op_idx}] (upsert_tab) tab requires 'blocks' array"
                     ))
-                })?;
-            for (b_idx, b) in tab_blocks.iter().enumerate() {
+                })?
+                .clone();
+            for (b_idx, b) in tab_blocks.iter_mut().enumerate() {
                 validate_rich_block(
                     b,
                     &format!("rich patch op[{op_idx}] (upsert_tab) tab.blocks[{b_idx}]"),
@@ -606,7 +651,7 @@ fn apply_single_rich_op(
             if let Some(badge) = tab_badge {
                 normalized_tab.insert("badge".into(), json!(badge));
             }
-            normalized_tab.insert("blocks".into(), Value::Array(tab_blocks.clone()));
+            normalized_tab.insert("blocks".into(), Value::Array(tab_blocks));
             let tab_value = Value::Object(normalized_tab);
 
             let target = find_block_by_id_mut(blocks, block_id, 0).ok_or_else(|| {

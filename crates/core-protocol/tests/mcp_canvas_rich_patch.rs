@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use widget_pkg::{DesktopSettings, LocalePreference, ResolvedLocale};
 
-const EXPECTED_RICH_BLOCKS: [&str; 17] = [
+const EXPECTED_RICH_BLOCKS: [&str; 18] = [
     "kpi",
     "progress",
     "sparkline",
@@ -25,6 +25,7 @@ const EXPECTED_RICH_BLOCKS: [&str; 17] = [
     "markdown",
     "callout",
     "flow",
+    "sketch",
     "row",
     "grid",
     "tabs",

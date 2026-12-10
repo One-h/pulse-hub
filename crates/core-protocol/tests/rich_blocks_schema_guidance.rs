@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use widget_pkg::{strip_injected_acp_prompt_context, AcpTimelineItem};
 
-const EXPECTED_RICH_BLOCKS: [&str; 17] = [
+const EXPECTED_RICH_BLOCKS: [&str; 18] = [
     "kpi",
     "progress",
     "sparkline",
@@ -23,6 +23,7 @@ const EXPECTED_RICH_BLOCKS: [&str; 17] = [
     "log",
     "callout",
     "flow",
+    "sketch",
     "media_compare",
     "image",
     "markdown",
@@ -284,6 +285,7 @@ fn auto_deliver_guidance_covers_all_positive_scenarios_within_budget() {
         "gallery",
         "decided",
         "tabs",
+        "sketch",
         "kind: \"rich\"",
         "kind: \"graph\"",
         "kind: \"html\"",
@@ -327,6 +329,7 @@ fn auto_deliver_guidance_covers_all_positive_scenarios_within_budget() {
         "timeline",
         "bar_chart",
         "media_compare",
+        "sketch",
         "canvas_graph_patch",
         "decided",
     ] {

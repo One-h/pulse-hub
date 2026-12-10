@@ -32,7 +32,7 @@ pub fn build_canvas_deliver_reply_hint(title: &str, locale: ResolvedLocale) -> S
     }
 }
 
-/// Canonical list of all 17 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
+/// Canonical list of all 18 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
 pub(super) use widget_pkg::RICH_BLOCK_TYPES;
 
 /// Canonical `SchemaTone` values accepted by SchemaCard (`src/components/schemaBlocks.ts`).
@@ -289,28 +289,36 @@ fn normalize_table_columns(columns: &mut Vec<Value>) {
     *columns = normalized;
 }
 
-fn normalize_rich_block(block: &mut Value, depth: usize) {
+fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), McpError> {
     if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
-        return;
+        return Ok(());
     }
     let Some(obj) = block.as_object_mut() else {
-        return;
+        return Ok(());
     };
-    let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+    let block_type = obj
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     if block_type == "table" {
         if let Some(cols) = obj.get_mut("columns").and_then(Value::as_array_mut) {
             normalize_table_columns(cols);
         }
-        return;
+        return Ok(());
+    }
+    if block_type == "sketch" {
+        widget_pkg::validate_and_normalize_sketch_block(block, "content.blocks")?;
+        return Ok(());
     }
     if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {
-            normalize_rich_block(child, depth + 1);
+            normalize_rich_block(child, depth + 1)?;
         }
     }
     if let Some(nested_blocks) = obj.get_mut("blocks").and_then(Value::as_array_mut) {
         for child in nested_blocks {
-            normalize_rich_block(child, depth + 1);
+            normalize_rich_block(child, depth + 1)?;
         }
     }
     if let Some(tabs) = obj.get_mut("tabs").and_then(Value::as_array_mut) {
@@ -321,11 +329,12 @@ fn normalize_rich_block(block: &mut Value, depth: usize) {
                 .and_then(Value::as_array_mut)
             {
                 for child in tab_blocks {
-                    normalize_rich_block(child, depth + 1);
+                    normalize_rich_block(child, depth + 1)?;
                 }
             }
         }
     }
+    Ok(())
 }
 
 fn build_markdown_state(
@@ -625,7 +634,7 @@ fn build_rich_state(
     let mut state = obj.clone();
     if let Some(normalized_blocks) = state.get_mut("blocks").and_then(Value::as_array_mut) {
         for block in normalized_blocks {
-            normalize_rich_block(block, 0);
+            normalize_rich_block(block, 0)?;
         }
     }
     state
