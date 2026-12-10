@@ -441,7 +441,6 @@ describe('L1: Viewport MIN_SCALE (10%) & Semantic Zoom LOD', () => {
           dragPreview: null,
           resizingPreview: null,
           zoomLod: 'overview',
-          zoomScale: 0.18,
           onShiftSelectPointerDown: vi.fn(),
           onDragStart: vi.fn(),
           onResizeStart: vi.fn(),

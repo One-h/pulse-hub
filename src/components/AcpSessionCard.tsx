@@ -123,7 +123,6 @@ export interface AcpSessionCardProps {
   };
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
   zoomLod?: SemanticZoomLod;
-  zoomScale?: number;
   onDiveInCard?: (box: RenderedBox) => void;
 }
 
@@ -194,7 +193,6 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   pinnedViewportBounds,
   cardRefCallback,
   zoomLod = 'detail',
-  zoomScale = 1,
   onDiveInCard,
 }) {
   const subscribedRuntime = useAcpSessionRuntime(
@@ -398,7 +396,6 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         <SemanticCardShell
           cardId={session.sessionId}
           lod={effectiveLod}
-          scale={zoomScale}
           width={displayW}
           height={semanticShellHeight}
           model={semanticModel}

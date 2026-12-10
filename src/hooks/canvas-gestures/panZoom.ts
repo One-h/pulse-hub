@@ -1,12 +1,7 @@
 import type React from 'react';
 import { useEffect } from 'react';
-import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
-import {
-  canElementConsumeWheel,
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-} from '../../canvas-runtime/canvasInteraction';
+import { canElementConsumeWheel } from '../../canvas-runtime/canvasInteraction';
+import type { SemanticZoomLod } from '../../canvas-runtime/semanticZoom';
 import {
   computeGestureZoomFactor,
   computeWheelZoomFactor,
@@ -15,7 +10,6 @@ import {
   panViewport,
   type ViewportState,
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
-  zoomViewportAt,
 } from '../../canvas-runtime/Viewport';
 import {
   CANVAS_ZOOM_PASS_THROUGH_SCALE,
@@ -25,11 +19,8 @@ import {
   type WheelGestureLockState,
 } from '../../canvas-runtime/wheelGestureLock';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
-import type {
-  PanPointerGesture,
-  WebKitGestureEvent,
-  WebKitGestureState,
-} from './types';
+import type { PanPointerGesture, WebKitGestureEvent, WebKitGestureState } from './types';
+import { createWheelFrameCoalescer } from './wheelZoom';
 
 /**
  * Determine whether a pointerdown target represents the empty canvas background
@@ -183,13 +174,18 @@ export function applyPanPointerMove(gesture: PanPointerGesture, e: PointerEvent)
 export function flushPanPointerFrame(
   gesture: PanPointerGesture,
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>,
+  onFastPathViewport?: (nextOrUpdater: React.SetStateAction<ViewportState>) => ViewportState,
 ): void {
   const dx = gesture.pendingDx;
   const dy = gesture.pendingDy;
   if (dx !== 0 || dy !== 0) {
     gesture.pendingDx = 0;
     gesture.pendingDy = 0;
-    onViewportChange((prev) => panViewport(prev, dx, dy));
+    if (onFastPathViewport) {
+      onFastPathViewport((prev) => panViewport(prev, dx, dy));
+    } else {
+      onViewportChange((prev) => panViewport(prev, dx, dy));
+    }
   }
 }
 
@@ -198,16 +194,27 @@ export function finishPanPointerGesture(
   e: PointerEvent,
   options: {
     onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+    onFastPathViewport?: (nextOrUpdater: React.SetStateAction<ViewportState>) => ViewportState;
+    onCommitFastPathViewport?: (nextOverride?: ViewportState) => void;
     selectedIds: Set<string>;
     setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-    setIsPanning: React.Dispatch<React.SetStateAction<boolean>>;
+    setIsPanning: (active: boolean) => void;
     suppressStageClickRef: React.RefObject<boolean>;
   },
 ): void {
   if (gesture.activated) {
     const finalDx = gesture.pendingDx + (e.clientX - gesture.lastX);
     const finalDy = gesture.pendingDy + (e.clientY - gesture.lastY);
-    if (finalDx !== 0 || finalDy !== 0) {
+    gesture.pendingDx = 0;
+    gesture.pendingDy = 0;
+    if (options.onFastPathViewport && options.onCommitFastPathViewport) {
+      if (finalDx !== 0 || finalDy !== 0) {
+        const finalVp = options.onFastPathViewport((prev) => panViewport(prev, finalDx, finalDy));
+        options.onCommitFastPathViewport(finalVp);
+      } else {
+        options.onCommitFastPathViewport();
+      }
+    } else if (finalDx !== 0 || finalDy !== 0) {
       options.onViewportChange((prev) => panViewport(prev, finalDx, finalDy));
     }
   } else if (gesture.clearSelectionOnClick && options.selectedIds.size > 0) {
@@ -227,6 +234,8 @@ export interface UseWheelAndPinchZoomParams {
   webkitGestureStateRef: React.RefObject<WebKitGestureState>;
   wheelGestureLockRef: React.RefObject<WheelGestureLockState>;
   viewportRef: React.RefObject<ViewportState>;
+  committedViewportRef?: React.RefObject<ViewportState>;
+  committedLodRef?: React.RefObject<SemanticZoomLod>;
   viewportSizeRef: React.RefObject<{ width: number; height: number }>;
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
@@ -235,6 +244,11 @@ export interface UseWheelAndPinchZoomParams {
   extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
   spaceHeldRef: React.RefObject<boolean>;
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;
+  onFastPathViewportRef?: React.RefObject<
+    ((nextOrUpdater: React.SetStateAction<ViewportState>) => ViewportState) | undefined
+  >;
+  onCommitFastPathViewportRef?: React.RefObject<((nextOverride?: ViewportState) => void) | undefined>;
+  onFastPathStageActivityRef?: React.RefObject<((active: boolean) => void) | undefined>;
 }
 
 // Bind native non-passive capture-phase wheel & WebKit gesture* listeners directly on the canvas root
@@ -246,6 +260,8 @@ export function useWheelAndPinchZoom({
   webkitGestureStateRef,
   wheelGestureLockRef,
   viewportRef,
+  committedViewportRef,
+  committedLodRef,
   viewportSizeRef,
   rightReservedWidthRef,
   activeEdgeRef,
@@ -254,10 +270,42 @@ export function useWheelAndPinchZoom({
   extraCardLayoutsRef,
   spaceHeldRef,
   onViewportChangeRef,
+  onFastPathViewportRef,
+  onCommitFastPathViewportRef,
+  onFastPathStageActivityRef,
 }: UseWheelAndPinchZoomParams): void {
   useEffect(() => {
     const rootEl = rootRef.current;
     if (!rootEl) return;
+
+    const coalescer = createWheelFrameCoalescer({
+      viewportRef,
+      committedViewportRef,
+      committedLodRef,
+      viewportSizeRef,
+      rightReservedWidthRef,
+      activeEdgeRef,
+      isEdgeAdaptedRef,
+      visibleBundlesRef,
+      extraCardLayoutsRef,
+      cardFrameRefs,
+      onViewportChangeRef,
+      onFastPathViewportRef,
+      onCommitFastPathViewportRef,
+      onFastPathStageActivityRef,
+    });
+
+    let cachedRootRect: { left: number; top: number; width: number; height: number } | null = null;
+    const invalidateRootRect = () => {
+      cachedRootRect = null;
+    };
+    const getRootRect = () => {
+      if (!cachedRootRect) {
+        const rect = rootEl.getBoundingClientRect();
+        cachedRootRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      }
+      return cachedRootRect;
+    };
 
     const resetWebKitGesture = () => {
       webkitGestureStateRef.current.active = false;
@@ -268,6 +316,7 @@ export function useWheelAndPinchZoom({
     const resetWheelAndWebKit = () => {
       resetWebKitGesture();
       wheelGestureLockRef.current = createWheelGestureLockState();
+      invalidateRootRect();
     };
 
     const resolveCursorInRoot = (event: {
@@ -276,7 +325,7 @@ export function useWheelAndPinchZoom({
       pageX?: number;
       pageY?: number;
     }): { x: number; y: number } => {
-      const rootRect = rootEl.getBoundingClientRect();
+      const rootRect = getRootRect();
       const originX = rootRect.left;
       const originY = rootRect.top;
       if (
@@ -285,10 +334,7 @@ export function useWheelAndPinchZoom({
         typeof event.clientY === 'number' &&
         Number.isFinite(event.clientY)
       ) {
-        return {
-          x: event.clientX - originX,
-          y: event.clientY - originY,
-        };
+        return { x: event.clientX - originX, y: event.clientY - originY };
       }
       if (
         typeof event.pageX === 'number' &&
@@ -296,54 +342,30 @@ export function useWheelAndPinchZoom({
         typeof event.pageY === 'number' &&
         Number.isFinite(event.pageY)
       ) {
-        return {
-          x: event.pageX - window.scrollX - originX,
-          y: event.pageY - window.scrollY - originY,
-        };
+        return { x: event.pageX - window.scrollX - originX, y: event.pageY - window.scrollY - originY };
       }
       const fallbackW = rootRect.width > 0 ? rootRect.width : viewportSizeRef.current.width;
       const fallbackH = rootRect.height > 0 ? rootRect.height : viewportSizeRef.current.height;
-      return {
-        x: fallbackW / 2,
-        y: fallbackH / 2,
-      };
+      return { x: fallbackW / 2, y: fallbackH / 2 };
     };
 
     const handleNativeWheel = (e: WheelEvent) => {
       const isZoomGesture = e.ctrlKey || e.metaKey;
-      const currentViewportSize = viewportSizeRef.current;
-      const { dx, dy } = normalizeWheelDelta(
-        e.deltaX,
-        e.deltaY,
-        e.deltaMode,
-        currentViewportSize,
-      );
-
-      if (!isZoomGesture && dx === 0 && dy === 0) {
-        return;
-      }
+      const { dx, dy } = normalizeWheelDelta(e.deltaX, e.deltaY, e.deltaMode, viewportSizeRef.current);
+      if (!isZoomGesture && dx === 0 && dy === 0) return;
 
       const nowMs = Date.now();
       const clientX = typeof e.clientX === 'number' ? e.clientX : Number.NaN;
       const clientY = typeof e.clientY === 'number' ? e.clientY : Number.NaN;
-      const canvasScale = viewportRef.current.scale;
+      const canvasScale = coalescer.getCurrentScale();
       const spaceHeld = spaceHeldRef.current;
 
-      const isNewRound = isNewWheelGestureRound(
-        wheelGestureLockRef.current,
-        nowMs,
-        clientX,
-        clientY,
-      );
+      const isNewRound = isNewWheelGestureRound(wheelGestureLockRef.current, nowMs, clientX, clientY);
+      if (isNewRound) invalidateRootRect();
 
       let targetCardId: string | null = null;
       let isActiveGraphZoomTarget = false;
-
-      if (
-        !spaceHeld &&
-        canvasScale >= CANVAS_ZOOM_PASS_THROUGH_SCALE &&
-        (isNewRound || isZoomGesture)
-      ) {
+      if (!spaceHeld && canvasScale >= CANVAS_ZOOM_PASS_THROUGH_SCALE && (isNewRound || isZoomGesture)) {
         const resolved = resolveWheelCardTarget(e.target, dx, dy, isZoomGesture);
         targetCardId = resolved.cardId;
         isActiveGraphZoomTarget = resolved.isActiveGraphStage;
@@ -362,11 +384,7 @@ export function useWheelAndPinchZoom({
       wheelGestureLockRef.current = decision.nextState;
 
       if (decision.owner === 'card') {
-        if (isActiveGraphStageTarget(e.target)) {
-          return;
-        }
-        // Same-round inertia tail after reaching card scroll boundary: keep locked to
-        // the card so the canvas does not suddenly jump, while preventing overscroll.
+        if (isActiveGraphStageTarget(e.target)) return;
         if (!decision.isNewRound && !hasScrollableCardAncestor(e.target, dx, dy, true)) {
           e.preventDefault();
         }
@@ -377,93 +395,29 @@ export function useWheelAndPinchZoom({
       e.stopPropagation();
 
       if (isZoomGesture) {
-        const gestureState = webkitGestureStateRef.current;
-        if (isWebKitGestureDedupActive(gestureState, Date.now(), WEBKIT_GESTURE_DEDUP_WINDOW_MS)) {
+        if (isWebKitGestureDedupActive(webkitGestureStateRef.current, Date.now(), WEBKIT_GESTURE_DEDUP_WINDOW_MS)) {
           return;
         }
-        if (dy === 0) {
-          return;
-        }
+        if (dy === 0) return;
         const factor = computeWheelZoomFactor(dy);
-        if (factor === 1) {
-          return;
-        }
+        if (factor === 1) return;
         const cursor = resolveCursorInRoot(e);
-        onViewportChangeRef.current((prev) => zoomViewportAt(prev, factor, cursor.x, cursor.y));
+        coalescer.queueZoom(factor, cursor.x, cursor.y);
         return;
       }
 
-      if (dx === 0 && dy === 0) {
-        return;
-      }
-
+      if (dx === 0 && dy === 0) return;
       if (isEdgeAdaptedRef.current) {
-        const currentBundles = visibleBundlesRef.current;
-        const allLayouts = [
-          ...currentBundles.map((b) => b.layout),
-          ...extraCardLayoutsRef.current,
-        ].filter((layout) => !layout.pinned);
-        const edge = activeEdgeRef.current;
-        if (edge === 'left' || edge === 'right') {
-          const bundleMap = new Map(currentBundles.map((b) => [b.package.manifest.id, b]));
-          const totalBottom = allLayouts.reduce((max, layout) => {
-            const el = cardFrameRefs.current.get(layout.widgetId);
-            const measuredOuterH = el && el.offsetHeight > 0 ? el.offsetHeight : null;
-            const bundle = bundleMap.get(layout.widgetId);
-            const hasActions = bundle
-              ? getVisibleBarActions(bundle.package.manifest).length > 0
-              : false;
-            const fallbackOuterH =
-              layout.h +
-              WIDGET_HEADER_HEIGHT +
-              (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-              WIDGET_FRAME_BORDER_PX;
-            return Math.max(max, layout.y + (measuredOuterH ?? fallbackOuterH) + 84);
-          }, currentViewportSize.height);
-          const minOffsetY = Math.min(0, currentViewportSize.height - totalBottom);
-          onViewportChangeRef.current((prev) => {
-            const nextOffsetY = Math.max(minOffsetY, Math.min(0, prev.offsetY - dy));
-            if (prev.offsetX === 0 && nextOffsetY === prev.offsetY) {
-              return prev;
-            }
-            return {
-              ...prev,
-              offsetX: 0,
-              offsetY: nextOffsetY,
-            };
-          });
-        } else {
-          const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-          const totalRight = allLayouts.reduce(
-            (max, layout) => Math.max(max, layout.x + layout.w + WIDGET_FRAME_BORDER_PX + 32),
-            currentViewportSize.width,
-          );
-          const visibleWidth = Math.max(
-            240,
-            currentViewportSize.width - Math.max(0, rightReservedWidthRef.current),
-          );
-          const minOffsetX = Math.min(0, visibleWidth - totalRight);
-          onViewportChangeRef.current((prev) => {
-            const nextOffsetX = Math.max(minOffsetX, Math.min(0, prev.offsetX - delta));
-            if (prev.offsetY === 0 && nextOffsetX === prev.offsetX) {
-              return prev;
-            }
-            return {
-              ...prev,
-              offsetY: 0,
-              offsetX: nextOffsetX,
-            };
-          });
-        }
+        coalescer.queueEdgeAdaptedPan(dx, dy);
         return;
       }
-
-      onViewportChangeRef.current((prev) => panViewport(prev, -dx, -dy));
+      coalescer.queuePan(dx, dy);
     };
 
     const handleGestureStart: EventListener = (rawEvent) => {
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
+      invalidateRootRect();
       const startScale =
         typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
       webkitGestureStateRef.current.active = true;
@@ -474,9 +428,7 @@ export function useWheelAndPinchZoom({
     const handleGestureChange: EventListener = (rawEvent) => {
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
-      if (typeof e.scale !== 'number' || !Number.isFinite(e.scale) || e.scale <= 0) {
-        return;
-      }
+      if (typeof e.scale !== 'number' || !Number.isFinite(e.scale) || e.scale <= 0) return;
       const gestureState = webkitGestureStateRef.current;
       const prevScale =
         gestureState.active && gestureState.lastScale > 0 ? gestureState.lastScale : 1;
@@ -485,11 +437,9 @@ export function useWheelAndPinchZoom({
         gestureState.lastScale = e.scale;
         gestureState.lastTs = Date.now();
       }
-      if (factor === 1) {
-        return;
-      }
+      if (factor === 1) return;
       const cursor = resolveCursorInRoot(e);
-      onViewportChangeRef.current((prev) => zoomViewportAt(prev, factor, cursor.x, cursor.y));
+      coalescer.queueZoom(factor, cursor.x, cursor.y);
     };
 
     const handleGestureEnd: EventListener = (rawEvent) => {
@@ -502,6 +452,7 @@ export function useWheelAndPinchZoom({
     rootEl.addEventListener('gesturechange', handleGestureChange, { passive: false });
     rootEl.addEventListener('gestureend', handleGestureEnd, { passive: false });
     window.addEventListener('blur', resetWheelAndWebKit);
+    window.addEventListener('resize', invalidateRootRect);
 
     return () => {
       rootEl.removeEventListener('wheel', handleNativeWheel, { capture: true });
@@ -509,13 +460,20 @@ export function useWheelAndPinchZoom({
       rootEl.removeEventListener('gesturechange', handleGestureChange);
       rootEl.removeEventListener('gestureend', handleGestureEnd);
       window.removeEventListener('blur', resetWheelAndWebKit);
+      window.removeEventListener('resize', invalidateRootRect);
+      coalescer.dispose();
       resetWheelAndWebKit();
     };
   }, [
     activeEdgeRef,
     cardFrameRefs,
+    committedLodRef,
+    committedViewportRef,
     extraCardLayoutsRef,
     isEdgeAdaptedRef,
+    onCommitFastPathViewportRef,
+    onFastPathStageActivityRef,
+    onFastPathViewportRef,
     onViewportChangeRef,
     rightReservedWidthRef,
     rootRef,

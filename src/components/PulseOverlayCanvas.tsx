@@ -1,7 +1,16 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   deriveAcpLineageGraph,
   resolveHighlightedLineage,
+  type AcpLineageGraph,
 } from '../canvas-runtime/acpLineage';
 import {
   computeLineageRevealProgress,
@@ -27,7 +36,12 @@ import {
   type StaticLineageEdge,
   type VisibleWidgetNode,
 } from '../canvas-runtime/pulseTopology';
-import { computeCanvasBackingSize, type ViewportState } from '../canvas-runtime/Viewport';
+import type { SemanticZoomLod } from '../canvas-runtime/semanticZoom';
+import {
+  computeCanvasBackingSize,
+  DEFAULT_VIEWPORT,
+  type ViewportState,
+} from '../canvas-runtime/Viewport';
 import type {
   AcpSessionCardRecord,
   BusEvent,
@@ -39,6 +53,18 @@ import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { DesignTokens } from '../theme/tokens';
 import { useAcpRuntimeStore } from '../state/acpRuntimeStore';
 import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
+import { useOptionalViewportStore } from '../state/ViewportContext';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+interface CachedChromeGeometry {
+  canvasLeft: number;
+  canvasTop: number;
+  cssWidth: number;
+  cssHeight: number;
+  stageOrigin: { x: number; y: number };
+  hubOrigin: { x: number; y: number };
+}
 
 const LINEAGE_HIGHLIGHT_TRANSITION_MS = 140;
 const PENDING_DISPATCH_TTL_MS = 3000;
@@ -55,6 +81,7 @@ export interface PulseSignal {
 
 export interface PulseOverlayCanvasHandle {
   setHoveredWidgetId: (widgetId: string | null) => void;
+  syncViewport: (nextViewport: ViewportState) => void;
 }
 
 interface FrameScheduleNeed {
@@ -72,9 +99,10 @@ interface PulseOverlayCanvasProps {
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
   lineageSpawnedAtByKey?: ReadonlyMap<string, number>;
   selectedCardIds?: ReadonlySet<string>;
-  viewport: ViewportState;
+  viewport?: ViewportState;
   viewportAnimating?: boolean;
   viewportSize: { width: number; height: number };
+  zoomLod?: SemanticZoomLod;
   pinnedSafeInsets?: PinnedSafeInsets;
   tokens: DesignTokens;
   windowHidden: boolean;
@@ -112,80 +140,97 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-export const PulseOverlayCanvas = React.forwardRef<
-  PulseOverlayCanvasHandle,
-  PulseOverlayCanvasProps
->(
-  (
-    {
-      rootRef,
-      cardFrameRefs,
-      activeCanvasId,
-      bundles,
-      visibleBundles,
-      visibleAcpSessions = [],
-      acpRuntimeById,
-      lineageSpawnedAtByKey,
-      selectedCardIds,
-      viewport,
-      viewportAnimating = false,
-      viewportSize,
-      pinnedSafeInsets,
-      tokens,
-      windowHidden,
-      pulseTopologyEnabled,
-      pulseSignal,
-      pulseEvents,
-      dragPreview,
-      resizingPreview,
-      onArrivingWidgetsChange,
-    },
-    ref,
-  ) => {
-    const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
-    const prefersReducedMotion = usePrefersReducedMotion();
-    const acpRuntimeStore = useAcpRuntimeStore();
-    const pulseFeedStore = usePulseFeedStore();
+export const PulseOverlayCanvas = React.memo(
+  React.forwardRef<PulseOverlayCanvasHandle, PulseOverlayCanvasProps>(
+    (
+      {
+        rootRef,
+        cardFrameRefs,
+        activeCanvasId,
+        bundles,
+        visibleBundles,
+        visibleAcpSessions = [],
+        acpRuntimeById,
+        lineageSpawnedAtByKey,
+        selectedCardIds,
+        viewport: viewportProp,
+        viewportAnimating = false,
+        viewportSize,
+        zoomLod = 'detail',
+        pinnedSafeInsets,
+        tokens,
+        windowHidden,
+        pulseTopologyEnabled,
+        pulseSignal,
+        pulseEvents,
+        dragPreview,
+        resizingPreview,
+        onArrivingWidgetsChange,
+      },
+      ref,
+    ) => {
+      const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+      const prefersReducedMotion = usePrefersReducedMotion();
+      const acpRuntimeStore = useAcpRuntimeStore();
+      const pulseFeedStore = usePulseFeedStore();
+      const viewportStore = useOptionalViewportStore();
 
-    const viewportRef = useRef(viewport);
-    viewportRef.current = viewport;
-    const viewportAnimatingRef = useRef(viewportAnimating);
-    viewportAnimatingRef.current = viewportAnimating;
-    const viewportAnimStartedAtRef = useRef<number>(0);
-    const viewportSizeRef = useRef(viewportSize);
-    viewportSizeRef.current = viewportSize;
-    const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
-    pinnedSafeInsetsRef.current = pinnedSafeInsets;
-    const activeCanvasIdRef = useRef(activeCanvasId);
-    activeCanvasIdRef.current = activeCanvasId;
-    const bundlesRef = useRef(bundles);
-    bundlesRef.current = bundles;
-    const visibleBundlesRef = useRef(visibleBundles);
-    visibleBundlesRef.current = visibleBundles;
-    const visibleAcpSessionsRef = useRef(visibleAcpSessions);
-    visibleAcpSessionsRef.current = visibleAcpSessions;
-    const acpRuntimeByIdRef = useRef<Record<string, AcpSessionRuntimeState> | undefined>(
-      acpRuntimeById,
-    );
-    acpRuntimeByIdRef.current = acpRuntimeById;
-    const lineageSpawnedAtByKeyRef = useRef<ReadonlyMap<string, number> | undefined>(
-      lineageSpawnedAtByKey,
-    );
-    lineageSpawnedAtByKeyRef.current = lineageSpawnedAtByKey;
-    const selectedCardIdsRef = useRef<ReadonlySet<string>>(selectedCardIds ?? new Set());
-    selectedCardIdsRef.current = selectedCardIds ?? new Set();
-    const tokensRef = useRef(tokens);
-    tokensRef.current = tokens;
-    const dragPreviewRef = useRef(dragPreview);
-    dragPreviewRef.current = dragPreview;
-    const resizingPreviewRef = useRef(resizingPreview);
-    resizingPreviewRef.current = resizingPreview;
-    const windowHiddenRef = useRef(windowHidden);
-    windowHiddenRef.current = windowHidden;
-    const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
-    pulseTopologyEnabledRef.current = pulseTopologyEnabled;
-    const prefersReducedMotionRef = useRef(prefersReducedMotion);
-    prefersReducedMotionRef.current = prefersReducedMotion;
+      const viewportRef = useRef<ViewportState>(
+        viewportProp ?? viewportStore?.getLiveViewport() ?? DEFAULT_VIEWPORT,
+      );
+      if (viewportProp !== undefined) {
+        viewportRef.current = viewportProp;
+      } else if (viewportStore) {
+        viewportRef.current = viewportStore.getLiveViewport();
+      }
+      const viewportAnimatingRef = useRef(viewportAnimating);
+      viewportAnimatingRef.current = viewportAnimating;
+      const viewportAnimStartedAtRef = useRef<number>(0);
+      const viewportSizeRef = useRef(viewportSize);
+      viewportSizeRef.current = viewportSize;
+      const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
+      pinnedSafeInsetsRef.current = pinnedSafeInsets;
+      const activeCanvasIdRef = useRef(activeCanvasId);
+      activeCanvasIdRef.current = activeCanvasId;
+      const bundlesRef = useRef(bundles);
+      bundlesRef.current = bundles;
+      const visibleBundlesRef = useRef(visibleBundles);
+      visibleBundlesRef.current = visibleBundles;
+      const visibleAcpSessionsRef = useRef(visibleAcpSessions);
+      visibleAcpSessionsRef.current = visibleAcpSessions;
+      const acpRuntimeByIdRef = useRef<Record<string, AcpSessionRuntimeState> | undefined>(
+        acpRuntimeById,
+      );
+      acpRuntimeByIdRef.current = acpRuntimeById;
+      const lineageSpawnedAtByKeyRef = useRef<ReadonlyMap<string, number> | undefined>(
+        lineageSpawnedAtByKey,
+      );
+      lineageSpawnedAtByKeyRef.current = lineageSpawnedAtByKey;
+      const selectedCardIdsRef = useRef<ReadonlySet<string>>(selectedCardIds ?? new Set());
+      selectedCardIdsRef.current = selectedCardIds ?? new Set();
+      const tokensRef = useRef(tokens);
+      tokensRef.current = tokens;
+      const dragPreviewRef = useRef(dragPreview);
+      dragPreviewRef.current = dragPreview;
+      const resizingPreviewRef = useRef(resizingPreview);
+      resizingPreviewRef.current = resizingPreview;
+      const windowHiddenRef = useRef(windowHidden);
+      windowHiddenRef.current = windowHidden;
+      const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
+      pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+      const prefersReducedMotionRef = useRef(prefersReducedMotion);
+      prefersReducedMotionRef.current = prefersReducedMotion;
+
+      const chromeGeometryRef = useRef<CachedChromeGeometry | null>(null);
+      const measuredCardSizesRef = useRef<Map<string, { width: number; height: number }>>(new Map());
+      const elementToCardIdRef = useRef<WeakMap<Element, string>>(new WeakMap());
+
+      const lineageGraph = useMemo<AcpLineageGraph>(
+        () => deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId, visibleBundles),
+        [activeCanvasId, visibleAcpSessions, visibleBundles],
+      );
+      const lineageGraphRef = useRef(lineageGraph);
+      lineageGraphRef.current = lineageGraph;
 
     const arrivingWidgetsRef = useRef<ReadonlyMap<string, string>>(new Map());
     const hoveredWidgetIdRef = useRef<string | null>(null);
@@ -224,6 +269,78 @@ export const PulseOverlayCanvas = React.forwardRef<
       onArrivingWidgetsChangeRef.current(next);
     }, []);
 
+    const refreshChromeGeometry = useCallback((): CachedChromeGeometry => {
+      const canvas = bgCanvasRef.current;
+      const canvasRect = canvas?.getBoundingClientRect();
+      const canvasLeft = canvasRect ? canvasRect.left : 0;
+      const canvasTop = canvasRect ? canvasRect.top : 0;
+      const cssWidth =
+        canvasRect && canvasRect.width > 0
+          ? canvasRect.width
+          : viewportSizeRef.current.width ||
+            (typeof window !== 'undefined' ? window.innerWidth : 1280);
+      const cssHeight =
+        canvasRect && canvasRect.height > 0
+          ? canvasRect.height
+          : viewportSizeRef.current.height ||
+            (typeof window !== 'undefined' ? window.innerHeight : 800);
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const stageOrigin = {
+        x: rootRect ? rootRect.left - canvasLeft : 0,
+        y: rootRect ? rootRect.top - canvasTop : 0,
+      };
+      const brandEl =
+        typeof document !== 'undefined' ? document.querySelector('.hud-brand-mark') : null;
+      const dockEl = typeof document !== 'undefined' ? document.querySelector('.hud-dock') : null;
+      const brandRect = brandEl?.getBoundingClientRect();
+      const dockRect = dockEl?.getBoundingClientRect();
+      const hubOrigin = {
+        x:
+          brandRect && brandRect.width > 0
+            ? brandRect.left + brandRect.width / 2 - canvasLeft
+            : dockRect && dockRect.width > 0
+              ? dockRect.left + dockRect.width / 2 - canvasLeft
+              : cssWidth / 2,
+        y:
+          dockRect && dockRect.height > 0
+            ? dockRect.bottom - canvasTop - 2
+            : 44,
+      };
+      const next: CachedChromeGeometry = {
+        canvasLeft,
+        canvasTop,
+        cssWidth,
+        cssHeight,
+        stageOrigin,
+        hubOrigin,
+      };
+      chromeGeometryRef.current = next;
+      return next;
+    }, [rootRef]);
+
+    const refreshMeasuredCardSizes = useCallback(() => {
+      const frameMap = cardFrameRefs?.current;
+      const sizeMap = measuredCardSizesRef.current;
+      if (!frameMap || frameMap.size === 0) {
+        sizeMap.clear();
+        return;
+      }
+      for (const key of Array.from(sizeMap.keys())) {
+        if (!frameMap.has(key)) {
+          sizeMap.delete(key);
+        }
+      }
+      for (const [id, el] of frameMap.entries()) {
+        if (!el || !el.isConnected) continue;
+        elementToCardIdRef.current.set(el, id);
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w > 0 && h > 0) {
+          sizeMap.set(id, { width: w, height: h });
+        }
+      }
+    }, [cardFrameRefs]);
+
     const getVisibleNodesWithOverrides = useCallback((): VisibleWidgetNode[] => {
       const overrides = new Map<string, LayoutOverride>();
       const dp = dragPreviewRef.current;
@@ -241,7 +358,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         viewportSize: viewportSizeRef.current,
         insets: pinnedSafeInsetsRef.current,
       };
-      return [
+      const nodes = [
         ...collectVisibleWidgetNodes(
           visibleBundlesRef.current,
           activeCanvasIdRef.current,
@@ -255,6 +372,21 @@ export const PulseOverlayCanvas = React.forwardRef<
           pinnedCtx,
         ),
       ];
+      const measuredMap = measuredCardSizesRef.current;
+      if (measuredMap.size > 0) {
+        for (const node of nodes) {
+          if (rp && rp.id === node.widgetId) continue;
+          const measured = measuredMap.get(node.widgetId);
+          if (measured && measured.width > 0 && measured.height > 0) {
+            node.box = {
+              ...node.box,
+              width: measured.width,
+              height: measured.height,
+            };
+          }
+        }
+      }
+      return nodes;
     }, []);
 
     const drawTopologyFrame = useCallback(
@@ -264,11 +396,9 @@ export const PulseOverlayCanvas = React.forwardRef<
         const ctx = canvas.getContext('2d');
         if (!ctx) return { highFreq: false, runningFlow: false };
 
-        const rect = canvas.getBoundingClientRect();
-        const cssW = rect.width > 0 ? rect.width : window.innerWidth;
-        const cssH = rect.height > 0 ? rect.height : window.innerHeight;
+        const chrome = chromeGeometryRef.current ?? refreshChromeGeometry();
         const dpr = window.devicePixelRatio || 1;
-        const backing = computeCanvasBackingSize(cssW, cssH, dpr);
+        const backing = computeCanvasBackingSize(chrome.cssWidth, chrome.cssHeight, dpr);
         if (canvas.width !== backing.pixelWidth || canvas.height !== backing.pixelHeight) {
           canvas.width = backing.pixelWidth;
           canvas.height = backing.pixelHeight;
@@ -301,11 +431,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         const runtimeMap = acpRuntimeByIdRef.current ?? acpRuntimeStore?.getSnapshot();
         const spawnedMap = lineageSpawnedAtByKeyRef.current;
 
-        const lineageGraph = deriveAcpLineageGraph(
-          visibleSessions,
-          activeCanvasIdRef.current,
-          visibleBundlesRef.current,
-        );
+        const currentLineageGraph = lineageGraphRef.current;
         const focusIds: string[] = [];
         if (hoveredId) {
           focusIds.push(hoveredId);
@@ -316,7 +442,7 @@ export const PulseOverlayCanvas = React.forwardRef<
           }
         }
         const targetHighlightedEdgeKeys = resolveHighlightedLineage(
-          lineageGraph,
+          currentLineageGraph,
           focusIds,
         ).highlightedEdgeKeys;
 
@@ -324,7 +450,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         let hasTransitioningHighlight = false;
         let hasActiveSpawnReveal = false;
         let hasRunningLineageEdge = false;
-        const lineageEdges: StaticLineageEdge[] = lineageGraph.edges.map((edge) => {
+        const lineageEdges: StaticLineageEdge[] = currentLineageGraph.edges.map((edge) => {
           activeEdgeKeys.add(edge.key);
           const desired = targetHighlightedEdgeKeys.has(edge.key) ? 1 : 0;
           let entry = edgeHighlightStateRef.current.get(edge.key);
@@ -400,15 +526,12 @@ export const PulseOverlayCanvas = React.forwardRef<
         }
         hadLineageEdgesRef.current = lineageEdges.length > 0;
 
-        const rootRect = rootRef.current?.getBoundingClientRect();
-        const stageOrigin = {
-          x: rootRect ? rootRect.left - rect.left : 0,
-          y: rootRect ? rootRect.top - rect.top : 0,
-        };
-
+        // During interactive pan/zoom/drag/resize/idle, strictly project `worldBox * viewport`
+        // (0 getBoundingClientRect / 0 document.querySelector). Only sample DOM rects mid-CSS transition.
         let screenBoxOverrides: Map<string, RenderedBox> | undefined;
         const frameMap = cardFrameRefs?.current;
         if (
+          viewportAnimatingRef.current &&
           frameMap &&
           frameMap.size > 0 &&
           (livePulses.length > 0 || hoverEdges.length > 0 || lineageEdges.length > 0)
@@ -433,31 +556,14 @@ export const PulseOverlayCanvas = React.forwardRef<
             if (elRect.width > 0 && elRect.height > 0) {
               screenBoxOverrides ??= new Map<string, RenderedBox>();
               screenBoxOverrides.set(id, {
-                x: elRect.left - rect.left,
-                y: elRect.top - rect.top,
+                x: elRect.left - chrome.canvasLeft,
+                y: elRect.top - chrome.canvasTop,
                 width: elRect.width,
                 height: elRect.height,
               });
             }
           }
         }
-
-        const brandEl = document.querySelector('.hud-brand-mark');
-        const dockEl = document.querySelector('.hud-dock');
-        const brandRect = brandEl?.getBoundingClientRect();
-        const dockRect = dockEl?.getBoundingClientRect();
-        const hubOrigin = {
-          x:
-            brandRect && brandRect.width > 0
-              ? brandRect.left + brandRect.width / 2 - rect.left
-              : dockRect && dockRect.width > 0
-                ? dockRect.left + dockRect.width / 2 - rect.left
-                : backing.cssWidth / 2,
-          y:
-            dockRect && dockRect.height > 0
-              ? dockRect.bottom - rect.top - 2
-              : 44,
-        };
 
         renderPulseTopologyCanvas({
           ctx,
@@ -469,8 +575,8 @@ export const PulseOverlayCanvas = React.forwardRef<
           lineageEdges,
           visibleNodes,
           viewport: viewportRef.current,
-          stageOrigin,
-          hubOrigin,
+          stageOrigin: chrome.stageOrigin,
+          hubOrigin: chrome.hubOrigin,
           tokens: tokensRef.current,
           nowMs,
           reducedMotion: prefersReducedMotionRef.current,
@@ -498,7 +604,13 @@ export const PulseOverlayCanvas = React.forwardRef<
             hasRunningLineageEdge,
         };
       },
-      [acpRuntimeStore, cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
+      [
+        acpRuntimeStore,
+        cardFrameRefs,
+        getVisibleNodesWithOverrides,
+        refreshChromeGeometry,
+        syncArrivingWidgets,
+      ],
     );
 
     const stopPulseAnimations = useCallback(() => {
@@ -645,6 +757,94 @@ export const PulseOverlayCanvas = React.forwardRef<
       scheduleAnimationNeed({ highFreq: true, runningFlow: false });
     }, [drawTopologyFrame, scheduleAnimationNeed, stopPulseAnimations]);
 
+    const redrawIfActive = useCallback(() => {
+      if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+        return;
+      }
+      const hasActiveContent =
+        lineageGraphRef.current.edges.length > 0 ||
+        hadLineageEdgesRef.current ||
+        hoveredWidgetIdRef.current !== null ||
+        activePulsesRef.current.length > 0;
+      if (!hasActiveContent) {
+        return;
+      }
+      if (pulseRafRef.current === 0) {
+        if (flowThrottleTimerRef.current !== null) {
+          window.clearTimeout(flowThrottleTimerRef.current);
+          flowThrottleTimerRef.current = null;
+        }
+        const need = drawTopologyFrame(performance.now());
+        scheduleAnimationNeed(need);
+      }
+    }, [drawTopologyFrame, scheduleAnimationNeed]);
+
+    useIsomorphicLayoutEffect(() => {
+      refreshChromeGeometry();
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const ro = new ResizeObserver(() => {
+        refreshChromeGeometry();
+        redrawIfActive();
+      });
+      if (bgCanvasRef.current) ro.observe(bgCanvasRef.current);
+      if (rootRef.current) ro.observe(rootRef.current);
+      const dockEl = typeof document !== 'undefined' ? document.querySelector('.hud-dock') : null;
+      if (dockEl) ro.observe(dockEl);
+      return () => {
+        ro.disconnect();
+      };
+    }, [activeCanvasId, redrawIfActive, refreshChromeGeometry, rootRef, viewportSize.height, viewportSize.width]);
+
+    useIsomorphicLayoutEffect(() => {
+      refreshMeasuredCardSizes();
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const frameMap = cardFrameRefs?.current;
+      if (!frameMap || frameMap.size === 0) {
+        return;
+      }
+      const ro = new ResizeObserver((entries) => {
+        let changed = false;
+        for (const entry of entries) {
+          const id = elementToCardIdRef.current.get(entry.target);
+          if (!id) continue;
+          const borderBox = entry.borderBoxSize?.[0];
+          const el = entry.target as HTMLElement;
+          const nextW = borderBox && borderBox.inlineSize > 0 ? borderBox.inlineSize : el.offsetWidth;
+          const nextH = borderBox && borderBox.blockSize > 0 ? borderBox.blockSize : el.offsetHeight;
+          if (nextW > 0 && nextH > 0) {
+            const prev = measuredCardSizesRef.current.get(id);
+            if (!prev || Math.abs(prev.width - nextW) > 0.5 || Math.abs(prev.height - nextH) > 0.5) {
+              measuredCardSizesRef.current.set(id, { width: nextW, height: nextH });
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          redrawIfActive();
+        }
+      });
+      for (const [id, el] of frameMap.entries()) {
+        if (!el || !el.isConnected) continue;
+        elementToCardIdRef.current.set(el, id);
+        ro.observe(el);
+      }
+      return () => {
+        ro.disconnect();
+      };
+    }, [
+      activeCanvasId,
+      cardFrameRefs,
+      redrawIfActive,
+      refreshMeasuredCardSizes,
+      visibleAcpSessions,
+      visibleBundles,
+      zoomLod,
+    ]);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -666,8 +866,12 @@ export const PulseOverlayCanvas = React.forwardRef<
             scheduleAnimationNeed(need);
           }
         },
+        syncViewport: (nextViewport) => {
+          viewportRef.current = nextViewport;
+          redrawIfActive();
+        },
       }),
-      [drawTopologyFrame, scheduleAnimationNeed],
+      [drawTopologyFrame, redrawIfActive, scheduleAnimationNeed],
     );
 
     // Clear active pulse trails when switching canvases
@@ -912,12 +1116,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
           return;
         }
-        const hasLineageNow =
-          deriveAcpLineageGraph(
-            visibleAcpSessionsRef.current,
-            activeCanvasIdRef.current,
-            visibleBundlesRef.current,
-          ).edges.length > 0;
+        const hasLineageNow = lineageGraphRef.current.edges.length > 0;
         if (!hasLineageNow && !hadLineageEdgesRef.current) {
           return;
         }
@@ -945,8 +1144,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       if (viewportAnimating) {
         viewportAnimStartedAtRef.current = performance.now();
       }
-      const hasLineageNow =
-        deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId, visibleBundles).edges.length > 0;
+      const hasLineageNow = lineageGraph.edges.length > 0;
       const hasActiveContent =
         hasLineageNow ||
         hadLineageEdgesRef.current ||
@@ -975,6 +1173,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       activeCanvasId,
       dragPreview,
       drawTopologyFrame,
+      lineageGraph,
       lineageSpawnedAtByKey,
       prefersReducedMotion,
       pulseTopologyEnabled,
@@ -983,7 +1182,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       selectedCardIds,
       stopPulseAnimations,
       tokens,
-      viewport,
+      viewportProp,
       viewportAnimating,
       viewportSize,
       visibleAcpSessions,
@@ -993,6 +1192,7 @@ export const PulseOverlayCanvas = React.forwardRef<
 
     return <canvas ref={bgCanvasRef} className="global-pulse-canvas" />;
   },
+  ),
 );
 
 PulseOverlayCanvas.displayName = 'PulseOverlayCanvas';
