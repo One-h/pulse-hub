@@ -16,6 +16,7 @@ import { HudToast } from './HudToast';
 import type { SettingsTab } from './SettingsModal';
 import '../styles/app-update.css';
 import '../styles/command-palette.css';
+import '../styles/canvas-offscreen-perf.css';
 
 export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
   return activeEdge ? 'false' : 'deep';

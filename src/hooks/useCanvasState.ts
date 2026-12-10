@@ -10,6 +10,7 @@ import type {
   DesktopSettings,
 } from '../generated/protocol';
 import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
+import type { ViewportStore } from '../state/viewportStore';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DesktopStateDto } from '../theme/desktopConfig';
 import type { RequestConfirmFn } from './useConfirmDialog';
@@ -37,6 +38,7 @@ export interface UseCanvasStateParams {
   commitDesktopSettingsState: (next: DesktopSettings, prevCanvasId: string) => void;
   refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
   widgetRuntimeStore: WidgetRuntimeStore;
+  viewportStore?: ViewportStore;
   coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
@@ -50,6 +52,7 @@ export function useCanvasState({
   commitDesktopSettingsState,
   refreshDesktopState,
   widgetRuntimeStore,
+  viewportStore,
   coordinator,
   requestConfirm,
   showToast,
@@ -94,6 +97,7 @@ export function useCanvasState({
     desktopSettingsRef,
     bundlesRef: widgetStore.bundlesRef,
     coordinator,
+    viewportStore,
   });
 
   useCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
@@ -180,11 +184,12 @@ export function useCanvasState({
     canvases: canvasCrud.canvases,
     canvasesRef: canvasCrud.canvasesRef,
     previewLayoutsByCanvasRef: demoLayoutsByCanvasRef,
-    viewport: viewportState.viewport,
+    viewportStore: viewportState.viewportStore,
     viewportRef: viewportState.viewportRef,
     userViewportSeqRef: viewportState.userViewportSeqRef,
-    viewportAnimating: viewportState.viewportAnimating,
     setViewport: viewportState.setViewport,
+    applyFastPathViewport: viewportState.applyFastPathViewport,
+    commitFastPathViewport: viewportState.commitFastPathViewport,
     commitViewport: viewportState.commitViewport,
     jumpViewport: viewportState.jumpViewport,
     hydrateCanvasViewports: viewportState.hydrateCanvasViewports,

@@ -21,13 +21,6 @@
   cursor: crosshair;
 }
 
-.hybrid-canvas-root.is-marquee .hybrid-canvas-stage,
-.hybrid-canvas-root.is-marquee .hybrid-canvas-stage * {
-  cursor: crosshair !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
 .hybrid-canvas-root.mode-space-pan,
 .hybrid-canvas-root.is-space-pan {
   cursor: grab;
@@ -41,22 +34,19 @@
   cursor: grabbing;
 }
 
-.hybrid-canvas-root.is-panning .hybrid-canvas-stage,
-.hybrid-canvas-root.is-panning .hybrid-canvas-stage * {
-  cursor: grabbing !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
 .hybrid-canvas-root.canvas-interacting {
   user-select: none;
+  -webkit-user-select: none;
 }
 
-.hybrid-canvas-root.is-space-pan .hybrid-canvas-stage,
-.hybrid-canvas-root.is-space-pan .hybrid-canvas-stage * {
+.hybrid-canvas-root.is-marquee .widget-frame[class],
+.hybrid-canvas-root.is-panning .widget-frame[class],
+.hybrid-canvas-root.is-space-pan .widget-frame[class],
+.hybrid-canvas-root.canvas-interacting .widget-frame[class] {
   cursor: inherit !important;
   user-select: none !important;
   -webkit-user-select: none !important;
+  pointer-events: none !important;
 }
 
 .canvas-marquee-box {
@@ -85,6 +75,10 @@
   height: 100%;
   pointer-events: none;
   z-index: 2;
+}
+
+.hybrid-canvas-stage.is-stage-interacting {
+  will-change: transform;
 }
 
 /* Empty Canvas Hint */

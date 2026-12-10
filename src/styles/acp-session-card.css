@@ -732,13 +732,12 @@
   padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--ph-border-strong);
-  background: color-mix(in srgb, var(--ph-surface-elevated) 92%, var(--ph-canvas-bg));
+  background: color-mix(in srgb, var(--ph-surface-elevated) 95%, var(--ph-canvas-bg));
   color: var(--ph-text-primary);
   font-family: var(--ph-font-sans);
   font-size: 11px;
   font-weight: 600;
   box-shadow: var(--ph-shadow-card);
-  backdrop-filter: blur(8px);
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }

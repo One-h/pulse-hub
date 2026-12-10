@@ -21,6 +21,7 @@ import '../styles/archived-artifacts.css';
 import '../styles/artifact-locate-highlight.css';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
+import '../styles/canvas-offscreen-perf.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
 import {
   WIDGET_ACTION_BAR_HEIGHT,
@@ -162,7 +163,7 @@ interface WidgetCardFrameProps {
   onRequestUnhide?: () => void;
   developerMode?: boolean;
   zoomLod?: SemanticZoomLod;
-  zoomScale?: number;
+  offscreenCulled?: boolean;
   onDiveInCard?: (box: RenderedBox) => void;
 }
 
@@ -231,7 +232,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onRequestUnhide,
   developerMode,
   zoomLod = 'detail',
-  zoomScale = 1,
+  offscreenCulled = false,
   onDiveInCard,
 }) {
   const { resolvedLocale, t } = useI18n();
@@ -399,6 +400,15 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   );
 
   const effectiveLod: SemanticZoomLod = isPinned ? 'detail' : zoomLod;
+  const effectiveOffscreenCulled = !isPinned && offscreenCulled;
+  const intrinsicOuterW = displayW + WIDGET_FRAME_BORDER_PX;
+  const intrinsicOuterH =
+    displayH +
+    WIDGET_HEADER_HEIGHT +
+    (artifact ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
+    (artifact && monitorFeedbackPill ? 26 : 0) +
+    (readiness.ready && barActions.length > 0 ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+    WIDGET_FRAME_BORDER_PX;
   const semanticShellHeight =
     displayH +
     WIDGET_HEADER_HEIGHT +
@@ -456,6 +466,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
       data-artifact-live-pulsing={artifact && isLivePulsing ? 'true' : undefined}
       data-selected={isSelected ? 'true' : 'false'}
       data-pinned={isPinned ? 'true' : 'false'}
+      data-offscreen-culled={effectiveOffscreenCulled ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
       data-locate-highlighted={isLocateHighlighted ? 'true' : undefined}
@@ -484,7 +495,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         {
           left: displayX,
           top: displayY,
-          width: displayW + WIDGET_FRAME_BORDER_PX,
+          width: intrinsicOuterW,
+          '--ph-card-intrinsic-w': `${intrinsicOuterW}px`,
+          '--ph-card-intrinsic-h': `${intrinsicOuterH}px`,
           zIndex: layout.zIndex + (isSelected ? 10 : 0) + (isDraggingThis || isResizingThis ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
@@ -497,7 +510,6 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         <SemanticCardShell
           cardId={id}
           lod={effectiveLod}
-          scale={zoomScale}
           width={displayW}
           height={semanticShellHeight}
           model={semanticModel}

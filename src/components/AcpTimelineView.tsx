@@ -54,6 +54,7 @@ export interface AcpTimelineViewProps {
   hideEmptySpawnSource?: boolean;
   runtime: AcpSessionRuntimeState;
   mode: 'card' | 'focus' | 'drawer';
+  offscreenCulled?: boolean;
   autoFocusInput?: boolean;
   scrollTestId?: string;
   scrollClassName?: string;
@@ -99,6 +100,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     hideEmptySpawnSource = false,
     runtime,
     mode,
+    offscreenCulled = false,
     autoFocusInput = false,
     scrollTestId,
     scrollClassName,
@@ -274,6 +276,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       mode,
       blocks,
       tailContentSignature,
+      offscreenCulled,
     });
     const { prepareLoadEarlierHistory } = scroll;
     const handleClickLoadEarlierHistory = useCallback(() => {

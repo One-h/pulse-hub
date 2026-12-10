@@ -108,7 +108,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   initialFramelessGlass,
   children,
 }) => {
-  const { widgetRuntimeStore, acpRuntimeStore, pulseFeedStore, coordinator } =
+  const { widgetRuntimeStore, acpRuntimeStore, pulseFeedStore, viewportStore, coordinator } =
     useAppRuntimeStores();
   const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
   const confirmDialog = useConfirmDialog();
@@ -169,6 +169,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     commitDesktopSettingsState: desktop.commitDesktopSettingsState,
     refreshDesktopState: desktop.refreshDesktopState,
     widgetRuntimeStore,
+    viewportStore,
     coordinator,
     requestConfirm: confirmDialog.requestConfirm,
     showToast,
