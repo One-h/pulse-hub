@@ -29,6 +29,7 @@ import { ArchivedArtifactsSection } from './ArchivedArtifactsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
 import '../styles/widget-catalog-groups.css';
+import '../styles/canvas-offscreen-perf.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 

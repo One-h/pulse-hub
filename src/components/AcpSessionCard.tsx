@@ -31,6 +31,7 @@ import type {
   ResolveTimelineArtifactFn,
 } from '../canvas-runtime/acpTimelineArtifactLink';
 import {
+  ACP_CARD_MIN_CONTENT_HEIGHT,
   computeAcpCardRenderedBox,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
@@ -53,6 +54,7 @@ import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
 import '../styles/artifact-locate-highlight.css';
+import '../styles/canvas-offscreen-perf.css';
 
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;
@@ -124,6 +126,7 @@ export interface AcpSessionCardProps {
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
   zoomLod?: SemanticZoomLod;
   zoomScale?: number;
+  offscreenCulled?: boolean;
   onDiveInCard?: (box: RenderedBox) => void;
 }
 
@@ -195,6 +198,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   cardRefCallback,
   zoomLod = 'detail',
   zoomScale = 1,
+  offscreenCulled = false,
   onDiveInCard,
 }) {
   const subscribedRuntime = useAcpSessionRuntime(
@@ -240,6 +244,12 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
   const effectiveLod: SemanticZoomLod = isPinned ? 'detail' : zoomLod;
+  const effectiveOffscreenCulled = !isPinned && offscreenCulled;
+  const intrinsicOuterW = displayW + WIDGET_FRAME_BORDER_PX;
+  const intrinsicOuterH =
+    Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, displayH) +
+    WIDGET_HEADER_HEIGHT +
+    WIDGET_FRAME_BORDER_PX;
   const effectiveStatus = runtime.status;
   const isUnreadDone = effectiveStatus === 'done' && Boolean(runtime.hasUnreadReply);
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
@@ -368,6 +378,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
+      data-offscreen-culled={effectiveOffscreenCulled ? 'true' : 'false'}
       data-acp-status={effectiveStatus}
       data-acp-unread={isUnreadDone ? 'true' : undefined}
       data-acp-engine={engineMeta.id}
@@ -388,7 +399,9 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         {
           left: displayX,
           top: displayY,
-          width: displayW + WIDGET_FRAME_BORDER_PX,
+          width: intrinsicOuterW,
+          '--ph-card-intrinsic-w': `${intrinsicOuterW}px`,
+          '--ph-card-intrinsic-h': `${intrinsicOuterH}px`,
           zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
@@ -643,6 +656,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}
           mode="card"
+          offscreenCulled={effectiveOffscreenCulled}
           draftValue={composerDraft}
           onDraftChange={setComposerDraft}
           focusInputNonce={focusInputNonce}

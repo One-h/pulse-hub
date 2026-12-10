@@ -292,9 +292,8 @@
   font-weight: 600;
   line-height: 1.4;
   color: var(--ph-text-primary);
-  background: color-mix(in srgb, var(--ph-surface) 84%, transparent);
+  background: color-mix(in srgb, var(--ph-surface) 92%, transparent);
   border: 1px solid var(--ph-border-strong);
-  backdrop-filter: blur(6px);
   pointer-events: none;
   max-width: 42%;
   overflow: hidden;

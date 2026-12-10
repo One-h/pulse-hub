@@ -24,6 +24,7 @@ import { useI18n } from '../i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import type { WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/canvas-minimap.css';
+import '../styles/canvas-offscreen-perf.css';
 
 const MINIMAP_DRAG_THRESHOLD_PX = 3;
 
