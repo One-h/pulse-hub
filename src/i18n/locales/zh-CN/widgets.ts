@@ -181,6 +181,15 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
     },
     flowEmpty: '暂无流程节点',
     flowSwitchTabHint: (tabLabel) => `点击切换至「${tabLabel}」`,
+    sketchEmpty: '暂无白板内容',
+    sketchStyleClean: '细线',
+    sketchStyleHand: '手绘',
+    sketchStyleToggleAria: '切换细线与手绘风格',
+    sketchExportSvg: 'SVG',
+    sketchExportSvgTitle: '保存为矢量文件',
+    sketchExportPng: 'PNG',
+    sketchExportPngTitle: '保存为高清图片',
+    sketchExportDone: '已保存',
   },
   artifactCard: {
     kindLabels: {

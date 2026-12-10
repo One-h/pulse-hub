@@ -5,7 +5,7 @@ use core_protocol::{JsonRpcRequest, JsonRpcResponse, McpServer};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-const ALL_17_RICH_BLOCKS: [&str; 17] = [
+const ALL_18_RICH_BLOCKS: [&str; 18] = [
     "kpi",
     "progress",
     "sparkline",
@@ -17,6 +17,7 @@ const ALL_17_RICH_BLOCKS: [&str; 17] = [
     "log",
     "callout",
     "flow",
+    "sketch",
     "media_compare",
     "image",
     "markdown",
@@ -267,7 +268,7 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
         .iter()
         .map(|v| v.as_str().expect("string enum value"))
         .collect();
-    let expected_blocks: BTreeSet<&str> = ALL_17_RICH_BLOCKS.into_iter().collect();
+    let expected_blocks: BTreeSet<&str> = ALL_18_RICH_BLOCKS.into_iter().collect();
     assert_eq!(block_enum, expected_blocks);
 
     // Sanity check: the strict validator rejects undeclared top-level args and unknown block types.
@@ -513,6 +514,15 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_
                     ]
                 },
                 {
+                    "type": "sketch",
+                    "title": "Board",
+                    "width": 320,
+                    "height": 180,
+                    "shapes": [
+                        { "id": "r1", "kind": "rect", "x": 16, "y": 16, "w": 120, "h": 56, "text": "Box", "color": "blue" }
+                    ]
+                },
+                {
                     "type": "media_compare",
                     "mode": "slider",
                     "before": { "src": "/assets/before.png", "label": "Before" },
@@ -584,11 +594,11 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_
         .iter()
         .map(|b| b["type"].as_str().expect("block type"))
         .collect();
-    let expected_types: BTreeSet<&str> = ALL_17_RICH_BLOCKS.into_iter().collect();
+    let expected_types: BTreeSet<&str> = ALL_18_RICH_BLOCKS.into_iter().collect();
     assert_eq!(used_types, expected_types);
 
     validate_strict(input_schema, &rich_args, "$")
-        .expect("full 17-block rich payload must pass strict JSON Schema validator");
+        .expect("full 18-block rich payload must pass strict JSON Schema validator");
 
     let rich_resp = call_tool(&mcp, 16, "canvas_deliver", rich_args).await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
@@ -602,7 +612,7 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_
     assert_eq!(saved_state.state["badgeTone"], "success");
     assert_eq!(
         saved_state.state["blocks"].as_array().map(Vec::len),
-        Some(17)
+        Some(18)
     );
 }
 

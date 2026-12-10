@@ -1,0 +1,353 @@
+/* SchemaCard Native 2D Vector Sketch Board (`type: "sketch"`, 0 FPS idle) */
+
+:root {
+  --ph-sketch-board-bg: color-mix(in srgb, var(--ph-surface-elevated, #1b1e25) 72%, var(--ph-canvas-bg, #0b0c0f));
+  --ph-sketch-board-dot: rgba(255, 255, 255, 0.085);
+  --ph-sketch-badge-bg: rgba(19, 21, 26, 0.92);
+  --ph-sketch-text-color: var(--ph-text-primary, #f3f4f6);
+  --ph-sketch-label-color: var(--ph-text-secondary, #9ca3af);
+
+  /* 10-color semantic ink & fill tokens (Dark: Obsidian / Slate / Amber) */
+  --ph-sketch-ink-default: #e5e7eb;
+  --ph-sketch-fill-default: rgba(229, 231, 235, 0.07);
+
+  --ph-sketch-ink-gray: #9ca3af;
+  --ph-sketch-fill-gray: rgba(156, 163, 175, 0.11);
+
+  --ph-sketch-ink-red: #fb7185;
+  --ph-sketch-fill-red: rgba(251, 113, 133, 0.14);
+
+  --ph-sketch-ink-orange: #fb923c;
+  --ph-sketch-fill-orange: rgba(251, 146, 60, 0.14);
+
+  --ph-sketch-ink-yellow: #facc15;
+  --ph-sketch-fill-yellow: rgba(250, 204, 21, 0.13);
+
+  --ph-sketch-ink-green: #34d399;
+  --ph-sketch-fill-green: rgba(52, 211, 153, 0.13);
+
+  --ph-sketch-ink-teal: #2dd4bf;
+  --ph-sketch-fill-teal: rgba(45, 212, 191, 0.13);
+
+  --ph-sketch-ink-blue: #60a5fa;
+  --ph-sketch-fill-blue: rgba(96, 165, 250, 0.15);
+
+  --ph-sketch-ink-violet: #a78bfa;
+  --ph-sketch-fill-violet: rgba(167, 139, 250, 0.15);
+
+  --ph-sketch-ink-pink: #f472b6;
+  --ph-sketch-fill-pink: rgba(244, 114, 182, 0.14);
+}
+
+:root[data-theme='paper'] {
+  --ph-sketch-board-bg: #fcfbf8;
+  --ph-sketch-board-dot: rgba(24, 24, 27, 0.09);
+  --ph-sketch-badge-bg: rgba(255, 255, 255, 0.94);
+  --ph-sketch-text-color: #18181b;
+  --ph-sketch-label-color: #52525b;
+
+  /* 10-color semantic ink & fill tokens (Light: Paper) */
+  --ph-sketch-ink-default: #1f2937;
+  --ph-sketch-fill-default: rgba(31, 41, 55, 0.055);
+
+  --ph-sketch-ink-gray: #6b7280;
+  --ph-sketch-fill-gray: rgba(107, 114, 128, 0.085);
+
+  --ph-sketch-ink-red: #e11d48;
+  --ph-sketch-fill-red: rgba(225, 29, 72, 0.085);
+
+  --ph-sketch-ink-orange: #ea580c;
+  --ph-sketch-fill-orange: rgba(234, 88, 12, 0.095);
+
+  --ph-sketch-ink-yellow: #ca8a04;
+  --ph-sketch-fill-yellow: rgba(202, 138, 4, 0.105);
+
+  --ph-sketch-ink-green: #059669;
+  --ph-sketch-fill-green: rgba(5, 150, 105, 0.09);
+
+  --ph-sketch-ink-teal: #0d9488;
+  --ph-sketch-fill-teal: rgba(13, 148, 136, 0.09);
+
+  --ph-sketch-ink-blue: #2563eb;
+  --ph-sketch-fill-blue: rgba(37, 99, 235, 0.09);
+
+  --ph-sketch-ink-violet: #7c3aed;
+  --ph-sketch-fill-violet: rgba(124, 58, 237, 0.09);
+
+  --ph-sketch-ink-pink: #db2777;
+  --ph-sketch-fill-pink: rgba(219, 39, 119, 0.085);
+}
+
+.schema-sketch-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 78%, transparent);
+  border: 1px solid var(--ph-card-border, var(--ph-border));
+  min-width: 0;
+}
+
+.schema-sketch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.schema-sketch-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.schema-sketch-title {
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  color: var(--ph-card-text, var(--ph-text-primary));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schema-sketch-subtitle {
+  font-size: 10.5px;
+  color: var(--ph-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schema-sketch-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.schema-sketch-style-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ph-canvas-bg) 68%, transparent);
+  border: 1px solid var(--ph-card-border, var(--ph-border));
+}
+
+.schema-sketch-tool-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 3px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.schema-sketch-tool-btn:hover {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-surface) 75%, transparent);
+}
+
+.schema-sketch-tool-btn.is-active {
+  color: var(--ph-text-primary);
+  background: var(--ph-surface);
+  border-color: var(--ph-border-strong);
+  font-weight: 600;
+}
+
+.schema-sketch-export-btn {
+  border-color: var(--ph-card-border, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-surface) 72%, transparent);
+}
+
+.schema-sketch-export-btn:hover {
+  border-color: var(--ph-border-strong);
+}
+
+.schema-sketch-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ph-card-border, var(--ph-border)) 82%, transparent);
+  background: var(--ph-sketch-board-bg);
+  overflow: hidden;
+}
+
+.schema-sketch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: text;
+}
+
+.schema-sketch-dot {
+  fill: var(--ph-sketch-board-dot);
+}
+
+/* Color mapping per shape */
+.schema-sketch-shape--default {
+  --ph-sketch-ink: var(--ph-sketch-ink-default);
+  --ph-sketch-fill: var(--ph-sketch-fill-default);
+}
+.schema-sketch-shape--gray {
+  --ph-sketch-ink: var(--ph-sketch-ink-gray);
+  --ph-sketch-fill: var(--ph-sketch-fill-gray);
+}
+.schema-sketch-shape--red {
+  --ph-sketch-ink: var(--ph-sketch-ink-red);
+  --ph-sketch-fill: var(--ph-sketch-fill-red);
+}
+.schema-sketch-shape--orange {
+  --ph-sketch-ink: var(--ph-sketch-ink-orange);
+  --ph-sketch-fill: var(--ph-sketch-fill-orange);
+}
+.schema-sketch-shape--yellow {
+  --ph-sketch-ink: var(--ph-sketch-ink-yellow);
+  --ph-sketch-fill: var(--ph-sketch-fill-yellow);
+}
+.schema-sketch-shape--green {
+  --ph-sketch-ink: var(--ph-sketch-ink-green);
+  --ph-sketch-fill: var(--ph-sketch-fill-green);
+}
+.schema-sketch-shape--teal {
+  --ph-sketch-ink: var(--ph-sketch-ink-teal);
+  --ph-sketch-fill: var(--ph-sketch-fill-teal);
+}
+.schema-sketch-shape--blue {
+  --ph-sketch-ink: var(--ph-sketch-ink-blue);
+  --ph-sketch-fill: var(--ph-sketch-fill-blue);
+}
+.schema-sketch-shape--violet {
+  --ph-sketch-ink: var(--ph-sketch-ink-violet);
+  --ph-sketch-fill: var(--ph-sketch-fill-violet);
+}
+.schema-sketch-shape--pink {
+  --ph-sketch-ink: var(--ph-sketch-ink-pink);
+  --ph-sketch-fill: var(--ph-sketch-fill-pink);
+}
+
+.schema-sketch-fill-path {
+  fill: var(--ph-sketch-fill);
+  stroke: none;
+}
+
+.schema-sketch-stroke-path {
+  fill: none;
+  stroke: var(--ph-sketch-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.schema-sketch-label {
+  fill: var(--ph-sketch-ink);
+  font-family: var(--ph-font-sans);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.schema-sketch-text {
+  fill: var(--ph-sketch-text-color);
+  font-family: var(--ph-font-sans);
+  font-weight: 500;
+}
+
+.schema-sketch-shape.is-text-only .schema-sketch-text {
+  fill: var(--ph-sketch-ink);
+}
+
+.schema-sketch-badge-bg {
+  fill: var(--ph-sketch-badge-bg);
+  stroke: var(--ph-sketch-ink);
+  stroke-width: 1;
+}
+
+.schema-sketch-badge-text {
+  fill: var(--ph-sketch-ink);
+  font-family: var(--ph-font-sans);
+  font-weight: 600;
+}
+
+/* Single-shot stroke draw-in animation on mount or newly added shapes (strict 0 FPS after completion) */
+@keyframes ph-sketch-stroke-draw {
+  from {
+    stroke-dashoffset: 101;
+    opacity: 0.45;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes ph-sketch-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.schema-sketch-shape.is-entering .schema-sketch-stroke-path.is-solid-draw {
+  stroke-dasharray: 101;
+  stroke-dashoffset: 101;
+  animation: ph-sketch-stroke-draw 380ms cubic-bezier(0.22, 1, 0.36, 1) var(--ph-sketch-delay, 0ms) 1 forwards;
+}
+
+.schema-sketch-shape.is-entering .schema-sketch-stroke-path.is-dashed-draw,
+.schema-sketch-shape.is-entering .schema-sketch-fill-path,
+.schema-sketch-shape.is-entering .schema-sketch-label,
+.schema-sketch-shape.is-entering .schema-sketch-text,
+.schema-sketch-shape.is-entering .schema-sketch-badge-group {
+  opacity: 0;
+  animation: ph-sketch-fade-in 320ms ease-out var(--ph-sketch-delay, 0ms) 1 forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-sketch-shape.is-entering .schema-sketch-stroke-path.is-solid-draw,
+  .schema-sketch-shape.is-entering .schema-sketch-stroke-path.is-dashed-draw,
+  .schema-sketch-shape.is-entering .schema-sketch-fill-path,
+  .schema-sketch-shape.is-entering .schema-sketch-label,
+  .schema-sketch-shape.is-entering .schema-sketch-text,
+  .schema-sketch-shape.is-entering .schema-sketch-badge-group {
+    animation: none;
+    stroke-dashoffset: 0;
+    stroke-dasharray: none;
+    opacity: 1;
+  }
+}
+
+/* Compact overrides inside Living Graph canvas nodes */
+.schema-block-list-host--compact .schema-sketch-block {
+  padding: 5px 6px 6px;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-sketch-title {
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-sketch-subtitle {
+  display: none;
+}
+
+.schema-block-list-host--compact .schema-sketch-tool-btn {
+  font-size: 9px;
+  padding: 2px 5px;
+}
+
+.schema-block-list-host--compact .schema-sketch-export-btn {
+  display: none;
+}

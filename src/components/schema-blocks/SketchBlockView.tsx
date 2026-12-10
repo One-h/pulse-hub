@@ -1,0 +1,528 @@
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../i18n';
+import type { SketchBlock, SketchStyle } from '../schemaBlocks';
+import {
+  buildSketchRenderScene,
+  normalizeSketchBlock,
+  SKETCH_COLORS,
+  type SketchRenderScene,
+} from './sketchLayout';
+import '../../styles/schema-sketch.css';
+
+export interface SketchBlockViewProps {
+  block: SketchBlock;
+  compact?: boolean;
+  isolateInteractions?: boolean;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+}
+
+function sanitizeExportFilename(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || fallback;
+}
+
+function buildStandaloneSvgMarkup(
+  svgEl: SVGSVGElement,
+  scene: SketchRenderScene,
+  scale: number,
+): string {
+  const computed = window.getComputedStyle(svgEl);
+  const readVar = (name: string, fallback: string): string => {
+    const val = computed.getPropertyValue(name).trim();
+    return val || fallback;
+  };
+
+  const boardBg = readVar('--ph-sketch-board-bg', '#13151a');
+  const boardDot = readVar('--ph-sketch-board-dot', 'rgba(255,255,255,0.08)');
+  const textColor = readVar('--ph-sketch-text-color', '#f3f4f6');
+  const badgeBg = readVar('--ph-sketch-badge-bg', 'rgba(19,21,26,0.92)');
+  const fontSans = readVar(
+    '--ph-font-sans',
+    "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif",
+  );
+
+  const colorRules = SKETCH_COLORS.map((colorName) => {
+    const ink = readVar(`--ph-sketch-ink-${colorName}`, '#e5e7eb');
+    const fill = readVar(`--ph-sketch-fill-${colorName}`, 'rgba(229,231,235,0.07)');
+    return `.schema-sketch-shape--${colorName} { --ph-sketch-ink: ${ink}; --ph-sketch-fill: ${fill}; }`;
+  }).join('\n');
+
+  const inlineCss = `
+    ${colorRules}
+    .schema-sketch-dot { fill: ${boardDot}; }
+    .schema-sketch-fill-path { fill: var(--ph-sketch-fill); stroke: none; }
+    .schema-sketch-stroke-path { fill: none; stroke: var(--ph-sketch-ink); stroke-linecap: round; stroke-linejoin: round; }
+    .schema-sketch-label { fill: var(--ph-sketch-ink); font-family: ${fontSans}; font-weight: 600; }
+    .schema-sketch-text { fill: ${textColor}; font-family: ${fontSans}; font-weight: 500; }
+    .schema-sketch-shape.is-text-only .schema-sketch-text { fill: var(--ph-sketch-ink); }
+    .schema-sketch-badge-bg { fill: ${badgeBg}; stroke: var(--ph-sketch-ink); stroke-width: 1; }
+    .schema-sketch-badge-text { fill: var(--ph-sketch-ink); font-family: ${fontSans}; font-weight: 600; }
+  `;
+
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', String(Math.round(scene.width * scale)));
+  clone.setAttribute('height', String(Math.round(scene.height * scale)));
+  clone.setAttribute('viewBox', `0 0 ${scene.width} ${scene.height}`);
+
+  // Strip entrance animation states so standalone exports render immediately at 100% visibility.
+  clone.querySelectorAll('.is-entering').forEach((el) => {
+    el.classList.remove('is-entering');
+    (el as SVGElement).style.removeProperty('--ph-sketch-delay');
+  });
+  clone.querySelectorAll('.schema-sketch-stroke-path').forEach((el) => {
+    el.removeAttribute('pathLength');
+    if (el.classList.contains('is-solid-draw')) {
+      el.removeAttribute('stroke-dasharray');
+      el.removeAttribute('stroke-dashoffset');
+    }
+  });
+
+  const defs = clone.querySelector('defs') ?? document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  if (!defs.parentNode) {
+    clone.insertBefore(defs, clone.firstChild);
+  }
+  const styleNode = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  styleNode.textContent = inlineCss;
+  defs.appendChild(styleNode);
+
+  const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bgRect.setAttribute('x', '0');
+  bgRect.setAttribute('y', '0');
+  bgRect.setAttribute('width', String(scene.width));
+  bgRect.setAttribute('height', String(scene.height));
+  bgRect.setAttribute('fill', boardBg);
+  if (defs.nextSibling) {
+    clone.insertBefore(bgRect, defs.nextSibling);
+  } else {
+    clone.appendChild(bgRect);
+  }
+
+  return new XMLSerializer().serializeToString(clone);
+}
+
+export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
+  block,
+  compact = false,
+  isolateInteractions = false,
+}) => {
+  const { t } = useI18n();
+  const rawId = useId();
+  const dotPatternId = useMemo(
+    () => `ph-sketch-dots-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    [rawId],
+  );
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const normalized = useMemo(() => normalizeSketchBlock(block), [block]);
+  const [styleMode, setStyleMode] = useState<SketchStyle>(normalized.style);
+
+  useEffect(() => {
+    setStyleMode(normalized.style);
+  }, [normalized.style]);
+
+  const scene = useMemo(
+    () => buildSketchRenderScene(normalized, styleMode),
+    [normalized, styleMode],
+  );
+
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const [enteringIds, setEnteringIds] = useState<Set<string>>(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      for (const s of scene.shapes) {
+        knownIdsRef.current.add(s.shape.id);
+      }
+      return new Set();
+    }
+    const initial = new Set<string>();
+    for (const s of scene.shapes) {
+      knownIdsRef.current.add(s.shape.id);
+      initial.add(s.shape.id);
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const newlyAdded: string[] = [];
+    for (const s of scene.shapes) {
+      if (!knownIdsRef.current.has(s.shape.id)) {
+        knownIdsRef.current.add(s.shape.id);
+        newlyAdded.push(s.shape.id);
+      }
+    }
+    if (newlyAdded.length > 0 && !prefersReduced) {
+      setEnteringIds((prev) => {
+        const next = new Set(prev);
+        for (const id of newlyAdded) next.add(id);
+        return next;
+      });
+    }
+  }, [scene.shapes]);
+
+  useEffect(() => {
+    if (enteringIds.size === 0) return undefined;
+    const maxStagger = Math.min(scene.shapes.length * 24, 320);
+    const timer = window.setTimeout(() => {
+      setEnteringIds(new Set());
+    }, maxStagger + 440);
+    return () => window.clearTimeout(timer);
+  }, [enteringIds.size, scene.shapes.length]);
+
+  const [exportSavedKind, setExportSavedKind] = useState<'svg' | 'png' | null>(null);
+  const exportFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (exportFeedbackTimerRef.current !== null) {
+        window.clearTimeout(exportFeedbackTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const flashExportSaved = useCallback((kind: 'svg' | 'png') => {
+    setExportSavedKind(kind);
+    if (exportFeedbackTimerRef.current !== null) {
+      window.clearTimeout(exportFeedbackTimerRef.current);
+    }
+    exportFeedbackTimerRef.current = window.setTimeout(() => {
+      setExportSavedKind(null);
+    }, 1400);
+  }, []);
+
+  const handleExportSvg = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (isolateInteractions) e.stopPropagation();
+      const svgEl = svgRef.current;
+      if (!svgEl) return;
+      const markup = buildStandaloneSvgMarkup(svgEl, scene, 1);
+      const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+      const fileSlug = sanitizeExportFilename(scene.title ?? block.id, 'pulse-hub-sketch');
+      triggerBlobDownload(blob, `${fileSlug}.svg`);
+      flashExportSaved('svg');
+    },
+    [block.id, flashExportSaved, isolateInteractions, scene],
+  );
+
+  const handleExportPng = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (isolateInteractions) e.stopPropagation();
+      const svgEl = svgRef.current;
+      if (!svgEl) return;
+      const scale = 2;
+      const markup = buildStandaloneSvgMarkup(svgEl, scene, scale);
+      const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      const fileSlug = sanitizeExportFilename(scene.title ?? block.id, 'pulse-hub-sketch');
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(scene.width * scale);
+          canvas.height = Math.round(scene.height * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((pngBlob) => {
+            if (pngBlob) {
+              triggerBlobDownload(pngBlob, `${fileSlug}.png`);
+              flashExportSaved('png');
+            }
+          }, 'image/png');
+        } finally {
+          URL.revokeObjectURL(blobUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(blobUrl);
+      };
+      img.src = blobUrl;
+    },
+    [block.id, flashExportSaved, isolateInteractions, scene],
+  );
+
+  const stopProp = isolateInteractions
+    ? (e: React.PointerEvent) => e.stopPropagation()
+    : undefined;
+
+  if (scene.shapes.length === 0) {
+    return (
+      <div
+        className="schema-sketch-block"
+        data-testid="schema-sketch"
+        data-sketch-style={styleMode}
+        data-sketch-settled="true"
+      >
+        {scene.title && <div className="schema-sketch-title">{scene.title}</div>}
+        <div className="schema-empty">{t.cards.sketchEmpty}</div>
+      </div>
+    );
+  }
+
+  const isSettled = enteringIds.size === 0;
+  const strokeWidth = styleMode === 'hand' ? 1.4 : 1.35;
+
+  return (
+    <div
+      className="schema-sketch-block"
+      data-testid="schema-sketch"
+      data-sketch-style={styleMode}
+      data-shape-count={scene.shapes.length}
+      data-sketch-settled={isSettled ? 'true' : 'false'}
+    >
+      <div className="schema-sketch-header">
+        <div className="schema-sketch-heading">
+          {scene.title && (
+            <div className="schema-sketch-title" title={scene.title}>
+              {scene.title}
+            </div>
+          )}
+          {!compact && scene.subtitle && (
+            <div className="schema-sketch-subtitle" title={scene.subtitle}>
+              {scene.subtitle}
+            </div>
+          )}
+        </div>
+
+        <div className="schema-sketch-toolbar" onPointerDown={stopProp}>
+          <div
+            className="schema-sketch-style-toggle"
+            role="group"
+            aria-label={t.cards.sketchStyleToggleAria}
+          >
+            <button
+              type="button"
+              className={`schema-sketch-tool-btn ${styleMode === 'clean' ? 'is-active' : ''}`}
+              data-testid="sketch-style-clean-btn"
+              aria-pressed={styleMode === 'clean'}
+              onClick={(e) => {
+                if (isolateInteractions) e.stopPropagation();
+                setStyleMode('clean');
+              }}
+            >
+              {t.cards.sketchStyleClean}
+            </button>
+            <button
+              type="button"
+              className={`schema-sketch-tool-btn ${styleMode === 'hand' ? 'is-active' : ''}`}
+              data-testid="sketch-style-hand-btn"
+              aria-pressed={styleMode === 'hand'}
+              onClick={(e) => {
+                if (isolateInteractions) e.stopPropagation();
+                setStyleMode('hand');
+              }}
+            >
+              {t.cards.sketchStyleHand}
+            </button>
+          </div>
+
+          {!compact && (
+            <>
+              <button
+                type="button"
+                className="schema-sketch-tool-btn schema-sketch-export-btn"
+                data-testid="sketch-export-svg-btn"
+                title={t.cards.sketchExportSvgTitle}
+                onClick={handleExportSvg}
+              >
+                {exportSavedKind === 'svg' ? t.cards.sketchExportDone : t.cards.sketchExportSvg}
+              </button>
+              <button
+                type="button"
+                className="schema-sketch-tool-btn schema-sketch-export-btn"
+                data-testid="sketch-export-png-btn"
+                title={t.cards.sketchExportPngTitle}
+                onClick={handleExportPng}
+              >
+                {exportSavedKind === 'png' ? t.cards.sketchExportDone : t.cards.sketchExportPng}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="schema-sketch-stage" data-testid="schema-sketch-stage">
+        <svg
+          ref={svgRef}
+          className="schema-sketch-svg"
+          data-testid="schema-sketch-svg"
+          viewBox={`0 0 ${scene.width} ${scene.height}`}
+          role="img"
+          aria-label={scene.title ?? 'Sketch board'}
+        >
+          <defs>
+            <pattern
+              id={dotPatternId}
+              width="16"
+              height="16"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="1.5" cy="1.5" r="0.85" className="schema-sketch-dot" />
+            </pattern>
+          </defs>
+
+          <rect
+            x={0}
+            y={0}
+            width={scene.width}
+            height={scene.height}
+            fill={`url(#${dotPatternId})`}
+          />
+
+          <g className="schema-sketch-shapes">
+            {scene.shapes.map((item, idx) => {
+              const { shape, fillPaths, strokePaths, labelLayout, textLayout, connectorBadge } =
+                item;
+              const isEntering = enteringIds.has(shape.id);
+              const delayMs = Math.min(idx * 24, 320);
+              const shapeClass = [
+                'schema-sketch-shape',
+                `schema-sketch-shape--${shape.color}`,
+                shape.kind === 'text' ? 'is-text-only' : '',
+                isEntering ? 'is-entering' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              return (
+                <g
+                  key={shape.id}
+                  className={shapeClass}
+                  data-testid="schema-sketch-shape"
+                  data-shape-id={shape.id}
+                  data-shape-kind={shape.kind}
+                  data-shape-color={shape.color}
+                  data-seed={item.seed}
+                  data-entering={isEntering ? 'true' : 'false'}
+                  style={
+                    isEntering
+                      ? ({ '--ph-sketch-delay': `${delayMs}ms` } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  {fillPaths.map((d, pIdx) => (
+                    <path
+                      key={`fill-${pIdx}`}
+                      d={d}
+                      className="schema-sketch-fill-path"
+                    />
+                  ))}
+
+                  {strokePaths.map((d, pIdx) => (
+                    <path
+                      key={`stroke-${pIdx}`}
+                      d={d}
+                      className={`schema-sketch-stroke-path ${
+                        shape.dashed ? 'is-dashed-draw' : 'is-solid-draw'
+                      }`}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={shape.dashed ? '6 4' : undefined}
+                      pathLength={isEntering && !shape.dashed ? 100 : undefined}
+                    />
+                  ))}
+
+                  {labelLayout && (
+                    <text
+                      className="schema-sketch-label"
+                      x={labelLayout.x}
+                      y={labelLayout.y}
+                      fontSize={labelLayout.fontSize}
+                      textAnchor={shape.kind === 'ellipse' ? 'middle' : 'start'}
+                    >
+                      {labelLayout.text}
+                    </text>
+                  )}
+
+                  {textLayout && textLayout.lines.length > 0 && (
+                    <text
+                      className="schema-sketch-text"
+                      x={textLayout.x}
+                      fontSize={textLayout.fontSize}
+                      textAnchor={textLayout.anchor}
+                    >
+                      {textLayout.lines.map((line, lIdx) => (
+                        <tspan
+                          key={lIdx}
+                          x={textLayout.x}
+                          y={Number((textLayout.startY + lIdx * textLayout.lineHeight).toFixed(2))}
+                        >
+                          {line}
+                        </tspan>
+                      ))}
+                    </text>
+                  )}
+
+                  {connectorBadge && (
+                    <g className="schema-sketch-badge-group">
+                      <rect
+                        className="schema-sketch-badge-bg"
+                        x={connectorBadge.cx - connectorBadge.w / 2}
+                        y={connectorBadge.cy - connectorBadge.h / 2}
+                        width={connectorBadge.w}
+                        height={connectorBadge.h}
+                        rx={4}
+                        ry={4}
+                      />
+                      <text
+                        className="schema-sketch-badge-text"
+                        x={connectorBadge.cx}
+                        fontSize={connectorBadge.fontSize}
+                        textAnchor="middle"
+                      >
+                        {connectorBadge.lines.map((line, lIdx) => {
+                          const lineH = Math.round(connectorBadge.fontSize * 1.3);
+                          const baseTop =
+                            connectorBadge.cy -
+                            (connectorBadge.lines.length * lineH) / 2 +
+                            connectorBadge.fontSize * 0.88;
+                          return (
+                            <tspan
+                              key={lIdx}
+                              x={connectorBadge.cx}
+                              y={Number((baseTop + lIdx * lineH).toFixed(2))}
+                            >
+                              {line}
+                            </tspan>
+                          );
+                        })}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+};

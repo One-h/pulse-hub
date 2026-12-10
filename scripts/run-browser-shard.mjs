@@ -44,6 +44,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/canvas-wheel-gesture-lock.test.ts': 8500,
   'tests/browser/acp-markdown.test.ts': 6542,
   'tests/browser/schema-callout-flow-blocks.test.ts': 6500,
+  'tests/browser/schema-sketch-block.test.ts': 7500,
   'tests/browser/artifact-deliverable.test.ts': 6503,
   'tests/browser/canvas-rich-patch.test.ts': 6500,
   'tests/browser/github-dev-watcher-depends.test.ts': 6490,
