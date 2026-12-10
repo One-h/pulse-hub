@@ -786,7 +786,18 @@ impl McpServer {
             "patched Living Graph artifact via MCP"
         );
 
-        Ok(json!({
+        let mut layout_warnings = Vec::new();
+        for node in &snapshot.projection.nodes {
+            if changed_node_ids.contains(&node.id) {
+                for w in widget_pkg::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
+                    if layout_warnings.len() < widget_pkg::MAX_SKETCH_LAYOUT_WARNINGS {
+                        layout_warnings.push(w);
+                    }
+                }
+            }
+        }
+
+        let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": canonical_artifact_id,
@@ -797,7 +808,13 @@ impl McpServer {
             "changedNodeIds": changed_node_ids,
             "changedEdgeIds": changed_edge_ids,
             "changedGroupIds": changed_group_ids,
-        }))
+        });
+        if !layout_warnings.is_empty() {
+            if let Some(obj) = resp.as_object_mut() {
+                obj.insert("layoutWarnings".into(), json!(layout_warnings));
+            }
+        }
+        Ok(resp)
     }
 
     pub(super) fn tool_canvas_graph_read(&self, args: Value) -> Result<Value, McpError> {

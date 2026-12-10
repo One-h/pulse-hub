@@ -65,24 +65,26 @@ export function buildAutoDeliverArtifactsGuidance(
   if (locale === 'zh-CN') {
     return [
       `自动交付画布产物：已开启（sourceSessionId: "${sid}"，调用 canvas_deliver 时传入）`,
-      '职责分工：过程与结果直接交付至画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：',
-      '- 默认主力·动态简报与竖向白板 -> kind: "rich" + canvas_rich_patch：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，优先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch），配合 type: "sketch"（优先 layout: "stack" 竖向分段演进，省略 x/y/h，用 group 与 from/to 纵向箭头），通过 canvas_rich_patch 原地更新或 append_block 竖向追加新阶段。',
-      '- 代码交付/PR 评审 -> kind: "pr"（原生 PR 卡：分支、CI、变更统计、checklist）。',
-      '- 多分支/证伪/网状依赖 -> kind: "graph" + canvas_graph_patch：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时使用（verified/rejected/decided 节点、fileRef 与 evidence，节点内嵌紧凑 blocks）。',
-      '- 视觉对比/原型/长文 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
-      '- 持续监控 -> canvas_deliver 附带 liveProposal + acpFeedback；简单问答 -> 直接用文本回复。',
-      '规范：始终使用人话标题，禁止将内部 id（如 pivot-115）直接作为标题；语言对齐（zh-CN）：面向用户文案用简体中文，代码与路径保持原文。',
+      '职责分工：过程与结果在画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：',
+      '- 默认主力 -> kind: "rich" + canvas_rich_patch：线性进展/对比/看板优先 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: "sketch"（优先 layout: "stack"，用 group 与 from/to，并用 append_block 演进）。字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。',
+      '- 代码 -> kind: "pr"（分支、CI、变更、checklist）。',
+      '- 图谱 -> kind: "graph" + canvas_graph_patch：仅在多分支排障或证伪（rejected/refutes）时用（verified/rejected/decided、fileRef、evidence、blocks）。',
+      '- 对比/原型 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
+      '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
+      '内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，仅提炼结论/根因/决策/下一步）并保持色彩克制；禁止内部 id（如 pivot-115）作标题。',
+      '语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。',
     ].join('\n');
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
     'Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
-    '- Primary -> kind: "rich" + canvas_rich_patch: linear progress, layers, comparisons, conclusion boards & checklists; use rich (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (prefer layout: "stack", omit x/y/h, group & from/to arrows); patch via update_block or append_block.',
-    '- PR -> kind: "pr" (branch, CI, diff stats, checklist).',
-    '- Multi-branch -> kind: "graph" + canvas_graph_patch: only for multi-branch triage, refutation (rejected/refutes), forked paths, or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).',
-    '- Visual QA/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", or kind: "markdown".',
-    '- Monitor -> canvas_deliver (liveProposal + acpFeedback); Q&A -> reply directly in text.',
-    'Language (en-US): human-readable titles only (no raw IDs like pivot-115); labels in en-US, code/paths verbatim.',
+    '- Primary -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (prefer layout: "stack"; append_block). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
+    '- PR -> kind: "pr" (branch, CI, diff, checklist).',
+    '- Multi-branch -> kind: "graph" + canvas_graph_patch: only for rejected/refutes triage or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).',
+    '- QA/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
+    '- Monitor -> canvas_deliver (liveProposal + acpFeedback). Q&A -> reply directly in text.',
+    'Substance: Show substance, not activity — conclusions, decisions & next steps only (omit grep/retry logs); no raw IDs (pivot-115) as titles; restrain colors.',
+    'Language (en-US): user text in en-US unless asked; code/paths verbatim.',
   ].join('\n');
 }
 

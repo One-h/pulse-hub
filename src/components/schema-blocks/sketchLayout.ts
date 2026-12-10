@@ -183,10 +183,109 @@ export interface NormalizedSketchBlock {
   shapes: NormalizedSketchShape[];
 }
 
+export const ELLIPSE_SAFE_TEXT_WIDTH_FACTOR = 0.7;
+
 interface ParsedSketchShapeEntry {
   shape: NormalizedSketchShape;
   hasExplicitW: boolean;
   hasExplicitH: boolean;
+}
+
+function resolveFiniteNumber(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+}
+
+function getNaturalMaxLineWidth(text: string | undefined, fontSize: number): number {
+  if (!text) return 0;
+  let maxW = 0;
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const w = measureEstimatedWidth(line.trim(), fontSize);
+    if (w > maxW) maxW = w;
+  }
+  return maxW;
+}
+
+function estimateAutoShapeDims(
+  kind: SketchShapeKind,
+  x: number,
+  canvasWidth: number,
+  size: number,
+  text: string | undefined,
+  label: string | undefined,
+  rawW: number | undefined,
+  rawH: number | undefined,
+): { w: number; h: number } {
+  if (kind === 'text') {
+    const naturalW = getNaturalMaxLineWidth(text ?? label, size);
+    const availCanvasW = Math.max(180, canvasWidth - Math.max(0, x) - 16);
+    const autoW = naturalW > 0
+      ? Math.max(140, Math.min(availCanvasW, Math.ceil(naturalW + 8)))
+      : 180;
+    const w = clampFinite(rawW, 0, MAX_SKETCH_DIM, autoW);
+    const bodyText = text ?? label ?? '';
+    const lineHeight = Math.round(size * 1.38);
+    const lineCount = bodyText ? Math.max(1, wrapSketchText(bodyText, Math.max(40, w), size).length) : 1;
+    const autoH = Math.max(28, lineCount * lineHeight);
+    const h = clampFinite(rawH, 0, MAX_SKETCH_DIM, autoH);
+    return { w, h };
+  }
+
+  if (kind !== 'rect' && kind !== 'ellipse' && kind !== 'polygon') {
+    return {
+      w: clampFinite(rawW, 0, MAX_SKETCH_DIM, 80),
+      h: clampFinite(rawH, 0, MAX_SKETCH_DIM, 0),
+    };
+  }
+
+  const isEllipse = kind === 'ellipse';
+  const hasBoth = Boolean(label && text);
+  const bodyText = text ?? label;
+  const labelFontSize = Math.min(12, Math.max(10, size - 1));
+
+  let w: number;
+  if (rawW !== undefined) {
+    w = clampFinite(rawW, 0, MAX_SKETCH_DIM, 140);
+  } else if (!bodyText && !label) {
+    w = 140;
+  } else {
+    const bodyNaturalW = getNaturalMaxLineWidth(bodyText, size);
+    const labelNaturalW = hasBoth ? getNaturalMaxLineWidth(label, labelFontSize) : 0;
+    const maxNaturalW = Math.max(bodyNaturalW, labelNaturalW);
+    const availCanvasW = Math.max(180, canvasWidth - Math.max(0, x) - 16);
+    const maxAutoW = Math.min(280, availCanvasW);
+    const minAutoW = isEllipse ? Math.min(160, maxAutoW) : 140;
+    const naturalBoxW = isEllipse
+      ? Math.ceil((maxNaturalW + 12) / ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
+      : Math.ceil(maxNaturalW + 24);
+    w = Math.max(minAutoW, Math.min(maxAutoW, naturalBoxW));
+  }
+
+  let h: number;
+  if (rawH !== undefined) {
+    h = clampFinite(rawH, 0, MAX_SKETCH_DIM, 64);
+  } else if (!bodyText && !label) {
+    h = 64;
+  } else {
+    const safeTextW = isEllipse
+      ? Math.max(24, w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
+      : Math.max(24, w - 24);
+    const labelAvailW = isEllipse
+      ? Math.max(24, w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
+      : Math.max(24, w - 20);
+    const labelLines = hasBoth && label ? wrapSketchText(label, labelAvailW, labelFontSize) : [];
+    const bodyLines = bodyText ? wrapSketchText(bodyText, safeTextW, size) : [];
+    const labelLineH = Math.round(labelFontSize * 1.3);
+    const bodyLineH = Math.round(size * 1.38);
+    const labelH = labelLines.length > 0 ? labelLines.length * labelLineH + 6 : 0;
+    const bodyH = bodyLines.length * bodyLineH;
+    const contentH = labelH + bodyH;
+    const rawAutoH = isEllipse
+      ? Math.ceil(Math.max(contentH + 28, contentH / 0.72))
+      : Math.ceil(contentH + 18);
+    h = Math.max(64, rawAutoH);
+  }
+
+  return { w, h };
 }
 
 export function normalizeSketchBlock(
@@ -237,20 +336,31 @@ export function normalizeSketchBlock(
       if (norm) points.push(norm);
     }
 
-    const defaultW = kind === 'rect' || kind === 'ellipse' ? 140 : kind === 'text' ? 180 : 80;
-    const defaultH = kind === 'rect' || kind === 'ellipse' ? 64 : kind === 'text' ? 28 : 0;
-
-    const hasExplicitW = typeof entry.w === 'number' && Number.isFinite(entry.w) && entry.w > 0;
-    const hasExplicitH = typeof entry.h === 'number' && Number.isFinite(entry.h) && entry.h > 0;
+    const rawW = resolveFiniteNumber(entry.w) ?? resolveFiniteNumber(entry.width);
+    const rawH = resolveFiniteNumber(entry.h) ?? resolveFiniteNumber(entry.height);
+    const hasExplicitW = rawW !== undefined && rawW > 0;
+    const hasExplicitH = rawH !== undefined && rawH > 0;
     const x = clampFinite(entry.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const y = clampFinite(entry.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
-    const w = clampFinite(entry.w, 0, MAX_SKETCH_DIM, defaultW);
-    const h = clampFinite(entry.h, 0, MAX_SKETCH_DIM, defaultH);
     const size = clampFinite(entry.size, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE, 13);
     const align = normalizeSketchAlign(entry.align, kind === 'text' ? 'left' : 'center');
     const color = normalizeSketchColor(entry.color);
+    const text =
+      sanitizeMultilineText(entry.text, 2000) ??
+      sanitizeMultilineText(entry.content, 2000);
+    const label = sanitizeMultilineText(entry.label, 200);
     const group = sanitizeSingleLine(entry.group, 128);
     const shapeColumns = normalizeSketchColumns(entry.columns);
+
+    const defaultW = kind === 'rect' || kind === 'ellipse' ? 140 : kind === 'text' ? 180 : 80;
+    const defaultH = kind === 'rect' || kind === 'ellipse' ? 64 : kind === 'text' ? 28 : 0;
+    const dims =
+      layout === 'stack'
+        ? {
+            w: clampFinite(rawW, 0, MAX_SKETCH_DIM, defaultW),
+            h: clampFinite(rawH, 0, MAX_SKETCH_DIM, defaultH),
+          }
+        : estimateAutoShapeDims(kind, x, width, size, text, label, rawW, rawH);
 
     parsedEntries.push({
       hasExplicitW,
@@ -260,15 +370,15 @@ export function normalizeSketchBlock(
         kind,
         x,
         y,
-        w,
-        h,
+        w: dims.w,
+        h: dims.h,
         points,
         from: sanitizeSingleLine(entry.from, 128),
         to: sanitizeSingleLine(entry.to, 128),
         ...(group ? { group } : {}),
         ...(shapeColumns ? { columns: shapeColumns } : {}),
-        text: sanitizeMultilineText(entry.text, 2000),
-        label: sanitizeSingleLine(entry.label, 200),
+        text,
+        label,
         size,
         align,
         color,
@@ -661,13 +771,14 @@ function computeStackLeafSize(
       : slotW > 340
         ? Math.round(slotW * 0.76)
         : slotW;
-    const padX = Math.max(14, w * 0.14);
-    const availTextW = Math.max(40, w - padX * 2);
-    const labelLines = measureLabelLines(shape.label, w * 0.68, shape.size);
-    const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+    const availTextW = Math.max(40, w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR);
+    const hasBoth = Boolean(shape.label && shape.text);
+    const labelLines = hasBoth ? measureLabelLines(shape.label, availTextW, shape.size) : [];
+    const bodyText = shape.text ?? shape.label;
+    const lines = bodyText ? wrapSketchText(bodyText, availTextW, shape.size) : [];
     const lineH = Math.round(shape.size * 1.38);
     const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
-    const labelLineH = Math.round(labelFontSize * 1.35);
+    const labelLineH = Math.round(labelFontSize * 1.3);
     const topReserve = labelLines.length > 0 ? 16 + labelLines.length * labelLineH + 6 : 16;
     const computedH = Math.max(62, topReserve + lines.length * lineH + 16);
     return {
@@ -682,7 +793,8 @@ function computeStackLeafSize(
         ? Math.round(slotW * 0.68)
         : slotW;
     const availTextW = Math.max(40, w * 0.56);
-    const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+    const bodyText = shape.text ?? shape.label;
+    const lines = bodyText ? wrapSketchText(bodyText, availTextW, shape.size) : [];
     const lineH = Math.round(shape.size * 1.38);
     const computedH = Math.max(64, lines.length * lineH + 34);
     return {
@@ -695,15 +807,17 @@ function computeStackLeafSize(
   const padX = 12;
   const availTextW = Math.max(40, w - padX * 2);
   const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
-  const labelLineH = Math.round(labelFontSize * 1.35);
-  const labelLines = measureLabelLines(shape.label, w - 20, shape.size);
-  const lines = shape.text ? wrapSketchText(shape.text, availTextW, shape.size) : [];
+  const labelLineH = Math.round(labelFontSize * 1.3);
+  const hasBoth = Boolean(shape.label && shape.text);
+  const labelLines = hasBoth ? measureLabelLines(shape.label, w - 20, shape.size) : [];
+  const bodyText = shape.text ?? shape.label;
+  const lines = bodyText ? wrapSketchText(bodyText, availTextW, shape.size) : [];
   const lineH = Math.round(shape.size * 1.38);
   const topReserve =
     labelLines.length > 0
       ? Math.max(28, 12 + labelLines.length * labelLineH + 6)
       : 10;
-  const minBaseH = labelLines.length > 0 && lines.length === 0 ? 38 : 44;
+  const minBaseH = hasBoth && lines.length === 0 ? 38 : 44;
   const computedH = Math.max(minBaseH, topReserve + lines.length * lineH + 12);
   return {
     w,
@@ -1269,12 +1383,13 @@ export interface SketchTextLayout {
 }
 
 export interface SketchLabelLayout {
+  lines: string[];
   text: string;
-  lines?: string[];
-  lineHeight?: number;
   x: number;
   y: number;
+  lineHeight: number;
   fontSize: number;
+  anchor: 'start' | 'middle' | 'end';
 }
 
 export interface SketchMidpointBadgeLayout {
@@ -1306,21 +1421,80 @@ export interface SketchRenderScene {
   shapes: RenderedSketchShape[];
 }
 
+function isBoxStrictlyInside(inner: ShapeBox, outer: ShapeBox): boolean {
+  const innerArea = inner.w * inner.h;
+  const outerArea = outer.w * outer.h;
+  if (outerArea <= innerArea * 1.05) return false;
+  return (
+    inner.x >= outer.x - 1 &&
+    inner.y >= outer.y - 1 &&
+    inner.x + inner.w <= outer.x + outer.w + 1 &&
+    inner.y + inner.h <= outer.y + outer.h + 1
+  );
+}
+
+function hasNestedChildShape(
+  parentBox: ShapeBox,
+  boxById: ReadonlyMap<string, ShapeBox>,
+): boolean {
+  for (const candidate of boxById.values()) {
+    if (candidate.id === parentBox.id) continue;
+    if (isBoxStrictlyInside(candidate, parentBox)) return true;
+  }
+  return false;
+}
+
+function computeClosedShapeLabelLayout(
+  shape: NormalizedSketchShape,
+  box: ShapeBox,
+): { labelLayout: SketchLabelLayout | null; topReserve: number } {
+  if (!shape.label) {
+    return { labelLayout: null, topReserve: 8 };
+  }
+  const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
+  const lineHeight = Math.round(labelFontSize * 1.3);
+  const isEllipse = shape.kind === 'ellipse';
+  const availW = isEllipse
+    ? Math.max(24, box.w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
+    : Math.max(24, box.w - 20);
+  const lines = wrapSketchText(shape.label, availW, labelFontSize);
+  if (lines.length === 0) {
+    return { labelLayout: null, topReserve: 8 };
+  }
+  const topOffset = isEllipse ? Math.max(10, box.h * 0.14) : 8;
+  const y = Number((box.y + topOffset + labelFontSize * 0.85).toFixed(2));
+  const x = isEllipse ? Number(box.cx.toFixed(2)) : Number((box.x + 10).toFixed(2));
+  const topReserve = topOffset + lines.length * lineHeight + 4;
+  return {
+    labelLayout: {
+      lines,
+      text: lines.join('\n'),
+      x,
+      y,
+      lineHeight,
+      fontSize: labelFontSize,
+      anchor: isEllipse ? 'middle' : 'start',
+    },
+    topReserve,
+  };
+}
+
 function computeClosedShapeTextLayout(
   shape: NormalizedSketchShape,
   box: ShapeBox,
-  labelLineCount: number,
-  labelLineHeight = 15,
+  bodyText: string | undefined,
+  topReserve: number,
 ): SketchTextLayout | null {
-  if (!shape.text) return null;
-  const padX = shape.kind === 'ellipse' ? Math.max(12, box.w * 0.14) : 12;
-  const topReserve =
-    labelLineCount > 0 ? 26 + Math.max(0, labelLineCount - 1) * labelLineHeight : 8;
+  if (!bodyText) return null;
+  const availW =
+    shape.kind === 'ellipse'
+      ? Math.max(24, box.w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
+      : Math.max(24, box.w - 24);
+  const padX = (box.w - availW) / 2;
   const bottomReserve = 8;
-  const availW = Math.max(24, box.w - padX * 2);
   const fontSize = shape.size;
   const lineHeight = Math.round(fontSize * 1.38);
-  const lines = wrapSketchText(shape.text, availW, fontSize);
+  const lines = wrapSketchText(bodyText, availW, fontSize);
   if (lines.length === 0) return null;
 
   const totalTextH = lines.length * lineHeight;
@@ -1345,6 +1519,27 @@ function computeClosedShapeTextLayout(
     lineHeight,
     fontSize,
     anchor,
+  };
+}
+
+function resolveClosedShapeTextAndLabel(
+  shape: NormalizedSketchShape,
+  box: ShapeBox,
+  boxById: ReadonlyMap<string, ShapeBox>,
+): { labelLayout: SketchLabelLayout | null; textLayout: SketchTextLayout | null } {
+  // When both `label` (short title) and `text` (body) exist, OR when a parent container
+  // encloses child shapes, render `label` as a multi-line top header without truncation.
+  // Otherwise, when only `label` is provided on a leaf closed shape, render it as centered
+  // multi-line body text inside the shape so nothing is ever truncated or drifts outside.
+  if (shape.label && (shape.text || hasNestedChildShape(box, boxById))) {
+    const { labelLayout, topReserve } = computeClosedShapeLabelLayout(shape, box);
+    const textLayout = computeClosedShapeTextLayout(shape, box, shape.text, topReserve);
+    return { labelLayout, textLayout };
+  }
+  const bodyText = shape.text ?? shape.label;
+  return {
+    labelLayout: null,
+    textLayout: computeClosedShapeTextLayout(shape, box, bodyText, 8),
   };
 }
 
@@ -1444,27 +1639,9 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      if (shape.label) {
-        const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
-        const labelLineHeight = Math.round(labelFontSize * 1.35);
-        const wrappedLabel = wrapSketchText(shape.label, Math.max(36, box.w - 20), labelFontSize);
-        if (wrappedLabel.length > 0) {
-          labelLayout = {
-            text: normalized.layout === 'stack' ? wrappedLabel.join(' ') : wrappedLabel[0],
-            lines: normalized.layout === 'stack' ? wrappedLabel : [wrappedLabel[0]],
-            lineHeight: labelLineHeight,
-            x: Number((box.x + 10).toFixed(2)),
-            y: Number((box.y + 17).toFixed(2)),
-            fontSize: labelFontSize,
-          };
-        }
-      }
-      textLayout = computeClosedShapeTextLayout(
-        shape,
-        box,
-        labelLayout?.lines?.length ?? (labelLayout ? 1 : 0),
-        labelLayout?.lineHeight,
-      );
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      labelLayout = resolved.labelLayout;
+      textLayout = resolved.textLayout;
     } else if (shape.kind === 'ellipse') {
       const box = boxById.get(shape.id) ?? resolveShapeBox(shape, normalized.width);
       const drawable = gen.ellipse(box.cx, box.cy, box.w, box.h, options);
@@ -1472,30 +1649,9 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      if (shape.label) {
-        const labelFontSize = Math.min(12, Math.max(10, shape.size - 1));
-        const labelLineHeight = Math.round(labelFontSize * 1.35);
-        const wrappedLabel =
-          normalized.layout === 'stack'
-            ? wrapSketchText(shape.label, Math.max(40, box.w * 0.68), labelFontSize)
-            : [shape.label];
-        if (wrappedLabel.length > 0) {
-          labelLayout = {
-            text: wrappedLabel.join(' '),
-            lines: wrappedLabel,
-            lineHeight: labelLineHeight,
-            x: Number(box.cx.toFixed(2)),
-            y: Number((box.y + 16).toFixed(2)),
-            fontSize: labelFontSize,
-          };
-        }
-      }
-      textLayout = computeClosedShapeTextLayout(
-        shape,
-        box,
-        labelLayout?.lines?.length ?? (labelLayout ? 1 : 0),
-        labelLayout?.lineHeight,
-      );
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      labelLayout = resolved.labelLayout;
+      textLayout = resolved.textLayout;
     } else if (shape.kind === 'polygon') {
       const box = boxById.get(shape.id) ?? resolveShapeBox(shape, normalized.width);
       const polyPts: SketchPoint[] =
@@ -1512,7 +1668,9 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      textLayout = computeClosedShapeTextLayout(shape, box, 0);
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      labelLayout = resolved.labelLayout;
+      textLayout = resolved.textLayout;
     } else if (shape.kind === 'curve') {
       const curvePts: SketchPoint[] =
         shape.points.length >= 2

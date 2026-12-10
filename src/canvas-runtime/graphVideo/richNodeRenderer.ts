@@ -1,5 +1,5 @@
 import type { SchemaBlock, SchemaTone, SketchColor } from '../../components/schemaBlocks';
-import { normalizeBarChartBlock, normalizeTone } from '../../components/schemaBlocks';
+import { normalizeBarChartBlock, normalizeCalloutBlock, normalizeTone } from '../../components/schemaBlocks';
 import {
   normalizeSketchBlock,
   resolveConnectorPoints,
@@ -410,10 +410,11 @@ function drawSingleBlockPreview(
     }
 
     case 'callout': {
-      const t = normalizeTone(rawBlock.tone ?? 'accent', 'accent');
+      const normalizedCallout = normalizeCalloutBlock(rawBlock);
+      const t = normalizedCallout?.tone ?? normalizeTone(rawBlock.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
-      const title = typeof rawBlock.title === 'string' ? rawBlock.title : '';
-      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail : '';
+      const title = normalizedCallout?.title ?? (typeof rawBlock.title === 'string' ? rawBlock.title : '');
+      const detail = normalizedCallout?.detail ?? '';
       const boxH = Math.min(availH, detail ? 34 : 22);
 
       drawRoundedRectPath(ctx, x, y, w, boxH, 5);
@@ -691,13 +692,14 @@ function drawSingleBlockPreview(
           }
           ctx.stroke();
 
-          if (s.text && erx >= 10) {
+          const caption = s.text ?? s.label;
+          if (caption && erx >= 10) {
             const fontPx = Math.max(6.5, Math.min(9.5, s.size * scale));
             ctx.font = `500 ${fontPx.toFixed(1)}px ${palette.fontSans}`;
             ctx.fillStyle = palette.textPrimary;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(truncateText(ctx, s.text, erx * 1.5), ecx, ecy);
+            ctx.fillText(truncateText(ctx, caption, erx * 1.4), ecx, ecy);
           }
         } else if (s.kind === 'polygon') {
           const pts = s.points;

@@ -1,7 +1,8 @@
-import type {
-  SchemaBlock,
-  SketchBlock,
-  SketchStyle,
+import {
+  normalizeCalloutBlock,
+  type SchemaBlock,
+  type SketchBlock,
+  type SketchStyle,
 } from '../../components/schemaBlocks';
 import {
   normalizeSketchBlock,
@@ -142,7 +143,7 @@ function layoutSingleBlock(
       break;
     }
     case 'callout': {
-      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail : '';
+      const detail = normalizeCalloutBlock(rawBlock)?.detail ?? '';
       const lines = detail ? estimateWrappedLineCount(detail, w - 28, 11.5) : 0;
       h = 30 + lines * 16;
       break;

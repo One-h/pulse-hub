@@ -417,12 +417,19 @@ function drawSketchShapeItem(
     ctx.save();
     ctx.globalAlpha = textAlpha;
 
-    if (labelLayout) {
+    if (labelLayout && labelLayout.lines.length > 0) {
       ctx.font = `600 ${labelLayout.fontSize}px ${palette.fontSans}`;
       ctx.fillStyle = ink;
-      ctx.textAlign = shape.kind === 'ellipse' ? 'center' : 'left';
+      ctx.textAlign =
+        labelLayout.anchor === 'middle'
+          ? 'center'
+          : labelLayout.anchor === 'end'
+            ? 'right'
+            : 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(labelLayout.text, labelLayout.x, labelLayout.y);
+      labelLayout.lines.forEach((line, lIdx) => {
+        ctx.fillText(line, labelLayout.x, labelLayout.y + lIdx * labelLayout.lineHeight);
+      });
     }
 
     if (textLayout && textLayout.lines.length > 0) {

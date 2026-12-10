@@ -1,4 +1,4 @@
-import type { SchemaBlock } from '../components/schemaBlocks';
+import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlocks';
 import type {
   AcpSessionCardRecord,
   RenderedBox,
@@ -395,8 +395,11 @@ function findFirstMarkdownOrCallout(blocks: readonly SchemaBlock[]): string {
   for (const blk of blocks) {
     if (!blk || typeof blk !== 'object') continue;
     if (blk.type === 'callout') {
-      const text = [blk.title, blk.detail].filter((v) => typeof v === 'string' && v.trim()).join(' · ');
-      if (text) return firstMeaningfulSentence(text, 108);
+      const normalizedCallout = normalizeCalloutBlock(blk);
+      if (normalizedCallout) {
+        const text = [normalizedCallout.title, normalizedCallout.detail].filter(Boolean).join(' · ');
+        if (text) return firstMeaningfulSentence(text, 108);
+      }
     }
     if (blk.type === 'markdown' && typeof blk.content === 'string' && blk.content.trim()) {
       const sentence = firstMeaningfulSentence(blk.content, 108);

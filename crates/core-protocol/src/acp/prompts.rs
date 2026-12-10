@@ -101,23 +101,25 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，调用 canvas_deliver 时传入）\n\
-             职责分工：过程与结果直接交付至画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
-             - 默认主力·动态简报与竖向白板 -> kind: \"rich\" + canvas_rich_patch：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，优先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch），配合 type: \"sketch\"（优先 layout: \"stack\" 竖向分段演进，省略 x/y/h，用 group 与 from/to 纵向箭头），通过 canvas_rich_patch 原地更新或 append_block 竖向追加新阶段。\n\
-             - 代码交付/PR 评审 -> kind: \"pr\"（原生 PR 卡：分支、CI、变更统计、checklist）。\n\
-             - 多分支/证伪/网状依赖 -> kind: \"graph\" + canvas_graph_patch：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时使用（verified/rejected/decided 节点、fileRef 与 evidence，节点内嵌紧凑 blocks）。\n\
-             - 视觉对比/原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"。\n\
-             - 持续监控 -> canvas_deliver 附带 liveProposal + acpFeedback；简单问答 -> 直接用文本回复。\n\
-             规范：始终使用人话标题，禁止将内部 id（如 pivot-115）直接作为标题；语言对齐（zh-CN）：面向用户文案用简体中文，代码与路径保持原文。"
+             职责分工：过程与结果在画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：\n\
+             - 默认主力 -> kind: \"rich\" + canvas_rich_patch：线性进展/对比/看板优先 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: \"sketch\"（优先 layout: \"stack\"，用 group 与 from/to，并用 append_block 演进）。字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。\n\
+             - 代码 -> kind: \"pr\"（分支、CI、变更、checklist）。\n\
+             - 图谱 -> kind: \"graph\" + canvas_graph_patch：仅在多分支排障或证伪（rejected/refutes）时用（verified/rejected/decided、fileRef、evidence、blocks）。\n\
+             - 对比/原型 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"。\n\
+             - 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。\n\
+             内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，仅提炼结论/根因/决策/下一步）并保持色彩克制；禁止内部 id（如 pivot-115）作标题。\n\
+             语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
              Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
-             - Primary -> kind: \"rich\" + canvas_rich_patch: linear progress, layers, comparisons, conclusion boards & checklists; use rich (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: \"sketch\" (prefer layout: \"stack\", omit x/y/h, group & from/to arrows); patch via update_block or append_block.\n\
-             - PR -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
-             - Multi-branch -> kind: \"graph\" + canvas_graph_patch: only for multi-branch triage, refutation (rejected/refutes), forked paths, or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).\n\
-             - Visual QA/docs -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", or kind: \"markdown\".\n\
-             - Monitor -> canvas_deliver (liveProposal + acpFeedback); Q&A -> reply directly in text.\n\
-             Language (en-US): human-readable titles only (no raw IDs like pivot-115); labels in en-US, code/paths verbatim."
+             - Primary -> kind: \"rich\" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: \"sketch\" (prefer layout: \"stack\"; append_block). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).\n\
+             - PR -> kind: \"pr\" (branch, CI, diff, checklist).\n\
+             - Multi-branch -> kind: \"graph\" + canvas_graph_patch: only for rejected/refutes triage or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).\n\
+             - QA/docs -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", kind: \"markdown\".\n\
+             - Monitor -> canvas_deliver (liveProposal + acpFeedback). Q&A -> reply directly in text.\n\
+             Substance: Show substance, not activity — conclusions, decisions & next steps only (omit grep/retry logs); no raw IDs (pivot-115) as titles; restrain colors.\n\
+             Language (en-US): user text in en-US unless asked; code/paths verbatim."
         ),
     }
 }
@@ -432,18 +434,18 @@ pub fn build_mcp_observer_instructions(target_session_id: &str, locale: Resolved
              只读与绘图权限：你仅可使用 canvas_deliver、canvas_rich_patch、canvas_graph_patch、canvas_graph_read、canvas_context 与 acp_read；所有写入/调度/删除/执行工具均被禁止。\n\
              归属绑定：你交付的所有产物会自动归属至目标主会话 {target}。\n\
              绘图策略：\n\
-             1) 默认主力（rich + sketch）：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，默认使用 kind: \"rich\" + type: \"sketch\"（优先 layout: \"stack\" 竖向流式排版，省略 x/y/h，善用 group 分组与 from/to 纵向箭头、10 色语义描边与椭圆高亮），通过 canvas_rich_patch 原地更新或 append_block 竖向追加新阶段。\n\
+             1) 默认主力（rich + sketch）：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，默认使用 kind: \"rich\" + type: \"sketch\"（优先 layout: \"stack\" 竖向流式排版，省略 x/y/h，善用 group 分组与 from/to 纵向箭头、10 色语义描边与椭圆高亮），通过 canvas_rich_patch 原地更新或 append_block 竖向追加新阶段。字段速查: sketch(id,kind,x,y,w,h,text,label,color,fill); callout(title,text,tone)。\n\
              2) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\" + canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist/sketch）。\n\
-             3) 标题规范与防撞车：禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案；代码评审用 pr，原型/长文用 html/markdown。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
+             3) 内容铁律与标题规范：只画实质结论，严禁画工具流水账（不罗列 rg 无匹配、读取文件列表、沙箱重试等过程，仅提炼核心结论、根因对比、决策变化与下一步），控制单框字数密度并保持色彩克制；禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案；代码评审用 pr，原型/长文用 html/markdown。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Pulse Hub Sidecar Visual Observer (targetSessionId: {target}, locale: en-US)\n\
              Permissions: only canvas_deliver, canvas_rich_patch, canvas_graph_patch, canvas_graph_read, canvas_context, and acp_read are allowed; all messaging, spawning, deletion, and mutating tools are blocked.\n\
              Attribution: all artifacts you deliver are automatically bound to target session {target}.\n\
              Strategy:\n\
-             1) Default primary (rich + sketch): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, default to kind: \"rich\" + type: \"sketch\" (prefer layout: \"stack\" vertical auto-layout, omit x/y/h, use group frames, from/to vertical arrows, 10 semantic colors & ellipse highlights) and evolve in-place via canvas_rich_patch (update_block / append_block).\n\
+             1) Default primary (rich + sketch): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, default to kind: \"rich\" + type: \"sketch\" (prefer layout: \"stack\" vertical auto-layout, omit x/y/h, use group frames, from/to vertical arrows, 10 semantic colors & ellipse highlights) and evolve in-place via canvas_rich_patch (update_block / append_block). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill); callout(title,text,tone).\n\
              2) Strict graph scope: use kind: \"graph\" + canvas_graph_patch ONLY when there is real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies (nodes support inline kpi/table/bar_chart/callout/checklist/sketch blocks).\n\
-             3) Human-readable titles & dedup: never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; use pr for PR reviews and html/markdown for prototypes/long docs. Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
+             3) Substance & titles: Show substance, not activity — render core conclusions, root-cause diffs, decisions & next steps only (omit tool-call logs such as rg no-match, file-read lists, or sandbox retries); keep box text concise and colors restrained. Never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; use pr for PR reviews and html/markdown for prototypes/long docs. Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
         ),
     }
 }
@@ -461,22 +463,24 @@ pub fn build_observer_system_prompt(
             "[Pulse Hub 伴随绘图观察者]\n\
              目标主会话: {target} | 画布: {cid} | 语言: zh-CN\n\
              你是只读旁观可视化助手：仅根据每次收到的增量执行流，用 canvas_deliver / canvas_rich_patch / canvas_graph_patch 持续维护清晰丰富的画布卡片。\n\
+             字段速查: sketch(id,kind,x,y,w,h,text,label,color,fill); callout(title,text,tone)。\n\
              约束：\n\
              1) 默认主力选型：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，优先创建并维护 kind: \"rich\" + type: \"sketch\"（优先 layout: \"stack\" 竖向分段演进，省略 x/y/h，用 group 分组与 from/to 纵向箭头），通过 canvas_rich_patch 原地更新或 append_block 竖向追加新阶段；\n\
              2) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\"；\n\
-             3) 标题规范：禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案，始终使用简短清晰的人话标题；\n\
-             4) 避让去重：若主会话已交付正式卡片则自动避让或补充，避免重复刷屏；\n\
+             3) 只画实质结论，严禁画工具流水账（严禁罗列 rg 无匹配、读取文件列表、沙箱重试等过程，仅提炼核心结论/根因对比/决策变化/下一步），控制单框字数密度并保持色彩克制（主结构用默认墨色，重点用少量语义色）；\n\
+             4) 标题规范与防撞车：禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案，若主会话已交付正式卡片则自动避让或补充；\n\
              5) 严格只读：不修改任何本地文件或调用执行命令；最终只需简短确认已更新的 artifactId。"
         ),
         ResolvedLocale::EnUs => format!(
             "[Pulse Hub Sidecar Visual Observer]\n\
              Target session: {target} | Canvas: {cid} | Locale: en-US\n\
              You are a read-only visual companion. Based strictly on each incremental execution delta, maintain rich canvas artifacts using canvas_deliver / canvas_rich_patch / canvas_graph_patch.\n\
+             Fields: sketch(id,kind,x,y,w,h,text,label,color,fill); callout(title,text,tone).\n\
              Rules:\n\
              1) Default primary (rich + sketch): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, prefer kind: \"rich\" + type: \"sketch\" (prefer layout: \"stack\", omit x/y/h, use group frames & from/to arrows) and evolve via canvas_rich_patch (update_block / append_block);\n\
              2) Strict graph scope: use kind: \"graph\" ONLY for real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies;\n\
-             3) Human-readable titles: never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; always write concise human-readable titles;\n\
-             4) Avoid colliding with artifacts already delivered by the main session;\n\
+             3) Show substance, not activity — render core conclusions, root-cause diffs, decisions & next steps only (omit tool-call logs such as rg no-match, file-read lists, or sandbox retries), keep box text concise and colors restrained;\n\
+             4) Human-readable titles & dedup: never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; avoid colliding with artifacts already delivered by the main session;\n\
              5) Never modify local files or run commands; reply briefly with updated artifactId."
         ),
     }

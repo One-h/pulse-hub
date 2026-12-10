@@ -1,5 +1,5 @@
 import type { SchemaTone, SketchStyle } from '../../components/schemaBlocks';
-import { normalizeBarChartBlock, normalizeTone } from '../../components/schemaBlocks';
+import { normalizeBarChartBlock, normalizeCalloutBlock, normalizeTone } from '../../components/schemaBlocks';
 import { getCurrentLocale, getDictionary } from '../../i18n';
 import { clamp01, easeInOutCubic, easeOutCubic, lerp } from '../graphVideo/motion';
 import {
@@ -472,7 +472,8 @@ function renderBlockBox(
 
     case 'callout': {
       const rec = block as unknown as Record<string, unknown>;
-      const t = normalizeTone(rec.tone ?? 'accent', 'accent');
+      const normalizedCallout = normalizeCalloutBlock(rec);
+      const t = normalizedCallout?.tone ?? normalizeTone(rec.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.save();
@@ -483,8 +484,8 @@ function renderBlockBox(
       ctx.fillStyle = color;
       ctx.fillRect(x, y + 3, 3.5, h - 6);
 
-      const title = typeof rec.title === 'string' ? rec.title : '';
-      const detail = typeof rec.detail === 'string' ? rec.detail : '';
+      const title = normalizedCallout?.title ?? (typeof rec.title === 'string' ? rec.title : '');
+      const detail = normalizedCallout?.detail ?? '';
       ctx.font = `700 11.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textPrimary;
       ctx.textAlign = 'left';
