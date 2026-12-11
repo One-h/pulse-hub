@@ -17,8 +17,81 @@ async function maybeCaptureScreenshot(
     format: 'png',
     fromSurface: true,
   });
-  if (res?.data) {
+    if (res?.data) {
     fs.writeFileSync(path.join(outDir, filename), Buffer.from(res.data, 'base64'));
+  }
+}
+
+function buildDiagnosticExpression(widgetId: string): string {
+  return `(() => {
+    const card = document.querySelector('[data-widget-id="${widgetId}"]');
+    const rich = card?.querySelector('[data-testid="rich-artifact-view"]');
+    const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
+    const modalRich = modal?.querySelector('[data-testid="rich-artifact-view"]');
+    const activeRoot = modal ?? card;
+    const fadedEls = Array.from(activeRoot?.querySelectorAll('[data-block-faded="true"]') ?? []);
+    const activeEl = Array.from(activeRoot?.querySelectorAll('.schema-block-item') ?? []).find(
+      (el) => el.getAttribute('data-block-faded') !== 'true',
+    );
+    const anims = activeRoot
+      ? Array.from(activeRoot.querySelectorAll('svg *')).flatMap((el) =>
+          typeof el.getAnimations === 'function'
+            ? el.getAnimations().filter((a) => a.playState === 'running')
+            : [],
+        )
+      : [];
+    const scroller = modal?.querySelector('.rich-artifact-card-body');
+    return {
+      theme: document.documentElement.dataset.theme ?? null,
+      navigatorLanguage: navigator.language,
+      observerCards: document.querySelectorAll('[data-widget-id="${widgetId}"]').length,
+      cardTitle: card?.querySelector('.schema-card-title')?.textContent?.trim() ?? '',
+      cardHeaderTitle: card?.querySelector('.widget-bar-title')?.textContent?.trim() ?? '',
+      surface: rich?.getAttribute('data-rich-surface') ?? null,
+      fadedCount: fadedEls.length,
+      activeFound: Boolean(activeEl),
+      animsCount: anims.length,
+      modalOpen: Boolean(modal),
+      modalTitle: modal?.querySelector('.artifact-focus-title')?.textContent?.trim() ?? '',
+      modalSurface: modalRich?.getAttribute('data-rich-surface') ?? null,
+      totalSteps: modalRich?.getAttribute('data-rich-total-steps') ?? rich?.getAttribute('data-rich-total-steps') ?? null,
+      currentStep: modalRich?.getAttribute('data-rich-step') ?? rich?.getAttribute('data-rich-step') ?? null,
+      scrollerTop: scroller ? scroller.scrollTop : null,
+      richHtmlSnippet: (modalRich ?? rich)?.outerHTML?.slice(0, 420) ?? null,
+      invokeLog: Array.isArray(window.__TEST_INVOKE_LOG__) ? window.__TEST_INVOKE_LOG__.slice(-30) : [],
+    };
+  })()`;
+}
+
+async function waitForWithDiagnostics<T>(
+  page: {
+    errors: string[];
+    waitFor<R>(expression: string, timeoutMs?: number, intervalMs?: number): Promise<R>;
+    evalJson<R>(expression: string): Promise<R>;
+  },
+  label: string,
+  widgetId: string,
+  expression: string,
+  timeoutMs = 15_000,
+  intervalMs = 80,
+): Promise<T> {
+  try {
+    return await page.waitFor<T>(expression, timeoutMs, intervalMs);
+  } catch (err) {
+    let domDiag: Record<string, unknown> = {};
+    try {
+      domDiag = await page.evalJson<Record<string, unknown>>(buildDiagnosticExpression(widgetId));
+    } catch (diagErr) {
+      domDiag = {
+        diagEvalError: diagErr instanceof Error ? diagErr.message : String(diagErr),
+      };
+    }
+    const payload = {
+      ...domDiag,
+      pageErrors: page.errors,
+    };
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    throw new Error(`[observer-single-whiteboard] ${label} failed: ${baseMsg}\nDiagnostics: ${JSON.stringify(payload)}`);
   }
 }
 
@@ -240,11 +313,18 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
 
   const initialDb = {
     settings: {
+      alwaysOnTop: false,
+      clickThrough: false,
+      framelessGlass: false,
+      closeToTray: true,
       activeCanvasId: 'default',
       locale: 'zh-CN',
       themeId,
       developerMode: false,
       autoDeliverCanvasArtifacts: true,
+      defaultAcpPermissionMode: 'ask',
+      maxConcurrentAcpSessions: 4,
+      maxActiveHtmlSandboxes: 4,
     },
     canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
     viewports: { default: { x: 0, y: 0, zoom: 1 } },
@@ -302,7 +382,7 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
               liveStatus: 'static',
             },
           },
-          logicJs: 'export function onEvent() { return {}; }',
+          logicJs: 'export function onEvent(_event, state) { return state; }',
           viewJs: 'export function render() { return false; }',
           viewHtml: null,
         },
@@ -311,6 +391,9 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
           state: data.step3State,
           updatedAt: 3000,
         },
+        config: null,
+        layout: null,
+        allowAiRead: true,
       },
       {
         package: {
@@ -339,7 +422,7 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
               liveStatus: 'static',
             },
           },
-          logicJs: 'export function onEvent() { return {}; }',
+          logicJs: 'export function onEvent(_event, state) { return state; }',
           viewJs: 'export function render() { return false; }',
           viewHtml: null,
         },
@@ -351,6 +434,9 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
           },
           updatedAt: 2500,
         },
+        config: null,
+        layout: null,
+        allowAiRead: true,
       },
     ],
     acpSessions: [
@@ -400,6 +486,7 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
       } catch {}
       const db = ${JSON.stringify(initialDb)};
       window.__TEST_DB__ = db;
+      window.__TEST_INVOKE_LOG__ = [];
       window.__TEST_WS_INSTANCES__ = [];
       window.__TEST_EMIT_BUS__ = (eventObj) => {
         const data = JSON.stringify(eventObj);
@@ -429,6 +516,7 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
           return id;
         },
         invoke: async (cmd, payload) => {
+          window.__TEST_INVOKE_LOG__.push(cmd);
           switch (cmd) {
             case 'get_runtime_info':
               return {
@@ -438,6 +526,8 @@ function buildMockTauriInitScript(themeId: 'obsidian' | 'paper') {
                 mcpUrl: 'http://127.0.0.1:4820/mcp',
               };
             case 'list_secret_keys':
+            case 'list_shared_resolvers':
+            case 'get_recent_topic_events':
             case 'list_notification_rules':
             case 'list_notification_history':
             case 'list_acp_routing_history':
@@ -544,7 +634,7 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             await page.navigate(baseUrl, { waitAfterLoadMs: 250 });
 
             // Poll until theme, widgetState hydration, faded blocks, and settled 0-FPS animations are ready
-            const canvasCheck = await page.waitFor<{
+            const canvasCheck = await waitForWithDiagnostics<{
               theme: string | null;
               observerCards: number;
               cardTitle: string;
@@ -553,7 +643,11 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               activeBlockOpacity: number;
               fadedOpacity: number;
               runningAnimations: number;
-            }>(`(() => {
+            }>(
+              page,
+              'Part A initial canvas hydration',
+              fixture.widgetId,
+              `(() => {
               const observerCards = document.querySelectorAll('[data-widget-id="${fixture.widgetId}"]').length;
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
               const rich = card?.querySelector('[data-testid="rich-artifact-view"]');
@@ -589,7 +683,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 fadedOpacity: Number.parseFloat(getComputedStyle(fadedEls[0]).opacity),
                 runningAnimations: anims.length,
               };
-            })()`, 15_000, 80);
+            })()`,
+              15_000,
+              80,
+            );
 
             expect(canvasCheck.theme).toBe('obsidian');
             expect(canvasCheck.observerCards).toBe(1);
@@ -607,14 +704,18 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               return true;
             })()`);
 
-            const focusOpen = await page.waitFor<{
+            const focusOpen = await waitForWithDiagnostics<{
               modalOpen: boolean;
               modalTitle: string;
               schemaTitle: string;
               fadedCount: number;
               totalSteps: string | null;
               runningAnimations: number;
-            }>(`(() => {
+            }>(
+              page,
+              'Part A focus modal open',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               if (!modal) return null;
               const rich = modal.querySelector('[data-testid="rich-artifact-view"]');
@@ -636,7 +737,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 totalSteps,
                 runningAnimations: anims.length,
               };
-            })()`, 12_000, 80);
+            })()`,
+              12_000,
+              80,
+            );
 
             expect(focusOpen.modalOpen).toBe(true);
             expect(focusOpen.modalTitle).toBe('Round 3：压测闭环与终态验收');
@@ -698,7 +802,7 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               return top;
             })()`);
 
-            const scrollStability = await page.waitFor<{
+            const scrollStability = await waitForWithDiagnostics<{
               afterTop: number;
               modalTitleAfter: string;
               schemaTitleAfter: string;
@@ -706,7 +810,11 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               fadedCountAfter: number;
               hasRound4: boolean;
               runningAnimationsAfter: number;
-            }>(`(() => {
+            }>(
+              page,
+              'Part A Round 4 live patch scroll stability',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               const scroller = modal?.querySelector('.rich-artifact-card-body');
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
@@ -741,7 +849,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 hasRound4,
                 runningAnimationsAfter: anims.length,
               };
-            })()`, 12_000, 80);
+            })()`,
+              12_000,
+              80,
+            );
 
             expect(beforeTop).toBeGreaterThan(20);
             expect(Math.abs(scrollStability.afterTop - beforeTop)).toBeLessThanOrEqual(2);
@@ -766,25 +877,43 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             };
 
             await setReplayStep(1);
-            const step1Check = await page.waitFor<{ title: string; faded: number }>(`(() => {
+            const step1Check = await waitForWithDiagnostics<{ title: string; faded: number }>(
+              page,
+              'Part A replay Step 1',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
               const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
               if (title !== 'Round 1：请求超时根因定位' || faded !== 0) return null;
               return { title, faded };
-            })()`, 10_000, 60);
+            })()`,
+              10_000,
+              60,
+            );
 
             await setReplayStep(2);
-            const step2Check = await page.waitFor<{ title: string; faded: number }>(`(() => {
+            const step2Check = await waitForWithDiagnostics<{ title: string; faded: number }>(
+              page,
+              'Part A replay Step 2',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
               const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
               if (title !== 'Round 2：连接池复用与并发修复' || faded !== 2) return null;
               return { title, faded };
-            })()`, 10_000, 60);
+            })()`,
+              10_000,
+              60,
+            );
 
             await setReplayStep(4);
-            const step4Check = await page.waitFor<{ title: string; finalAnimations: number }>(`(() => {
+            const step4Check = await waitForWithDiagnostics<{ title: string; finalAnimations: number }>(
+              page,
+              'Part A replay Step 4',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
               const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
@@ -799,7 +928,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 return null;
               }
               return { title, finalAnimations: anims.length };
-            })()`, 12_000, 80);
+            })()`,
+              12_000,
+              80,
+            );
 
             expect(step1Check.title).toBe('Round 1：请求超时根因定位');
             expect(step1Check.faded).toBe(0);
@@ -820,7 +952,11 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             });
             await page.navigate(baseUrl, { waitAfterLoadMs: 250 });
 
-            await page.waitFor<boolean>(`(() => {
+            await waitForWithDiagnostics<boolean>(
+              page,
+              'Part B paper initial canvas hydration',
+              fixture.widgetId,
+              `(() => {
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
               const rich = card?.querySelector('[data-testid="rich-artifact-view"]');
               return (
@@ -828,7 +964,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 rich?.getAttribute('data-rich-surface') === 'whiteboard' &&
                 Boolean(card?.querySelector('[data-testid="artifact-focus-btn"]'))
               );
-            })()`, 15_000, 80);
+            })()`,
+              15_000,
+              80,
+            );
 
             await page.evalJson(`(() => {
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
@@ -836,7 +975,7 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               return true;
             })()`);
 
-            const paperFocus = await page.waitFor<{
+            const paperFocus = await waitForWithDiagnostics<{
               theme: string | null;
               modalOpen: boolean;
               boardBg: string;
@@ -845,7 +984,11 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               fadedOpacity: number;
               activeBlockOpacity: number;
               runningAnimations: number;
-            }>(`(() => {
+            }>(
+              page,
+              'Part B paper focus modal open',
+              fixture.widgetId,
+              `(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               if (!modal) return null;
               const schemaCard = modal.querySelector('.schema-card');
@@ -880,7 +1023,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                 activeBlockOpacity: Number.parseFloat(getComputedStyle(activeEl).opacity),
                 runningAnimations: anims.length,
               };
-            })()`, 15_000, 80);
+            })()`,
+              15_000,
+              80,
+            );
 
             expect(paperFocus.theme).toBe('paper');
             expect(paperFocus.modalOpen).toBe(true);
