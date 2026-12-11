@@ -13,7 +13,7 @@ use core_bus::{
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Notify};
@@ -26,6 +26,18 @@ use widget_pkg::{
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
 const OBSERVER_PROMPT_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_OBSERVER_SKETCH_SHAPE_IDS: usize = 6;
+
+pub const MAX_OBSERVER_DELTA_CHARS: usize = 24_000;
+pub const OBSERVER_ROTATION_CHAR_THRESHOLD: usize = 180_000;
+const MAX_FINAL_ANSWER_CHARS: usize = 20_000;
+const MAX_INTERMEDIATE_ASSISTANT_CHARS: usize = 4_000;
+const MAX_USER_CHARS: usize = 800;
+const MAX_THOUGHT_CHARS: usize = 900;
+const MAX_TOOL_OUTPUT_CHARS: usize = 1_600;
+const MAX_TOOL_INPUT_CHARS: usize = 300;
+const MAX_ERROR_CHARS: usize = 1_600;
+const MAX_PERMISSION_CHARS: usize = 300;
+const OMITTED_ACTIVITY_MARKER: &str = "… earlier activity left out …";
 
 fn collect_sketch_summary_tags_recursive(
     blocks: &[Value],
@@ -183,6 +195,7 @@ pub fn build_existing_artifacts_summary_for_session(
 
 struct ActiveObserverClient {
     client: Arc<AcpSessionClient>,
+    host_key: AcpHostKey,
     engine: String,
     model: Option<String>,
     thought_level: Option<String>,
@@ -215,6 +228,7 @@ struct MainSessionObserverState {
     last_observed_seq: u64,
     last_observed_tail_sig: Option<TailSignature>,
     turn_generation: u64,
+    turn_base_seq: u64,
     turn_active: bool,
     turn_started_at: Option<Instant>,
     turn_tool_call_ids: HashSet<String>,
@@ -227,6 +241,9 @@ struct MainSessionObserverState {
     last_refresh_at: Option<Instant>,
     terminal_flushed_this_turn: bool,
     terminal_sleep_dispatched: bool,
+    cumulative_prompt_chars: usize,
+    rotation_count: u32,
+    pending_rotation: bool,
     observer_status: String,
     last_error: Option<String>,
     resolved_engine: Option<String>,
@@ -244,6 +261,7 @@ impl MainSessionObserverState {
             last_observed_seq: 0,
             last_observed_tail_sig: None,
             turn_generation: 0,
+            turn_base_seq: 0,
             turn_active: false,
             turn_started_at: None,
             turn_tool_call_ids: HashSet::new(),
@@ -256,6 +274,9 @@ impl MainSessionObserverState {
             last_refresh_at: None,
             terminal_flushed_this_turn: false,
             terminal_sleep_dispatched: false,
+            cumulative_prompt_chars: 0,
+            rotation_count: 0,
+            pending_rotation: false,
             observer_status: "idle".to_string(),
             last_error: None,
             resolved_engine: None,
@@ -269,6 +290,7 @@ impl MainSessionObserverState {
 
     fn reset_turn(&mut self, base_seq: u64) {
         self.turn_generation = self.turn_generation.wrapping_add(1);
+        self.turn_base_seq = base_seq;
         self.turn_active = true;
         self.turn_started_at = Some(Instant::now());
         self.turn_tool_call_ids.clear();
@@ -300,12 +322,28 @@ pub struct AcpObserverSessionStatusSnapshot {
     pub engine: Option<String>,
     pub model: Option<String>,
     pub last_error: Option<String>,
+    pub cumulative_prompt_chars: usize,
+    pub estimated_tokens: usize,
+    pub rotation_count: u32,
+    pub pending_rotation: bool,
 }
 
 #[derive(Default)]
 pub(super) struct SidecarObserverManager {
     states: StdMutex<HashMap<String, MainSessionObserverState>>,
     shutdown: AtomicBool,
+    rotation_char_threshold_override: AtomicUsize,
+}
+
+impl SidecarObserverManager {
+    fn rotation_char_threshold(&self) -> usize {
+        let custom = self.rotation_char_threshold_override.load(Ordering::SeqCst);
+        if custom > 0 {
+            custom
+        } else {
+            OBSERVER_ROTATION_CHAR_THRESHOLD
+        }
+    }
 }
 
 fn truncate_chars(raw: &str, max_chars: usize) -> String {
@@ -320,12 +358,220 @@ fn truncate_chars(raw: &str, max_chars: usize) -> String {
     format!("{prefix}…")
 }
 
-fn format_redacted_entry_for_observer(
-    entry: &AcpTimelineEntry,
+fn slice_head_tail_bytes(
+    text: &str,
+    total_chars: usize,
+    head_chars: usize,
+    tail_chars: usize,
+) -> (&str, &str) {
+    let head_end = if head_chars == 0 {
+        0
+    } else {
+        text.char_indices()
+            .nth(head_chars)
+            .map(|(idx, _)| idx)
+            .unwrap_or(text.len())
+    };
+    let tail_start = if tail_chars == 0 {
+        text.len()
+    } else {
+        let skip = total_chars.saturating_sub(tail_chars);
+        text.char_indices()
+            .nth(skip)
+            .map(|(idx, _)| idx)
+            .unwrap_or(text.len())
+    };
+    (&text[..head_end], &text[tail_start..])
+}
+
+/// Shorten `text` to fit within `max_chars` while preserving original newline structure
+/// and keeping the first ~35% plus an omission marker (with exact omitted char count)
+/// plus the last ~65% so trailing errors, test summaries, and conclusions are retained.
+pub fn shorten_head_tail(text: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let total_chars = text.chars().count();
+    if total_chars <= max_chars {
+        return text.to_string();
+    }
+    let max_digits = total_chars.to_string().len();
+    // Marker template: "\n… (<digits> chars omitted) …\n" (22 fixed chars + digits).
+    let marker_reserve = 22 + max_digits;
+    if max_chars <= 36 || max_chars <= marker_reserve + 4 {
+        let avail = max_chars.saturating_sub(1);
+        let head_chars = (avail * 35) / 100;
+        let tail_chars = avail.saturating_sub(head_chars);
+        let (head, tail) = slice_head_tail_bytes(text, total_chars, head_chars, tail_chars);
+        return format!("{head}…{tail}");
+    }
+
+    let content_budget = max_chars - marker_reserve;
+    let head_chars = ((content_budget * 35) + 50) / 100;
+    let head_chars = head_chars.clamp(1, content_budget.saturating_sub(1));
+    let tail_chars = content_budget - head_chars;
+    let omitted = total_chars.saturating_sub(head_chars + tail_chars);
+    let (head, tail) = slice_head_tail_bytes(text, total_chars, head_chars, tail_chars);
+    format!("{head}\n… ({omitted} chars omitted) …\n{tail}")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ObserverNoteTier {
+    MustKeep,
+    Story,
+    Activity,
+}
+
+struct FormattedObserverItem {
+    text: String,
+    char_len: usize,
+    tier: ObserverNoteTier,
+    is_final_answer: bool,
+}
+
+impl FormattedObserverItem {
+    fn new(text: String, tier: ObserverNoteTier, is_final_answer: bool) -> Self {
+        let char_len = text.chars().count();
+        Self {
+            text,
+            char_len,
+            tier,
+            is_final_answer,
+        }
+    }
+}
+
+fn is_silent_write_tool(title: &str, tool_kind: Option<&str>) -> bool {
+    let title_lower = title.trim().to_ascii_lowercase();
+    let kind_lower = tool_kind.unwrap_or_default().trim().to_ascii_lowercase();
+    let looks_like_exec = matches!(
+        kind_lower.as_str(),
+        "execute" | "bash" | "shell" | "terminal"
+    ) || ["bash", "shell", "exec", "terminal", "run_command"]
+        .iter()
+        .any(|kw| title_lower.contains(kw));
+    if looks_like_exec {
+        return false;
+    }
+
+    let primary_token = title_lower
+        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '[' | ','))
+        .next()
+        .unwrap_or_default();
+    let base_name = primary_token
+        .rsplit(['/', '.'])
+        .next()
+        .unwrap_or(primary_token);
+
+    if matches!(
+        base_name,
+        "write_file"
+            | "edit_file"
+            | "edit"
+            | "write"
+            | "todowrite"
+            | "todo_write"
+            | "multiedit"
+            | "multi_edit"
+            | "notebookedit"
+            | "notebook_edit"
+            | "write_to_file"
+            | "replace_file_content"
+            | "multi_replace_file_content"
+            | "apply_patch"
+            | "create_file"
+            | "save_file"
+    ) {
+        return true;
+    }
+
+    if [
+        "write_file",
+        "edit_file",
+        "todowrite",
+        "write_to_file",
+        "replace_file_content",
+        "apply_patch",
+    ]
+    .iter()
+    .any(|name| title_lower.contains(name))
+    {
+        return true;
+    }
+
+    matches!(kind_lower.as_str(), "edit" | "write")
+}
+
+fn is_tool_completed_success(status: &str) -> bool {
+    matches!(
+        status.trim().to_ascii_lowercase().as_str(),
+        "completed" | "done" | "success" | "succeeded" | "ok"
+    )
+}
+
+fn is_visual_artifact_tool(title: &str, locations: &[String]) -> bool {
+    let lower = title.trim().to_ascii_lowercase();
+    if ["canvas_deliver", "canvas_rich_patch", "canvas_graph_patch"]
+        .iter()
+        .any(|name| lower.contains(name))
+    {
+        return true;
+    }
+    locations.iter().any(|loc| {
+        let p = loc.trim().to_ascii_lowercase();
+        [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".html"]
+            .iter()
+            .any(|ext| p.ends_with(ext))
+    })
+}
+
+fn format_sanitized_json_value(val: &Value, secret_plaintexts: &[String]) -> String {
+    let empty_schema = json!({});
+    let sanitized = sanitize_context_value(&empty_schema, val, secret_plaintexts);
+    match sanitized {
+        Value::Null => String::new(),
+        Value::String(s) => s.trim().to_string(),
+        Value::Object(ref map) if map.is_empty() => String::new(),
+        other => serde_json::to_string(&other).unwrap_or_default(),
+    }
+}
+
+fn extract_silent_tool_target(
+    raw_input: Option<&Value>,
+    locations: &[String],
     secret_plaintexts: &[String],
 ) -> Option<String> {
-    let redact = |s: &str| redact_sensitive_string(s, secret_plaintexts);
     let empty_schema = json!({});
+    if let Some(Value::Object(map)) = raw_input {
+        for key in ["path", "file_path", "filePath", "target_file", "targetFile"] {
+            if let Some(Value::String(s)) = map.get(key) {
+                let sanitized = sanitize_context_value(
+                    &empty_schema,
+                    &Value::String(s.clone()),
+                    secret_plaintexts,
+                );
+                if let Value::String(clean) = sanitized {
+                    let trimmed = clean.trim();
+                    if !trimmed.is_empty() {
+                        return Some(shorten_head_tail(trimmed, 160));
+                    }
+                }
+            }
+        }
+    }
+    locations
+        .first()
+        .map(|s| redact_sensitive_string(s.trim(), secret_plaintexts))
+        .filter(|s| !s.is_empty())
+        .map(|s| shorten_head_tail(&s, 160))
+}
+
+fn format_observer_entry_item(
+    entry: &AcpTimelineEntry,
+    is_final_answer: bool,
+    secret_plaintexts: &[String],
+) -> Option<FormattedObserverItem> {
+    let redact = |s: &str| redact_sensitive_string(s, secret_plaintexts);
     match entry.kind {
         AcpTimelineMessageKind::User => {
             let clean = entry
@@ -337,21 +583,33 @@ fn format_redacted_entry_for_observer(
             if trimmed.is_empty() {
                 return None;
             }
-            Some(format!(
-                "[seq={} User] {}",
-                entry.seq,
-                truncate_chars(&redact(trimmed), 240)
+            let body = shorten_head_tail(&redact(trimmed), MAX_USER_CHARS);
+            let text = if body.contains('\n') {
+                format!("[seq={} User]\n{body}", entry.seq)
+            } else {
+                format!("[seq={} User] {body}", entry.seq)
+            };
+            Some(FormattedObserverItem::new(
+                text,
+                ObserverNoteTier::Story,
+                false,
             ))
         }
         AcpTimelineMessageKind::Thought => {
-            let text = entry.text.as_deref()?.trim();
-            if text.is_empty() {
+            let raw = entry.text.as_deref()?.trim();
+            if raw.is_empty() {
                 return None;
             }
-            Some(format!(
-                "[seq={} Thought] {}",
-                entry.seq,
-                truncate_chars(&redact(text), 360)
+            let body = shorten_head_tail(&redact(raw), MAX_THOUGHT_CHARS);
+            let text = if body.contains('\n') {
+                format!("[seq={} Thought]\n{body}", entry.seq)
+            } else {
+                format!("[seq={} Thought] {body}", entry.seq)
+            };
+            Some(FormattedObserverItem::new(
+                text,
+                ObserverNoteTier::Activity,
+                false,
             ))
         }
         AcpTimelineMessageKind::Tool => {
@@ -361,38 +619,89 @@ fn format_redacted_entry_for_observer(
                 .map(redact)
                 .unwrap_or_else(|| "tool".to_string());
             let status = entry.status.as_deref().unwrap_or("running");
+            let silent_success = is_silent_write_tool(&title, entry.tool_kind.as_deref())
+                && is_tool_completed_success(status);
+            let tier = if is_visual_artifact_tool(&title, &entry.locations) {
+                ObserverNoteTier::Story
+            } else {
+                ObserverNoteTier::Activity
+            };
+
             let mut line = format!("[seq={} Tool: {} ({})]", entry.seq, title, status);
+            if silent_success {
+                if let Some(target) = extract_silent_tool_target(
+                    entry.raw_input.as_ref(),
+                    &entry.locations,
+                    secret_plaintexts,
+                ) {
+                    line.push_str(&format!(" target={target}"));
+                }
+                return Some(FormattedObserverItem::new(line, tier, false));
+            }
+
             if let Some(ref input) = entry.raw_input {
-                let sanitized = sanitize_context_value(&empty_schema, input, secret_plaintexts);
-                let input_str = serde_json::to_string(&sanitized).unwrap_or_default();
-                if !input_str.is_empty() && input_str != "{}" && input_str != "null" {
-                    line.push_str(&format!(" input={}", truncate_chars(&input_str, 160)));
+                let input_str = format_sanitized_json_value(input, secret_plaintexts);
+                if !input_str.is_empty() {
+                    let compact_input = shorten_head_tail(&input_str, MAX_TOOL_INPUT_CHARS);
+                    line.push_str(&format!(" input={compact_input}"));
                 }
             }
             if let Some(ref output) = entry.raw_output {
-                let sanitized = sanitize_context_value(&empty_schema, output, secret_plaintexts);
-                let out_str = serde_json::to_string(&sanitized).unwrap_or_default();
-                if !out_str.is_empty() && out_str != "{}" && out_str != "null" {
-                    line.push_str(&format!(" output={}", truncate_chars(&out_str, 260)));
+                let out_str = format_sanitized_json_value(output, secret_plaintexts);
+                if !out_str.is_empty() {
+                    let trimmed_out = shorten_head_tail(&out_str, MAX_TOOL_OUTPUT_CHARS);
+                    if trimmed_out.contains('\n') {
+                        line.push_str(&format!("\noutput=\n{trimmed_out}"));
+                    } else {
+                        line.push_str(&format!(" output={trimmed_out}"));
+                    }
                 }
             } else if let Some(ref detail) = entry.detail {
                 let clean = detail.trim();
                 if !clean.is_empty() {
-                    line.push_str(&format!(" detail={}", truncate_chars(&redact(clean), 220)));
+                    let trimmed_detail = shorten_head_tail(&redact(clean), MAX_TOOL_OUTPUT_CHARS);
+                    if trimmed_detail.contains('\n') {
+                        line.push_str(&format!("\ndetail=\n{trimmed_detail}"));
+                    } else {
+                        line.push_str(&format!(" detail={trimmed_detail}"));
+                    }
+                }
+            } else if let Some(ref err_sum) = entry.error_summary {
+                let clean = err_sum.trim();
+                if !clean.is_empty() {
+                    let trimmed_err = shorten_head_tail(&redact(clean), MAX_TOOL_OUTPUT_CHARS);
+                    line.push_str(&format!(" error={trimmed_err}"));
                 }
             }
-            Some(line)
+            Some(FormattedObserverItem::new(line, tier, false))
         }
         AcpTimelineMessageKind::Assistant => {
-            let text = entry.text.as_deref()?.trim();
-            if text.is_empty() {
+            let raw = entry.text.as_deref()?.trim();
+            if raw.is_empty() {
                 return None;
             }
-            Some(format!(
-                "[seq={} Assistant] {}",
-                entry.seq,
-                truncate_chars(&redact(text), 360)
-            ))
+            let redacted = redact(raw);
+            if is_final_answer {
+                let body = shorten_head_tail(&redacted, MAX_FINAL_ANSWER_CHARS);
+                let text = format!("[seq={} Assistant] [FINAL ANSWER]\n{body}", entry.seq);
+                Some(FormattedObserverItem::new(
+                    text,
+                    ObserverNoteTier::MustKeep,
+                    true,
+                ))
+            } else {
+                let body = shorten_head_tail(&redacted, MAX_INTERMEDIATE_ASSISTANT_CHARS);
+                let text = if body.contains('\n') {
+                    format!("[seq={} Assistant]\n{body}", entry.seq)
+                } else {
+                    format!("[seq={} Assistant] {body}", entry.seq)
+                };
+                Some(FormattedObserverItem::new(
+                    text,
+                    ObserverNoteTier::Story,
+                    false,
+                ))
+            }
         }
         AcpTimelineMessageKind::Permission => {
             let title = entry
@@ -401,9 +710,14 @@ fn format_redacted_entry_for_observer(
                 .map(redact)
                 .unwrap_or_else(|| "permission".to_string());
             let status = entry.status.as_deref().unwrap_or("pending");
-            Some(format!(
-                "[seq={} Permission: {} ({})]",
-                entry.seq, title, status
+            let text = shorten_head_tail(
+                &format!("[seq={} Permission: {} ({})]", entry.seq, title, status),
+                MAX_PERMISSION_CHARS,
+            );
+            Some(FormattedObserverItem::new(
+                text,
+                ObserverNoteTier::Activity,
+                false,
             ))
         }
         AcpTimelineMessageKind::Error => {
@@ -413,13 +727,174 @@ fn format_redacted_entry_for_observer(
                 .or(entry.detail.as_deref())
                 .or(entry.text.as_deref())
                 .unwrap_or("error");
-            Some(format!(
-                "[seq={} Error] {}",
-                entry.seq,
-                truncate_chars(&redact(msg), 240)
+            let body = shorten_head_tail(&redact(msg.trim()), MAX_ERROR_CHARS);
+            let text = if body.contains('\n') {
+                format!("[seq={} Error]\n{body}", entry.seq)
+            } else {
+                format!("[seq={} Error] {body}", entry.seq)
+            };
+            Some(FormattedObserverItem::new(
+                text,
+                ObserverNoteTier::MustKeep,
+                false,
             ))
         }
     }
+}
+
+fn rendered_char_count(items: &[FormattedObserverItem], keep: &[bool]) -> usize {
+    let marker_len = OMITTED_ACTIVITY_MARKER.chars().count();
+    let mut parts_count = 0usize;
+    let mut total_chars = 0usize;
+    let mut in_omitted_gap = false;
+
+    for (item, &is_kept) in items.iter().zip(keep.iter()) {
+        if is_kept {
+            if in_omitted_gap {
+                parts_count += 1;
+                total_chars += marker_len;
+                in_omitted_gap = false;
+            }
+            parts_count += 1;
+            total_chars += item.char_len;
+        } else {
+            in_omitted_gap = true;
+        }
+    }
+    if in_omitted_gap {
+        parts_count += 1;
+        total_chars += marker_len;
+    }
+    if parts_count <= 1 {
+        total_chars
+    } else {
+        total_chars + (parts_count - 1) * 2
+    }
+}
+
+fn render_kept_items(items: &[FormattedObserverItem], keep: &[bool]) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    let mut in_omitted_gap = false;
+    for (item, &is_kept) in items.iter().zip(keep.iter()) {
+        if is_kept {
+            if in_omitted_gap {
+                parts.push(OMITTED_ACTIVITY_MARKER);
+                in_omitted_gap = false;
+            }
+            parts.push(item.text.as_str());
+        } else {
+            in_omitted_gap = true;
+        }
+    }
+    if in_omitted_gap {
+        parts.push(OMITTED_ACTIVITY_MARKER);
+    }
+    parts.join("\n\n")
+}
+
+/// Format and redact a batch of timeline entries for the sidecar visual observer,
+/// enforcing `MAX_OBSERVER_DELTA_CHARS` (24,000) via 3-tier priority budgeting.
+pub fn format_observer_delta_entries(
+    entries: &[AcpTimelineEntry],
+    is_terminal: bool,
+    secret_plaintexts: &[String],
+) -> String {
+    format_observer_delta_entries_with_budget(
+        entries,
+        is_terminal,
+        secret_plaintexts,
+        MAX_OBSERVER_DELTA_CHARS,
+    )
+}
+
+/// Format and redact a batch of timeline entries for the sidecar visual observer with an
+/// explicit total character budget `max_chars`.
+pub fn format_observer_delta_entries_with_budget(
+    entries: &[AcpTimelineEntry],
+    is_terminal: bool,
+    secret_plaintexts: &[String],
+    max_chars: usize,
+) -> String {
+    let final_assistant_idx = if is_terminal {
+        entries.iter().rposition(|entry| {
+            entry.kind == AcpTimelineMessageKind::Assistant
+                && entry.text.as_deref().is_some_and(|t| !t.trim().is_empty())
+        })
+    } else {
+        None
+    };
+
+    let items: Vec<FormattedObserverItem> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, entry)| {
+            format_observer_entry_item(entry, Some(idx) == final_assistant_idx, secret_plaintexts)
+        })
+        .collect();
+
+    if items.is_empty() || max_chars == 0 {
+        return String::new();
+    }
+
+    let all_keep = vec![true; items.len()];
+    if rendered_char_count(&items, &all_keep) <= max_chars {
+        return render_kept_items(&items, &all_keep);
+    }
+
+    let mut keep = vec![false; items.len()];
+
+    // Tier 1 (100% must-keep): FINAL ANSWER first, then Error entries (newest to oldest).
+    for (idx, item) in items.iter().enumerate() {
+        if item.is_final_answer {
+            keep[idx] = true;
+        }
+    }
+    for idx in (0..items.len()).rev() {
+        if items[idx].tier == ObserverNoteTier::MustKeep && !items[idx].is_final_answer {
+            keep[idx] = true;
+            if rendered_char_count(&items, &keep) > max_chars {
+                keep[idx] = false;
+            }
+        }
+    }
+
+    let tier1_used = rendered_char_count(&items, &keep);
+    let remaining = max_chars.saturating_sub(tier1_used);
+    let tier2_priority_cap = tier1_used.saturating_add(remaining / 2).min(max_chars);
+
+    // Tier 2 (priority half of remaining budget): User prompts, intermediate Assistant replies, visual hints.
+    for idx in (0..items.len()).rev() {
+        if items[idx].tier == ObserverNoteTier::Story {
+            keep[idx] = true;
+            let len = rendered_char_count(&items, &keep);
+            if len > tier2_priority_cap || len > max_chars {
+                keep[idx] = false;
+            }
+        }
+    }
+
+    // Tier 3 (remaining budget for newest activity): keep contiguous tail of Thought / Tool / Permission.
+    for idx in (0..items.len()).rev() {
+        if items[idx].tier == ObserverNoteTier::Activity {
+            keep[idx] = true;
+            if rendered_char_count(&items, &keep) > max_chars {
+                keep[idx] = false;
+                break;
+            }
+        }
+    }
+
+    // Reclaim any unused leftover capacity for older Tier 2 story entries if Tier 3 used less than its half.
+    for idx in (0..items.len()).rev() {
+        if items[idx].tier == ObserverNoteTier::Story && !keep[idx] {
+            keep[idx] = true;
+            if rendered_char_count(&items, &keep) > max_chars {
+                keep[idx] = false;
+            }
+        }
+    }
+
+    render_kept_items(&items, &keep)
 }
 
 fn should_skip_session(session_id: &str) -> bool {
@@ -626,7 +1101,19 @@ impl AcpSessionPool {
             engine: st.resolved_engine.clone(),
             model: st.resolved_model.clone(),
             last_error: st.last_error.clone(),
+            cumulative_prompt_chars: st.cumulative_prompt_chars,
+            estimated_tokens: st.cumulative_prompt_chars.div_ceil(4),
+            rotation_count: st.rotation_count,
+            pending_rotation: st.pending_rotation,
         })
+    }
+
+    /// Override the cumulative observer prompt character rotation threshold (used in integration tests).
+    #[doc(hidden)]
+    pub fn set_observer_rotation_char_threshold_for_test(&self, max_chars: usize) {
+        self.observer_manager
+            .rotation_char_threshold_override
+            .store(max_chars, Ordering::SeqCst);
     }
 
     /// Notify the sidecar observer that a main ACP turn has started.
@@ -653,23 +1140,52 @@ impl AcpSessionPool {
             })
             .unwrap_or(0);
 
-        let should_spawn_timer = {
+        let rotation_threshold = self.observer_manager.rotation_char_threshold();
+        let (should_spawn_timer, rotated_cleanup) = {
             let Ok(mut guard) = self.observer_manager.states.lock() else {
                 return;
             };
             let st = guard
                 .entry(main_session_id.to_string())
                 .or_insert_with(|| MainSessionObserverState::new(main_session_id));
+
+            let mut rotated_cleanup = None;
+            if st.pending_rotation || st.cumulative_prompt_chars >= rotation_threshold {
+                st.rotation_count = st.rotation_count.saturating_add(1);
+                st.observer_session_id = format!(
+                    "{ACP_OBSERVER_SESSION_PREFIX}{main_session_id}-r{}",
+                    st.rotation_count
+                );
+                st.cumulative_prompt_chars = 0;
+                st.pending_rotation = false;
+                if let Some(active) = st.active_client.take() {
+                    rotated_cleanup =
+                        Some((st.dispatch_lock.clone(), active.client, active.host_key));
+                }
+            }
+
             st.reset_turn(base_seq);
             st.last_error = None;
             st.timer_wake.notify_waiters();
-            if !st.timer_running {
+            let spawn_timer = if !st.timer_running {
                 st.timer_running = true;
                 true
             } else {
                 false
-            }
+            };
+            (spawn_timer, rotated_cleanup)
         };
+
+        if let Some((dispatch_lock, old_client, old_host_key)) = rotated_cleanup {
+            let pool = self.clone();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _serial = dispatch_lock.lock().await;
+                    old_client.detach().await;
+                    let _ = pool.host_pool.shutdown_if_idle(&old_host_key).await;
+                });
+            }
+        }
 
         if should_spawn_timer {
             self.spawn_observer_turn_timer(main_session_id.to_string());
@@ -979,11 +1495,12 @@ impl AcpSessionPool {
             guard.remove(main_session_id).and_then(|mut st| {
                 st.turn_active = false;
                 st.timer_wake.notify_waiters();
-                st.active_client.take().map(|c| c.client)
+                st.active_client.take().map(|c| (c.client, c.host_key))
             })
         };
-        if let Some(client) = client_opt {
+        if let Some((client, host_key)) = client_opt {
             client.detach().await;
+            let _ = self.host_pool.shutdown_if_idle(&host_key).await;
         }
     }
 
@@ -1114,12 +1631,21 @@ impl AcpSessionPool {
                 }
                 return;
             };
-            st.observer_status = if paused { "paused" } else { "idle" }.to_string();
-            let client = st.active_client.take().map(|c| c.client);
+            let keep_observing_status = !paused && st.turn_active && st.activated_this_turn;
+            st.observer_status = if paused {
+                "paused"
+            } else if keep_observing_status {
+                "observing"
+            } else {
+                "idle"
+            }
+            .to_string();
+            let client = st.active_client.take().map(|c| (c.client, c.host_key));
             (client, main_engine, st.last_observed_seq)
         };
-        if let Some(client) = client_opt {
+        if let Some((client, host_key)) = client_opt {
             client.detach().await;
+            let _ = self.host_pool.shutdown_if_idle(&host_key).await;
         }
         self.emit_observer_status_event(
             main_session_id,
@@ -1176,7 +1702,7 @@ impl AcpSessionPool {
             return;
         }
 
-        let (observer_session_id, prev_seq, prev_tail_sig) = {
+        let (observer_session_id, prev_seq, prev_tail_sig, turn_base_seq, rotation_gen) = {
             let Ok(guard) = self.observer_manager.states.lock() else {
                 return;
             };
@@ -1187,6 +1713,8 @@ impl AcpSessionPool {
                 st.observer_session_id.clone(),
                 st.last_observed_seq,
                 st.last_observed_tail_sig.clone(),
+                st.turn_base_seq,
+                st.rotation_count,
             )
         };
 
@@ -1196,7 +1724,7 @@ impl AcpSessionPool {
             .get_live_timeline_since(main_session_id, prev_seq)
             .unwrap_or_default();
 
-        let delta_entries: Vec<AcpTimelineEntry> = raw_entries
+        let mut delta_entries: Vec<AcpTimelineEntry> = raw_entries
             .into_iter()
             .filter(|entry| {
                 if entry.seq > prev_seq {
@@ -1226,19 +1754,38 @@ impl AcpSessionPool {
             .map(TailSignature::from_entry)
             .or(prev_tail_sig);
 
-        let secret_plaintexts = self.bus.collect_all_secret_plaintexts();
-        let mut formatted_lines = Vec::new();
-        for entry in &delta_entries {
-            if let Some(line) = format_redacted_entry_for_observer(entry, &secret_plaintexts) {
-                formatted_lines.push(line);
+        // On terminal wrap-up, ensure the turn's final non-empty Assistant reply is present so
+        // earlier running refreshes cannot cause [FINAL ANSWER] to be omitted.
+        if is_terminal
+            && !delta_entries.iter().any(|entry| {
+                entry.kind == AcpTimelineMessageKind::Assistant
+                    && entry.text.as_deref().is_some_and(|t| !t.trim().is_empty())
+            })
+        {
+            if let Ok(turn_entries) = self
+                .bus
+                .acp_state()
+                .get_live_timeline_since(main_session_id, turn_base_seq)
+            {
+                if let Some(final_assistant) = turn_entries.into_iter().rev().find(|entry| {
+                    entry.seq > turn_base_seq
+                        && entry.kind == AcpTimelineMessageKind::Assistant
+                        && entry.text.as_deref().is_some_and(|t| !t.trim().is_empty())
+                }) {
+                    delta_entries.push(final_assistant);
+                }
             }
         }
-        if formatted_lines.is_empty() {
+
+        let secret_plaintexts = self.bus.collect_all_secret_plaintexts();
+        let mut formatted_delta =
+            format_observer_delta_entries(&delta_entries, is_terminal, &secret_plaintexts);
+        if formatted_delta.is_empty() {
             if is_terminal {
-                formatted_lines.push(format!(
+                formatted_delta = format!(
                     "[status={}]",
                     terminal_status.unwrap_or(AcpSessionStatus::Done).as_str()
-                ));
+                );
             } else {
                 if let Ok(mut guard) = self.observer_manager.states.lock() {
                     if let Some(st) = guard.get_mut(main_session_id) {
@@ -1274,7 +1821,7 @@ impl AcpSessionPool {
             prev_seq,
             new_max_seq,
             &existing_artifacts_summary,
-            &formatted_lines.join("\n"),
+            &formatted_delta,
             update_index,
             obs_cfg.max_updates_per_turn,
             is_terminal,
@@ -1310,7 +1857,7 @@ impl AcpSessionPool {
             )
             .await;
 
-        let (client, need_system_prefix, active_engine, active_model) = match client_res {
+        let (client, host_key, need_system_prefix, active_engine, active_model) = match client_res {
             Ok(tuple) => tuple,
             Err(err) => {
                 warn!(
@@ -1349,6 +1896,8 @@ impl AcpSessionPool {
         } else {
             delta_prompt
         };
+        let wire_prompt_chars = wire_prompt.chars().count();
+        let rotation_threshold = self.observer_manager.rotation_char_threshold();
 
         match tokio::time::timeout(OBSERVER_PROMPT_TIMEOUT, client.prompt(&wire_prompt)).await {
             Ok(Ok(_)) => {
@@ -1359,6 +1908,13 @@ impl AcpSessionPool {
                         st.last_error = None;
                         st.resolved_engine = Some(active_engine.clone());
                         st.resolved_model = active_model.clone();
+                        if st.rotation_count == rotation_gen {
+                            st.cumulative_prompt_chars =
+                                st.cumulative_prompt_chars.saturating_add(wire_prompt_chars);
+                            if st.cumulative_prompt_chars >= rotation_threshold {
+                                st.pending_rotation = true;
+                            }
+                        }
                         if let Some(ref mut active) = st.active_client {
                             active.initialized_system_prompt = true;
                         }
@@ -1398,6 +1954,7 @@ impl AcpSessionPool {
                     }
                 }
                 client.detach().await;
+                let _ = self.host_pool.shutdown_if_idle(&host_key).await;
                 if sleep_after {
                     self.sleep_observer_session(main_session_id, false).await;
                 } else {
@@ -1427,6 +1984,7 @@ impl AcpSessionPool {
                     }
                 }
                 client.detach().await;
+                let _ = self.host_pool.shutdown_if_idle(&host_key).await;
                 if sleep_after {
                     self.sleep_observer_session(main_session_id, false).await;
                 }
@@ -1445,7 +2003,16 @@ impl AcpSessionPool {
         desired_model: Option<&str>,
         desired_thought: Option<&str>,
         _locale: ResolvedLocale,
-    ) -> Result<(Arc<AcpSessionClient>, bool, String, Option<String>), AcpError> {
+    ) -> Result<
+        (
+            Arc<AcpSessionClient>,
+            AcpHostKey,
+            bool,
+            String,
+            Option<String>,
+        ),
+        AcpError,
+    > {
         let existing_stale_client = {
             let mut guard = self
                 .observer_manager
@@ -1460,12 +2027,13 @@ impl AcpSessionPool {
                     if config_matches && active.client.is_alive() {
                         return Ok((
                             active.client.clone(),
+                            active.host_key.clone(),
                             !active.initialized_system_prompt,
                             active.engine.clone(),
                             active.client.model().or_else(|| active.model.clone()),
                         ));
                     }
-                    st.active_client.take().map(|a| a.client)
+                    st.active_client.take().map(|a| (a.client, a.host_key))
                 } else {
                     None
                 }
@@ -1473,8 +2041,9 @@ impl AcpSessionPool {
                 None
             }
         };
-        if let Some(old) = existing_stale_client {
+        if let Some((old, old_host_key)) = existing_stale_client {
             old.detach().await;
+            let _ = self.host_pool.shutdown_if_idle(&old_host_key).await;
         }
 
         if !Path::new(cwd).is_dir() {
@@ -1549,6 +2118,7 @@ impl AcpSessionPool {
             st.resolved_model = active_model.clone();
             st.active_client = Some(ActiveObserverClient {
                 client: client.clone(),
+                host_key: host_key.clone(),
                 engine: engine.to_string(),
                 model: desired_model.map(ToString::to_string),
                 thought_level: desired_thought.map(ToString::to_string),
@@ -1556,7 +2126,7 @@ impl AcpSessionPool {
             });
         }
 
-        Ok((client, true, engine.to_string(), active_model))
+        Ok((client, host_key, true, engine.to_string(), active_model))
     }
 
     /// Probe available models and thought levels for `engine` using existing cached session

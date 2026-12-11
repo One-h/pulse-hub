@@ -7,7 +7,9 @@ mod turns;
 
 pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
 pub use self::observer::{
-    build_existing_artifacts_summary_for_session, AcpObserverSessionStatusSnapshot,
+    build_existing_artifacts_summary_for_session, format_observer_delta_entries,
+    format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
+    MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub use self::session::McpDeliveredInstructionsSnapshot;
 
