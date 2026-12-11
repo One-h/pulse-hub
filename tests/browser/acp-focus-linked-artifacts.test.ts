@@ -671,7 +671,7 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
                 return null;
               };
               const modal = document.querySelector('[data-testid="acp-focus-modal"]');
-              const pill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.checkout-graph"]');
+              const pill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.checkout-graph"] [data-testid="acp-focus-artifact-pill-select"]');
               pill.click();
               await waitFor(
                 () =>
@@ -845,7 +845,7 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
                 btn.click();
                 const modal = await waitFor(() => document.querySelector('[data-testid="acp-focus-modal"]'));
                 const briefPill = await waitFor(() =>
-                  modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.perf-brief"]'),
+                  modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.perf-brief"] [data-testid="acp-focus-artifact-pill-select"]'),
                 );
                 briefPill.click();
                 await new Promise((r) => setTimeout(r, 220));
@@ -895,7 +895,7 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
                 return null;
               };
               const modal = document.querySelector('[data-testid="acp-focus-modal"]');
-              const docPill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.rollout-doc"]');
+              const docPill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.rollout-doc"] [data-testid="acp-focus-artifact-pill-select"]');
               docPill.click();
               await waitFor(() => {
                 const pane = modal.querySelector('[data-testid="acp-focus-artifact-pane"]');
@@ -945,7 +945,7 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
               paneOverflowX: number;
             }>(`(async () => {
               const modal = document.querySelector('[data-testid="acp-focus-modal"]');
-              const graphPill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.checkout-graph"]');
+              const graphPill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.checkout-graph"] [data-testid="acp-focus-artifact-pill-select"]');
               graphPill.click();
               await new Promise((r) => setTimeout(r, 260));
               const tabArtifact = modal.querySelector('[data-testid="acp-focus-tab-artifact"]');

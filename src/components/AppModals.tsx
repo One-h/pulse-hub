@@ -273,6 +273,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
         onLocateLinkedArtifactOnCanvas={handleLocateLinkedArtifactOnCanvas}
         onOpenArtifactFullscreen={handleOpenLinkedArtifactFullscreen}
+        onDeleteArtifact={canvas.handleDeleteWidget}
         onRequestActivateLive={canvas.handleRequestActivateArtifactLive}
         onPauseLive={(id) => void canvas.handlePauseArtifactLive(id)}
         onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}

@@ -40,6 +40,7 @@ export interface AcpFocusArtifactPaneProps {
   onExportSourceFile?: (widgetId: string) => void;
   onLocateOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
   onOpenFullscreen?: (widgetId: string) => void;
+  onDeleteArtifact?: (widgetId: string) => void | Promise<void>;
   onCollapseSplit: () => void;
   onRequestActivateLive?: (widgetId: string) => void;
   onPauseLive?: (widgetId: string) => void;
@@ -74,6 +75,7 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   onExportSourceFile,
   onLocateOnCanvas,
   onOpenFullscreen,
+  onDeleteArtifact,
   onCollapseSplit,
   onRequestActivateLive,
   onPauseLive,
@@ -164,6 +166,18 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
               onClick={() => onOpenFullscreen(widgetId)}
             >
               {fa.openFullscreenBtn}
+            </button>
+          )}
+          {onDeleteArtifact && (
+            <button
+              type="button"
+              className="ghost-btn acp-focus-pane-btn acp-focus-pane-btn-danger"
+              data-testid="acp-focus-artifact-delete-btn"
+              title={fa.deleteArtifactTitle}
+              aria-label={fa.deleteArtifactAria(title)}
+              onClick={() => void onDeleteArtifact(widgetId)}
+            >
+              {fa.deleteArtifactBtn}
             </button>
           )}
           <button

@@ -287,10 +287,15 @@ export interface AcpLocaleMessages {
       liveBadgePending: string;
       newArrivalBadge: string;
       pillSelectTitle: (title: string) => string;
+      pillDeleteTitle: (title: string) => string;
+      pillDeleteAria: (title: string) => string;
       locateOnCanvasBtn: string;
       locateOnCanvasTitle: string;
       openFullscreenBtn: string;
       openFullscreenTitle: string;
+      deleteArtifactBtn: string;
+      deleteArtifactTitle: string;
+      deleteArtifactAria: (title: string) => string;
       collapseSplitBtn: string;
       collapseSplitTitle: string;
       dividerAria: string;
