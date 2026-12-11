@@ -75,6 +75,7 @@ export function useAcpFocusLinkedArtifacts({
   splitRatioRef.current = splitRatio;
 
   const knownIdsRef = useRef<Set<string>>(new Set());
+  const prevOrderedIdsRef = useRef<string[]>([]);
   const initializedSessionRef = useRef<string | null>(null);
   const prevCountRef = useRef<number>(0);
   const arrivalTimersRef = useRef<Map<string, number>>(new Map());
@@ -129,6 +130,7 @@ export function useAcpFocusLinkedArtifacts({
     if (!sessionId) {
       initializedSessionRef.current = null;
       knownIdsRef.current = new Set();
+      prevOrderedIdsRef.current = [];
       prevCountRef.current = 0;
       setSelectedWidgetId(null);
       setNarrowActiveTab('chat');
@@ -136,11 +138,13 @@ export function useAcpFocusLinkedArtifacts({
       return;
     }
 
-    const currentIds = new Set(linkedArtifacts.map((b) => b.package.manifest.id));
+    const nextOrderedIds = linkedArtifacts.map((b) => b.package.manifest.id);
+    const currentIds = new Set(nextOrderedIds);
 
     if (initializedSessionRef.current !== sessionId) {
       initializedSessionRef.current = sessionId;
       knownIdsRef.current = currentIds;
+      prevOrderedIdsRef.current = nextOrderedIds;
       prevCountRef.current = linkedArtifacts.length;
       setSplitOpen(loadAcpFocusSplitOpenPreference());
       setNarrowActiveTab('chat');
@@ -189,10 +193,14 @@ export function useAcpFocusLinkedArtifacts({
       return changed ? next : prev;
     });
 
+    const prevOrderedIds = prevOrderedIdsRef.current;
     knownIdsRef.current = currentIds;
+    prevOrderedIdsRef.current = nextOrderedIds;
 
-    // Reconcile selection (keeps current if still valid, falls back to next most recent otherwise)
-    setSelectedWidgetId((prev) => reconcileSelectedArtifactId(prev, linkedArtifacts));
+    // Reconcile selection (keeps current if still valid, steps to adjacent item if deleted)
+    setSelectedWidgetId((prev) =>
+      reconcileSelectedArtifactId(prev, linkedArtifacts, prevOrderedIds),
+    );
 
     // Gracefully collapse split if the last remaining linked artifact was archived/deleted
     if (prevCountRef.current > 0 && linkedArtifacts.length === 0) {
@@ -203,7 +211,12 @@ export function useAcpFocusLinkedArtifacts({
   }, [linkedArtifacts, sessionId]);
 
   const effectiveSelectedId = useMemo(
-    () => reconcileSelectedArtifactId(selectedWidgetId, linkedArtifacts),
+    () =>
+      reconcileSelectedArtifactId(
+        selectedWidgetId,
+        linkedArtifacts,
+        prevOrderedIdsRef.current,
+      ),
     [linkedArtifacts, selectedWidgetId],
   );
 

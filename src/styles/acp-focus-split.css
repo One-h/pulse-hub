@@ -91,14 +91,13 @@
 }
 
 .acp-focus-artifact-pill {
-  appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 2px;
   flex-shrink: 0;
-  max-width: 248px;
+  max-width: 268px;
   height: 26px;
-  padding: 0 8px 0 6px;
+  padding: 0 4px 0 2px;
   border-radius: 999px;
   border: 1px solid var(--ph-border);
   background: var(--ph-surface);
@@ -107,7 +106,6 @@
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1;
-  cursor: pointer;
   white-space: nowrap;
   transition:
     background-color 120ms ease,
@@ -116,15 +114,92 @@
     box-shadow 120ms ease;
 }
 
-.acp-focus-artifact-pill:hover {
+.acp-focus-artifact-pill:not(.has-delete-action) {
+  padding: 0 6px 0 2px;
+}
+
+.acp-focus-artifact-pill:hover,
+.acp-focus-artifact-pill:focus-within {
   border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border-strong));
   background: color-mix(in srgb, var(--ph-accent) 8%, var(--ph-surface-elevated));
   color: var(--ph-text-primary);
 }
 
-.acp-focus-artifact-pill:focus-visible {
+.acp-focus-artifact-pill-main {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 100%;
+  padding: 0 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.acp-focus-artifact-pill-main:focus-visible {
   outline: 2px solid var(--ph-accent);
   outline-offset: 1px;
+}
+
+.acp-focus-artifact-pill-delete {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-muted);
+  font-family: var(--ph-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-focus-artifact-pill:hover .acp-focus-artifact-pill-delete,
+.acp-focus-artifact-pill:focus-within .acp-focus-artifact-pill-delete,
+.acp-focus-artifact-pill.is-selected .acp-focus-artifact-pill-delete {
+  opacity: 0.78;
+}
+
+.acp-focus-artifact-pill-delete:hover,
+.acp-focus-artifact-pill-delete:focus-visible {
+  opacity: 1;
+  color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ph-danger) 42%, transparent);
+}
+
+.acp-focus-artifact-pill-delete:focus-visible {
+  outline: 2px solid var(--ph-danger);
+  outline-offset: 1px;
+}
+
+@media (hover: none) {
+  .acp-focus-artifact-pill-delete {
+    opacity: 0.68;
+  }
 }
 
 .acp-focus-artifact-pill.is-selected {
@@ -446,6 +521,21 @@
   line-height: 1.3;
 }
 
+.acp-focus-pane-btn-danger {
+  color: var(--ph-text-secondary);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-focus-pane-btn-danger:hover:not(:disabled),
+.acp-focus-pane-btn-danger:focus-visible {
+  color: var(--ph-danger);
+  border-color: color-mix(in srgb, var(--ph-danger) 45%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-danger) 12%, var(--ph-surface));
+}
+
 .acp-focus-artifact-live-row {
   display: flex;
   align-items: center;
@@ -507,6 +597,8 @@
   .acp-focus-modal,
   .acp-focus-split-toggle-btn,
   .acp-focus-artifact-pill,
+  .acp-focus-artifact-pill-delete,
+  .acp-focus-pane-btn-danger,
   .acp-focus-narrow-tab,
   .acp-focus-split-divider,
   .acp-focus-split-divider::after {

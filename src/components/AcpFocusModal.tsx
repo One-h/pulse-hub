@@ -100,6 +100,7 @@ export interface AcpFocusModalProps {
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
   onLocateLinkedArtifactOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
   onOpenArtifactFullscreen?: (widgetId: string) => void;
+  onDeleteArtifact?: (widgetId: string) => void | Promise<void>;
   onRequestActivateLive?: (widgetId: string) => void;
   onPauseLive?: (widgetId: string) => void;
   onRefreshLive?: (widgetId: string) => void;
@@ -152,6 +153,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onLocateTimelineArtifact,
   onLocateLinkedArtifactOnCanvas,
   onOpenArtifactFullscreen,
+  onDeleteArtifact,
   onRequestActivateLive,
   onPauseLive,
   onRefreshLive,
@@ -218,6 +220,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (
+          document.querySelector('[data-testid="confirm-modal"]') ||
           document.querySelector('[data-testid="acp-image-lightbox"]') ||
           document.querySelector('[data-testid="acp-title-input"]') ||
           document.querySelector('[data-schema-media-lightbox="open"]') ||
@@ -444,6 +447,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             isPreviewActive={isSplitExpanded}
             newlyDeliveredIds={newlyDeliveredIds}
             onSelectArtifact={openArtifactInPreview}
+            onDeleteArtifact={onDeleteArtifact}
           />
         )}
 
@@ -553,6 +557,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               onExportSourceFile={onExportSourceFile}
               onLocateOnCanvas={onLocateLinkedArtifactOnCanvas}
               onOpenFullscreen={onOpenArtifactFullscreen}
+              onDeleteArtifact={onDeleteArtifact}
               onCollapseSplit={collapseSplit}
               onRequestActivateLive={onRequestActivateLive}
               onPauseLive={onPauseLive}
