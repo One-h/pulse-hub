@@ -21,6 +21,7 @@ import type {
   DefaultAcpPermissionMode,
 } from '../generated/protocol';
 import { isAcpTauriRuntime } from '../hooks/acp/acpPreviewRuntime';
+import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
@@ -186,6 +187,18 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const currentEngineDraft = draftPerEngine[engineKey] ?? { modelId: '', thoughtLevel: '' };
   const selectedModelId = currentEngineDraft.modelId;
   const selectedThoughtLevel = currentEngineDraft.thoughtLevel;
+  const isTauriRuntime = isAcpTauriRuntime();
+
+  const selectedDetectedAgent = useMemo(
+    () =>
+      agents.find(
+        (a) =>
+          normalizeAcpEngineId(a.id) === normalizeAcpEngineId(selectedEngine) ||
+          resolveEnginePreferenceKey(a.id) === engineKey,
+      ),
+    [agents, engineKey, selectedEngine],
+  );
+  const isSelectedEngineInstalled = Boolean(selectedDetectedAgent?.installed);
 
   const candidates = useMemo(
     () =>
@@ -193,10 +206,24 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         engine: engineKey,
         stored: storedDefaults,
         sessions,
-        isTauriRuntime: isAcpTauriRuntime(),
+        isTauriRuntime,
       }),
-    [engineKey, sessions, storedDefaults],
+    [engineKey, isTauriRuntime, sessions, storedDefaults],
   );
+
+  const {
+    probing,
+    probeFailed,
+    canManualRefresh,
+    refresh: handleRefreshCapabilities,
+  } = useAcpEngineCapabilitiesProbe({
+    engineKey,
+    cwd,
+    detectedInstalled: isSelectedEngineInstalled,
+    hasCachedModels: candidates.models.length > 0,
+    isTauriRuntime,
+    onDefaultsUpdated: setStoredDefaults,
+  });
 
   const modelOptions = useMemo(() => {
     if (!selectedModelId) return candidates.models;
@@ -426,54 +453,90 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         )}
       </div>
 
-      {(showModelSelect || showThoughtSelect) && (
+      {(probing || probeFailed || showModelSelect || showThoughtSelect) && (
         <div className="add-card-acp-model-row" data-testid="add-acp-model-row">
-          {showModelSelect && (
-            <label className="add-card-acp-picker">
-              <span className="add-card-acp-perm-label">{s.modelLabel}</span>
-              <select
-                className="add-card-acp-select"
-                data-testid="add-acp-model-select"
-                aria-label={s.modelSelectAria}
-                value={selectedModelId}
-                onChange={(e) => handleChangeModel(e.target.value)}
-              >
-                <option value="">{s.modelDefaultOption}</option>
-                {modelOptions.map((opt) => (
-                  <option
-                    key={opt.modelId}
-                    value={opt.modelId}
-                    title={opt.description ?? undefined}
+          {probing ? (
+            <div
+              className="add-card-acp-probe-loading"
+              data-testid="add-acp-probe-loading"
+              role="status"
+            >
+              <span className="add-card-acp-probe-dot" aria-hidden="true" />
+              <span>{s.probeLoading}</span>
+            </div>
+          ) : (
+            <>
+              {showModelSelect && (
+                <label className="add-card-acp-picker">
+                  <span className="add-card-acp-perm-label">{s.modelLabel}</span>
+                  <select
+                    className="add-card-acp-select"
+                    data-testid="add-acp-model-select"
+                    aria-label={s.modelSelectAria}
+                    value={selectedModelId}
+                    onChange={(e) => handleChangeModel(e.target.value)}
                   >
-                    {opt.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+                    <option value="">{s.modelDefaultOption}</option>
+                    {modelOptions.map((opt) => (
+                      <option
+                        key={opt.modelId}
+                        value={opt.modelId}
+                        title={opt.description ?? undefined}
+                      >
+                        {opt.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
-          {showThoughtSelect && (
-            <label className="add-card-acp-picker">
-              <span className="add-card-acp-perm-label">{s.thoughtLevelLabel}</span>
-              <select
-                className="add-card-acp-select"
-                data-testid="add-acp-thought-level-select"
-                aria-label={s.thoughtLevelSelectAria}
-                value={selectedThoughtLevel}
-                onChange={(e) => handleChangeThoughtLevel(e.target.value)}
-              >
-                <option value="">{s.thoughtLevelDefaultOption}</option>
-                {thoughtLevelOptions.map((opt) => (
-                  <option
-                    key={opt.value}
-                    value={opt.value}
-                    title={opt.description ?? undefined}
+              {showThoughtSelect && (
+                <label className="add-card-acp-picker">
+                  <span className="add-card-acp-perm-label">{s.thoughtLevelLabel}</span>
+                  <select
+                    className="add-card-acp-select"
+                    data-testid="add-acp-thought-level-select"
+                    aria-label={s.thoughtLevelSelectAria}
+                    value={selectedThoughtLevel}
+                    onChange={(e) => handleChangeThoughtLevel(e.target.value)}
                   >
-                    {opt.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                    <option value="">{s.thoughtLevelDefaultOption}</option>
+                    {thoughtLevelOptions.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        title={opt.description ?? undefined}
+                      >
+                        {opt.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {probeFailed && (
+                <span
+                  className="add-card-acp-probe-fallback"
+                  data-testid="add-acp-probe-fallback"
+                  role="status"
+                >
+                  {s.probeFailedHint}
+                </span>
+              )}
+
+              {canManualRefresh && (
+                <button
+                  type="button"
+                  className="mini-btn add-card-acp-probe-refresh-btn"
+                  data-testid="add-acp-probe-refresh-btn"
+                  title={s.probeRefreshTitle}
+                  disabled={probing}
+                  onClick={handleRefreshCapabilities}
+                >
+                  {s.probeRefreshBtn}
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

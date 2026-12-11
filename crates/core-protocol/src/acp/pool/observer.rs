@@ -1635,10 +1635,14 @@ impl AcpSessionPool {
                 observer_zero_write: true,
             },
         );
-        let snap = client
+        let snap_res = client
             .start_session_with_snapshot(&probe_cwd, &self.mcp_url, &self.mcp_token)
-            .await?;
+            .await;
         client.detach().await;
+        // Reclaim the transient shared host when no active session/observer is attached so
+        // capability probing never leaves idle external agent subprocesses running.
+        let _ = self.host_pool.shutdown_if_idle(&host_key).await;
+        let snap = snap_res?;
         Ok(AcpEngineCapabilitiesProbe {
             engine: normalized,
             available_models: snap.available_models,

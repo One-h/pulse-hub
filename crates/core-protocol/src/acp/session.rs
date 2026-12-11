@@ -11,7 +11,7 @@ use super::types::{
     AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult, AcpSessionCapabilitiesSnapshot,
 };
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::broadcast;
 use tracing::{debug, warn};
@@ -30,6 +30,7 @@ pub struct AcpSessionClient {
     host: Arc<AcpEngineHost>,
     route: Arc<SessionRoute>,
     session_id: StdMutex<Option<String>>,
+    attachment_released: AtomicBool,
 }
 
 impl Drop for AcpSessionClient {
@@ -41,6 +42,7 @@ impl Drop for AcpSessionClient {
             }
         }
         self.route.close();
+        self.release_host_attachment();
     }
 }
 
@@ -170,10 +172,18 @@ impl AcpSessionClient {
         if options.observer_zero_write {
             route.observer_zero_write.store(true, Ordering::SeqCst);
         }
+        host.increment_attached_clients();
         Self {
             host,
             route,
             session_id: StdMutex::new(None),
+            attachment_released: AtomicBool::new(false),
+        }
+    }
+
+    fn release_host_attachment(&self) {
+        if !self.attachment_released.swap(true, Ordering::SeqCst) {
+            self.host.decrement_attached_clients();
         }
     }
 
@@ -861,5 +871,6 @@ impl AcpSessionClient {
         }
         self.clear_existing_binding();
         self.route.close();
+        self.release_host_attachment();
     }
 }

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
@@ -248,6 +248,7 @@ pub struct AcpEngineHost {
     slot_cell: Option<HostSlotCell>,
     reader_task: StdMutex<Option<JoinHandle<()>>>,
     next_id: AtomicU64,
+    attached_clients: AtomicUsize,
     alive: Arc<AtomicBool>,
     expected_shutdown: Arc<AtomicBool>,
     supports_load_session: AtomicBool,
@@ -494,6 +495,7 @@ impl AcpEngineHost {
             slot_cell,
             reader_task: StdMutex::new(Some(reader_task)),
             next_id: AtomicU64::new(1),
+            attached_clients: AtomicUsize::new(0),
             alive,
             expected_shutdown,
             supports_load_session: AtomicBool::new(false),
@@ -521,6 +523,29 @@ impl AcpEngineHost {
 
     pub fn active_route_count(&self) -> usize {
         self.routes.lock().map(|g| g.len()).unwrap_or(0)
+    }
+
+    pub(super) fn increment_attached_clients(&self) {
+        self.attached_clients.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub(super) fn decrement_attached_clients(&self) {
+        let mut cur = self.attached_clients.load(Ordering::SeqCst);
+        while cur > 0 {
+            match self.attached_clients.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
+    }
+
+    pub fn attached_client_count(&self) -> usize {
+        self.attached_clients.load(Ordering::SeqCst)
     }
 
     pub fn supports_load_session(&self) -> bool {
@@ -820,6 +845,32 @@ impl AcpEngineHostPool {
                     .is_some_and(|h| h.is_alive())
             })
             .count()
+    }
+
+    /// Shut down the shared host for `key` if no logical session clients or routes are attached.
+    ///
+    /// Used after transient handshakes (such as `probe_engine_capabilities`) so idle engines with
+    /// zero active sessions do not leave background subprocesses running.
+    pub async fn shutdown_if_idle(&self, key: &AcpHostKey) -> bool {
+        let slot = self.slot_for(key);
+        let _init_guard = slot.init_lock.lock().await;
+        let idle_host = {
+            let mut guard = slot.host.lock().unwrap_or_else(|e| e.into_inner());
+            let should_shutdown = guard
+                .as_ref()
+                .is_some_and(|h| h.attached_client_count() == 0 && h.active_route_count() == 0);
+            if should_shutdown {
+                guard.take()
+            } else {
+                None
+            }
+        };
+        if let Some(host) = idle_host {
+            let _ = host.shutdown().await;
+            true
+        } else {
+            false
+        }
     }
 
     /// Shut down every shared engine host process currently in the pool, returning how many were terminated.
