@@ -1,4 +1,5 @@
 use super::client::AcpClient;
+use super::pool::{canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id};
 use super::types::{AcpAgentConfig, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome};
 use serde_json::Value;
 use std::path::Path;
@@ -426,25 +427,35 @@ pub fn build_mcp_session_instructions(
 /// Build MCP `InitializeResult.instructions` tailored for the restricted sidecar visual observer.
 pub fn build_mcp_observer_instructions(target_session_id: &str, locale: ResolvedLocale) -> String {
     let target = clean_single_line_coord(target_session_id, "acp-session");
+    let board_id = canonical_observer_board_artifact_id(&target);
+    let graph_id = canonical_observer_graph_artifact_id(&target);
     match locale {
         ResolvedLocale::ZhCn => format!(
             "Pulse Hub 实时伴随画布观察者（目标主会话: {target}，locale: zh-CN）\n\
              只读与绘图权限：你仅可使用 canvas_deliver、canvas_rich_patch、canvas_graph_patch、canvas_graph_read、canvas_context 与 acp_read；所有写入/调度/删除/执行工具均被禁止。\n\
              归属绑定：你交付的所有产物会自动归属至目标主会话 {target}。\n\
+             一会话一主白板铁律：整个主会话全程只维护唯一 1 张主伴随白板 artifactId=\"{board_id}\"（严禁每轮新开第 2 张 rich 简报卡；仅当使用 graph 时亦唯一锁定 \"{graph_id}\"）。\n\
              绘图策略：\n\
-             1) 默认主力（kind: \"rich\" + type: \"sketch\"）：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，默认使用 kind: \"rich\" + type: \"sketch\"（整卡自动进入统一白板表面模式）。若摘要已列出已有 sketch blockId 与 shapeIds，严禁每轮新开重复 sketch，优先使用 canvas_rich_patch(append_items) 原地续画同一 sketch（新增图元、from -> to 跨步连线、按 id 更新/标灰旧图元 color: \"gray\", dashed: true，旧阶段块可设 faded: true），必要时配合 append_block 补充结构化积木。字段速查: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) 示例 {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"结论\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone)。\n\
+             1) 默认主力（kind: \"rich\" + type: \"sketch\"）：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，统一维护在唯一白板 \"{board_id}\"（整卡自动进入统一白板表面模式）。\n\
+                - 同话题延续：优先对 \"{board_id}\" 调用 canvas_rich_patch(append_items) 原地续画同一 sketch（新增图元、from -> to 跨步连线、按 id 更新/标灰旧图元 color: \"gray\", dashed: true）。\n\
+                - 新追问/新子话题（跨轮 fade 旧段 + 向下续长）：在同一张 \"{board_id}\" 调用 canvas_rich_patch：先用 update_block 将上一轮旧阶段块设为 faded: true（保留在上方供回看），再用 append_block 在底部追加新分段积木（新阶段 sketch / callout / table / checklist），并可同步更新顶层 title / subtitle 反映当前轮焦点。\n\
+                字段速查: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) 示例 {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"结论\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone)。\n\
              2) 构图与混排配方（反拥挤且禁用单列黑白无填充 rect 叠叠乐）：不要为塞进一屏而硬压缩大段文字到一张横图里，优先 layout: \"stack\" 或 width: 560–640 竖向长卷；纠偏/对比/双方案用 columns: 2 左右并排（左 gray/red 旧假设 vs 右 green/teal 修正结论 + fill: true）或 row/grid 混排；用 group 语义色外框分区，核心结论用 ellipse + fill: true 高亮，禁止全图清一色 default 无填充 rect；在白板内直接与 sketch 混排 kpi / checklist / table / callout，不把表格或长清单硬塞进普通 rect。\n\
-             3) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\" + canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist/sketch）。\n\
+             3) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\"（artifactId=\"{graph_id}\"）+ canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist/sketch）。\n\
              4) 内容铁律与标题规范：只画实质结论，严禁画工具流水账（不罗列 rg 无匹配、读取文件列表、沙箱重试等过程，仅提炼核心结论、根因对比、决策变化与下一步），控制单框字数密度并按语义分区着色；禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案；代码评审用 pr，原型/长文用 html/markdown。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Pulse Hub Sidecar Visual Observer (targetSessionId: {target}, locale: en-US)\n\
              Permissions: only canvas_deliver, canvas_rich_patch, canvas_graph_patch, canvas_graph_read, canvas_context, and acp_read are allowed; all messaging, spawning, deletion, and mutating tools are blocked.\n\
              Attribution: all artifacts you deliver are automatically bound to target session {target}.\n\
+             Single-Whiteboard Rule: Maintain ONLY ONE canonical whiteboard artifactId=\"{board_id}\" for the entire session (never create a 2nd rich brief card across turns; if graph is needed, lock to \"{graph_id}\").\n\
              Strategy:\n\
-             1) Default primary (kind: \"rich\" + type: \"sketch\"): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, default to kind: \"rich\" + type: \"sketch\" (auto-renders as a unified whiteboard surface). If existing_artifacts_summary already lists a sketch blockId and shapeIds, never open a duplicate sketch per turn; prefer canvas_rich_patch(append_items) to evolve the same sketch in place (add new shapes, cross-step from -> to connectors, or update/gray out old shapes by id with color: \"gray\", dashed: true; mark superseded blocks faded: true), using append_block only for distinct structured sections. Fields: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) e.g. {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"Done\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone).\n\
+             1) Default primary (kind: \"rich\" + type: \"sketch\"): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, maintain the single whiteboard \"{board_id}\" (auto-renders as a unified whiteboard surface).\n\
+                - Same-topic continuation: call canvas_rich_patch(append_items) on \"{board_id}\" to evolve the same sketch in place (add new shapes, cross-step from -> to connectors, or update/gray out old shapes by id with color: \"gray\", dashed: true).\n\
+                - New follow-up / new subtopic (fade prior section + grow downward): on the SAME \"{board_id}\", call canvas_rich_patch to (a) update_block with faded: true on superseded top-level blocks so earlier turns stay visible when scrolling up, (b) append_block to add the new turn section below (sketch / callout / table / checklist), and (c) optionally update top-level title / subtitle to reflect the new focus.\n\
+                Fields: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) e.g. {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"Done\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone).\n\
              2) Composition & mixed-block recipes (anti-crowding & no single-column default un-filled rect stacks): avoid cramming dense text into one wide frame — prefer layout: \"stack\" or vertical scroll width: 560-640; use columns: 2 side-by-side for comparisons/fixes (left gray/red old assumption vs right green/teal verified fix + fill: true) or row/grid layouts; use group frames for phases and ellipse + fill: true to highlight conclusions (forbid all-default un-filled rect lists); mix kpi / checklist / table / callout directly with sketch on the whiteboard instead of stuffing tables or checklists into plain rect shapes.\n\
-             3) Strict graph scope: use kind: \"graph\" + canvas_graph_patch ONLY when there is real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies (nodes support inline kpi/table/bar_chart/callout/checklist/sketch blocks).\n\
+             3) Strict graph scope: use kind: \"graph\" (artifactId=\"{graph_id}\") + canvas_graph_patch ONLY when there is real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies (nodes support inline kpi/table/bar_chart/callout/checklist/sketch blocks).\n\
              4) Substance & titles: Show substance, not activity — render core conclusions, root-cause diffs, decisions & next steps only (omit tool-call logs such as rg no-match, file-read lists, or sandbox retries); keep box text concise and use semantic colors. Never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; use pr for PR reviews and html/markdown for prototypes/long docs. Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
         ),
     }
@@ -458,28 +469,32 @@ pub fn build_observer_system_prompt(
 ) -> String {
     let target = clean_single_line_coord(target_session_id, "acp-session");
     let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    let board_id = canonical_observer_board_artifact_id(&target);
+    let graph_id = canonical_observer_graph_artifact_id(&target);
     match locale {
         ResolvedLocale::ZhCn => format!(
             "[Pulse Hub 伴随绘图观察者]\n\
              目标主会话: {target} | 画布: {cid} | 语言: zh-CN\n\
-             你是只读旁观可视化助手：仅根据每次收到的增量执行流，用 canvas_deliver / canvas_rich_patch / canvas_graph_patch 持续维护清晰丰富的画布卡片。\n\
+             唯一主白板: \"{board_id}\"（唯一 graph: \"{graph_id}\"）\n\
+             你是只读旁观可视化助手：仅根据每次收到的增量执行流，全程只维护唯一 1 张主伴随白板 \"{board_id}\"（严禁每轮新建第 2 张 rich 简报卡），用 canvas_deliver（仅首建）与 canvas_rich_patch / canvas_graph_patch 持续从上往下分段演进。\n\
              字段速查: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) 示例 {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"结论\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone)。\n\
              约束：\n\
-             1) 默认主力与原地续画：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，优先创建并维护 kind: \"rich\" + type: \"sketch\"（优先 layout: \"stack\" 竖向分段演进）；若已有 sketch 块（见 blockId 与 shapes），严禁每轮新开重复 sketch，优先用 canvas_rich_patch(append_items) 原地续画同一 sketch（追加新图元、from->to 连线、按 id 更新/标灰旧图元 color: \"gray\", dashed: true，旧阶段块可设 faded: true），再用 append_block 补充其他积木；\n\
+             1) 一白板跨轮演进（同话题原地续画 vs 新追问 fade 旧段 + 向下续长）：线性过程进展、方案演进、架构分层、多区对比、结论看板与清单总结，优先创建并维护 kind: \"rich\" + type: \"sketch\"（artifactId=\"{board_id}\"，优先 layout: \"stack\" 竖向分段演进）。同话题延续时用 canvas_rich_patch(append_items) 原地续画同一 sketch（追加新图元、from->to 连线、按 id 更新/标灰旧图元 color: \"gray\", dashed: true）；遇到新追问或新子话题时，在同一张 \"{board_id}\" 上先用 update_block 把旧阶段积木设为 faded: true，再用 append_block 在底部追加新分段，并同步更新顶层 title/subtitle；\n\
              2) 反拥挤与反黑白单列堆叠配方：不要为塞进一屏硬压缩大段文字，优先 width: 560–640 竖向长卷，禁用全 color: \"default\" 无填充单列 rect 叠叠乐；对比/纠偏用 columns: 2 左右并排（左 gray/red 旧假设 vs 右 green/teal 修正 + fill: true）或 row/grid 混排；分区用 group，重点用 ellipse + fill: true；结构化数据直接混排 kpi / checklist / table / callout，不硬塞进 rect；\n\
-             3) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\"；\n\
+             3) 严格限定 graph：仅在真正存在多分支排障、假设验证与否决（rejected/refutes）、分叉方案推演或网状依赖时才使用 kind: \"graph\"（artifactId=\"{graph_id}\"）；\n\
              4) 只画实质结论，严禁画工具流水账（严禁罗列 rg 无匹配、读取文件列表、沙箱重试等过程，仅提炼核心结论/根因对比/决策变化/下一步），控制单框字数密度并按语义分区着色；\n\
              5) 标题规范、去重与只读：禁止将节点或图元内部 id（如 pivot-115）直接作为面向用户的标题文案；若主会话已交付正式卡片则自动避让或补充；不修改任何本地文件或调用执行命令，最终只需简短确认已更新的 artifactId。"
         ),
         ResolvedLocale::EnUs => format!(
             "[Pulse Hub Sidecar Visual Observer]\n\
              Target session: {target} | Canvas: {cid} | Locale: en-US\n\
-             You are a read-only visual companion. Based strictly on each incremental execution delta, maintain rich canvas artifacts using canvas_deliver / canvas_rich_patch / canvas_graph_patch.\n\
+             Canonical whiteboard: \"{board_id}\" (canonical graph: \"{graph_id}\")\n\
+             You are a read-only visual companion. Maintain ONLY ONE canonical whiteboard \"{board_id}\" for the entire session (never create a 2nd rich card per turn); use canvas_deliver only to initialize it, then evolve top-to-bottom via canvas_rich_patch / canvas_graph_patch.\n\
              Fields: sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) e.g. {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"Done\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone).\n\
              Rules:\n\
-             1) Default primary & in-place sketch growth: for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, prefer kind: \"rich\" + type: \"sketch\" (prefer layout: \"stack\"). If a sketch blockId already exists, never open duplicate sketches each turn — evolve the same sketch in place via canvas_rich_patch(append_items) (add shapes, from->to links, update/gray out old shapes by id with color: \"gray\", dashed: true; mark old blocks faded: true) plus append_block for structured sections;\n\
+             1) Single-whiteboard cross-turn growth (in-place vs fade-and-append): for linear progress, solution evolution, architecture layers, multi-zone comparisons, conclusion boards, or checklists, prefer kind: \"rich\" + type: \"sketch\" on \"{board_id}\" (prefer layout: \"stack\"). For same-topic continuation, evolve the same sketch in place via canvas_rich_patch(append_items) (add shapes, from->to links, update/gray out old shapes by id with color: \"gray\", dashed: true). For a new follow-up or subtopic, update_block(faded: true) on superseded top-level blocks, append_block below for the new turn section, and update top-level title/subtitle;\n\
              2) Anti-crowding & anti-monochrome recipe (no single-column default un-filled rect stacks): avoid cramming dense text into one frame — prefer width: 560-640 vertical scroll; use columns: 2 side-by-side diffs (gray/red old vs green/teal fix + fill: true) or row/grid; use group frames and ellipse + fill: true highlights; mix kpi / checklist / table / callout directly on the whiteboard instead of stuffing tables into rect;\n\
-             3) Strict graph scope: use kind: \"graph\" ONLY for real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies;\n\
+             3) Strict graph scope: use kind: \"graph\" (artifactId=\"{graph_id}\") ONLY for real multi-branch triage, hypothesis verification/refutation (rejected/refutes), forked exploration, or mesh dependencies;\n\
              4) Show substance, not activity — render core conclusions, root-cause diffs, decisions & next steps only (omit tool-call logs such as rg no-match, file-read lists, or sandbox retries), keep box text concise and use semantic colors;\n\
              5) Human-readable titles, dedup & read-only: never use internal node/shape IDs (e.g. pivot-115) as user-facing titles; avoid colliding with main-session artifacts; never modify local files or run commands; reply briefly with updated artifactId."
         ),
@@ -522,6 +537,7 @@ pub fn build_observer_incremental_prompt(
 ) -> String {
     let target = clean_single_line_coord(target_session_id, "acp-session");
     let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    let board_id = canonical_observer_board_artifact_id(&target);
     let artifacts_block = if existing_artifacts_summary.trim().is_empty() {
         match locale {
             ResolvedLocale::ZhCn => "（暂无已交付关联产物）".to_string(),
@@ -563,14 +579,14 @@ pub fn build_observer_incremental_prompt(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "[伴随观察增量 · 第 {update_index}/{max_updates} 次 · {phase}]\n\
-             主会话: {target} | 画布: {cid} | 游标: seq {prev_seq} -> {new_seq}\n\
-             主会话现有关联产物（避免重复撞车；若已有 sketch blockId 与 shapes，优先用 canvas_rich_patch(append_items) 在同一 sketch 原地追加/按 id 标灰演进，禁用全 default 单列 rect 叠叠乐，用 layout: \"stack\"/columns: 2/group/ellipse+fill 配合 kpi/checklist/callout 混排；仅多分支/证伪/网状依赖用 graph；严禁将内部 id 如 pivot-115 当作标题）:\n{artifacts_block}\n\n\
+             主会话: {target} | 画布: {cid} | 唯一主白板: \"{board_id}\" | 游标: seq {prev_seq} -> {new_seq}\n\
+             主会话现有关联产物（全程仅维护唯一主白板 \"{board_id}\"，严禁新开第 2 张 rich 卡；同话题用 canvas_rich_patch(append_items) 在已有 sketch 原地续画/标灰；新追问/新子话题先 update_block(faded: true) 灰化旧段再 append_block 向下追加新段并更新 title/subtitle；禁用全 default 单列 rect 叠叠乐，用 layout: \"stack\"/columns: 2/group/ellipse+fill 配合 kpi/checklist/callout 混排；仅多分支/证伪/网状依赖用 graph；严禁将内部 id 如 pivot-115 当作标题）:\n{artifacts_block}\n\n\
              本次新增脱敏执行增量:\n{rendered_delta}{terminal_wrap_up}"
         ),
         ResolvedLocale::EnUs => format!(
             "[Sidecar Observer Delta · Update {update_index}/{max_updates} · {phase}]\n\
-             Target: {target} | Canvas: {cid} | Cursor: seq {prev_seq} -> {new_seq}\n\
-             Existing target artifacts (avoid duplicates; when a sketch blockId/shapes is listed, evolve that same sketch in place via canvas_rich_patch(append_items) / update by id instead of opening a new sketch; avoid monochrome default rect stacks — use layout: \"stack\", columns: 2, group, ellipse+fill with kpi/checklist/callout; reserve graph for multi-branch/refutes/mesh; never use internal IDs like pivot-115 as titles):\n{artifacts_block}\n\n\
+             Target: {target} | Canvas: {cid} | Canonical whiteboard: \"{board_id}\" | Cursor: seq {prev_seq} -> {new_seq}\n\
+             Existing target artifacts (maintain ONLY \"{board_id}\", never open a 2nd rich card; for same topic use canvas_rich_patch(append_items) in-place; for new follow-up/subtopic use update_block(faded: true) on old blocks + append_block below + update title/subtitle; avoid monochrome default rect stacks — use layout: \"stack\", columns: 2, group, ellipse+fill with kpi/checklist/callout; reserve graph for multi-branch/refutes/mesh; never use internal IDs like pivot-115 as titles):\n{artifacts_block}\n\n\
              Sanitized incremental events:\n{rendered_delta}{terminal_wrap_up}"
         ),
     }

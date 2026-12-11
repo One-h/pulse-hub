@@ -341,11 +341,17 @@ export function useWidgetStore({
     (
       widgetId: string,
       nextState: Record<string, unknown>,
-      meta?: { version?: number; updatedAt?: number },
+      meta?: { version?: number; updatedAt?: number; title?: string },
     ): boolean => {
       const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
       if (!exists) return false;
       widgetRuntimeStore.setState(widgetId, nextState);
+      const nextTitle =
+        typeof meta?.title === 'string' && meta.title.trim().length > 0
+          ? meta.title.trim()
+          : typeof nextState.title === 'string' && nextState.title.trim().length > 0
+            ? nextState.title.trim()
+            : undefined;
       applyBundles((prev) =>
         prev.map((b) => {
           if (b.package.manifest.id !== widgetId) return b;
@@ -354,12 +360,20 @@ export function useWidgetStore({
             typeof meta?.version === 'number' && Number.isFinite(meta.version) && meta.version > 0
               ? meta.version
               : prevArtifact?.version;
+          const versionChanged =
+            Boolean(prevArtifact) && nextVersion !== undefined && nextVersion !== prevArtifact?.version;
+          const titleChanged = Boolean(nextTitle) && nextTitle !== b.package.manifest.name;
           const nextManifest =
-            prevArtifact && nextVersion !== undefined && nextVersion !== prevArtifact.version
+            versionChanged || titleChanged
               ? {
                   ...b.package.manifest,
-                  version: `0.${nextVersion}.0`,
-                  artifact: { ...prevArtifact, version: nextVersion },
+                  name: nextTitle ?? b.package.manifest.name,
+                  version:
+                    nextVersion !== undefined ? `0.${nextVersion}.0` : b.package.manifest.version,
+                  artifact:
+                    prevArtifact && nextVersion !== undefined
+                      ? { ...prevArtifact, version: nextVersion }
+                      : prevArtifact,
                 }
               : b.package.manifest;
           return {

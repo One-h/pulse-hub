@@ -1183,10 +1183,10 @@ const SchemaBlockItem: React.FC<{
   const inner = renderInner();
   if (!inner) return null;
   const isFaded = block.faded === true;
-  if (!isBlockEntering && !isFaded) return <>{inner}</>;
   return (
     <div
       className={[
+        'schema-block-item',
         isBlockEntering ? 'schema-block-replay-wrap is-rich-block-entering' : '',
         isFaded ? 'schema-block-faded' : '',
       ]

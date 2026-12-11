@@ -1018,6 +1018,49 @@ fn rich_block_object_schema() -> Value {
     })
 }
 
+fn rich_patch_ops_schema() -> Value {
+    json!({
+        "type": "array",
+        "description": "Ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items; sketch shapes upsert/remove by id), upsert_tab(blockId,tab)",
+        "items": {
+            "type": "object",
+            "required": ["op"],
+            "additionalProperties": true,
+            "properties": {
+                "op": { "type": "string", "enum": RICH_PATCH_OP_NAMES },
+                "blockId": { "type": "string" },
+                "tabId": { "type": "string" },
+                "patch": { "type": "object", "additionalProperties": true },
+                "block": rich_block_object_schema(),
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "oneOf": [
+                            { "type": "object", "additionalProperties": true },
+                            { "type": "string" },
+                            { "type": "array", "items": {} }
+                        ]
+                    }
+                },
+                "tab": {
+                    "type": "object",
+                    "required": ["id", "label", "blocks"],
+                    "additionalProperties": true,
+                    "properties": {
+                        "id": { "type": "string" },
+                        "label": { "type": "string" },
+                        "badge": { "type": "string" },
+                        "blocks": {
+                            "type": "array",
+                            "items": rich_block_object_schema()
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
 impl McpServer {
     pub(super) fn canvas_rich_patch_tool_definition() -> Value {
         json!({
@@ -1028,6 +1071,7 @@ impl McpServer {
                 "required": ["artifactId"],
                 "properties": {
                     "artifactId": { "type": "string" },
+                    "title": { "type": "string" },
                     "subtitle": { "type": "string" },
                     "badge": { "type": "string" },
                     "badgeTone": { "type": "string" },
@@ -1035,46 +1079,7 @@ impl McpServer {
                     "note": { "type": "string" },
                     "surface": { "type": "string", "enum": ["card", "whiteboard"] },
                     "inkStyle": { "type": "string", "enum": ["clean", "hand"] },
-                    "ops": {
-                        "type": "array",
-                        "description": "Ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items; sketch shapes upsert/remove by id), upsert_tab(blockId,tab)",
-                        "items": {
-                            "type": "object",
-                            "required": ["op"],
-                            "additionalProperties": true,
-                            "properties": {
-                                "op": { "type": "string", "enum": RICH_PATCH_OP_NAMES },
-                                "blockId": { "type": "string" },
-                                "tabId": { "type": "string" },
-                                "patch": { "type": "object", "additionalProperties": true },
-                                "block": rich_block_object_schema(),
-                                "items": {
-                                    "type": "array",
-                                    "items": {
-                                        "oneOf": [
-                                            { "type": "object", "additionalProperties": true },
-                                            { "type": "string" },
-                                            { "type": "array", "items": {} }
-                                        ]
-                                    }
-                                },
-                                "tab": {
-                                    "type": "object",
-                                    "required": ["id", "label", "blocks"],
-                                    "additionalProperties": true,
-                                    "properties": {
-                                        "id": { "type": "string" },
-                                        "label": { "type": "string" },
-                                        "badge": { "type": "string" },
-                                        "blocks": {
-                                            "type": "array",
-                                            "items": rich_block_object_schema()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    "ops": rich_patch_ops_schema()
                 }
             }
         })
@@ -1110,6 +1115,7 @@ impl McpServer {
         }
         let widget_id = pkg.manifest.id.clone();
 
+        let title = read_optional_meta_string(&args, "title", 200)?;
         let subtitle = read_optional_meta_string(&args, "subtitle", 400)?;
         let badge = read_optional_meta_string(&args, "badge", 64)?;
         let badge_tone = read_optional_meta_string(&args, "badgeTone", 32)?;
@@ -1141,7 +1147,8 @@ impl McpServer {
             }
         };
 
-        let has_meta_update = subtitle.is_some()
+        let has_meta_update = title.is_some()
+            || subtitle.is_some()
             || badge.is_some()
             || badge_tone.is_some()
             || footer.is_some()
@@ -1149,7 +1156,7 @@ impl McpServer {
             || ink_style.is_some();
         if raw_ops.is_empty() && !has_meta_update {
             return Err(McpError::InvalidParams(
-                "provide at least one operation in 'ops' or a top-level metadata update (subtitle, badge, badgeTone, footer)"
+                "provide at least one operation in 'ops' or a top-level metadata update (title, subtitle, badge, badgeTone, footer)"
                     .into(),
             ));
         }
@@ -1171,6 +1178,10 @@ impl McpServer {
             ))
         })?;
 
+        if let Some(ref next_title) = title {
+            pkg.manifest.name = next_title.clone();
+            next_state.insert("title".into(), json!(next_title));
+        }
         if let Some(sub) = subtitle {
             next_state.insert("subtitle".into(), json!(sub));
         }
@@ -1235,6 +1246,7 @@ impl McpServer {
                 "widgetId": widget_id,
                 "artifactId": canonical_artifact_id,
                 "kind": WidgetArtifactKind::Rich.as_str(),
+                "title": pkg.manifest.name,
                 "version": next_version,
                 "stepSeq": step_meta.seq,
                 "updatedAt": now_ms,

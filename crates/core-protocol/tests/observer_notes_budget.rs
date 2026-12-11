@@ -699,8 +699,10 @@ rl.on('line', async (line) => {{
         .and_then(|e| e["text"].as_str())
         .expect("turn 2 prompt");
     assert!(
-        turn2_first_prompt.contains("obs-brief-348") && turn2_first_prompt.contains("sketch-main"),
-        "rotated observer session must seamlessly receive existing_artifacts_summary:\n{turn2_first_prompt}"
+        turn2_first_prompt.contains("observer-acp-rot-main")
+            && turn2_first_prompt.contains("[CANONICAL OBSERVER BOARD]")
+            && turn2_first_prompt.contains("sketch-main"),
+        "rotated observer session must seamlessly receive canonical existing_artifacts_summary:\n{turn2_first_prompt}"
     );
     assert!(
         turn2_first_prompt.contains("Pulse Hub Sidecar Visual Observer")
