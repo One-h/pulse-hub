@@ -530,11 +530,18 @@ impl AcpEngineHost {
     }
 
     pub(super) fn decrement_attached_clients(&self) {
-        let _ = self
-            .attached_clients
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| {
-                Some(cur.saturating_sub(1))
-            });
+        let mut cur = self.attached_clients.load(Ordering::SeqCst);
+        while cur > 0 {
+            match self.attached_clients.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
     }
 
     pub fn attached_client_count(&self) -> usize {
