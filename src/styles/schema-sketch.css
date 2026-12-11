@@ -4,12 +4,14 @@
   --ph-sketch-board-bg: color-mix(in srgb, var(--ph-surface-elevated, #1b1e25) 72%, var(--ph-canvas-bg, #0b0c0f));
   --ph-sketch-board-dot: rgba(255, 255, 255, 0.085);
   --ph-sketch-badge-bg: rgba(19, 21, 26, 0.92);
-  --ph-sketch-text-color: var(--ph-text-primary, #f3f4f6);
+  --ph-sketch-text-color: rgba(226, 232, 240, 0.88);
   --ph-sketch-label-color: var(--ph-text-secondary, #9ca3af);
+  --ph-sketch-label-default: #e2e8f0;
+  --ph-sketch-card-tint: rgba(255, 255, 255, 0.03);
 
   /* 10-color semantic ink & fill tokens (Dark: Obsidian / Slate / Amber) */
-  --ph-sketch-ink-default: #e5e7eb;
-  --ph-sketch-fill-default: rgba(229, 231, 235, 0.07);
+  --ph-sketch-ink-default: rgba(203, 213, 225, 0.42);
+  --ph-sketch-fill-default: rgba(226, 232, 240, 0.08);
 
   --ph-sketch-ink-gray: #9ca3af;
   --ph-sketch-fill-gray: rgba(156, 163, 175, 0.11);
@@ -45,10 +47,12 @@
   --ph-sketch-badge-bg: rgba(255, 255, 255, 0.94);
   --ph-sketch-text-color: #18181b;
   --ph-sketch-label-color: #52525b;
+  --ph-sketch-label-default: #0f172a;
+  --ph-sketch-card-tint: rgba(15, 23, 42, 0.025);
 
   /* 10-color semantic ink & fill tokens (Light: Paper) */
-  --ph-sketch-ink-default: #1f2937;
-  --ph-sketch-fill-default: rgba(31, 41, 55, 0.055);
+  --ph-sketch-ink-default: rgba(51, 65, 85, 0.48);
+  --ph-sketch-fill-default: rgba(31, 41, 55, 0.06);
 
   --ph-sketch-ink-gray: #6b7280;
   --ph-sketch-fill-gray: rgba(107, 114, 128, 0.085);
@@ -228,6 +232,7 @@
 /* Color mapping per shape */
 .schema-sketch-shape--default {
   --ph-sketch-ink: var(--ph-sketch-ink-default);
+  --ph-sketch-label-ink: var(--ph-sketch-label-default);
   --ph-sketch-fill: var(--ph-sketch-fill-default);
 }
 .schema-sketch-shape--gray {
@@ -272,6 +277,10 @@
   stroke: none;
 }
 
+.schema-sketch-fill-path.is-card-tint {
+  fill: var(--ph-sketch-card-tint);
+}
+
 .schema-sketch-stroke-path {
   fill: none;
   stroke: var(--ph-sketch-ink);
@@ -280,7 +289,7 @@
 }
 
 .schema-sketch-label {
-  fill: var(--ph-sketch-ink);
+  fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink));
   font-family: var(--ph-font-sans);
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -293,7 +302,7 @@
 }
 
 .schema-sketch-shape.is-text-only .schema-sketch-text {
-  fill: var(--ph-sketch-ink);
+  fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink));
 }
 
 .schema-sketch-badge-bg {
@@ -303,7 +312,7 @@
 }
 
 .schema-sketch-badge-text {
-  fill: var(--ph-sketch-ink);
+  fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink));
   font-family: var(--ph-font-sans);
   font-weight: 600;
 }

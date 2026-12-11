@@ -303,8 +303,8 @@ export function resolveVideoSketchColorPair(
     case 'default':
     default:
       return isLight
-        ? { ink: '#1f2937', fill: 'rgba(31, 41, 55, 0.06)' }
-        : { ink: '#e5e7eb', fill: 'rgba(229, 231, 235, 0.08)' };
+        ? { ink: 'rgba(51, 65, 85, 0.48)', fill: 'rgba(31, 41, 55, 0.06)' }
+        : { ink: 'rgba(203, 213, 225, 0.42)', fill: 'rgba(226, 232, 240, 0.08)' };
   }
 }
 
@@ -334,10 +334,19 @@ function drawSketchShapeItem(
   palette: GraphVideoThemePalette,
 ): void {
   if (progress <= 0.005) return;
-  const { shape, fillPaths, strokePaths, labelLayout, textLayout, connectorBadge } = item;
+  const { shape, fillMode, fillPaths, strokePaths, labelLayout, textLayout, connectorBadge } =
+    item;
   const { ink, fill } = resolveVideoSketchColorPair(shape.color, palette);
   const isLight = palette.mode === 'light';
-  const boardTextColor = isLight ? '#18181b' : '#f3f4f6';
+  const labelInk =
+    shape.color === 'default' ? (isLight ? '#0f172a' : '#e2e8f0') : ink;
+  const effectiveFill =
+    fillMode === 'tint'
+      ? isLight
+        ? 'rgba(15, 23, 42, 0.025)'
+        : 'rgba(255, 255, 255, 0.03)'
+      : fill;
+  const boardTextColor = isLight ? '#18181b' : 'rgba(226, 232, 240, 0.88)';
   const badgeBg = isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(19, 21, 26, 0.92)';
 
   ctx.save();
@@ -348,7 +357,7 @@ function drawSketchShapeItem(
     if (fillAlpha > 0.01) {
       ctx.save();
       ctx.globalAlpha = fillAlpha;
-      ctx.fillStyle = fill;
+      ctx.fillStyle = effectiveFill;
       for (const d of fillPaths) {
         const subpaths = splitAndSampleSketchSvgPath(d);
         ctx.beginPath();
@@ -419,7 +428,7 @@ function drawSketchShapeItem(
 
     if (labelLayout && labelLayout.lines.length > 0) {
       ctx.font = `600 ${labelLayout.fontSize}px ${palette.fontSans}`;
-      ctx.fillStyle = ink;
+      ctx.fillStyle = labelInk;
       ctx.textAlign =
         labelLayout.anchor === 'middle'
           ? 'center'
@@ -434,7 +443,7 @@ function drawSketchShapeItem(
 
     if (textLayout && textLayout.lines.length > 0) {
       ctx.font = `500 ${textLayout.fontSize}px ${palette.fontSans}`;
-      ctx.fillStyle = shape.kind === 'text' ? ink : boardTextColor;
+      ctx.fillStyle = shape.kind === 'text' ? labelInk : boardTextColor;
       ctx.textAlign =
         textLayout.anchor === 'middle'
           ? 'center'
@@ -458,7 +467,7 @@ function drawSketchShapeItem(
       ctx.stroke();
 
       ctx.font = `600 ${connectorBadge.fontSize}px ${palette.fontSans}`;
-      ctx.fillStyle = ink;
+      ctx.fillStyle = labelInk;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       const lineH = Math.round(connectorBadge.fontSize * 1.3);

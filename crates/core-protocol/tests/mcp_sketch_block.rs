@@ -132,8 +132,8 @@ async fn canvas_deliver_and_rich_patch_persist_and_normalize_sketch_block() {
     assert_eq!(sketch["style"], "hand");
     let shapes = sketch["shapes"].as_array().expect("shapes array");
     assert_eq!(shapes.len(), 8);
-    // Illegal hex color `#ff0000` must silently fall back to `default`
-    assert_eq!(shapes[5]["color"], "default");
+    // Standard hex color `#ff0000` maps to `red` via HSL normalization
+    assert_eq!(shapes[5]["color"], "red");
 
     // Patch in place via canvas_rich_patch: switch style & test >120 shape truncation + coordinate clamping
     let oversized_shapes: Vec<Value> = (0..(MAX_SKETCH_SHAPES + 25))
@@ -274,7 +274,7 @@ async fn canvas_graph_patch_embeds_and_normalizes_sketch_blocks_in_nodes() {
         .expect("n-detail node exists");
     assert_eq!(detail.blocks.len(), 1);
     assert_eq!(detail.blocks[0]["type"], "sketch");
-    assert_eq!(detail.blocks[0]["shapes"][0]["color"], "default");
+    assert_eq!(detail.blocks[0]["shapes"][0]["color"], "blue");
     assert_eq!(detail.blocks[0]["shapes"][1]["color"], "teal");
 }
 

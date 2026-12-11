@@ -95,10 +95,117 @@ function sanitizeMultilineText(raw: unknown, maxLen: number): string | undefined
   return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
 }
 
+const SKETCH_COLOR_ALIASES: Record<string, SketchColor> = {
+  info: 'blue',
+  primary: 'blue',
+  active: 'blue',
+  sky: 'blue',
+  azure: 'blue',
+  success: 'green',
+  ok: 'green',
+  done: 'green',
+  emerald: 'green',
+  mint: 'green',
+  warning: 'orange',
+  warn: 'orange',
+  pending: 'orange',
+  amber: 'orange',
+  gold: 'orange',
+  danger: 'red',
+  error: 'red',
+  failed: 'red',
+  critical: 'red',
+  rose: 'red',
+  crimson: 'red',
+  accent: 'violet',
+  purple: 'violet',
+  indigo: 'violet',
+  lavender: 'violet',
+  cyan: 'teal',
+  aqua: 'teal',
+  turquoise: 'teal',
+  magenta: 'pink',
+  fuchsia: 'pink',
+  muted: 'gray',
+  secondary: 'gray',
+  neutral: 'gray',
+  slate: 'gray',
+  zinc: 'gray',
+};
+
+function parseHexRgb(lower: string): [number, number, number] | null {
+  if (!lower.startsWith('#')) return null;
+  const hex = lower.slice(1);
+  if (/^[0-9a-f]{3}$/.test(hex)) {
+    return [
+      Number.parseInt(hex[0], 16) * 17,
+      Number.parseInt(hex[1], 16) * 17,
+      Number.parseInt(hex[2], 16) * 17,
+    ];
+  }
+  if (/^[0-9a-f]{6}$/.test(hex)) {
+    return [
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function mapRgbToSketchColor(r: number, g: number, b: number): SketchColor {
+  const maxU8 = Math.max(r, g, b);
+  const minU8 = Math.min(r, g, b);
+  const rf = r / 255;
+  const gf = g / 255;
+  const bf = b / 255;
+  const maxF = maxU8 / 255;
+  const minF = minU8 / 255;
+  const delta = maxF - minF;
+  const l = (maxF + minF) / 2;
+
+  if (maxU8 === minU8) {
+    return l <= 0.10 || l >= 0.88 ? 'default' : 'gray';
+  }
+
+  const denom = 1 - Math.abs(2 * l - 1);
+  const s = denom > 0 ? delta / denom : 0;
+  if (delta < 0.08 || s < 0.18) {
+    return l <= 0.10 || l >= 0.88 ? 'default' : 'gray';
+  }
+
+  let h =
+    maxU8 === r
+      ? 60 * (((gf - bf) / delta) % 6)
+      : maxU8 === g
+        ? 60 * ((bf - rf) / delta + 2)
+        : 60 * ((rf - gf) / delta + 4);
+  if (h < 0) h += 360;
+
+  if (h < 15 || h >= 340) return 'red';
+  if (h < 40) return 'orange';
+  if (h < 70) return 'yellow';
+  if (h < 166) return 'green';
+  if (h < 196) return 'teal';
+  if (h < 248) return 'blue';
+  if (h < 290) return 'violet';
+  return 'pink';
+}
+
 export function normalizeSketchColor(raw: unknown): SketchColor {
   if (typeof raw !== 'string') return 'default';
   const normalized = raw.trim().toLowerCase();
-  return SKETCH_COLOR_SET.has(normalized) ? (normalized as SketchColor) : 'default';
+  if (!normalized) return 'default';
+  if (SKETCH_COLOR_SET.has(normalized)) {
+    return normalized as SketchColor;
+  }
+  const alias = SKETCH_COLOR_ALIASES[normalized];
+  if (alias) return alias;
+  const rgb = parseHexRgb(normalized);
+  if (rgb) {
+    return mapRgbToSketchColor(rgb[0], rgb[1], rgb[2]);
+  }
+  return 'default';
 }
 
 export function normalizeSketchStyle(raw: unknown): SketchStyle {
@@ -345,12 +452,16 @@ export function normalizeSketchBlock(
     const x = clampFinite(entry.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const y = clampFinite(entry.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const size = clampFinite(entry.size, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE, 13);
-    const align = normalizeSketchAlign(entry.align, kind === 'text' ? 'left' : 'center');
-    const color = normalizeSketchColor(entry.color);
     const text =
       sanitizeMultilineText(entry.text, 2000) ??
       sanitizeMultilineText(entry.content, 2000);
     const label = sanitizeMultilineText(entry.label, 200);
+    const defaultAlign: SketchAlign =
+      kind === 'text' || (kind === 'rect' && Boolean(label && text))
+        ? 'left'
+        : 'center';
+    const align = normalizeSketchAlign(entry.align, defaultAlign);
+    const color = normalizeSketchColor(entry.color);
     const group = sanitizeSingleLine(entry.group, 128);
     const shapeColumns = normalizeSketchColumns(entry.columns);
 
@@ -1403,9 +1514,12 @@ export interface SketchMidpointBadgeLayout {
   fontSize: number;
 }
 
+export type SketchFillMode = 'solid' | 'tint' | 'none';
+
 export interface RenderedSketchShape {
   shape: NormalizedSketchShape;
   seed: number;
+  fillMode: SketchFillMode;
   fillPaths: string[];
   strokePaths: string[];
   labelLayout: SketchLabelLayout | null;
@@ -1458,15 +1572,15 @@ function computeClosedShapeLabelLayout(
   const isEllipse = shape.kind === 'ellipse';
   const availW = isEllipse
     ? Math.max(24, box.w * ELLIPSE_SAFE_TEXT_WIDTH_FACTOR)
-    : Math.max(24, box.w - 20);
+    : Math.max(24, box.w - 24);
   const lines = wrapSketchText(shape.label, availW, labelFontSize);
   if (lines.length === 0) {
     return { labelLayout: null, topReserve: 8 };
   }
-  const topOffset = isEllipse ? Math.max(10, box.h * 0.14) : 8;
+  const topOffset = isEllipse ? Math.max(10, box.h * 0.14) : 9;
   const y = Number((box.y + topOffset + labelFontSize * 0.85).toFixed(2));
-  const x = isEllipse ? Number(box.cx.toFixed(2)) : Number((box.x + 10).toFixed(2));
-  const topReserve = topOffset + lines.length * lineHeight + 4;
+  const x = isEllipse ? Number(box.cx.toFixed(2)) : Number((box.x + 12).toFixed(2));
+  const topReserve = topOffset + lines.length * lineHeight + (isEllipse ? 4 : 5);
   return {
     labelLayout: {
       lines,
@@ -1486,6 +1600,7 @@ function computeClosedShapeTextLayout(
   box: ShapeBox,
   bodyText: string | undefined,
   topReserve: number,
+  compactTopAlign = false,
 ): SketchTextLayout | null {
   if (!bodyText) return null;
   const availW =
@@ -1502,7 +1617,9 @@ function computeClosedShapeTextLayout(
   const totalTextH = lines.length * lineHeight;
   const contentTop = box.y + topReserve;
   const contentH = Math.max(lineHeight, box.h - topReserve - bottomReserve);
-  const startY = contentTop + Math.max(0, (contentH - totalTextH) / 2) + fontSize * 0.85;
+  const startY = compactTopAlign
+    ? contentTop + fontSize * 0.85
+    : contentTop + Math.max(0, (contentH - totalTextH) / 2) + fontSize * 0.85;
 
   let x = box.cx;
   let anchor: 'start' | 'middle' | 'end' = 'middle';
@@ -1535,13 +1652,20 @@ function resolveClosedShapeTextAndLabel(
   // multi-line body text inside the shape so nothing is ever truncated or drifts outside.
   if (shape.label && (shape.text || hasNestedChildShape(box, boxById))) {
     const { labelLayout, topReserve } = computeClosedShapeLabelLayout(shape, box);
-    const textLayout = computeClosedShapeTextLayout(shape, box, shape.text, topReserve);
+    const compactTopAlign = shape.kind === 'rect' && Boolean(shape.text);
+    const textLayout = computeClosedShapeTextLayout(
+      shape,
+      box,
+      shape.text,
+      topReserve,
+      compactTopAlign,
+    );
     return { labelLayout, textLayout };
   }
   const bodyText = shape.text ?? shape.label;
   return {
     labelLayout: null,
-    textLayout: computeClosedShapeTextLayout(shape, box, bodyText, 8),
+    textLayout: computeClosedShapeTextLayout(shape, box, bodyText, 8, false),
   };
 }
 
@@ -1581,7 +1705,11 @@ export function buildSketchRenderScene(
   const gen = rough.generator();
 
   const boxById = new Map<string, ShapeBox>();
+  const referencedGroupIds = new Set<string>();
   for (const shape of normalized.shapes) {
+    if (shape.group && shape.group !== shape.id) {
+      referencedGroupIds.add(shape.group);
+    }
     if (shape.kind !== 'line' && shape.kind !== 'arrow') {
       boxById.set(shape.id, resolveShapeBox(shape, normalized.width));
     }
@@ -1591,6 +1719,18 @@ export function buildSketchRenderScene(
 
   for (const shape of normalized.shapes) {
     const seed = hashSketchSeed(shape.id);
+    const shapeBox =
+      shape.kind === 'rect' || shape.kind === 'ellipse'
+        ? (boxById.get(shape.id) ?? resolveShapeBox(shape, normalized.width))
+        : null;
+    const isGroupContainer =
+      shapeBox !== null &&
+      (referencedGroupIds.has(shape.id) || hasNestedChildShape(shapeBox, boxById));
+    const fillMode: SketchFillMode = shape.fill
+      ? 'solid'
+      : (shape.kind === 'rect' || shape.kind === 'ellipse') && !isGroupContainer
+        ? 'tint'
+        : 'none';
     const options: RoughOptions = {
       roughness: isHand ? 1.0 : 0,
       bowing: isHand ? 1.1 : 0,
@@ -1598,7 +1738,7 @@ export function buildSketchRenderScene(
       strokeWidth: isHand ? 1.4 : 1.35,
       stroke: 'currentColor',
       seed,
-      ...(shape.fill ? { fill: 'currentColor', fillStyle: 'solid' } : {}),
+      ...(fillMode !== 'none' ? { fill: 'currentColor', fillStyle: 'solid' } : {}),
     };
 
     const fillPaths: string[] = [];
@@ -1721,6 +1861,7 @@ export function buildSketchRenderScene(
     rendered.push({
       shape,
       seed,
+      fillMode,
       fillPaths,
       strokePaths,
       labelLayout,

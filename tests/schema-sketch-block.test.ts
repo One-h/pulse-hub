@@ -205,10 +205,10 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       expect(normalizeSketchColor(c)).toBe(c);
     }
     expect(normalizeSketchColor('  BLUE ')).toBe('blue');
-    expect(normalizeSketchColor('#ff0000')).toBe('default');
+    expect(normalizeSketchColor('#ff0000')).toBe('red');
     expect(normalizeSketchColor('rgb(255, 0, 0)')).toBe('default');
     expect(normalizeSketchColor('var(--ph-danger)')).toBe('default');
-    expect(normalizeSketchColor('magenta')).toBe('default');
+    expect(normalizeSketchColor('magenta')).toBe('pink');
     expect(normalizeSketchColor(null)).toBe('default');
   });
 
@@ -243,7 +243,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
     expect(norm.shapes[0].w).toBe(MAX_SKETCH_DIM);
     expect(norm.shapes[0].size).toBe(36);
     expect(norm.shapes[0].color).toBe('teal');
-    expect(norm.shapes[1].color).toBe('default');
+    expect(norm.shapes[1].color).toBe('blue');
   });
 
   it('wraps mixed Chinese and English text cleanly within target width via wrapSketchText', () => {

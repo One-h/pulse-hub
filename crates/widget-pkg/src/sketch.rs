@@ -36,6 +36,91 @@ pub const SKETCH_LAYOUTS: &[&str] = &["free", "stack"];
 
 pub const SKETCH_ALIGNS: &[&str] = &["left", "center", "right"];
 
+fn parse_hex_rgb(lower: &str) -> Option<(u8, u8, u8)> {
+    let hex = lower.strip_prefix('#')?;
+    let bytes = hex.as_bytes();
+    match bytes.len() {
+        3 => {
+            if !bytes.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            Some((r, g, b))
+        }
+        6 => {
+            if !bytes.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            Some((r, g, b))
+        }
+        _ => None,
+    }
+}
+
+fn map_rgb_to_sketch_color(r: u8, g: u8, b: u8) -> &'static str {
+    let max_u8 = r.max(g).max(b);
+    let min_u8 = r.min(g).min(b);
+    let rf = f64::from(r) / 255.0;
+    let gf = f64::from(g) / 255.0;
+    let bf = f64::from(b) / 255.0;
+    let max_f = f64::from(max_u8) / 255.0;
+    let min_f = f64::from(min_u8) / 255.0;
+    let delta = max_f - min_f;
+    let l = (max_f + min_f) / 2.0;
+
+    if max_u8 == min_u8 {
+        return if l <= 0.10 || l >= 0.88 {
+            "default"
+        } else {
+            "gray"
+        };
+    }
+
+    let denom = 1.0 - (2.0 * l - 1.0).abs();
+    let s = if denom > 0.0 { delta / denom } else { 0.0 };
+    if delta < 0.08 || s < 0.18 {
+        return if l <= 0.10 || l >= 0.88 {
+            "default"
+        } else {
+            "gray"
+        };
+    }
+
+    let mut h = if max_u8 == r {
+        60.0 * (((gf - bf) / delta) % 6.0)
+    } else if max_u8 == g {
+        60.0 * ((bf - rf) / delta + 2.0)
+    } else {
+        60.0 * ((rf - gf) / delta + 4.0)
+    };
+    if h < 0.0 {
+        h += 360.0;
+    }
+
+    if !(15.0..340.0).contains(&h) {
+        "red"
+    } else if h < 40.0 {
+        "orange"
+    } else if h < 70.0 {
+        "yellow"
+    } else if h < 166.0 {
+        "green"
+    } else if h < 196.0 {
+        "teal"
+    } else if h < 248.0 {
+        "blue"
+    } else if h < 290.0 {
+        "violet"
+    } else {
+        "pink"
+    }
+}
+
 pub fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
     let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return "default";
@@ -46,7 +131,19 @@ pub fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
             return allowed;
         }
     }
-    "default"
+    match lower.as_str() {
+        "info" | "primary" | "active" | "sky" | "azure" => "blue",
+        "success" | "ok" | "done" | "emerald" | "mint" => "green",
+        "warning" | "warn" | "pending" | "amber" | "gold" => "orange",
+        "danger" | "error" | "failed" | "critical" | "rose" | "crimson" => "red",
+        "accent" | "purple" | "indigo" | "lavender" => "violet",
+        "cyan" | "aqua" | "turquoise" => "teal",
+        "magenta" | "fuchsia" => "pink",
+        "muted" | "secondary" | "neutral" | "slate" | "zinc" => "gray",
+        _ => parse_hex_rgb(&lower)
+            .map(|(r, g, b)| map_rgb_to_sketch_color(r, g, b))
+            .unwrap_or("default"),
+    }
 }
 
 pub fn normalize_sketch_style(raw: Option<&str>) -> &'static str {
@@ -252,7 +349,13 @@ fn normalize_sketch_shape(
     }
 
     if let Some(raw_align) = obj.get("align").and_then(Value::as_str) {
-        let default_align = if raw_kind == "text" { "left" } else { "center" };
+        let default_align = if raw_kind == "text"
+            || (raw_kind == "rect" && out.contains_key("label") && out.contains_key("text"))
+        {
+            "left"
+        } else {
+            "center"
+        };
         out.insert(
             "align".into(),
             Value::String(normalize_sketch_align(Some(raw_align), default_align).into()),
@@ -283,7 +386,7 @@ fn normalize_sketch_shape(
 /// - Normalizes `style` (`clean` | `hand`, defaulting to `clean`)
 /// - Truncates `shapes` to `MAX_SKETCH_SHAPES` (`300`)
 /// - Validates shape `kind` against the 7 allowed primitives
-/// - Silently falls back unknown/hex `color` values to `"default"`
+/// - Normalizes semantic color aliases & 3/6-digit hex colors onto the 10-color palette (unknown values fall back to `"default"`)
 /// - Clamps coordinates, dimensions, and font sizes to safe finite bounds
 pub fn validate_and_normalize_sketch_block(
     block: &mut Value,
