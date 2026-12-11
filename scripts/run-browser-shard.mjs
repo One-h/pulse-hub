@@ -29,6 +29,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/acp-force-send-queue.test.ts': 6500,
   'tests/browser/acp-timeline-artifact-locate.test.ts': 6500,
   'tests/browser/acp-focus-linked-artifacts.test.ts': 8500,
+  'tests/browser/acp-focus-delete-linked-artifact.test.ts': 9000,
   'tests/browser/focus-modal-resize.test.ts': 7500,
   'tests/browser/notification-center.test.ts': 7453,
   'tests/browser/hitl-badge-and-clear.test.ts': 7217,

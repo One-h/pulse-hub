@@ -109,12 +109,15 @@ export function getArtifactPillLiveBadge(
 
 /**
  * Reconcile the selected artifact ID against the latest linked artifact list.
- * Preserves the user's current selection if still present; otherwise falls back
- * to the most recently updated linked artifact, or `null` when none remain.
+ * Preserves the user's current selection if still present; otherwise, when
+ * `previousOrderedIds` is provided, steps smoothly to the nearest adjacent
+ * artifact (next item at the same index first, or previous item if the deleted
+ * entry was the tail); otherwise falls back to the most recently updated item.
  */
 export function reconcileSelectedArtifactId(
   currentSelectedId: string | null,
   linkedArtifacts: readonly WidgetBundleDto[],
+  previousOrderedIds?: readonly string[],
 ): string | null {
   if (linkedArtifacts.length === 0) return null;
   if (
@@ -123,7 +126,60 @@ export function reconcileSelectedArtifactId(
   ) {
     return currentSelectedId;
   }
+  if (currentSelectedId && previousOrderedIds && previousOrderedIds.length > 0) {
+    const prevIndex = previousOrderedIds.indexOf(currentSelectedId);
+    if (prevIndex >= 0) {
+      const remainingIds = new Set(linkedArtifacts.map((bundle) => bundle.package.manifest.id));
+      for (let i = prevIndex + 1; i < previousOrderedIds.length; i += 1) {
+        const candidate = previousOrderedIds[i];
+        if (candidate && remainingIds.has(candidate)) {
+          return candidate;
+        }
+      }
+      for (let i = prevIndex - 1; i >= 0; i -= 1) {
+        const candidate = previousOrderedIds[i];
+        if (candidate && remainingIds.has(candidate)) {
+          return candidate;
+        }
+      }
+    }
+  }
   return linkedArtifacts[0]?.package.manifest.id ?? null;
+}
+
+/**
+ * Reconcile both selected artifact and split-pane visibility after linked artifacts change.
+ * Collapses the split pane and resets narrow tab state when the final artifact is removed.
+ */
+export function resolveFocusSplitAfterArtifactsChange(params: {
+  prevCount: number;
+  nextArtifacts: readonly WidgetBundleDto[];
+  currentSelectedId: string | null;
+  previousOrderedIds?: readonly string[];
+  splitOpen: boolean;
+  narrowActiveTab: AcpFocusNarrowTab;
+}): {
+  selectedWidgetId: string | null;
+  splitOpen: boolean;
+  narrowActiveTab: AcpFocusNarrowTab;
+} {
+  const selectedWidgetId = reconcileSelectedArtifactId(
+    params.currentSelectedId,
+    params.nextArtifacts,
+    params.previousOrderedIds,
+  );
+  if (params.prevCount > 0 && params.nextArtifacts.length === 0) {
+    return {
+      selectedWidgetId: null,
+      splitOpen: false,
+      narrowActiveTab: 'chat',
+    };
+  }
+  return {
+    selectedWidgetId,
+    splitOpen: params.splitOpen,
+    narrowActiveTab: params.narrowActiveTab,
+  };
 }
 
 /**
