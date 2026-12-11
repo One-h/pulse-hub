@@ -408,13 +408,19 @@ describe('L3: ACP Focus Linked Artifacts Direct Deletion & Focus Flow (#342)', (
               x: draftPillBox.x,
               y: draftPillBox.y,
             });
-            await sleep(200);
 
-            const hoverCheck = await page.evalJson<{ opacity: number; dangerColorOnHover: string }>(`(() => {
+            const hoverCheck = await page.evalJson<{ opacity: number; dangerColorOnHover: string }>(`(async () => {
               const delBtn = document.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.draft-notes"] [data-testid="acp-focus-artifact-pill-delete"]');
-              const cs = getComputedStyle(delBtn);
+              const end = Date.now() + 2000;
+              let cs = getComputedStyle(delBtn);
+              let opacity = Number.parseFloat(cs.opacity);
+              while (opacity < 0.78 && Date.now() < end) {
+                await new Promise((r) => setTimeout(r, 25));
+                cs = getComputedStyle(delBtn);
+                opacity = Number.parseFloat(cs.opacity);
+              }
               return {
-                opacity: Number.parseFloat(cs.opacity),
+                opacity,
                 dangerColorOnHover: cs.color,
               };
             })()`);
