@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use widget_pkg::{
     is_acp_observer_session_id, AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
-    CanvasObserverSettings, DesktopSettings, ResolvedLocale, DEFAULT_CANVAS_ID,
+    CanvasObserverSettings, DesktopSettings, LocalePreference, ResolvedLocale, DEFAULT_CANVAS_ID,
 };
 
 fn make_entry(seq: u64, kind: AcpTimelineMessageKind) -> AcpTimelineEntry {
@@ -376,16 +376,14 @@ fn bilingual_terminal_prompts_require_final_answer_distillation_and_checked_chec
     }
 }
 
-#[tokio::test]
-async fn observer_rotates_cleanly_at_next_turn_boundary_and_leaks_zero_idle_processes() {
-    assert_eq!(OBSERVER_ROTATION_CHAR_THRESHOLD, 180_000);
-
+async fn assert_observer_rotation_for_locale(locale_pref: LocalePreference) {
+    const TEST_ROTATION_THRESHOLD: usize = 7_000;
     let tmp = create_temp_dir("pulse-hub-obs-rotation");
     let obs_log_path = tmp.join("obs-rotation.jsonl");
 
     let long_final_answer = format!(
-        "## PR Review Findings\\n| ID | Sev | Detail |\\n|---|---|---|\\n| P0-1 | P0 | Budget preserved |\\n{}\\nFINAL_REVIEW_COMPLETE_TOKEN",
-        "Detailed verification bullet point.\\n".repeat(80)
+        "## PR Review Findings\n| ID | Sev | Detail |\n|---|---|---|\n| P0-1 | P0 | Budget preserved |\n{}\nFINAL_REVIEW_COMPLETE_TOKEN",
+        "Detailed verification bullet point for Turn 1 review.\n".repeat(120)
     );
 
     let main_agent_js = format!(
@@ -519,6 +517,7 @@ rl.on('line', async (line) => {{
     store
         .save_desktop_settings(
             &DesktopSettings {
+                locale: locale_pref,
                 auto_deliver_canvas_artifacts: true,
                 canvas_observer: CanvasObserverSettings {
                     enabled: true,
@@ -543,8 +542,9 @@ rl.on('line', async (line) => {{
         format!("http://{addr}/mcp"),
         "rot-tok".into(),
     ));
-    // Trigger rotation cleanly after Turn 1's >3,000-char prompt.
-    pool.set_observer_rotation_char_threshold_for_test(3_000);
+    // Trigger rotation cleanly after Turn 1's >7,000-char prompt while leaving ample headroom
+    // for Turn 2 in both zh-CN (~2,400 chars) and en-US (~3,900 chars).
+    pool.set_observer_rotation_char_threshold_for_test(TEST_ROTATION_THRESHOLD);
     pool.set_engine_command_override("claude", "node", vec!["-e".into(), main_agent_js]);
     pool.set_engine_command_override("codex", "node", vec!["-e".into(), obs_agent_js]);
 
@@ -576,7 +576,7 @@ rl.on('line', async (line) => {{
         .await
         .expect("turn 1");
 
-    let mut final_elapsed_diag = String::new();
+    let mut t1_diag = String::new();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
     loop {
         let main_done = pool
@@ -592,21 +592,23 @@ rl.on('line', async (line) => {{
             break;
         }
         if tokio::time::Instant::now() >= deadline {
-            final_elapsed_diag =
-                format!("main_done={main_done}, snap={snap:?}, obs_raw=\n{obs_raw}");
+            t1_diag = format!(
+                "locale={locale_pref:?}, main_done={main_done}, snap={snap:?}, obs_raw=\n{obs_raw}"
+            );
             break;
         }
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    assert!(
-        final_elapsed_diag.is_empty(),
-        "turn 1 observer timed out: {final_elapsed_diag}"
-    );
+    assert!(t1_diag.is_empty(), "turn 1 observer timed out: {t1_diag}");
 
     let snap_after_t1 = pool
         .get_observer_status_snapshot("acp-rot-main")
         .expect("snapshot after t1");
-    assert!(snap_after_t1.cumulative_prompt_chars >= 3_000);
+    assert!(
+        snap_after_t1.cumulative_prompt_chars >= TEST_ROTATION_THRESHOLD,
+        "locale={locale_pref:?} turn 1 cumulative_prompt_chars={}",
+        snap_after_t1.cumulative_prompt_chars
+    );
     assert!(snap_after_t1.estimated_tokens > 0);
     assert!(snap_after_t1.pending_rotation);
     assert_eq!(snap_after_t1.rotation_count, 0);
@@ -627,33 +629,42 @@ rl.on('line', async (line) => {{
         .await
         .expect("turn 2");
 
-    wait_until(
-        Duration::from_secs(8),
-        Duration::from_millis(40),
-        "turn 2 rotated observer completes and sleeps",
-        || {
-            let pool = Arc::clone(&pool);
-            let obs_log_path = obs_log_path.clone();
-            async move {
-                let main_done = pool
-                    .session_status("acp-rot-main")
-                    .await
-                    .is_some_and(|s| s.status == AcpSessionStatus::Done);
-                let snap = pool.get_observer_status_snapshot("acp-rot-main");
-                let obs_idle = snap.as_ref().is_some_and(|s| {
-                    s.status == "idle" && s.rotation_count == 1 && !s.pending_rotation
-                });
-                let obs_raw = std::fs::read_to_string(&obs_log_path).unwrap_or_default();
-                main_done && obs_idle && obs_raw.contains("TURN_2_DONE_SUMMARY")
-            }
-        },
-    )
-    .await;
+    let mut t2_diag = String::new();
+    let deadline_t2 = tokio::time::Instant::now() + Duration::from_secs(8);
+    loop {
+        let main_done = pool
+            .session_status("acp-rot-main")
+            .await
+            .is_some_and(|s| s.status == AcpSessionStatus::Done);
+        let snap = pool.get_observer_status_snapshot("acp-rot-main");
+        let obs_idle = snap
+            .as_ref()
+            .is_some_and(|s| s.status == "idle" && s.rotation_count == 1 && !s.pending_rotation);
+        let obs_raw = std::fs::read_to_string(&obs_log_path).unwrap_or_default();
+        if main_done && obs_idle && obs_raw.contains("TURN_2_DONE_SUMMARY") {
+            break;
+        }
+        if tokio::time::Instant::now() >= deadline_t2 {
+            t2_diag = format!(
+                "locale={locale_pref:?}, main_done={main_done}, snap={snap:?}, obs_raw=\n{obs_raw}"
+            );
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    assert!(t2_diag.is_empty(), "turn 2 observer timed out: {t2_diag}");
 
     let snap_after_t2 = pool
         .get_observer_status_snapshot("acp-rot-main")
         .expect("snapshot after t2");
     assert_eq!(snap_after_t2.rotation_count, 1);
+    assert!(!snap_after_t2.pending_rotation);
+    assert!(
+        snap_after_t2.cumulative_prompt_chars > 0
+            && snap_after_t2.cumulative_prompt_chars < TEST_ROTATION_THRESHOLD,
+        "locale={locale_pref:?} expected Turn 2 cumulative_prompt_chars within (0, {TEST_ROTATION_THRESHOLD}), got {}",
+        snap_after_t2.cumulative_prompt_chars
+    );
     assert!(snap_after_t2.observer_session_id.ends_with("-r1"));
     assert!(is_acp_observer_session_id(
         &snap_after_t2.observer_session_id
@@ -715,4 +726,14 @@ rl.on('line', async (line) => {{
     pool.shutdown_all().await;
     mcp_handle.abort();
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn observer_rotates_cleanly_at_next_turn_boundary_and_leaks_zero_idle_processes() {
+    assert_eq!(OBSERVER_ROTATION_CHAR_THRESHOLD, 180_000);
+
+    // Explicitly verify both System default and en-US (where prompts are longer in characters).
+    for locale_pref in [LocalePreference::System, LocalePreference::EnUs] {
+        assert_observer_rotation_for_locale(locale_pref).await;
+    }
 }

@@ -1631,7 +1631,15 @@ impl AcpSessionPool {
                 }
                 return;
             };
-            st.observer_status = if paused { "paused" } else { "idle" }.to_string();
+            let keep_observing_status = !paused && st.turn_active && st.activated_this_turn;
+            st.observer_status = if paused {
+                "paused"
+            } else if keep_observing_status {
+                "observing"
+            } else {
+                "idle"
+            }
+            .to_string();
             let client = st.active_client.take().map(|c| (c.client, c.host_key));
             (client, main_engine, st.last_observed_seq)
         };
@@ -1694,7 +1702,7 @@ impl AcpSessionPool {
             return;
         }
 
-        let (observer_session_id, prev_seq, prev_tail_sig, turn_base_seq) = {
+        let (observer_session_id, prev_seq, prev_tail_sig, turn_base_seq, rotation_gen) = {
             let Ok(guard) = self.observer_manager.states.lock() else {
                 return;
             };
@@ -1706,6 +1714,7 @@ impl AcpSessionPool {
                 st.last_observed_seq,
                 st.last_observed_tail_sig.clone(),
                 st.turn_base_seq,
+                st.rotation_count,
             )
         };
 
@@ -1899,10 +1908,12 @@ impl AcpSessionPool {
                         st.last_error = None;
                         st.resolved_engine = Some(active_engine.clone());
                         st.resolved_model = active_model.clone();
-                        st.cumulative_prompt_chars =
-                            st.cumulative_prompt_chars.saturating_add(wire_prompt_chars);
-                        if st.cumulative_prompt_chars >= rotation_threshold {
-                            st.pending_rotation = true;
+                        if st.rotation_count == rotation_gen {
+                            st.cumulative_prompt_chars =
+                                st.cumulative_prompt_chars.saturating_add(wire_prompt_chars);
+                            if st.cumulative_prompt_chars >= rotation_threshold {
+                                st.pending_rotation = true;
+                            }
                         }
                         if let Some(ref mut active) = st.active_client {
                             active.initialized_system_prompt = true;
