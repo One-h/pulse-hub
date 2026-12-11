@@ -196,7 +196,7 @@
   outline-offset: 1px;
 }
 
-@media (hover: none) {
+@media (hover: none) and (pointer: coarse) {
   .acp-focus-artifact-pill-delete {
     opacity: 0.68;
   }
