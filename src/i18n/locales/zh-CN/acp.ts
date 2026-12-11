@@ -105,6 +105,10 @@ export const zhCNAcp: AcpLocaleMessages = {
     thoughtLevelSelectAria: '选择模型思考强度',
     thoughtLevelDefaultOption: '引擎默认',
     thoughtLevelFixedTitle: '当前助手暂不支持动态调整思考强度',
+    probeLoading: '正在检测可用模型…',
+    probeRefreshBtn: '重新检测',
+    probeRefreshTitle: '重新检测当前引擎的可用模型与思考强度',
+    probeFailedHint: '暂未获取到模型列表，可直接用默认配置创建',
     permissionModeLabel: '权限模式',
     permissionModeAria: '选择会话权限模式',
     permissionModes: {

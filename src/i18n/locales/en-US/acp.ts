@@ -119,6 +119,10 @@ export const enUSAcp: AcpLocaleMessages = {
     thoughtLevelSelectAria: 'Select thinking intensity',
     thoughtLevelDefaultOption: 'Engine default',
     thoughtLevelFixedTitle: 'Live thinking intensity switching is not supported by this assistant',
+    probeLoading: 'Checking available models…',
+    probeRefreshBtn: 'Re-detect',
+    probeRefreshTitle: 'Re-detect available models and thinking levels',
+    probeFailedHint: 'Model list unavailable; will create with engine defaults',
     permissionModeLabel: 'Permission',
     permissionModeAria: 'Select session permission mode',
     permissionModes: {

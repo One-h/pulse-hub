@@ -98,6 +98,10 @@ export interface AcpLocaleMessages {
     thoughtLevelSelectAria: string;
     thoughtLevelDefaultOption: string;
     thoughtLevelFixedTitle: string;
+    probeLoading: string;
+    probeRefreshBtn: string;
+    probeRefreshTitle: string;
+    probeFailedHint: string;
     permissionModeLabel: string;
     permissionModeAria: string;
     permissionModes: Record<

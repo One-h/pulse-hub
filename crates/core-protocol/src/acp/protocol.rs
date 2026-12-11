@@ -695,7 +695,13 @@ fn parse_thought_level_option_value(item: &Value) -> Option<AcpThoughtLevelOptio
 fn is_thought_level_alias_id(id: &str) -> bool {
     matches!(
         id.trim().to_ascii_lowercase().as_str(),
-        "thought_level" | "reasoning_effort" | "reasoningeffort" | "thinking_effort" | "thinking"
+        "thought_level"
+            | "reasoning_effort"
+            | "reasoningeffort"
+            | "thinking_effort"
+            | "thinking"
+            | "effort"
+            | "thinking_level"
     )
 }
 
