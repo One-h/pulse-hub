@@ -18,8 +18,10 @@ pub use client::AcpClient;
 pub use host::{resolve_shared_host_base_cwd, AcpEngineHost, AcpEngineHostPool, AcpHostKey};
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{
-    build_existing_artifacts_summary_for_session, AcpObserverSessionStatusSnapshot, AcpSessionPool,
-    McpDeliveredInstructionsSnapshot, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS,
+    build_existing_artifacts_summary_for_session, format_observer_delta_entries,
+    format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
+    AcpSessionPool, McpDeliveredInstructionsSnapshot, AUTO_RESUME_DISPATCH_KIND,
+    MAX_AUTO_RESUME_ATTEMPTS, MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub use prompts::{
     build_acp_auto_deliver_delta_prompt, build_acp_auto_deliver_delta_prompt_for_locale,

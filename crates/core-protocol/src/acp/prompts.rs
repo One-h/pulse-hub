@@ -486,6 +486,24 @@ pub fn build_observer_system_prompt(
     }
 }
 
+fn annotate_final_answer_in_delta(delta_entries_text: &str) -> String {
+    if delta_entries_text.contains("[FINAL ANSWER]") {
+        return delta_entries_text.to_string();
+    }
+    let mut lines: Vec<String> = delta_entries_text
+        .lines()
+        .map(ToString::to_string)
+        .collect();
+    if let Some(pos) = lines
+        .iter()
+        .rposition(|line| line.starts_with("[seq=") && line.contains(" Assistant]"))
+    {
+        lines[pos] = lines[pos].replacen(" Assistant]", " Assistant] [FINAL ANSWER]", 1);
+        return lines.join("\n");
+    }
+    delta_entries_text.to_string()
+}
+
 /// Build an incremental observation delta prompt containing only unobserved events since
 /// `prev_seq`, plus a compact summary of existing artifacts owned by the target session.
 #[allow(clippy::too_many_arguments)]
@@ -523,18 +541,37 @@ pub fn build_observer_incremental_prompt(
             ResolvedLocale::EnUs => format!("LIVE INCREMENTAL UPDATE (status: {target_status})"),
         }
     };
+    let rendered_delta = if is_terminal {
+        annotate_final_answer_in_delta(delta_entries_text)
+    } else {
+        delta_entries_text.to_string()
+    };
+    let terminal_wrap_up = if is_terminal {
+        match locale {
+            ResolvedLocale::ZhCn => "\n\n终态收尾要求（FINAL WRAP-UP）：\n\
+                 - 验收心智：「用户只看这张画布卡片、不翻聊天记录，也能完整读懂最终结论」。\n\
+                 - 完整沉淀 [FINAL ANSWER]：将上方标注为 [FINAL ANSWER] 的最终回复中的核心结论、逐项关键发现（如 P0/P1 具体问题与影响）、已做决策、待确认风险与下一步动作完整沉淀进卡片（善用 table / callout / checklist / sketch 混排，严禁只留一句笼统摘要）。\n\
+                 - 同步翻转状态：将卡片中已完成的 checklist 全部勾选为 checked: true，把进行中节点翻转为完成或待确认态，绝不留下半截未勾选的过程清单。",
+            ResolvedLocale::EnUs => "\n\nFINAL WRAP-UP requirements:\n\
+                 - Acceptance bar: a user reading ONLY this canvas card (without scrolling chat logs) must fully understand the final conclusion.\n\
+                 - Capture the complete [FINAL ANSWER]: distill the core conclusion, itemized key findings (such as specific P0/P1 issues and impact), decisions made, open risks, and concrete next steps from the [FINAL ANSWER] into the card using mixed table / callout / checklist / sketch blocks (never leave only a vague one-line summary).\n\
+                 - Finalize states: mark all completed checklist items with checked: true and flip in-progress nodes/shapes to completed or pending-confirmation state; never leave half-checked progress checklists behind.",
+        }
+    } else {
+        ""
+    };
     match locale {
         ResolvedLocale::ZhCn => format!(
             "[伴随观察增量 · 第 {update_index}/{max_updates} 次 · {phase}]\n\
              主会话: {target} | 画布: {cid} | 游标: seq {prev_seq} -> {new_seq}\n\
              主会话现有关联产物（避免重复撞车；若已有 sketch blockId 与 shapes，优先用 canvas_rich_patch(append_items) 在同一 sketch 原地追加/按 id 标灰演进，禁用全 default 单列 rect 叠叠乐，用 layout: \"stack\"/columns: 2/group/ellipse+fill 配合 kpi/checklist/callout 混排；仅多分支/证伪/网状依赖用 graph；严禁将内部 id 如 pivot-115 当作标题）:\n{artifacts_block}\n\n\
-             本次新增脱敏执行增量:\n{delta_entries_text}"
+             本次新增脱敏执行增量:\n{rendered_delta}{terminal_wrap_up}"
         ),
         ResolvedLocale::EnUs => format!(
             "[Sidecar Observer Delta · Update {update_index}/{max_updates} · {phase}]\n\
              Target: {target} | Canvas: {cid} | Cursor: seq {prev_seq} -> {new_seq}\n\
              Existing target artifacts (avoid duplicates; when a sketch blockId/shapes is listed, evolve that same sketch in place via canvas_rich_patch(append_items) / update by id instead of opening a new sketch; avoid monochrome default rect stacks — use layout: \"stack\", columns: 2, group, ellipse+fill with kpi/checklist/callout; reserve graph for multi-branch/refutes/mesh; never use internal IDs like pivot-115 as titles):\n{artifacts_block}\n\n\
-             Sanitized incremental events:\n{delta_entries_text}"
+             Sanitized incremental events:\n{rendered_delta}{terminal_wrap_up}"
         ),
     }
 }
