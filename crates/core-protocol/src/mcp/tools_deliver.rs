@@ -1,6 +1,10 @@
 use super::tools_graph::parse_initial_graph_ops;
 use super::{McpError, McpServer, ResolvedCallerSession};
-use crate::acp::ACP_DRAWER_SESSION_ID;
+pub use crate::acp::{canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id};
+use crate::acp::{
+    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
+    normalize_artifact_slug_lossy, ACP_DRAWER_SESSION_ID, OBSERVER_DELIVER_AUTHOR,
+};
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, compute_rendered_layout_entry,
     find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
@@ -311,15 +315,6 @@ fn default_artifact_size(kind: WidgetArtifactKind) -> (u32, u32) {
     }
 }
 
-fn fnv1a_64_hex(input: &str) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in input.as_bytes() {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
-}
-
 /// Deterministically sanitize an `artifactId` into a valid `WidgetManifest.id` suffix.
 pub(crate) fn sanitize_artifact_slug(raw: &str) -> Result<String, McpError> {
     let trimmed = raw.trim();
@@ -329,34 +324,122 @@ pub(crate) fn sanitize_artifact_slug(raw: &str) -> Result<String, McpError> {
                 .into(),
         ));
     }
+    Ok(normalize_artifact_slug_lossy(trimmed, |orig| {
+        format!("a-{}", fnv1a_64_hex(orig))
+    }))
+}
 
-    let mut slug = String::with_capacity(trimmed.len());
-    let mut prev_dash = false;
-    for ch in trimmed.chars() {
-        let lower = ch.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() || lower == '_' {
-            slug.push(lower);
-            prev_dash = false;
-        } else if lower == '.' || lower == '-' {
-            if !slug.is_empty() && !prev_dash {
-                slug.push(lower);
-                prev_dash = lower == '-';
-            }
-        } else if !slug.is_empty() && !prev_dash {
-            slug.push('-');
-            prev_dash = true;
+fn find_unarchived_observer_artifact(
+    store: &core_bus::StateStore,
+    main_session_id: &str,
+    kind: WidgetArtifactKind,
+    canonical_id: &str,
+) -> Result<Option<WidgetPackage>, McpError> {
+    let mut fallback: Option<WidgetPackage> = None;
+    for pkg in store.list_widgets()? {
+        let Some(ref art) = pkg.manifest.artifact else {
+            continue;
+        };
+        if art.archived_at.is_some()
+            || art.kind != kind
+            || art.source_session_id.as_deref() != Some(main_session_id)
+        {
+            continue;
+        }
+        if art.artifact_id == canonical_id {
+            return Ok(Some(pkg));
+        }
+        if fallback.is_none() && pkg.manifest.author == OBSERVER_DELIVER_AUTHOR {
+            fallback = Some(pkg);
+        }
+    }
+    Ok(fallback)
+}
+
+fn resolve_observer_artifact_id(
+    store: &core_bus::StateStore,
+    main_session_id: &str,
+    kind: WidgetArtifactKind,
+    raw_artifact_id: &str,
+    raw_slug: &str,
+) -> Result<String, McpError> {
+    let canonical_id = match kind {
+        WidgetArtifactKind::Rich => canonical_observer_board_artifact_id(main_session_id),
+        WidgetArtifactKind::Graph => canonical_observer_graph_artifact_id(main_session_id),
+        _ => return Ok(raw_artifact_id.to_string()),
+    };
+
+    let Some(existing_pkg) =
+        find_unarchived_observer_artifact(store, main_session_id, kind, &canonical_id)?
+    else {
+        return Ok(canonical_id);
+    };
+
+    let existing_aid = existing_pkg
+        .manifest
+        .artifact
+        .as_ref()
+        .map(|a| a.artifact_id.as_str())
+        .unwrap_or(canonical_id.as_str())
+        .to_string();
+    let existing_slug = sanitize_artifact_slug(&existing_aid)?;
+    if raw_slug == existing_slug {
+        return Ok(existing_aid);
+    }
+
+    if kind == WidgetArtifactKind::Graph {
+        let message = format!(
+            "observer single-graph rule: session '{main_session_id}' already has an active observer graph artifactId=\"{existing_aid}\"; do NOT create a second graph with artifactId=\"{raw_artifact_id}\". Use canvas_graph_patch(artifactId: \"{existing_aid}\", ops: [...]) to evolve the existing graph."
+        );
+        let data = json!({
+            "code": "OBSERVER_SINGLE_BOARD_EXISTS",
+            "kind": "graph",
+            "artifactId": existing_aid,
+            "requestedArtifactId": raw_artifact_id,
+            "recommendedTool": "canvas_graph_patch",
+        });
+        return Err(McpError::ObserverSingleBoardConflict { message, data });
+    }
+
+    let mut sketch_tags = Vec::new();
+    let mut sketch_ids = Vec::new();
+    let mut fadeable_blocks = Vec::new();
+    if let Some(st) = store.get_widget_state(&existing_pkg.manifest.id)? {
+        if let Some(blocks) = st.state.get("blocks").and_then(Value::as_array) {
+            sketch_ids = collect_sketch_block_ids(blocks);
+            let mut anon_idx = 0usize;
+            collect_sketch_summary_tags_recursive(blocks, 0, &mut anon_idx, &[], &mut sketch_tags);
+            (fadeable_blocks, _) = collect_top_level_fade_summary(blocks, &[]);
         }
     }
 
-    let trimmed_slug = slug.trim_matches(|c| c == '-' || c == '.').to_string();
-    if trimmed_slug.is_empty() {
-        return Ok(format!("a-{}", fnv1a_64_hex(trimmed)));
-    }
-    if trimmed_slug.len() > 72 {
-        let hash = fnv1a_64_hex(trimmed);
-        return Ok(format!("{}-{}", &trimmed_slug[..56], &hash[..8]));
-    }
-    Ok(trimmed_slug)
+    let sketch_hint = if sketch_tags.is_empty() {
+        String::new()
+    } else {
+        format!(" Existing sketch: {}.", sketch_tags.join(" "))
+    };
+    let fade_hint = if fadeable_blocks.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Fadeable top-level blockIds: [{}].",
+            fadeable_blocks.join(", ")
+        )
+    };
+    let message = format!(
+        "observer single-whiteboard rule: session '{main_session_id}' already has its canonical observer whiteboard artifactId=\"{existing_aid}\"; refusing to create a duplicate rich card with artifactId=\"{raw_artifact_id}\".{sketch_hint}{fade_hint} Use canvas_rich_patch(artifactId: \"{existing_aid}\", ...) instead: call append_items to continue drawing in-place on the same sketch, or update_block(faded: true) on old blocks + append_block for a new turn section + optional title update."
+    );
+    let data = json!({
+        "code": "OBSERVER_SINGLE_BOARD_EXISTS",
+        "kind": "rich",
+        "artifactId": existing_aid,
+        "requestedArtifactId": raw_artifact_id,
+        "sketchBlockIds": sketch_ids,
+        "sketchSummary": sketch_tags,
+        "fadeableBlockIds": fadeable_blocks,
+        "recommendedTool": "canvas_rich_patch",
+    });
+    Err(McpError::ObserverSingleBoardConflict { message, data })
 }
 
 fn read_optional_trimmed_string(
@@ -928,8 +1011,7 @@ impl McpServer {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?;
-        let sanitized_slug = sanitize_artifact_slug(raw_artifact_id)?;
-        let widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{sanitized_slug}");
+        let raw_sanitized_slug = sanitize_artifact_slug(raw_artifact_id)?;
 
         let raw_kind = args
             .get("kind")
@@ -1039,6 +1121,21 @@ impl McpServer {
         };
 
         let store = self.bus.store();
+        let is_observer_caller = caller.is_some_and(|c| c.is_observer);
+        let effective_artifact_id = if let Some(obs) = caller.filter(|c| c.is_observer) {
+            resolve_observer_artifact_id(
+                store,
+                &obs.session_id,
+                kind,
+                raw_artifact_id,
+                &raw_sanitized_slug,
+            )?
+        } else {
+            raw_artifact_id.to_string()
+        };
+        let sanitized_slug = sanitize_artifact_slug(&effective_artifact_id)?;
+        let widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{sanitized_slug}");
+
         let existing_widget = store.get_widget(&widget_id)?;
         let updated = existing_widget.is_some();
         let next_version = existing_widget
@@ -1046,7 +1143,7 @@ impl McpServer {
             .and_then(|pkg| pkg.manifest.artifact.as_ref())
             .map_or(1, |meta| meta.version.saturating_add(1));
 
-        let source_session_id = if caller.is_some_and(|c| c.is_observer) {
+        let source_session_id = if is_observer_caller {
             let target_sid = caller.map(|c| c.session_id.clone());
             if let Some(existing_owner) = existing_widget
                 .as_ref()
@@ -1055,7 +1152,7 @@ impl McpServer {
             {
                 if target_sid.as_deref() != Some(existing_owner) {
                     return Err(McpError::ObserverToolForbidden(format!(
-                        "canvas_deliver: artifact '{raw_artifact_id}' belongs to another session"
+                        "canvas_deliver: artifact '{effective_artifact_id}' belongs to another session"
                     )));
                 }
             }
@@ -1180,7 +1277,7 @@ impl McpServer {
                 WidgetArtifactKind::Html => {
                     let (html, state) = build_html_view_and_state(
                         title,
-                        raw_artifact_id,
+                        &effective_artifact_id,
                         next_version,
                         content,
                         summary.as_deref(),
@@ -1367,7 +1464,7 @@ impl McpServer {
         let mut artifact_meta = WidgetArtifactMeta {
             kind,
             source_session_id: source_session_id.clone(),
-            artifact_id: raw_artifact_id.to_string(),
+            artifact_id: effective_artifact_id.clone(),
             version: next_version,
             source_url: resolved_source_url,
             source_path,
@@ -1399,7 +1496,11 @@ impl McpServer {
             id: widget_id.clone(),
             name: title.to_string(),
             version: format!("0.{next_version}.0"),
-            author: "acp:canvas_deliver".into(),
+            author: if is_observer_caller {
+                OBSERVER_DELIVER_AUTHOR.into()
+            } else {
+                "acp:canvas_deliver".into()
+            },
             renderer,
             default_size: WidgetSize {
                 w: init_w,
@@ -1571,7 +1672,7 @@ impl McpServer {
                 None => None,
             };
             store.ensure_graph_branch(
-                raw_artifact_id,
+                &effective_artifact_id,
                 DEFAULT_GRAPH_BRANCH_ID,
                 DEFAULT_GRAPH_BRANCH_ID,
                 source_session_id.as_deref(),
@@ -1584,7 +1685,7 @@ impl McpServer {
                     .map(str::trim)
                     .filter(|s| !s.is_empty());
                 store.append_graph_ops(
-                    raw_artifact_id,
+                    &effective_artifact_id,
                     DEFAULT_GRAPH_BRANCH_ID,
                     source_session_id.as_deref(),
                     actor.as_deref(),
@@ -1594,7 +1695,7 @@ impl McpServer {
                 )?;
             }
             let snapshot =
-                store.get_graph_snapshot(raw_artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
+                store.get_graph_snapshot(&effective_artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
             let mut graph_warnings = Vec::new();
             for node in &snapshot.projection.nodes {
                 for w in widget_pkg::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
@@ -1628,7 +1729,7 @@ impl McpServer {
         store.save_widget_state(&widget_id, &final_state, now_ms)?;
         let rich_step_meta = if kind == WidgetArtifactKind::Rich {
             Some(store.append_rich_step(
-                raw_artifact_id,
+                &effective_artifact_id,
                 rich_step_note.as_deref(),
                 &final_state,
                 now_ms,
@@ -1660,7 +1761,7 @@ impl McpServer {
 
         let mut widget_updated_payload = json!({
             "widgetId": widget_id,
-            "artifactId": raw_artifact_id,
+            "artifactId": effective_artifact_id,
             "kind": kind.as_str(),
             "version": next_version,
             "sourceSessionId": source_session_id,
@@ -1705,7 +1806,7 @@ impl McpServer {
 
         tracing::info!(
             widget_id = %widget_id,
-            artifact_id = %raw_artifact_id,
+            artifact_id = %effective_artifact_id,
             kind = %kind.as_str(),
             version = next_version,
             canvas_id = %target_canvas.id,
@@ -1721,7 +1822,7 @@ impl McpServer {
         let mut response = json!({
             "ok": true,
             "widgetId": widget_id,
-            "artifactId": raw_artifact_id,
+            "artifactId": effective_artifact_id,
             "title": title,
             "kind": kind.as_str(),
             "version": next_version,

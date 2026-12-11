@@ -18,10 +18,15 @@ pub use client::AcpClient;
 pub use host::{resolve_shared_host_base_cwd, AcpEngineHost, AcpEngineHostPool, AcpHostKey};
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{
-    build_existing_artifacts_summary_for_session, format_observer_delta_entries,
+    build_existing_artifacts_summary_for_session, canonical_observer_board_artifact_id,
+    canonical_observer_graph_artifact_id, format_observer_delta_entries,
     format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
     AcpSessionPool, McpDeliveredInstructionsSnapshot, AUTO_RESUME_DISPATCH_KIND,
     MAX_AUTO_RESUME_ATTEMPTS, MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
+};
+pub(crate) use pool::{
+    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
+    normalize_artifact_slug_lossy, OBSERVER_DELIVER_AUTHOR,
 };
 pub use prompts::{
     build_acp_auto_deliver_delta_prompt, build_acp_auto_deliver_delta_prompt_for_locale,

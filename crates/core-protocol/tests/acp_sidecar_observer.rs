@@ -182,6 +182,12 @@ async fn mcp_observer_role_enforces_hard_tool_allowlist_and_forced_source_sessio
         "observer canvas_deliver failed: {:?}",
         deliver_resp.error
     );
+    let deliver_sc = &deliver_resp.result.as_ref().expect("deliver result")["structuredContent"];
+    assert_eq!(
+        deliver_sc["artifactId"],
+        json!("observer-graph-acp-main-1"),
+        "observer graph delivery must converge to canonical observer-graph-<main_session_id>"
+    );
     let pkgs = store.list_widgets().expect("list widgets");
     let graph_pkg = pkgs
         .iter()
@@ -189,7 +195,7 @@ async fn mcp_observer_role_enforces_hard_tool_allowlist_and_forced_source_sessio
             p.manifest
                 .artifact
                 .as_ref()
-                .is_some_and(|a| a.artifact_id == "obs-live-graph")
+                .is_some_and(|a| a.artifact_id == "observer-graph-acp-main-1")
         })
         .expect("delivered artifact present");
     assert_eq!(
@@ -237,7 +243,7 @@ async fn mcp_observer_role_enforces_hard_tool_allowlist_and_forced_source_sessio
                 params: json!({
                     "name": "canvas_graph_patch",
                     "arguments": {
-                        "artifactId": "obs-live-graph",
+                        "artifactId": "observer-graph-acp-main-1",
                         "ops": [
                             { "op": "update_node", "id": "n1", "status": "verified" }
                         ]
@@ -500,7 +506,7 @@ rl.on('line', async (line) => {{
       appendLog({{ type: 'deliver', deliverRes }});
     }} else if (mcpUrl) {{
       const patchRes = await callMcp('canvas_graph_patch', {{
-        artifactId: 'obs-trace-graph',
+        artifactId: 'observer-graph-acp-main-live',
         ops: [
           {{ op: 'add_node', id: 'done-' + promptCount, title: 'Step Batch ' + promptCount, status: 'verified' }}
         ]
@@ -719,8 +725,8 @@ rl.on('line', async (line) => {{
     }
     let second_text = prompts[1]["text"].as_str().expect("second prompt");
     assert!(
-        second_text.contains("obs-trace-graph"),
-        "prompt 2 should include already-delivered artifact summary to prevent collisions"
+        second_text.contains("observer-graph-acp-main-live"),
+        "prompt 2 should include already-delivered canonical graph artifact summary to prevent collisions"
     );
     assert!(
         prompts[0]["text"]
@@ -742,9 +748,9 @@ rl.on('line', async (line) => {{
             w.manifest
                 .artifact
                 .as_ref()
-                .is_some_and(|a| a.artifact_id == "obs-trace-graph")
+                .is_some_and(|a| a.artifact_id == "observer-graph-acp-main-live")
         })
-        .expect("obs-trace-graph widget");
+        .expect("observer-graph-acp-main-live widget");
     assert_eq!(
         obs_graph
             .manifest

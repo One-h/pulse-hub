@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
 import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../hooks/useRichVideoExport';
@@ -62,6 +62,47 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
     setInkStyle(derivedInkStyle);
   }, [derivedInkStyle]);
 
+  const cardBodyRef = useRef<HTMLDivElement | null>(null);
+  const preservedScrollTopRef = useRef<number>(0);
+
+  const resolveScrollContainer = useCallback((): HTMLElement | null => {
+    const bodyEl = cardBodyRef.current;
+    if (!bodyEl) return null;
+    if (mode === 'focus') return bodyEl;
+    return bodyEl.querySelector<HTMLElement>('.schema-card-body');
+  }, [mode]);
+
+  useEffect(() => {
+    preservedScrollTopRef.current = 0;
+  }, [artifactId]);
+
+  useEffect(() => {
+    const host = cardBodyRef.current;
+    if (!host) return undefined;
+    const handleScroll = (event: Event) => {
+      const scrollEl = resolveScrollContainer();
+      if (scrollEl && event.target === scrollEl) {
+        preservedScrollTopRef.current = scrollEl.scrollTop;
+      }
+    };
+    host.addEventListener('scroll', handleScroll, true);
+    return () => host.removeEventListener('scroll', handleScroll, true);
+  }, [resolveScrollContainer]);
+
+  useLayoutEffect(() => {
+    const scrollEl = resolveScrollContainer();
+    if (!scrollEl) return;
+    const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    if (maxTop <= 0) {
+      preservedScrollTopRef.current = 0;
+      return;
+    }
+    const targetTop = Math.min(preservedScrollTopRef.current, maxTop);
+    if (Math.abs(scrollEl.scrollTop - targetTop) > 1) {
+      scrollEl.scrollTop = targetTop;
+    }
+  }, [replay.displayedState, title, mode, resolveScrollContainer]);
+
   const {
     exportState,
     startExport,
@@ -107,7 +148,7 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
       data-rich-motion-disabled={replay.motionDisabled ? 'true' : 'false'}
       data-rich-export-state={exportState.phase}
     >
-      <div className="rich-artifact-card-body">
+      <div ref={cardBodyRef} className="rich-artifact-card-body">
         <SchemaCard
           key={widgetId}
           title={title}

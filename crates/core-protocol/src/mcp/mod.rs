@@ -162,6 +162,8 @@ pub enum McpError {
     InvalidParams(String),
     #[error("permission denied: tool '{0}' is forbidden for observer role")]
     ObserverToolForbidden(String),
+    #[error("{message}")]
+    ObserverSingleBoardConflict { message: String, data: Value },
     #[error("confirmation required for high-risk tool: {0}")]
     ConfirmationRequired(String),
     #[error("CONCURRENCY_LIMIT_REACHED: {0}")]
@@ -506,6 +508,9 @@ impl McpServer {
                         let data = match &err {
                             McpError::ConcurrencyLimitReached(_) => {
                                 Some(json!({ "code": "CONCURRENCY_LIMIT_REACHED" }))
+                            }
+                            McpError::ObserverSingleBoardConflict { data, .. } => {
+                                Some(data.clone())
                             }
                             _ => None,
                         };

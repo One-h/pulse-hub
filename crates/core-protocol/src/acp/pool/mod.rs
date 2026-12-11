@@ -7,9 +7,14 @@ mod turns;
 
 pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
 pub use self::observer::{
-    build_existing_artifacts_summary_for_session, format_observer_delta_entries,
+    build_existing_artifacts_summary_for_session, canonical_observer_board_artifact_id,
+    canonical_observer_graph_artifact_id, format_observer_delta_entries,
     format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
     MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
+};
+pub(crate) use self::observer::{
+    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
+    normalize_artifact_slug_lossy, OBSERVER_DELIVER_AUTHOR,
 };
 pub use self::session::McpDeliveredInstructionsSnapshot;
 

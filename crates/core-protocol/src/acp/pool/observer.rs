@@ -20,12 +20,19 @@ use tokio::sync::{Mutex, Notify};
 use tracing::{debug, warn};
 use widget_pkg::{
     is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale, ACP_OBSERVER_SESSION_PREFIX,
+    AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale, WidgetArtifactKind,
+    ACP_OBSERVER_SESSION_PREFIX,
 };
 
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
 const OBSERVER_PROMPT_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_OBSERVER_SKETCH_SHAPE_IDS: usize = 6;
+const MAX_OBSERVER_SUMMARY_TOP_BLOCKS: usize = 10;
+const MAX_OBSERVER_SUMMARY_FADED_BLOCKS: usize = 6;
+
+pub const OBSERVER_DELIVER_AUTHOR: &str = "acp:canvas_deliver:observer";
+pub const OBSERVER_BOARD_ARTIFACT_PREFIX: &str = "observer-";
+pub const OBSERVER_GRAPH_ARTIFACT_PREFIX: &str = "observer-graph-";
 
 pub const MAX_OBSERVER_DELTA_CHARS: usize = 24_000;
 pub const OBSERVER_ROTATION_CHAR_THRESHOLD: usize = 180_000;
@@ -39,7 +46,7 @@ const MAX_ERROR_CHARS: usize = 1_600;
 const MAX_PERMISSION_CHARS: usize = 300;
 const OMITTED_ACTIVITY_MARKER: &str = "… earlier activity left out …";
 
-fn collect_sketch_summary_tags_recursive(
+pub(crate) fn collect_sketch_summary_tags_recursive(
     blocks: &[Value],
     depth: usize,
     anon_idx: &mut usize,
@@ -143,54 +150,235 @@ fn collect_sketch_summary_tags_recursive(
     }
 }
 
+pub(crate) fn fnv1a_64_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in input.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// Deterministically normalize `raw` into a slug-safe artifact ID suffix matching
+/// `tools_deliver::sanitize_artifact_slug` (max 72 chars, lowercase ASCII `[a-z0-9_.-]`).
+pub(crate) fn normalize_artifact_slug_lossy(
+    raw: &str,
+    empty_fallback: impl FnOnce(&str) -> String,
+) -> String {
+    let trimmed = raw.trim();
+    let mut slug = String::with_capacity(trimmed.len());
+    let mut prev_dash = false;
+    for ch in trimmed.chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() || lower == '_' {
+            slug.push(lower);
+            prev_dash = false;
+        } else if lower == '.' || lower == '-' {
+            if !slug.is_empty() && !prev_dash {
+                slug.push(lower);
+                prev_dash = lower == '-';
+            }
+        } else if !slug.is_empty() && !prev_dash {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+
+    let trimmed_slug = slug.trim_matches(|c| c == '-' || c == '.').to_string();
+    if trimmed_slug.is_empty() {
+        return empty_fallback(trimmed);
+    }
+    if trimmed_slug.len() > 72 {
+        let hash = fnv1a_64_hex(trimmed);
+        return format!("{}-{}", &trimmed_slug[..56], &hash[..8]);
+    }
+    trimmed_slug
+}
+
+/// Canonical single whiteboard `artifactId` locked for a sidecar observer attached to
+/// `main_session_id` (e.g. `observer-<main_session_id>`, slug-normalized).
+pub fn canonical_observer_board_artifact_id(main_session_id: &str) -> String {
+    let sid_slug = normalize_artifact_slug_lossy(main_session_id, |raw| {
+        if raw.is_empty() {
+            "session".to_string()
+        } else {
+            format!("s-{}", &fnv1a_64_hex(raw)[..8])
+        }
+    });
+    let combined = format!("{OBSERVER_BOARD_ARTIFACT_PREFIX}{sid_slug}");
+    normalize_artifact_slug_lossy(&combined, |_| {
+        format!("{OBSERVER_BOARD_ARTIFACT_PREFIX}session")
+    })
+}
+
+/// Canonical single Living Graph `artifactId` locked for a sidecar observer attached to
+/// `main_session_id` (e.g. `observer-graph-<main_session_id>`, slug-normalized).
+pub fn canonical_observer_graph_artifact_id(main_session_id: &str) -> String {
+    let sid_slug = normalize_artifact_slug_lossy(main_session_id, |raw| {
+        if raw.is_empty() {
+            "session".to_string()
+        } else {
+            format!("s-{}", &fnv1a_64_hex(raw)[..8])
+        }
+    });
+    let combined = format!("{OBSERVER_GRAPH_ARTIFACT_PREFIX}{sid_slug}");
+    normalize_artifact_slug_lossy(&combined, |_| {
+        format!("{OBSERVER_GRAPH_ARTIFACT_PREFIX}session")
+    })
+}
+
+/// Collect top-level block summaries (`fadeable` active blocks with IDs, plus already-`faded` IDs)
+/// for the canonical observer board so subsequent turns can precisely `update_block(faded: true)`.
+pub(crate) fn collect_top_level_fade_summary(
+    blocks: &[Value],
+    secret_plaintexts: &[String],
+) -> (Vec<String>, Vec<String>) {
+    let mut fadeable = Vec::new();
+    let mut faded = Vec::new();
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        let Some(raw_id) = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let clean_id = truncate_chars(&redact_sensitive_string(raw_id, secret_plaintexts), 40);
+        let btype = obj
+            .get("type")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("block");
+        let is_faded = obj.get("faded").and_then(Value::as_bool) == Some(true);
+        if is_faded {
+            faded.push(clean_id);
+        } else {
+            fadeable.push(format!("{clean_id}({btype})"));
+        }
+    }
+    (fadeable, faded)
+}
+
+fn format_compact_id_list(items: &[String], max_items: usize) -> String {
+    if items.len() <= max_items {
+        return items.join(",");
+    }
+    let start = items.len().saturating_sub(max_items);
+    format!("+{} earlier,{}", start, items[start..].join(","))
+}
+
 /// Build the compact existing-artifacts summary passed to the sidecar observer prompt,
-/// surfacing each `rich` artifact's `sketch` `blockId` and up to the last 6 non-connector `shapeId`s.
+/// pinning the session's canonical observer board (and graph) at the top with fadeable top-level
+/// `blockId`s and `sketch` `blockId`/`shapeId`s, distinct from main-session formal deliverables.
 pub fn build_existing_artifacts_summary_for_session(
     store: &StateStore,
     main_session_id: &str,
     secret_plaintexts: &[String],
 ) -> String {
-    store
-        .list_widgets()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|pkg| {
-            let art = pkg.manifest.artifact?;
-            if art.archived_at.is_some()
-                || art.source_session_id.as_deref() != Some(main_session_id)
-            {
-                return None;
-            }
-            let clean_title = redact_sensitive_string(&pkg.manifest.name, secret_plaintexts);
-            let mut sketch_tags = Vec::new();
-            if let Ok(Some(st)) = store.get_widget_state(&pkg.manifest.id) {
-                if let Some(arr) = st.state.get("blocks").and_then(Value::as_array) {
-                    let mut anon_idx = 0usize;
-                    collect_sketch_summary_tags_recursive(
-                        arr,
-                        0,
-                        &mut anon_idx,
-                        secret_plaintexts,
-                        &mut sketch_tags,
-                    );
+    let canonical_board_id = canonical_observer_board_artifact_id(main_session_id);
+    let canonical_graph_id = canonical_observer_graph_artifact_id(main_session_id);
+
+    let mut observer_boards: Vec<String> = Vec::new();
+    let mut observer_graphs: Vec<String> = Vec::new();
+    let mut main_artifacts: Vec<String> = Vec::new();
+
+    for pkg in store.list_widgets().unwrap_or_default() {
+        let Some(art) = pkg.manifest.artifact else {
+            continue;
+        };
+        if art.archived_at.is_some() || art.source_session_id.as_deref() != Some(main_session_id) {
+            continue;
+        }
+        let clean_title = redact_sensitive_string(&pkg.manifest.name, secret_plaintexts);
+        let is_observer_authored = pkg.manifest.author == OBSERVER_DELIVER_AUTHOR;
+        let is_canonical_board = art.kind == WidgetArtifactKind::Rich
+            && (art.artifact_id == canonical_board_id || is_observer_authored);
+        let is_canonical_graph = art.kind == WidgetArtifactKind::Graph
+            && (art.artifact_id == canonical_graph_id || is_observer_authored);
+
+        let mut sketch_tags = Vec::new();
+        let mut fadeable_blocks = Vec::new();
+        let mut faded_blocks = Vec::new();
+        if let Ok(Some(st)) = store.get_widget_state(&pkg.manifest.id) {
+            if let Some(arr) = st.state.get("blocks").and_then(Value::as_array) {
+                let mut anon_idx = 0usize;
+                collect_sketch_summary_tags_recursive(
+                    arr,
+                    0,
+                    &mut anon_idx,
+                    secret_plaintexts,
+                    &mut sketch_tags,
+                );
+                if is_canonical_board {
+                    (fadeable_blocks, faded_blocks) =
+                        collect_top_level_fade_summary(arr, secret_plaintexts);
                 }
             }
-            let sketch_suffix = if sketch_tags.is_empty() {
+        }
+        let sketch_suffix = if sketch_tags.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", sketch_tags.join(" "))
+        };
+
+        if is_canonical_board {
+            let fadeable_suffix = if fadeable_blocks.is_empty() {
                 String::new()
             } else {
-                format!(" {}", sketch_tags.join(" "))
+                format!(
+                    " fadeableBlockIds=[{}]",
+                    format_compact_id_list(&fadeable_blocks, MAX_OBSERVER_SUMMARY_TOP_BLOCKS)
+                )
             };
-            Some(format!(
-                "- artifactId=\"{}\" kind={} title=\"{}\" v{}{}",
+            let faded_suffix = if faded_blocks.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " fadedBlockIds=[{}]",
+                    format_compact_id_list(&faded_blocks, MAX_OBSERVER_SUMMARY_FADED_BLOCKS)
+                )
+            };
+            observer_boards.push(format!(
+                "- [CANONICAL OBSERVER BOARD] artifactId=\"{}\" kind={} title=\"{}\" v{}{}{}{}",
+                art.artifact_id,
+                art.kind.as_str(),
+                truncate_chars(&clean_title, 80),
+                art.version,
+                fadeable_suffix,
+                faded_suffix,
+                sketch_suffix
+            ));
+        } else if is_canonical_graph {
+            observer_graphs.push(format!(
+                "- [CANONICAL OBSERVER GRAPH] artifactId=\"{}\" kind={} title=\"{}\" v{}",
+                art.artifact_id,
+                art.kind.as_str(),
+                truncate_chars(&clean_title, 80),
+                art.version
+            ));
+        } else {
+            main_artifacts.push(format!(
+                "- [MAIN SESSION ARTIFACT] artifactId=\"{}\" kind={} title=\"{}\" v{}{}",
                 art.artifact_id,
                 art.kind.as_str(),
                 truncate_chars(&clean_title, 80),
                 art.version,
                 sketch_suffix
-            ))
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            ));
+        }
+    }
+
+    let mut ordered =
+        Vec::with_capacity(observer_boards.len() + observer_graphs.len() + main_artifacts.len());
+    ordered.extend(observer_boards);
+    ordered.extend(observer_graphs);
+    ordered.extend(main_artifacts);
+    ordered.join("\n")
 }
 
 struct ActiveObserverClient {
