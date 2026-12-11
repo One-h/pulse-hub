@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect } from 'vitest';
 import { browserIt } from '../helpers/browserTestHarness';
-import { sleep, withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
+import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 
 const CAPTURE_SCREENSHOTS = process.env.CAPTURE_ISSUE_350_SCREENSHOTS === '1';
 
@@ -541,11 +541,10 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             await page.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
               source: buildMockTauriInitScript('obsidian'),
             });
-            await page.navigate(baseUrl, { waitAfterLoadMs: 850 });
-            await sleep(450);
+            await page.navigate(baseUrl, { waitAfterLoadMs: 250 });
 
-            // Verify single observer whiteboard card exists alongside independent formal card
-            const canvasCheck = await page.evalJson<{
+            // Poll until theme, widgetState hydration, faded blocks, and settled 0-FPS animations are ready
+            const canvasCheck = await page.waitFor<{
               theme: string | null;
               observerCards: number;
               cardTitle: string;
@@ -558,6 +557,7 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               const observerCards = document.querySelectorAll('[data-widget-id="${fixture.widgetId}"]').length;
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
               const rich = card?.querySelector('[data-testid="rich-artifact-view"]');
+              const surface = rich?.getAttribute('data-rich-surface') ?? null;
               const fadedEls = Array.from(card?.querySelectorAll('[data-block-faded="true"]') ?? []);
               const activeEl = Array.from(card?.querySelectorAll('.schema-block-item') ?? []).find(
                 (el) => el.getAttribute('data-block-faded') !== 'true',
@@ -569,17 +569,27 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                       : [],
                   )
                 : [];
+              if (
+                document.documentElement.dataset.theme !== 'obsidian' ||
+                observerCards !== 1 ||
+                surface !== 'whiteboard' ||
+                fadedEls.length !== 3 ||
+                !activeEl ||
+                anims.length > 0
+              ) {
+                return null;
+              }
               return {
                 theme: document.documentElement.dataset.theme ?? null,
                 observerCards,
                 cardTitle: card?.querySelector('.schema-card-title')?.textContent?.trim() ?? '',
-                surface: rich?.getAttribute('data-rich-surface') ?? null,
+                surface,
                 fadedCount: fadedEls.length,
-                activeBlockOpacity: activeEl ? Number.parseFloat(getComputedStyle(activeEl).opacity) : -1,
-                fadedOpacity: fadedEls[0] ? Number.parseFloat(getComputedStyle(fadedEls[0]).opacity) : 1,
+                activeBlockOpacity: Number.parseFloat(getComputedStyle(activeEl).opacity),
+                fadedOpacity: Number.parseFloat(getComputedStyle(fadedEls[0]).opacity),
                 runningAnimations: anims.length,
               };
-            })()`);
+            })()`, 15_000, 80);
 
             expect(canvasCheck.theme).toBe('obsidian');
             expect(canvasCheck.observerCards).toBe(1);
@@ -590,36 +600,43 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             expect(canvasCheck.activeBlockOpacity).toBe(1);
             expect(canvasCheck.runningAnimations).toBe(0);
 
-            // Open Focus Modal and inspect cross-turn hierarchy
-            const focusOpen = await page.evalJson<{
+            // Open Focus Modal and poll until history metadata & draw-in animations settle
+            await page.evalJson(`(() => {
+              const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
+              card?.querySelector('[data-testid="artifact-focus-btn"]')?.click();
+              return true;
+            })()`);
+
+            const focusOpen = await page.waitFor<{
               modalOpen: boolean;
               modalTitle: string;
               schemaTitle: string;
               fadedCount: number;
               totalSteps: string | null;
               runningAnimations: number;
-            }>(`(async () => {
-              const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
-              card?.querySelector('[data-testid="artifact-focus-btn"]')?.click();
-              await new Promise((r) => setTimeout(r, 850));
+            }>(`(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
-              const rich = modal?.querySelector('[data-testid="rich-artifact-view"]');
-              const anims = modal
-                ? Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
-                    typeof el.getAnimations === 'function'
-                      ? el.getAnimations().filter((a) => a.playState === 'running')
-                      : [],
-                  )
-                : [];
+              if (!modal) return null;
+              const rich = modal.querySelector('[data-testid="rich-artifact-view"]');
+              const fadedCount = modal.querySelectorAll('[data-block-faded="true"]').length;
+              const totalSteps = rich?.getAttribute('data-rich-total-steps') ?? null;
+              const anims = Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
+                typeof el.getAnimations === 'function'
+                  ? el.getAnimations().filter((a) => a.playState === 'running')
+                  : [],
+              );
+              if (totalSteps !== '3' || fadedCount !== 3 || anims.length > 0) {
+                return null;
+              }
               return {
-                modalOpen: Boolean(modal),
-                modalTitle: modal?.querySelector('.artifact-focus-title')?.textContent?.trim() ?? '',
-                schemaTitle: modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '',
-                fadedCount: modal ? modal.querySelectorAll('[data-block-faded="true"]').length : 0,
-                totalSteps: rich?.getAttribute('data-rich-total-steps') ?? null,
+                modalOpen: true,
+                modalTitle: modal.querySelector('.artifact-focus-title')?.textContent?.trim() ?? '',
+                schemaTitle: modal.querySelector('.schema-card-title')?.textContent?.trim() ?? '',
+                fadedCount,
+                totalSteps,
                 runningAnimations: anims.length,
               };
-            })()`);
+            })()`, 12_000, 80);
 
             expect(focusOpen.modalOpen).toBe(true);
             expect(focusOpen.modalTitle).toBe('Round 3：压测闭环与终态验收');
@@ -629,38 +646,29 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             expect(focusOpen.runningAnimations).toBe(0);
 
             // Scroll slightly so both faded Round 2 above and bright Round 3 active blocks below are visible together
-            await page.evalJson(`(() => {
+            await page.waitFor<boolean>(`(() => {
               const scroller = document.querySelector('[data-testid="artifact-focus-modal"] .rich-artifact-card-body');
-              if (scroller) {
-                scroller.scrollTop = Math.min(270, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+              if (!scroller) return false;
+              const target = Math.min(270, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+              if (target > 0 && Math.abs(scroller.scrollTop - target) > 2) {
+                scroller.scrollTop = target;
                 scroller.dispatchEvent(new Event('scroll'));
               }
-              return true;
-            })()`);
-            await sleep(120);
+              return Math.abs(scroller.scrollTop - target) <= 2;
+            })()`, 5_000, 50);
             await maybeCaptureScreenshot(page.cdp, 'issue-350-dark-focus-multiturn.png');
 
             // Scroll down inside Focus Modal to read mid-board history, then emit live Round 4 patch
             // updating `title`, fading Round 3, and appending Round 4 below; scrollTop must stay stable!
-            const scrollStability = await page.evalJson<{
-              beforeTop: number;
-              afterTop: number;
-              modalTitleAfter: string;
-              schemaTitleAfter: string;
-              cardHeaderTitleAfter: string;
-              fadedCountAfter: number;
-              hasRound4: boolean;
-              runningAnimationsAfter: number;
-            }>(`(async () => {
+            const beforeTop = await page.evalJson<number>(`(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
               const scroller = modal?.querySelector('.rich-artifact-card-body');
               if (scroller) {
                 scroller.scrollTop = Math.min(140, Math.max(40, Math.floor((scroller.scrollHeight - scroller.clientHeight) * 0.45)));
                 scroller.dispatchEvent(new Event('scroll'));
               }
-              const beforeTop = scroller ? scroller.scrollTop : -1;
+              const top = scroller ? scroller.scrollTop : -1;
 
-              // Update mock history for step 4 and emit hub.widget.updated
               window.__TEST_DB__.historySteps.push({
                 seq: 4,
                 ts: 4000,
@@ -687,9 +695,26 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                   state: ${JSON.stringify(fixture.step4State)},
                 },
               });
+              return top;
+            })()`);
 
-              await new Promise((r) => setTimeout(r, 850));
+            const scrollStability = await page.waitFor<{
+              afterTop: number;
+              modalTitleAfter: string;
+              schemaTitleAfter: string;
+              cardHeaderTitleAfter: string;
+              fadedCountAfter: number;
+              hasRound4: boolean;
+              runningAnimationsAfter: number;
+            }>(`(() => {
+              const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
+              const scroller = modal?.querySelector('.rich-artifact-card-body');
               const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
+              const modalTitleAfter = modal?.querySelector('.artifact-focus-title')?.textContent?.trim() ?? '';
+              const schemaTitleAfter = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
+              const cardHeaderTitleAfter = card?.querySelector('.widget-bar-title')?.textContent?.trim() ?? '';
+              const fadedCountAfter = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : 0;
+              const hasRound4 = (modal?.textContent ?? '').includes('Round 4 · 灰度 100% 放量通过');
               const anims = modal
                 ? Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
                     typeof el.getAnimations === 'function'
@@ -697,20 +722,29 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                       : [],
                   )
                 : [];
+              if (
+                modalTitleAfter !== 'Round 4：灰度观察与指标确认' ||
+                schemaTitleAfter !== 'Round 4：灰度观察与指标确认' ||
+                cardHeaderTitleAfter !== 'Round 4：灰度观察与指标确认' ||
+                fadedCountAfter !== 5 ||
+                !hasRound4 ||
+                anims.length > 0
+              ) {
+                return null;
+              }
               return {
-                beforeTop,
                 afterTop: scroller ? scroller.scrollTop : -1,
-                modalTitleAfter: modal?.querySelector('.artifact-focus-title')?.textContent?.trim() ?? '',
-                schemaTitleAfter: modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '',
-                cardHeaderTitleAfter: card?.querySelector('.widget-bar-title')?.textContent?.trim() ?? '',
-                fadedCountAfter: modal ? modal.querySelectorAll('[data-block-faded="true"]').length : 0,
-                hasRound4: (modal?.textContent ?? '').includes('Round 4 · 灰度 100% 放量通过'),
+                modalTitleAfter,
+                schemaTitleAfter,
+                cardHeaderTitleAfter,
+                fadedCountAfter,
+                hasRound4,
                 runningAnimationsAfter: anims.length,
               };
-            })()`);
+            })()`, 12_000, 80);
 
-            expect(scrollStability.beforeTop).toBeGreaterThan(20);
-            expect(Math.abs(scrollStability.afterTop - scrollStability.beforeTop)).toBeLessThanOrEqual(2);
+            expect(beforeTop).toBeGreaterThan(20);
+            expect(Math.abs(scrollStability.afterTop - beforeTop)).toBeLessThanOrEqual(2);
             expect(scrollStability.modalTitleAfter).toBe('Round 4：灰度观察与指标确认');
             expect(scrollStability.schemaTitleAfter).toBe('Round 4：灰度观察与指标确认');
             expect(scrollStability.cardHeaderTitleAfter).toBe('Round 4：灰度观察与指标确认');
@@ -719,37 +753,41 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             expect(scrollStability.runningAnimationsAfter).toBe(0);
 
             // Scrub replay slider across all turns (Step 1 -> Step 2 -> Step 4) continuously
-            const replayCheck = await page.evalJson<{
-              step1Title: string;
-              step1Faded: number;
-              step2Title: string;
-              step2Faded: number;
-              step4Title: string;
-              finalAnimations: number;
-            }>(`(async () => {
-              const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
-              const slider = modal?.querySelector('[data-testid="rich-replay-slider"]');
-              const setStep = (val) => {
-                if (!slider) return;
+            const setReplayStep = async (stepNumber: number) => {
+              await page.evalJson(`(() => {
+                const slider = document.querySelector('[data-testid="artifact-focus-modal"] [data-testid="rich-replay-slider"]');
+                if (!slider) return false;
                 const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-                setter?.call(slider, String(val));
+                setter?.call(slider, ${JSON.stringify(String(stepNumber))});
                 slider.dispatchEvent(new Event('input', { bubbles: true }));
                 slider.dispatchEvent(new Event('change', { bubbles: true }));
-              };
+                return true;
+              })()`);
+            };
 
-              setStep(1);
-              await new Promise((r) => setTimeout(r, 220));
-              const step1Title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
-              const step1Faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
+            await setReplayStep(1);
+            const step1Check = await page.waitFor<{ title: string; faded: number }>(`(() => {
+              const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
+              const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
+              const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
+              if (title !== 'Round 1：请求超时根因定位' || faded !== 0) return null;
+              return { title, faded };
+            })()`, 10_000, 60);
 
-              setStep(2);
-              await new Promise((r) => setTimeout(r, 220));
-              const step2Title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
-              const step2Faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
+            await setReplayStep(2);
+            const step2Check = await page.waitFor<{ title: string; faded: number }>(`(() => {
+              const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
+              const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
+              const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
+              if (title !== 'Round 2：连接池复用与并发修复' || faded !== 2) return null;
+              return { title, faded };
+            })()`, 10_000, 60);
 
-              setStep(4);
-              await new Promise((r) => setTimeout(r, 850));
-              const step4Title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
+            await setReplayStep(4);
+            const step4Check = await page.waitFor<{ title: string; finalAnimations: number }>(`(() => {
+              const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
+              const title = modal?.querySelector('.schema-card-title')?.textContent?.trim() ?? '';
+              const faded = modal ? modal.querySelectorAll('[data-block-faded="true"]').length : -1;
               const anims = modal
                 ? Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
                     typeof el.getAnimations === 'function'
@@ -757,22 +795,18 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
                       : [],
                   )
                 : [];
-              return {
-                step1Title,
-                step1Faded,
-                step2Title,
-                step2Faded,
-                step4Title,
-                finalAnimations: anims.length,
-              };
-            })()`);
+              if (title !== 'Round 4：灰度观察与指标确认' || faded !== 5 || anims.length > 0) {
+                return null;
+              }
+              return { title, finalAnimations: anims.length };
+            })()`, 12_000, 80);
 
-            expect(replayCheck.step1Title).toBe('Round 1：请求超时根因定位');
-            expect(replayCheck.step1Faded).toBe(0);
-            expect(replayCheck.step2Title).toBe('Round 2：连接池复用与并发修复');
-            expect(replayCheck.step2Faded).toBe(2);
-            expect(replayCheck.step4Title).toBe('Round 4：灰度观察与指标确认');
-            expect(replayCheck.finalAnimations).toBe(0);
+            expect(step1Check.title).toBe('Round 1：请求超时根因定位');
+            expect(step1Check.faded).toBe(0);
+            expect(step2Check.title).toBe('Round 2：连接池复用与并发修复');
+            expect(step2Check.faded).toBe(2);
+            expect(step4Check.title).toBe('Round 4：灰度观察与指标确认');
+            expect(step4Check.finalAnimations).toBe(0);
             expect(page.errors).toEqual([]);
           },
           { viewport: { width: 1360, height: 880, deviceScaleFactor: 2 } },
@@ -784,10 +818,25 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             await page.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
               source: buildMockTauriInitScript('paper'),
             });
-            await page.navigate(baseUrl, { waitAfterLoadMs: 850 });
-            await sleep(450);
+            await page.navigate(baseUrl, { waitAfterLoadMs: 250 });
 
-            const paperFocus = await page.evalJson<{
+            await page.waitFor<boolean>(`(() => {
+              const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
+              const rich = card?.querySelector('[data-testid="rich-artifact-view"]');
+              return (
+                document.documentElement.dataset.theme === 'paper' &&
+                rich?.getAttribute('data-rich-surface') === 'whiteboard' &&
+                Boolean(card?.querySelector('[data-testid="artifact-focus-btn"]'))
+              );
+            })()`, 15_000, 80);
+
+            await page.evalJson(`(() => {
+              const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
+              card?.querySelector('[data-testid="artifact-focus-btn"]')?.click();
+              return true;
+            })()`);
+
+            const paperFocus = await page.waitFor<{
               theme: string | null;
               modalOpen: boolean;
               boardBg: string;
@@ -796,35 +845,42 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
               fadedOpacity: number;
               activeBlockOpacity: number;
               runningAnimations: number;
-            }>(`(async () => {
-              const card = document.querySelector('[data-widget-id="${fixture.widgetId}"]');
-              card?.querySelector('[data-testid="artifact-focus-btn"]')?.click();
-              await new Promise((r) => setTimeout(r, 850));
+            }>(`(() => {
               const modal = document.querySelector('[data-testid="artifact-focus-modal"]');
-              const schemaCard = modal?.querySelector('.schema-card');
-              const titleEl = modal?.querySelector('.schema-card-title');
-              const fadedEls = Array.from(modal?.querySelectorAll('[data-block-faded="true"]') ?? []);
-              const activeEl = Array.from(modal?.querySelectorAll('.schema-block-item') ?? []).find(
+              if (!modal) return null;
+              const schemaCard = modal.querySelector('.schema-card');
+              const titleEl = modal.querySelector('.schema-card-title');
+              const fadedEls = Array.from(modal.querySelectorAll('[data-block-faded="true"]'));
+              const activeEl = Array.from(modal.querySelectorAll('.schema-block-item')).find(
                 (el) => el.getAttribute('data-block-faded') !== 'true',
               );
-              const anims = modal
-                ? Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
-                    typeof el.getAnimations === 'function'
-                      ? el.getAnimations().filter((a) => a.playState === 'running')
-                      : [],
-                  )
-                : [];
+              const boardBg = schemaCard ? getComputedStyle(schemaCard).backgroundColor : '';
+              const titleColor = titleEl ? getComputedStyle(titleEl).color : '';
+              const anims = Array.from(modal.querySelectorAll('svg *')).flatMap((el) =>
+                typeof el.getAnimations === 'function'
+                  ? el.getAnimations().filter((a) => a.playState === 'running')
+                  : [],
+              );
+              if (
+                document.documentElement.dataset.theme !== 'paper' ||
+                boardBg !== 'rgb(252, 251, 248)' ||
+                fadedEls.length !== 3 ||
+                !activeEl ||
+                anims.length > 0
+              ) {
+                return null;
+              }
               return {
                 theme: document.documentElement.dataset.theme ?? null,
-                modalOpen: Boolean(modal),
-                boardBg: schemaCard ? getComputedStyle(schemaCard).backgroundColor : '',
-                titleColor: titleEl ? getComputedStyle(titleEl).color : '',
+                modalOpen: true,
+                boardBg,
+                titleColor,
                 fadedCount: fadedEls.length,
-                fadedOpacity: fadedEls[0] ? Number.parseFloat(getComputedStyle(fadedEls[0]).opacity) : 1,
-                activeBlockOpacity: activeEl ? Number.parseFloat(getComputedStyle(activeEl).opacity) : -1,
+                fadedOpacity: Number.parseFloat(getComputedStyle(fadedEls[0]).opacity),
+                activeBlockOpacity: Number.parseFloat(getComputedStyle(activeEl).opacity),
                 runningAnimations: anims.length,
               };
-            })()`);
+            })()`, 15_000, 80);
 
             expect(paperFocus.theme).toBe('paper');
             expect(paperFocus.modalOpen).toBe(true);
@@ -835,15 +891,16 @@ describe('L3: Issue #350 Observer Single Whiteboard Cross-Turn Fade, Title Updat
             expect(paperFocus.activeBlockOpacity).toBe(1);
             expect(paperFocus.runningAnimations).toBe(0);
 
-            await page.evalJson(`(() => {
+            await page.waitFor<boolean>(`(() => {
               const scroller = document.querySelector('[data-testid="artifact-focus-modal"] .rich-artifact-card-body');
-              if (scroller) {
-                scroller.scrollTop = Math.min(270, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+              if (!scroller) return false;
+              const target = Math.min(270, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+              if (target > 0 && Math.abs(scroller.scrollTop - target) > 2) {
+                scroller.scrollTop = target;
                 scroller.dispatchEvent(new Event('scroll'));
               }
-              return true;
-            })()`);
-            await sleep(120);
+              return Math.abs(scroller.scrollTop - target) <= 2;
+            })()`, 5_000, 50);
             await maybeCaptureScreenshot(page.cdp, 'issue-350-paper-focus-multiturn.png');
 
             expect(page.errors).toEqual([]);
