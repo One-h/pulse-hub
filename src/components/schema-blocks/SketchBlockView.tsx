@@ -69,7 +69,9 @@ function buildStandaloneSvgMarkup(
 
   const boardBg = readVar('--ph-sketch-board-bg', '#13151a');
   const boardDot = readVar('--ph-sketch-board-dot', 'rgba(255,255,255,0.08)');
-  const textColor = readVar('--ph-sketch-text-color', '#f3f4f6');
+  const textColor = readVar('--ph-sketch-text-color', 'rgba(226, 232, 240, 0.88)');
+  const labelDefault = readVar('--ph-sketch-label-default', '#e2e8f0');
+  const cardTint = readVar('--ph-sketch-card-tint', 'rgba(255, 255, 255, 0.03)');
   const badgeBg = readVar('--ph-sketch-badge-bg', 'rgba(19,21,26,0.92)');
   const fontSans = readVar(
     '--ph-font-sans',
@@ -77,21 +79,27 @@ function buildStandaloneSvgMarkup(
   );
 
   const colorRules = SKETCH_COLORS.map((colorName) => {
-    const ink = readVar(`--ph-sketch-ink-${colorName}`, '#e5e7eb');
-    const fill = readVar(`--ph-sketch-fill-${colorName}`, 'rgba(229,231,235,0.07)');
-    return `.schema-sketch-shape--${colorName} { --ph-sketch-ink: ${ink}; --ph-sketch-fill: ${fill}; }`;
+    const ink = readVar(
+      `--ph-sketch-ink-${colorName}`,
+      colorName === 'default' ? 'rgba(203, 213, 225, 0.42)' : '#e5e7eb',
+    );
+    const fill = readVar(`--ph-sketch-fill-${colorName}`, 'rgba(226, 232, 240, 0.08)');
+    const labelDecl =
+      colorName === 'default' ? ` --ph-sketch-label-ink: ${labelDefault};` : '';
+    return `.schema-sketch-shape--${colorName} { --ph-sketch-ink: ${ink};${labelDecl} --ph-sketch-fill: ${fill}; }`;
   }).join('\n');
 
   const inlineCss = `
     ${colorRules}
     .schema-sketch-dot { fill: ${boardDot}; }
     .schema-sketch-fill-path { fill: var(--ph-sketch-fill); stroke: none; }
+    .schema-sketch-fill-path.is-card-tint { fill: ${cardTint}; }
     .schema-sketch-stroke-path { fill: none; stroke: var(--ph-sketch-ink); stroke-linecap: round; stroke-linejoin: round; }
-    .schema-sketch-label { fill: var(--ph-sketch-ink); font-family: ${fontSans}; font-weight: 600; }
+    .schema-sketch-label { fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink)); font-family: ${fontSans}; font-weight: 600; }
     .schema-sketch-text { fill: ${textColor}; font-family: ${fontSans}; font-weight: 500; }
-    .schema-sketch-shape.is-text-only .schema-sketch-text { fill: var(--ph-sketch-ink); }
+    .schema-sketch-shape.is-text-only .schema-sketch-text { fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink)); }
     .schema-sketch-badge-bg { fill: ${badgeBg}; stroke: var(--ph-sketch-ink); stroke-width: 1; }
-    .schema-sketch-badge-text { fill: var(--ph-sketch-ink); font-family: ${fontSans}; font-weight: 600; }
+    .schema-sketch-badge-text { fill: var(--ph-sketch-label-ink, var(--ph-sketch-ink)); font-family: ${fontSans}; font-weight: 600; }
   `;
 
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
@@ -707,8 +715,15 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
 
           <g className="schema-sketch-shapes">
             {scene.shapes.map((item, idx) => {
-              const { shape, fillPaths, strokePaths, labelLayout, textLayout, connectorBadge } =
-                item;
+              const {
+                shape,
+                fillMode,
+                fillPaths,
+                strokePaths,
+                labelLayout,
+                textLayout,
+                connectorBadge,
+              } = item;
               const isEntering = enteringIds.has(shape.id);
               const delayMs = Math.min(idx * 24, 320);
               const shapeClass = [
@@ -728,6 +743,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
                   data-shape-id={shape.id}
                   data-shape-kind={shape.kind}
                   data-shape-color={shape.color}
+                  data-shape-fill-mode={fillMode}
                   data-seed={item.seed}
                   data-entering={isEntering ? 'true' : 'false'}
                   style={
@@ -740,7 +756,11 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
                     <path
                       key={`fill-${pIdx}`}
                       d={d}
-                      className="schema-sketch-fill-path"
+                      className={
+                        fillMode === 'tint'
+                          ? 'schema-sketch-fill-path is-card-tint'
+                          : 'schema-sketch-fill-path'
+                      }
                     />
                   ))}
 
