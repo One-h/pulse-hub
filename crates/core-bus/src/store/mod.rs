@@ -2,6 +2,7 @@ mod acp_sessions;
 mod analytics;
 mod artifact_graph;
 mod artifact_rich;
+mod canvas_zones;
 mod canvases;
 mod notifications;
 mod secrets;
@@ -10,6 +11,7 @@ mod widgets;
 mod workspace_search;
 
 pub use acp_sessions::AcpTimelineSummary;
+pub use canvas_zones::validate_canvas_zone_color;
 pub use canvases::CanvasDeleteOutcome;
 pub use secrets::EncryptedSecretRow;
 
@@ -98,6 +100,21 @@ impl StateStore {
                 scale REAL NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS canvas_zones (
+                id TEXT PRIMARY KEY,
+                canvas_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                color TEXT NOT NULL DEFAULT 'blue',
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                w REAL NOT NULL,
+                h REAL NOT NULL,
+                z_index INTEGER NOT NULL DEFAULT 0,
+                collapsed INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_canvas_zones_canvas_id
+                ON canvas_zones(canvas_id, z_index ASC);
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL,

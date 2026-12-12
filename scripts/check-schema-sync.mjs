@@ -34,6 +34,8 @@ const requiredSchemas = [
   'canvas-info.schema.json',
   'canvas-layout-item.schema.json',
   'canvas-viewport.schema.json',
+  'canvas-zone-color.schema.json',
+  'canvas-zone.schema.json',
   'card-chrome-metrics.schema.json',
   'rendered-box.schema.json',
   'canvas-geometry.schema.json',
@@ -179,6 +181,7 @@ const requiredInterfaces = [
   'CanvasInfo',
   'CanvasLayoutItem',
   'CanvasViewport',
+  'CanvasZone',
   'CardChromeMetrics',
   'RenderedBox',
   'CanvasGeometry',
@@ -265,6 +268,7 @@ for (const iface of requiredInterfaces) {
 
 const requiredTypes = [
   'RendererKind',
+  'CanvasZoneColor',
   'WindowSpec',
   'HttpContentType',
   'ResolverStepKind',

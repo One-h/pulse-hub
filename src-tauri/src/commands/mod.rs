@@ -8,6 +8,7 @@ pub mod search;
 pub mod shared_resolvers;
 pub mod updater;
 pub mod widgets;
+pub mod zones;
 
 pub use acp::*;
 pub use desktop::*;
@@ -19,3 +20,4 @@ pub use search::*;
 pub use shared_resolvers::*;
 pub use updater::*;
 pub use widgets::*;
+pub use zones::*;

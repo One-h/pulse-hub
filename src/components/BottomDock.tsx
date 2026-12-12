@@ -31,6 +31,7 @@ import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
 import '../styles/widget-catalog-groups.css';
 import '../styles/canvas-offscreen-perf.css';
+import '../styles/canvas-zones.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
@@ -142,6 +143,8 @@ interface BottomDockProps {
   onRestoreArchivedArtifact?: (widgetId: string) => void | Promise<unknown>;
   onDeleteArchivedArtifact?: (widgetId: string) => void | Promise<unknown>;
   onClearArchivedArtifacts?: () => void | Promise<unknown>;
+  onCreateZoneFromSelection?: () => void;
+  onCreateEmptyZone?: () => void;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomDock({
@@ -193,6 +196,8 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   onRestoreArchivedArtifact,
   onDeleteArchivedArtifact,
   onClearArchivedArtifacts,
+  onCreateZoneFromSelection,
+  onCreateEmptyZone,
 }) {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
@@ -442,6 +447,17 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
             <span className="dock-selection-pill" data-testid="selection-status">
               {dk.selectedCount(selectedCount)}
             </span>
+            {onCreateZoneFromSelection && (
+              <button
+                type="button"
+                className="dock-create-zone-btn"
+                data-testid="create-zone-from-selection-btn"
+                title={dk.createZoneFromSelectionTitle}
+                onClick={onCreateZoneFromSelection}
+              >
+                {dk.createZoneFromSelection}
+              </button>
+            )}
           </>
         )}
         {activeEdge && edgeAutoAdapt && (
@@ -505,6 +521,23 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
                 ✕
               </button>
             </div>
+
+            {onCreateEmptyZone && (
+              <div className="add-card-zone-strip">
+                <span className="add-card-zone-strip-hint">{dk.newZoneTitle}</span>
+                <button
+                  type="button"
+                  className="dock-create-zone-btn"
+                  data-testid="add-card-create-zone-btn"
+                  onClick={() => {
+                    onCreateEmptyZone();
+                    setOpenPopover(null);
+                  }}
+                >
+                  {dk.newZoneBtn}
+                </button>
+              </div>
+            )}
 
             {onCreateAcpSessionCard && (
               <AddAcpSessionSection

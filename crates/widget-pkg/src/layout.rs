@@ -25,6 +25,77 @@ pub const CARD_HEADER_HEIGHT: f64 = 30.0;
 pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
 /// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
 pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
+/// Minimum semantic zone frame width in logical px.
+pub const CANVAS_ZONE_MIN_WIDTH: f64 = 280.0;
+/// Minimum semantic zone frame height in logical px.
+pub const CANVAS_ZONE_MIN_HEIGHT: f64 = 180.0;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CanvasZoneColor {
+    #[default]
+    Blue,
+    Teal,
+    Green,
+    Orange,
+    Violet,
+    Gray,
+}
+
+impl CanvasZoneColor {
+    pub const ALL: [Self; 6] = [
+        Self::Blue,
+        Self::Teal,
+        Self::Green,
+        Self::Orange,
+        Self::Violet,
+        Self::Gray,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Teal => "teal",
+            Self::Green => "green",
+            Self::Orange => "orange",
+            Self::Violet => "violet",
+            Self::Gray => "gray",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "blue" => Some(Self::Blue),
+            "teal" => Some(Self::Teal),
+            "green" => Some(Self::Green),
+            "orange" => Some(Self::Orange),
+            "violet" => Some(Self::Violet),
+            "gray" => Some(Self::Gray),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasZone {
+    pub id: String,
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub color: CanvasZoneColor,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    #[serde(default)]
+    pub z_index: i32,
+    #[serde(default)]
+    pub collapsed: bool,
+    #[serde(default)]
+    pub updated_at: i64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
