@@ -652,15 +652,15 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     onSelectedIdsChangeRef.current?.(gestures.selectedIds);
   }, [gestures.selectedIds]);
 
-  const activeZones = useMemo(
-    () =>
-      isEdgeAdapted
-        ? EMPTY_ZONES
-        : zones
-            .filter((z) => z.canvasId === activeCanvasId && z.w > 0 && z.h > 0)
-            .sort((a, b) => a.zIndex - b.zIndex || a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)),
-    [activeCanvasId, isEdgeAdapted, zones],
-  );
+  const activeZones = useMemo(() => {
+    const safeZones = Array.isArray(zones) ? zones : EMPTY_ZONES;
+    if (isEdgeAdapted || safeZones.length === 0) {
+      return EMPTY_ZONES;
+    }
+    return safeZones
+      .filter((z) => z && z.canvasId === activeCanvasId && z.w > 0 && z.h > 0)
+      .sort((a, b) => a.zIndex - b.zIndex || a.updatedAt - b.updatedAt || a.id.localeCompare(b.id));
+  }, [activeCanvasId, isEdgeAdapted, zones]);
 
   const zoneMemberships = useMemo(() => {
     if (activeZones.length === 0) {

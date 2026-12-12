@@ -188,22 +188,24 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
     return acpRuntimeStore?.getSnapshot();
   }, [acpRuntimeById, acpRuntimeStore, acpStatusVersion, isHidden]);
 
+  const safeZones = useMemo(() => (Array.isArray(zones) ? zones : []), [zones]);
+
   const minimapZones = useMemo(() => {
-    if (isHidden || !zones || zones.length === 0) return [];
-    return collectMinimapZones(activeCanvasId, zones);
-  }, [activeCanvasId, isHidden, zones]);
+    if (isHidden || safeZones.length === 0) return [];
+    return collectMinimapZones(activeCanvasId, safeZones);
+  }, [activeCanvasId, isHidden, safeZones]);
 
   const collapsedZoneCardIds = useMemo(() => {
-    if (isHidden || !zones || zones.length === 0) return undefined;
-    const hasCollapsed = zones.some((z) => z.canvasId === activeCanvasId && z.collapsed);
+    if (isHidden || safeZones.length === 0) return undefined;
+    const hasCollapsed = safeZones.some((z) => z.canvasId === activeCanvasId && z.collapsed);
     if (!hasCollapsed) return undefined;
     const cardsGeo = collectZoneCardGeometries({
       canvasId: activeCanvasId,
       bundles,
       acpSessions,
     });
-    return computeZoneMemberships(zones, cardsGeo).collapsedCardIds;
-  }, [acpSessions, activeCanvasId, bundles, isHidden, zones]);
+    return computeZoneMemberships(safeZones, cardsGeo).collapsedCardIds;
+  }, [acpSessions, activeCanvasId, bundles, isHidden, safeZones]);
 
   const cards = useMemo(() => {
     if (isHidden) return [];

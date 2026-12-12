@@ -180,6 +180,7 @@ export function collectMinimapZones(
   canvasId: string,
   zones: readonly CanvasZone[],
 ): MinimapZoneItem[] {
+  if (!Array.isArray(zones)) return [];
   return zones
     .filter((z) => z.canvasId === canvasId && z.w > 0 && z.h > 0)
     .map((z) => ({

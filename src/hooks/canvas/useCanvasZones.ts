@@ -8,7 +8,9 @@ import {
   computeZoneLocalArrange,
   computeZoneMemberships,
   nextCanvasZoneColor,
+  normalizeCanvasZone,
   normalizeCanvasZoneColor,
+  normalizeCanvasZoneList,
   type ZoneCardGeometry,
 } from '../../canvas-runtime/canvasZones';
 import { DEFAULT_VIEWPORT, type ViewportState } from '../../canvas-runtime/Viewport';
@@ -27,44 +29,6 @@ import type { ShowToastFn } from '../useToast';
 
 export const PREVIEW_ZONES_BY_CANVAS_KEY = 'pulse-hub:preview:zones-by-canvas';
 
-function normalizePreviewZone(raw: unknown, fallbackCanvasId: string): CanvasZone | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Partial<CanvasZone>;
-  if (typeof obj.id !== 'string' || !obj.id.trim()) return null;
-  if (typeof obj.title !== 'string' || !obj.title.trim()) return null;
-  if (
-    typeof obj.x !== 'number' ||
-    !Number.isFinite(obj.x) ||
-    typeof obj.y !== 'number' ||
-    !Number.isFinite(obj.y) ||
-    typeof obj.w !== 'number' ||
-    !Number.isFinite(obj.w) ||
-    obj.w <= 0 ||
-    typeof obj.h !== 'number' ||
-    !Number.isFinite(obj.h) ||
-    obj.h <= 0
-  ) {
-    return null;
-  }
-  return {
-    id: obj.id.trim(),
-    canvasId:
-      typeof obj.canvasId === 'string' && obj.canvasId.trim()
-        ? obj.canvasId.trim()
-        : fallbackCanvasId,
-    title: obj.title.trim(),
-    color: normalizeCanvasZoneColor(obj.color),
-    x: obj.x,
-    y: obj.y,
-    w: obj.w,
-    h: obj.h,
-    zIndex: typeof obj.zIndex === 'number' && Number.isFinite(obj.zIndex) ? obj.zIndex : 0,
-    collapsed: Boolean(obj.collapsed),
-    updatedAt:
-      typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
-  };
-}
-
 export function loadPreviewZonesByCanvas(): Record<string, CanvasZone[]> {
   if (typeof window === 'undefined' || !window.localStorage) return {};
   try {
@@ -74,10 +38,7 @@ export function loadPreviewZonesByCanvas(): Record<string, CanvasZone[]> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out: Record<string, CanvasZone[]> = {};
     for (const [cid, list] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue;
-      const valid = list
-        .map((item) => normalizePreviewZone(item, cid))
-        .filter((item): item is CanvasZone => item !== null);
+      const valid = normalizeCanvasZoneList(list, cid);
       if (valid.length > 0) {
         out[cid] = valid;
       }
@@ -134,8 +95,9 @@ export function useCanvasZones({
 
   const commitZonesState = useCallback(
     (canvasId: string, updater: CanvasZone[] | ((prev: CanvasZone[]) => CanvasZone[])) => {
-      const current = zonesRef.current;
-      const next = typeof updater === 'function' ? updater(current) : updater;
+      const current = Array.isArray(zonesRef.current) ? zonesRef.current : [];
+      const resolved = typeof updater === 'function' ? updater(current) : updater;
+      const next = Array.isArray(resolved) ? resolved : [];
       zonesRef.current = next;
       setZones(next);
       if (!isTauriRuntime()) {
@@ -152,16 +114,17 @@ export function useCanvasZones({
     async (canvasId?: string) => {
       const cid = (canvasId ?? desktopSettingsRef.current.activeCanvasId).trim() || 'default';
       if (!isTauriRuntime()) {
-        const next = [...(previewZonesByCanvasRef.current[cid] ?? [])];
+        const next = normalizeCanvasZoneList(previewZonesByCanvasRef.current[cid], cid);
         zonesRef.current = next;
         setZones(next);
         return;
       }
       const seq = ++loadSeqRef.current;
       try {
-        const list = await invoke<CanvasZone[]>('list_canvas_zones', { canvasId: cid });
+        const rawList = await invoke<unknown>('list_canvas_zones', { canvasId: cid });
         if (seq !== loadSeqRef.current) return;
         if (desktopSettingsRef.current.activeCanvasId !== cid) return;
+        const list = normalizeCanvasZoneList(rawList, cid);
         zonesRef.current = list;
         setZones(list);
       } catch {
@@ -212,7 +175,11 @@ export function useCanvasZones({
         return normalized;
       }
       try {
-        const saved = await invoke<CanvasZone>('upsert_canvas_zone', { zone: normalized });
+        const rawSaved = await invoke<unknown>('upsert_canvas_zone', { zone: normalized });
+        const saved = normalizeCanvasZone(rawSaved, normalized.canvasId);
+        if (!saved) {
+          return normalized;
+        }
         if (desktopSettingsRef.current.activeCanvasId === saved.canvasId) {
           commitZonesState(saved.canvasId, (prev) =>
             prev.map((z) => (z.id === saved.id ? saved : z)),

@@ -34,6 +34,7 @@ export interface CanvasZoneLayerProps {
 }
 
 const EMPTY_ZONE_CARDS: ZoneCardGeometry[] = [];
+const EMPTY_ZONES: CanvasZone[] = [];
 
 export const CanvasZoneLayer: React.FC<CanvasZoneLayerProps> = React.memo(function CanvasZoneLayer({
   zones,
@@ -53,7 +54,8 @@ export const CanvasZoneLayer: React.FC<CanvasZoneLayerProps> = React.memo(functi
   onDiveInZone,
 }) {
   const { t } = useI18n();
-  if (zones.length === 0) {
+  const safeZones = Array.isArray(zones) ? zones : EMPTY_ZONES;
+  if (safeZones.length === 0) {
     return null;
   }
 
@@ -63,7 +65,7 @@ export const CanvasZoneLayer: React.FC<CanvasZoneLayerProps> = React.memo(functi
       data-testid="canvas-zone-layer"
       aria-label={t.zones.layerAria}
     >
-      {zones.map((zone) => (
+      {safeZones.map((zone) => (
         <CanvasZoneFrame
           key={zone.id}
           zone={zone}

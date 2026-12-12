@@ -9,6 +9,8 @@ import {
   computeZoneMemberships,
   isCardCenterInZone,
   nextCanvasZoneColor,
+  normalizeCanvasZone,
+  normalizeCanvasZoneList,
   ZONE_COLLAPSED_HEIGHT,
   ZONE_HEADER_HEIGHT,
   ZONE_PADDING_BOTTOM,
@@ -374,5 +376,42 @@ describe('canvasZones pure logic', () => {
     expect(projection.zones).toHaveLength(2);
     expect(projection.zones[0].rect.width).toBeGreaterThan(0);
     expect(projection.zones[0].rect.height).toBeGreaterThan(0);
+  });
+
+  it('safely handles null, undefined, and malformed IPC zone payloads without throwing', () => {
+    expect(normalizeCanvasZoneList(null)).toEqual([]);
+    expect(normalizeCanvasZoneList(undefined)).toEqual([]);
+    expect(normalizeCanvasZoneList({ unexpected: true })).toEqual([]);
+    expect(normalizeCanvasZone(null)).toBeNull();
+    expect(normalizeCanvasZone({ id: 'bad', title: '', x: 0, y: 0, w: 100, h: 100 })).toBeNull();
+    expect(normalizeCanvasZone({ id: 'bad-w', title: 'X', x: 0, y: 0, w: 0, h: 100 })).toBeNull();
+
+    const mixed = normalizeCanvasZoneList([
+      null,
+      { id: 'bad-missing-title', x: 0, y: 0, w: 300, h: 200 },
+      {
+        id: 'valid-zone',
+        title: ' 研发分区 ',
+        color: 'unknown-color',
+        x: 40,
+        y: 60,
+        w: 400,
+        h: 300,
+      },
+    ]);
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]).toMatchObject({
+      id: 'valid-zone',
+      canvasId: 'default',
+      title: '研发分区',
+      color: 'blue',
+      collapsed: false,
+    });
+
+    const nullZonesArg = null as unknown as CanvasZone[];
+    const emptyMembership = computeZoneMemberships(nullZonesArg, []);
+    expect(emptyMembership.cardToZoneId.size).toBe(0);
+    expect(emptyMembership.collapsedCardIds.size).toBe(0);
+    expect(collectMinimapZones('default', nullZonesArg)).toEqual([]);
   });
 });

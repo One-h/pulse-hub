@@ -60,6 +60,62 @@ export function normalizeCanvasZoneColor(raw: unknown): CanvasZoneColor {
   return isCanvasZoneColor(raw) ? raw : 'blue';
 }
 
+export function normalizeCanvasZone(
+  raw: unknown,
+  fallbackCanvasId = 'default',
+): CanvasZone | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Partial<CanvasZone>;
+  if (typeof obj.id !== 'string' || !obj.id.trim()) return null;
+  if (typeof obj.title !== 'string' || !obj.title.trim()) return null;
+  if (
+    typeof obj.x !== 'number' ||
+    !Number.isFinite(obj.x) ||
+    typeof obj.y !== 'number' ||
+    !Number.isFinite(obj.y) ||
+    typeof obj.w !== 'number' ||
+    !Number.isFinite(obj.w) ||
+    obj.w <= 0 ||
+    typeof obj.h !== 'number' ||
+    !Number.isFinite(obj.h) ||
+    obj.h <= 0
+  ) {
+    return null;
+  }
+  return {
+    id: obj.id.trim(),
+    canvasId:
+      typeof obj.canvasId === 'string' && obj.canvasId.trim()
+        ? obj.canvasId.trim()
+        : fallbackCanvasId,
+    title: obj.title.trim(),
+    color: normalizeCanvasZoneColor(obj.color),
+    x: obj.x,
+    y: obj.y,
+    w: obj.w,
+    h: obj.h,
+    zIndex: typeof obj.zIndex === 'number' && Number.isFinite(obj.zIndex) ? obj.zIndex : 0,
+    collapsed: Boolean(obj.collapsed),
+    updatedAt:
+      typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
+  };
+}
+
+export function normalizeCanvasZoneList(
+  raw: unknown,
+  fallbackCanvasId = 'default',
+): CanvasZone[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CanvasZone[] = [];
+  for (const item of raw) {
+    const normalized = normalizeCanvasZone(item, fallbackCanvasId);
+    if (normalized) {
+      out.push(normalized);
+    }
+  }
+  return out;
+}
+
 export function nextCanvasZoneColor(current: CanvasZoneColor): CanvasZoneColor {
   const idx = CANVAS_ZONE_COLORS.indexOf(current);
   if (idx < 0) return CANVAS_ZONE_COLORS[0];
@@ -150,21 +206,23 @@ export function computeZoneMemberships(
   zones: readonly CanvasZone[],
   cards: readonly ZoneCardGeometry[],
 ): ZoneMembershipResult {
+  const safeZones = Array.isArray(zones) ? zones : [];
+  const safeCards = Array.isArray(cards) ? cards : [];
   const cardToZoneId = new Map<string, string>();
   const cardsByZoneId = new Map<string, ZoneCardGeometry[]>();
   const collapsedCardIds = new Set<string>();
 
-  for (const zone of zones) {
+  for (const zone of safeZones) {
     cardsByZoneId.set(zone.id, []);
   }
 
-  const orderedZones = [...zones]
+  const orderedZones = [...safeZones]
     .filter((z) => z.w > 0 && z.h > 0)
     .sort((a, b) => b.zIndex - a.zIndex || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
 
-  const collapsedZoneIds = new Set(zones.filter((z) => z.collapsed).map((z) => z.id));
+  const collapsedZoneIds = new Set(safeZones.filter((z) => z.collapsed).map((z) => z.id));
 
-  for (const card of cards) {
+  for (const card of safeCards) {
     if (card.pinned) continue;
     const matched = orderedZones.find(
       (z) => z.canvasId === card.layout.canvasId && isCardCenterInZone(card.box, z),
@@ -211,7 +269,8 @@ export function createZoneId(): string {
 }
 
 export function computeNextZoneZIndex(zones: readonly CanvasZone[]): number {
-  return zones.reduce((max, z) => Math.max(max, z.zIndex), 0) + 1;
+  const safeZones = Array.isArray(zones) ? zones : [];
+  return safeZones.reduce((max, z) => Math.max(max, z.zIndex), 0) + 1;
 }
 
 export function computeZoneCreationFromSelection(params: {
