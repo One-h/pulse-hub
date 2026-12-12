@@ -256,6 +256,39 @@
   white-space: nowrap;
 }
 
+.command-palette-item-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--ph-text-xs);
+  line-height: 1.45;
+  color: var(--ph-text-secondary);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.command-palette-mark {
+  background: color-mix(in srgb, var(--ph-accent) 26%, transparent);
+  color: var(--ph-text-primary);
+  font-weight: 600;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.command-palette-kind-pill {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-muted);
+  white-space: nowrap;
+}
+
 .command-palette-item-dev {
   font-family: var(--ph-font-mono);
   font-size: 10px;

@@ -25,7 +25,8 @@ use widget_pkg::{
     SandboxVerifyRequest, SharedResolverRuntimeStatus, SharedResolverSpec, SharedResolverSummary,
     SharedResolverTestResult, SharedResolverTestVarPreview, TopicSummary, WidgetArtifactKind,
     WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
-    WidgetVerifyResult,
+    WidgetVerifyResult, WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange,
+    WorkspaceSearchQuery,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -444,6 +445,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "rich-artifact-step-snapshot.schema.json",
             serde_json::to_string_pretty(&schema_for!(RichArtifactStepSnapshot))?,
+        ),
+        (
+            "workspace-search-hit-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WorkspaceSearchHitKind))?,
+        ),
+        (
+            "workspace-search-match-range.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WorkspaceSearchMatchRange))?,
+        ),
+        (
+            "workspace-search-query.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WorkspaceSearchQuery))?,
+        ),
+        (
+            "workspace-search-hit.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WorkspaceSearchHit))?,
         ),
     ];
 

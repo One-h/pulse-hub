@@ -9,6 +9,14 @@ import {
   buildCommandPaletteItems,
   type CommandPaletteItem,
 } from '../canvas-runtime/commandPalette';
+import {
+  buildContentMatchItems,
+  searchWorkspaceContent,
+} from '../canvas-runtime/workspaceContentSearch';
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionRuntimeState,
+} from '../canvas-runtime/acpSessionTimeline';
 import { computeRenderedBox } from '../canvas-runtime/cardGeometry';
 import type { SettingsTab } from '../components/SettingsModal';
 import type {
@@ -19,6 +27,7 @@ import type {
   RenderedBox,
   ResolvedLocale,
   WidgetBundleDto,
+  WorkspaceSearchHit,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
 import { THEMES, type ThemeId } from '../theme/tokens';
@@ -36,6 +45,8 @@ export interface UseCommandPaletteParams {
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
   previewLayoutsByCanvasRef: React.MutableRefObject<Record<string, CanvasLayoutItem[]>>;
   sessions: readonly AcpSessionCardRecord[];
+  drawerSession?: AcpSessionCardRecord | null;
+  getRuntimeSnapshot?: () => Readonly<Record<string, AcpSessionRuntimeState>>;
   activeThemeId: ThemeId;
   acpDrawerOpen: boolean;
   minimapVisible?: boolean;
@@ -71,6 +82,8 @@ export interface UseCommandPaletteParams {
   ) => Promise<AcpSessionCardRecord | null>;
   onRestoreArtifact?: (widgetId: string) => Promise<RestoredArtifactResult | null>;
   onToggleAcpDrawer: () => void;
+  onOpenAcpDrawer?: () => void;
+  onSearchWorkspaceContent?: (query: string) => Promise<WorkspaceSearchHit[]>;
   onToggleMinimap?: () => void;
   onOpenSettingsAt: (tab: SettingsTab) => void;
   onSelectTheme: (themeId: ThemeId) => void;
@@ -100,6 +113,8 @@ export function useCommandPalette({
   bundlesRef,
   previewLayoutsByCanvasRef,
   sessions,
+  drawerSession = null,
+  getRuntimeSnapshot,
   activeThemeId,
   acpDrawerOpen,
   minimapVisible = true,
@@ -127,6 +142,8 @@ export function useCommandPalette({
   onRestoreAcpSession,
   onRestoreArtifact,
   onToggleAcpDrawer,
+  onOpenAcpDrawer,
+  onSearchWorkspaceContent,
   onToggleMinimap,
   onOpenSettingsAt,
   onSelectTheme,
@@ -478,9 +495,81 @@ export function useCommandPalette({
             }
           }
         }
+
+        case 'contentMatch': {
+          const { hit } = payload;
+          const targetCanvasId = hit.canvasId || activeCanvasId;
+          if (hit.kind === 'artifact') {
+            if (secondary) {
+              if (targetCanvasId !== activeCanvasId) {
+                await onSwitchCanvas(targetCanvasId, { silent: true });
+              }
+              onOpenArtifactFocus(hit.targetId);
+              return;
+            }
+            if (targetCanvasId !== activeCanvasId) {
+              await onSwitchCanvas(targetCanvasId, { silent: true });
+            }
+            const liveBundle = bundlesRef.current.find(
+              (b) => b.package.manifest.id === hit.targetId,
+            );
+            const fallbackFromCanvas =
+              hydratedLayoutsByCanvas[targetCanvasId]?.find((l) => l.widgetId === hit.targetId) ??
+              previewLayoutsByCanvasRef.current[targetCanvasId]?.find(
+                (l) => l.widgetId === hit.targetId,
+              ) ??
+              null;
+            const candidateLayout =
+              liveBundle?.layout &&
+              (liveBundle.layout.canvasId || targetCanvasId) === targetCanvasId
+                ? liveBundle.layout
+                : fallbackFromCanvas;
+            let resolvedLayout = candidateLayout;
+            if (candidateLayout && !candidateLayout.visible) {
+              resolvedLayout = {
+                ...candidateLayout,
+                canvasId: candidateLayout.canvasId || targetCanvasId,
+                visible: true,
+              };
+              onLayoutChange?.(resolvedLayout, { persist: true });
+            }
+            await onLocateWidget({
+              widgetId: hit.targetId,
+              canvasId: targetCanvasId,
+              title: item.title,
+              isCrossCanvas: false,
+              fallbackLayout: resolvedLayout,
+            });
+            return;
+          }
+
+          if (hit.targetId === ACP_DRAWER_SESSION_ID) {
+            if (targetCanvasId !== activeCanvasId) {
+              await onSwitchCanvas(targetCanvasId);
+            }
+            if (onOpenAcpDrawer) {
+              onOpenAcpDrawer();
+            } else if (!acpDrawerOpen) {
+              onToggleAcpDrawer();
+            }
+            return;
+          }
+
+          const targetSession = sessions.find((s) => s.sessionId === hit.targetId);
+          if (targetSession) {
+            await onLocateAcpSession(targetSession, {
+              openFocus: true,
+              highlight: true,
+            });
+          } else if (targetCanvasId !== activeCanvasId) {
+            await onSwitchCanvas(targetCanvasId);
+          }
+          return;
+        }
       }
     },
     [
+      acpDrawerOpen,
       activeCanvasId,
       bundlesRef,
       canvases,
@@ -489,6 +578,7 @@ export function useCommandPalette({
       defaultAcpCwd,
       defaultAcpPermissionMode,
       defaultEngine,
+      hydratedLayoutsByCanvas,
       onAddWidgetToCanvas,
       onAutoLayout,
       onCenterOnBox,
@@ -498,6 +588,7 @@ export function useCommandPalette({
       onLayoutChange,
       onLocateAcpSession,
       onLocateWidget,
+      onOpenAcpDrawer,
       onOpenArtifactFocus,
       onOpenHitlInbox,
       onOpenNotificationCenter,
@@ -510,6 +601,7 @@ export function useCommandPalette({
       onSwitchCanvas,
       onToggleAcpDrawer,
       onToggleMinimap,
+      previewLayoutsByCanvasRef,
       recentAcpCwds,
       resolvedLocale,
       sessions,
@@ -517,10 +609,56 @@ export function useCommandPalette({
     ],
   );
 
+  const searchContent = useCallback(
+    async (rawQuery: string): Promise<CommandPaletteItem[]> => {
+      const trimmed = rawQuery.trim();
+      if (Array.from(trimmed).length < 2) {
+        return [];
+      }
+      const hits = onSearchWorkspaceContent
+        ? await onSearchWorkspaceContent(trimmed)
+        : await searchWorkspaceContent(
+            { query: trimmed, limit: 20 },
+            {
+              canvases,
+              bundles: bundlesRef.current,
+              layoutsByCanvas: {
+                ...previewLayoutsByCanvasRef.current,
+                ...hydratedLayoutsByCanvas,
+              },
+              sessions,
+              drawerSession,
+              runtimeBySession: getRuntimeSnapshot?.(),
+              locale: resolvedLocale,
+            },
+          );
+      return buildContentMatchItems(hits, {
+        canvases,
+        activeCanvasId,
+        developerMode,
+        locale: resolvedLocale,
+      });
+    },
+    [
+      activeCanvasId,
+      bundlesRef,
+      canvases,
+      developerMode,
+      drawerSession,
+      hydratedLayoutsByCanvas,
+      onSearchWorkspaceContent,
+      previewLayoutsByCanvasRef,
+      resolvedLocale,
+      getRuntimeSnapshot,
+      sessions,
+    ],
+  );
+
   return {
     open,
     openRef,
     items,
+    searchContent,
     openCommandPalette,
     closeCommandPalette,
     toggleCommandPalette,
