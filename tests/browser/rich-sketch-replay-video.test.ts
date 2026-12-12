@@ -560,11 +560,49 @@ describe('L3: Rich / Sketch Step History Replay & Camera-Pan Video Export (#329)
                   probeCanvas.width = 160;
                   probeCanvas.height = 90;
                   const pctx = probeCanvas.getContext('2d');
-                  pctx.drawImage(video, 0, 0, 160, 90);
-                  const img = pctx.getImageData(0, 0, 160, 90).data;
-                  let nonBlankPixels = 0;
-                  for (let i = 0; i < img.length; i += 4) {
-                    if (img[i] + img[i + 1] + img[i + 2] > 20) nonBlankPixels += 1;
+                  const countNonBlank = () => {
+                    pctx.clearRect(0, 0, 160, 90);
+                    pctx.drawImage(video, 0, 0, 160, 90);
+                    const img = pctx.getImageData(0, 0, 160, 90).data;
+                    let count = 0;
+                    for (let i = 0; i < img.length; i += 4) {
+                      if (img[i] + img[i + 1] + img[i + 2] > 20) count += 1;
+                    }
+                    return count;
+                  };
+
+                  let nonBlankPixels = countNonBlank();
+                  if (nonBlankPixels <= 100) {
+                    const seekTarget = Number.isFinite(video.duration) && video.duration > 0.2
+                      ? Math.min(0.25, video.duration * 0.25)
+                      : 0.1;
+                    await new Promise((resolve) => {
+                      const timer = setTimeout(() => resolve(false), 3000);
+                      video.onseeked = () => {
+                        clearTimeout(timer);
+                        resolve(true);
+                      };
+                      try {
+                        video.currentTime = seekTarget;
+                      } catch {
+                        clearTimeout(timer);
+                        resolve(false);
+                      }
+                    });
+                    nonBlankPixels = countNonBlank();
+                    if (nonBlankPixels <= 100) {
+                      try {
+                        await video.play();
+                      } catch {
+                        // Ignore autoplay failure
+                      }
+                      const deadline = Date.now() + 2500;
+                      while (Date.now() < deadline && nonBlankPixels <= 100) {
+                        await new Promise((r) => setTimeout(r, 50));
+                        nonBlankPixels = countNonBlank();
+                      }
+                      video.pause();
+                    }
                   }
                   probeCanvas.width = 0;
                   probeCanvas.height = 0;

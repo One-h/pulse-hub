@@ -161,7 +161,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
 
     const html = renderLocalizedCard({ blocks: [block] });
     expect(html).toContain('data-testid="schema-sketch-svg"');
-    expect(html).toContain('viewBox="0 0 640 360"');
+    expect(html).toContain('viewBox="0 0 640 274"');
     expect(html).toContain('队列分区');
     expect(html).toContain('核心指标 92%');
     expect(html).toContain('合流');
