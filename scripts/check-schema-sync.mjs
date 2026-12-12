@@ -106,6 +106,10 @@ const requiredSchemas = [
   'rich-step-meta.schema.json',
   'rich-artifact-history-meta.schema.json',
   'rich-artifact-step-snapshot.schema.json',
+  'workspace-search-hit-kind.schema.json',
+  'workspace-search-match-range.schema.json',
+  'workspace-search-query.schema.json',
+  'workspace-search-hit.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -247,6 +251,9 @@ const requiredInterfaces = [
   'RichStepMeta',
   'RichArtifactHistoryMeta',
   'RichArtifactStepSnapshot',
+  'WorkspaceSearchMatchRange',
+  'WorkspaceSearchQuery',
+  'WorkspaceSearchHit',
 ];
 
 for (const iface of requiredInterfaces) {
@@ -282,6 +289,7 @@ const requiredTypes = [
   'GraphEdgeKind',
   'GraphGroupTone',
   'GraphOp',
+  'WorkspaceSearchHitKind',
 ];
 
 for (const typeName of requiredTypes) {

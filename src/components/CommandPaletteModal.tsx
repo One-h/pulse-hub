@@ -6,6 +6,12 @@ import {
   type CommandPaletteGroupId,
   type CommandPaletteItem,
 } from '../canvas-runtime/commandPalette';
+import {
+  createWorkspaceContentSearchController,
+  mergeCommandPaletteContentMatches,
+  type WorkspaceContentSearchController,
+} from '../canvas-runtime/workspaceContentSearch';
+import type { WorkspaceSearchMatchRange } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import '../styles/command-palette.css';
 
@@ -13,6 +19,9 @@ export interface CommandPaletteModalProps {
   open: boolean;
   items: readonly CommandPaletteItem[];
   developerMode: boolean;
+  onSearchContent?: (query: string) => Promise<CommandPaletteItem[]>;
+  contentItems?: readonly CommandPaletteItem[];
+  initialQuery?: string;
   onExecute: (item: CommandPaletteItem, options?: { secondary?: boolean }) => void | Promise<void>;
   onClose: (options?: { restoreFocus?: boolean }) => void;
 }
@@ -36,8 +45,17 @@ const SearchIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-const GroupIcon: React.FC<{ group: CommandPaletteGroupId }> = ({ group }) => {
-  switch (group) {
+const GroupIcon: React.FC<{
+  group: CommandPaletteGroupId;
+  payload?: CommandPaletteItem['payload'];
+}> = ({ group, payload }) => {
+  const effectiveGroup: CommandPaletteGroupId =
+    group === 'contentMatches' && payload?.kind === 'contentMatch'
+      ? payload.hit.kind === 'session'
+        ? 'sessions'
+        : 'artifacts'
+      : group;
+  switch (effectiveGroup) {
     case 'canvases':
       return (
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -81,6 +99,7 @@ const GroupIcon: React.FC<{ group: CommandPaletteGroupId }> = ({ group }) => {
         </svg>
       );
     case 'actions':
+    case 'contentMatches':
       return (
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path
@@ -94,29 +113,104 @@ const GroupIcon: React.FC<{ group: CommandPaletteGroupId }> = ({ group }) => {
   }
 };
 
+function renderHighlightedSnippet(
+  snippet: string,
+  ranges?: readonly WorkspaceSearchMatchRange[],
+): React.ReactNode {
+  if (!ranges || ranges.length === 0) {
+    return snippet;
+  }
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  ranges.forEach((range, idx) => {
+    const start = Math.max(cursor, Math.min(range.start, snippet.length));
+    const end = Math.max(start, Math.min(range.end, snippet.length));
+    if (start > cursor) {
+      parts.push(snippet.slice(cursor, start));
+    }
+    if (end > start) {
+      parts.push(
+        <mark key={`${start}-${end}-${idx}`} className="command-palette-mark">
+          {snippet.slice(start, end)}
+        </mark>,
+      );
+    }
+    cursor = end;
+  });
+  if (cursor < snippet.length) {
+    parts.push(snippet.slice(cursor));
+  }
+  return parts;
+}
+
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   open,
   items,
   developerMode,
+  onSearchContent,
+  contentItems,
+  initialQuery = '',
   onExecute,
   onClose,
 }) => {
   const { t } = useI18n();
   const cp = t.commandPalette;
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [asyncContentResult, setAsyncContentResult] = useState<{
+    query: string;
+    items: CommandPaletteItem[];
+  }>({ query: '', items: [] });
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const searchControllerRef = useRef<WorkspaceContentSearchController | null>(null);
+  const onSearchContentRef = useRef(onSearchContent);
+  onSearchContentRef.current = onSearchContent;
   const secondaryShortcutHint = useMemo(() => getSecondaryActionShortcutHint(isMacPlatform()), []);
 
-  const searchResult = useMemo(() => searchCommandPalette(items, query), [items, query]);
+  const effectiveContentItems =
+    contentItems ?? (asyncContentResult.query === query.trim() ? asyncContentResult.items : []);
+  const localSearchResult = useMemo(() => searchCommandPalette(items, query), [items, query]);
+  const searchResult = useMemo(
+    () => mergeCommandPaletteContentMatches(localSearchResult, effectiveContentItems),
+    [effectiveContentItems, localSearchResult],
+  );
   const { sections, flatItems } = searchResult;
+
+  useEffect(() => {
+    if (!open || contentItems !== undefined) {
+      searchControllerRef.current?.dispose();
+      searchControllerRef.current = null;
+      setAsyncContentResult({ query: '', items: [] });
+      return;
+    }
+
+    const controller = createWorkspaceContentSearchController<CommandPaletteItem>({
+      searcher: async (trimmedQuery) => {
+        const fn = onSearchContentRef.current;
+        return fn ? fn(trimmedQuery) : [];
+      },
+      onResult: (hits, resolvedQuery) => {
+        setAsyncContentResult({ query: resolvedQuery, items: hits });
+      },
+    });
+    searchControllerRef.current = controller;
+
+    return () => {
+      controller.dispose();
+      if (searchControllerRef.current === controller) {
+        searchControllerRef.current = null;
+      }
+    };
+  }, [contentItems, open]);
 
   // Reset search query & highlight when opening and focus search input immediately
   useEffect(() => {
     if (!open) return;
-    setQuery('');
+    setQuery(initialQuery);
     setActiveIndex(0);
+    setAsyncContentResult({ query: '', items: [] });
+    searchControllerRef.current?.reset();
     const frameId =
       typeof window !== 'undefined'
         ? window.requestAnimationFrame(() => {
@@ -130,7 +224,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         window.cancelAnimationFrame(frameId);
       }
     };
-  }, [open]);
+  }, [initialQuery, open]);
 
   // Clamp activeIndex whenever result list length changes
   useEffect(() => {
@@ -240,8 +334,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             placeholder={cp.inputPlaceholder}
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
+              const nextValue = e.target.value;
+              setQuery(nextValue);
               setActiveIndex(0);
+              searchControllerRef.current?.schedule(nextValue);
             }}
             spellCheck={false}
             autoComplete="off"
@@ -255,6 +351,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               onClick={() => {
                 setQuery('');
                 setActiveIndex(0);
+                searchControllerRef.current?.reset();
                 inputRef.current?.focus();
               }}
             >
@@ -315,14 +412,28 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                     >
                       <span className="command-palette-item-main">
                         <span className="command-palette-item-icon">
-                          <GroupIcon group={item.group} />
+                          <GroupIcon group={item.group} payload={item.payload} />
                         </span>
                         <span className="command-palette-item-text">
                           <span className="command-palette-item-title-row">
                             <span className="command-palette-item-title">{item.title}</span>
+                            {item.group === 'contentMatches' && item.secondaryBadge && (
+                              <span className="command-palette-kind-pill">
+                                {item.secondaryBadge}
+                              </span>
+                            )}
                           </span>
-                          {item.subtitle && (
-                            <span className="command-palette-item-sub">{item.subtitle}</span>
+                          {item.snippet ? (
+                            <span
+                              className="command-palette-item-snippet"
+                              data-testid="command-palette-item-snippet"
+                            >
+                              {renderHighlightedSnippet(item.snippet, item.matchRanges)}
+                            </span>
+                          ) : (
+                            item.subtitle && (
+                              <span className="command-palette-item-sub">{item.subtitle}</span>
+                            )
                           )}
                           {developerMode && item.devMeta && (
                             <span

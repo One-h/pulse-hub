@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WorkspaceSearchHit",
+  "type": "object",
+  "required": [
+    "canvasId",
+    "canvasName",
+    "kind",
+    "snippet",
+    "targetId",
+    "title",
+    "updatedAt"
+  ],
+  "properties": {
+    "artifactKind": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetArtifactKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "canvasId": {
+      "type": "string"
+    },
+    "canvasName": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/definitions/WorkspaceSearchHitKind"
+    },
+    "matchRanges": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/WorkspaceSearchMatchRange"
+      }
+    },
+    "messageSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "snippet": {
+      "type": "string"
+    },
+    "targetId": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "WidgetArtifactKind": {
+      "type": "string",
+      "enum": [
+        "markdown",
+        "html",
+        "pr",
+        "rich",
+        "graph"
+      ]
+    },
+    "WorkspaceSearchHitKind": {
+      "type": "string",
+      "enum": [
+        "artifact",
+        "session"
+      ]
+    },
+    "WorkspaceSearchMatchRange": {
+      "type": "object",
+      "required": [
+        "end",
+        "start"
+      ],
+      "properties": {
+        "end": {
+          "description": "Exclusive UTF-16 code unit offset within `snippet` (matches JS `String.prototype.slice`).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "start": {
+          "description": "Inclusive UTF-16 code unit offset within `snippet` (matches JS `String.prototype.slice`).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    }
+  }
+}
