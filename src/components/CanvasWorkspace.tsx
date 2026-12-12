@@ -12,10 +12,13 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   CanvasLayoutItem,
+  CanvasZone,
+  CanvasZoneColor,
   RenderedBox,
   WidgetBundleDto,
   WidgetPackage,
 } from '../generated/protocol';
+import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
 import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks/useAcpSessions';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
@@ -27,6 +30,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   const {
     desktop,
     canvas,
+    canvasZones,
+    onSelectedIdsChange,
     edgeSummon,
     agent,
     notifications,
@@ -402,6 +407,76 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [canvas, desktop.activeCanvasId],
   );
 
+  const handleDiveInZone = useCallback(
+    (box: RenderedBox) => {
+      canvas.handleFitBoxesToView([box], undefined, desktop.activeCanvasId);
+    },
+    [canvas, desktop.activeCanvasId],
+  );
+
+  const handleZoneDragCommit = useCallback(
+    (zoneId: string, memberCards: readonly ZoneCardGeometry[], dx: number, dy: number) => {
+      void canvasZones.commitZoneDragAndCards(zoneId, memberCards, dx, dy);
+    },
+    [canvasZones],
+  );
+
+  const handleZoneResizeCommit = useCallback(
+    (zone: CanvasZone, rect: { x: number; y: number; w: number; h: number }) => {
+      void canvasZones.upsertZone({
+        ...zone,
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
+      });
+    },
+    [canvasZones],
+  );
+
+  const handleRenameZone = useCallback(
+    (zoneId: string, nextTitle: string) => {
+      void canvasZones.renameZone(zoneId, nextTitle);
+    },
+    [canvasZones],
+  );
+
+  const handleSetZoneColor = useCallback(
+    (zoneId: string, color: CanvasZoneColor) => {
+      void canvasZones.setZoneColor(zoneId, color);
+    },
+    [canvasZones],
+  );
+
+  const handleArrangeZone = useCallback(
+    (zoneId: string) => {
+      void canvasZones.arrangeZone(zoneId);
+    },
+    [canvasZones],
+  );
+
+  const handleToggleZoneCollapse = useCallback(
+    (zoneId: string) => {
+      void canvasZones.toggleZoneCollapsed(zoneId);
+    },
+    [canvasZones],
+  );
+
+  const handleDeleteZone = useCallback(
+    (zoneId: string) => {
+      void canvasZones.deleteZone(zoneId);
+    },
+    [canvasZones],
+  );
+
+  const handleCreateZoneFromSelection = useCallback(() => {
+    void canvasZones.createZoneFromSelection();
+  }, [canvasZones]);
+
+  const handleCreateEmptyZone = useCallback(() => {
+    void canvasZones.createEmptyZone();
+  }, [canvasZones]);
+
   const handleToggleMarqueeMode = useCallback(() => {
     setMarqueeMode((prev) => !prev);
   }, [setMarqueeMode]);
@@ -487,6 +562,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         acpDrawerOpen={agent.acpOpen}
         bundles={canvas.bundles}
         acpSessions={acpSessions.sessions}
+        zones={canvasZones.zones}
         configs={canvas.configs}
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
@@ -514,6 +590,15 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
         onSelectionCountChange={canvas.setSelectedCount}
+        onSelectedIdsChange={onSelectedIdsChange}
+        onZoneDragCommit={handleZoneDragCommit}
+        onZoneResizeCommit={handleZoneResizeCommit}
+        onRenameZone={handleRenameZone}
+        onSetZoneColor={handleSetZoneColor}
+        onArrangeZone={handleArrangeZone}
+        onToggleZoneCollapse={handleToggleZoneCollapse}
+        onDeleteZone={handleDeleteZone}
+        onDiveInZone={handleDiveInZone}
         onLayoutChange={canvas.handleLayoutChange}
         onBatchLayoutChange={canvas.handleBatchLayoutChange}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
@@ -582,6 +667,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         activeCanvasId={desktop.activeCanvasId}
         bundles={canvas.bundles}
         acpSessions={acpSessions.sessions}
+        zones={canvasZones.zones}
         highlightedWidgets={notifications.highlightedWidgets}
         isEdgeAdapted={isEdgeAdapted}
         acpDrawerOpen={agent.acpOpen}
@@ -642,6 +728,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onRestoreArchivedArtifact={handleDockRestoreArtifact}
         onDeleteArchivedArtifact={handleDockDeleteArchivedArtifact}
         onClearArchivedArtifacts={handleDockClearArchivedArtifacts}
+        onCreateZoneFromSelection={handleCreateZoneFromSelection}
+        onCreateEmptyZone={handleCreateEmptyZone}
       />
     </>
   );

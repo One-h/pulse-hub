@@ -48,10 +48,11 @@ pub use hitl::*;
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
     compute_rendered_box, compute_rendered_layout_entry, default_canvas_id, CanvasGeometry,
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics, RenderedBox,
-    RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP,
-    CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT,
-    DEFAULT_CANVAS_ID, VIEWPORT_MAX_PERSISTED_SCALE, VIEWPORT_MIN_PERSISTED_SCALE,
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor, CardChromeMetrics,
+    RenderedBox, RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y,
+    CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CANVAS_ZONE_MIN_HEIGHT, CANVAS_ZONE_MIN_WIDTH,
+    CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
+    VIEWPORT_MAX_PERSISTED_SCALE, VIEWPORT_MIN_PERSISTED_SCALE,
 };
 pub use manifest::{
     artifact_feedback_rule_id, build_artifact_live_logic_js, build_artifact_static_logic_js,

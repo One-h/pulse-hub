@@ -126,6 +126,7 @@ export interface AcpSessionCardProps {
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
   zoomLod?: SemanticZoomLod;
   offscreenCulled?: boolean;
+  zoneCollapsed?: boolean;
   onDiveInCard?: (box: RenderedBox) => void;
 }
 
@@ -197,6 +198,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   cardRefCallback,
   zoomLod = 'detail',
   offscreenCulled = false,
+  zoneCollapsed = false,
   onDiveInCard,
 }) {
   const subscribedRuntime = useAcpSessionRuntime(
@@ -242,7 +244,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
   const effectiveLod: SemanticZoomLod = isPinned ? 'detail' : zoomLod;
-  const effectiveOffscreenCulled = !isPinned && offscreenCulled;
+  const effectiveOffscreenCulled = (!isPinned && offscreenCulled) || zoneCollapsed;
   const intrinsicOuterW = displayW + WIDGET_FRAME_BORDER_PX;
   const intrinsicOuterH =
     Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, displayH) +
@@ -377,6 +379,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-offscreen-culled={effectiveOffscreenCulled ? 'true' : 'false'}
+      data-zone-collapsed={zoneCollapsed ? 'true' : undefined}
+      aria-hidden={zoneCollapsed ? true : undefined}
       data-acp-status={effectiveStatus}
       data-acp-unread={isUnreadDone ? 'true' : undefined}
       data-acp-engine={engineMeta.id}

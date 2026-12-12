@@ -176,6 +176,7 @@ interface WidgetCardFrameProps {
   developerMode?: boolean;
   zoomLod?: SemanticZoomLod;
   offscreenCulled?: boolean;
+  zoneCollapsed?: boolean;
   onDiveInCard?: (box: RenderedBox) => void;
 }
 
@@ -249,6 +250,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   developerMode,
   zoomLod = 'detail',
   offscreenCulled = false,
+  zoneCollapsed = false,
   onDiveInCard,
 }) {
   const { resolvedLocale, t } = useI18n();
@@ -482,7 +484,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
       data-artifact-live-pulsing={artifact && isLivePulsing ? 'true' : undefined}
       data-selected={isSelected ? 'true' : 'false'}
       data-pinned={isPinned ? 'true' : 'false'}
-      data-offscreen-culled={effectiveOffscreenCulled ? 'true' : 'false'}
+      data-offscreen-culled={effectiveOffscreenCulled || zoneCollapsed ? 'true' : 'false'}
+      data-zone-collapsed={zoneCollapsed ? 'true' : undefined}
+      aria-hidden={zoneCollapsed ? true : undefined}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
       data-locate-highlighted={isLocateHighlighted ? 'true' : undefined}
@@ -944,7 +948,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             state={widgetState}
             tokens={tokens}
             locale={resolvedLocale}
-            windowHidden={windowHidden}
+            windowHidden={windowHidden || zoneCollapsed}
             lowPower={lowPower}
             pointerEventsEnabled={cardPointerEventsEnabled}
             developerMode={isDevMode}
@@ -962,7 +966,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             tokens={tokens}
             locale={resolvedLocale}
             actions={localizedActions}
-            windowHidden={windowHidden}
+            windowHidden={windowHidden || zoneCollapsed}
             lowPower={lowPower}
             lastActionOutcome={lastActionOutcome}
             lastAdoptedAiAction={lastAdoptedAiAction}

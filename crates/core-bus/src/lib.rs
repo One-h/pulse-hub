@@ -60,5 +60,6 @@ pub use resolvers::{ResolverEngine, ResolverStatusSnapshot};
 pub use server::{bind_local_listener, build_bus_router, BusServerState};
 pub use shared_resolvers::HUB_SHARED_RESOLVERS_UPDATED_TOPIC;
 pub use store::{
-    AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState, StateStore, SQLITE_BUSY_TIMEOUT_MS,
+    validate_canvas_zone_color, AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState,
+    StateStore, SQLITE_BUSY_TIMEOUT_MS,
 };

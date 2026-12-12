@@ -1,6 +1,7 @@
 import type { AcpSessionRuntimeState } from './acpSessionTimeline';
 import { getArtifactLiveStatus } from './artifactDeliverables';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
+import { ZONE_COLLAPSED_HEIGHT } from './canvasZones';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
 import {
@@ -19,6 +20,8 @@ import {
 } from './viewportVisibilityGuard';
 import type {
   AcpSessionCardRecord,
+  CanvasZone,
+  CanvasZoneColor,
   RenderedBox,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -76,6 +79,19 @@ export interface ProjectedMinimapCard extends MinimapCardItem {
   isOffscreen: boolean;
 }
 
+export interface MinimapZoneItem {
+  id: string;
+  title: string;
+  color: CanvasZoneColor;
+  collapsed: boolean;
+  zIndex: number;
+  box: RenderedBox;
+}
+
+export interface ProjectedMinimapZone extends MinimapZoneItem {
+  rect: MinimapRect;
+}
+
 export interface MinimapProjectionBasis {
   mapWidth: number;
   mapHeight: number;
@@ -89,6 +105,7 @@ export interface MinimapProjectionBasis {
 export interface MinimapProjection extends MinimapProjectionBasis {
   viewportWorldRect: RenderedBox;
   viewportRect: MinimapRect;
+  zones: ProjectedMinimapZone[];
   cards: ProjectedMinimapCard[];
 }
 
@@ -108,11 +125,13 @@ export interface CollectMinimapCardsParams {
   acpSessions: readonly AcpSessionCardRecord[];
   acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
   highlightedWidgets?: Readonly<Record<string, unknown>>;
+  collapsedCardIds?: ReadonlySet<string>;
   locale?: ResolvedLocale;
 }
 
 export interface ComputeMinimapProjectionParams {
   cards: readonly MinimapCardItem[];
+  zones?: readonly MinimapZoneItem[];
   viewport: ViewportState;
   containerSize: { width: number; height: number };
   mapWidth?: number;
@@ -157,6 +176,29 @@ function hasUnresolvedPermission(runtime: AcpSessionRuntimeState | undefined): b
   return runtime.items.some((item) => item.kind === 'permission' && !item.resolution);
 }
 
+export function collectMinimapZones(
+  canvasId: string,
+  zones: readonly CanvasZone[],
+): MinimapZoneItem[] {
+  if (!Array.isArray(zones)) return [];
+  return zones
+    .filter((z) => z.canvasId === canvasId && z.w > 0 && z.h > 0)
+    .map((z) => ({
+      id: z.id,
+      title: z.title,
+      color: z.color,
+      collapsed: z.collapsed,
+      zIndex: z.zIndex,
+      box: {
+        x: z.x,
+        y: z.y,
+        width: z.w,
+        height: z.collapsed ? ZONE_COLLAPSED_HEIGHT : z.h,
+      },
+    }))
+    .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id));
+}
+
 /**
  * Collect all visible, unpinned cards on the active canvas (widgets, deliverable artifacts /
  * process graphs, and AI conversation cards) with their world `RenderedBox` and semantic status.
@@ -167,6 +209,7 @@ export function collectMinimapCards({
   acpSessions,
   acpRuntimeById,
   highlightedWidgets,
+  collapsedCardIds,
   locale = getCurrentLocale(),
 }: CollectMinimapCardsParams): MinimapCardItem[] {
   const items: MinimapCardItem[] = [];
@@ -177,6 +220,9 @@ export function collectMinimapCards({
     }
     const manifest = bundle.package.manifest;
     const id = manifest.id;
+    if (collapsedCardIds?.has(id)) {
+      continue;
+    }
     const isArtifact = Boolean(manifest.artifact) || isArtifactWidgetId(id);
     const hasAlert = Boolean(highlightedWidgets && highlightedWidgets[id]);
     const artifactLiveStatus = isArtifact ? getArtifactLiveStatus(manifest.artifact) : null;
@@ -223,6 +269,9 @@ export function collectMinimapCards({
 
   for (const session of acpSessions) {
     if (!isEligibleAcpAutoLayoutCard(session, canvasId)) {
+      continue;
+    }
+    if (collapsedCardIds?.has(session.sessionId)) {
       continue;
     }
     const runtime = acpRuntimeById?.[session.sessionId];
@@ -300,8 +349,12 @@ export function computeViewportWorldRect(
 export function computeMinimapWorldBounds(
   cards: readonly Pick<MinimapCardItem, 'box'>[],
   viewportWorldRect: RenderedBox,
+  zones: readonly Pick<MinimapZoneItem, 'box'>[] = [],
 ): RenderedBox {
   const boxes: RenderedBox[] = [viewportWorldRect];
+  for (const zone of zones) {
+    boxes.push(zone.box);
+  }
   for (const card of cards) {
     boxes.push(card.box);
   }
@@ -353,6 +406,7 @@ export function projectWorldRectToMinimap(
  */
 export function computeMinimapProjection({
   cards,
+  zones = [],
   viewport,
   containerSize,
   mapWidth = MINIMAP_WIDTH,
@@ -375,7 +429,7 @@ export function computeMinimapProjection({
         ? Math.min(paddingPx, Math.floor(Math.min(safeMapW, safeMapH) / 4))
         : MINIMAP_PADDING_PX;
 
-    const worldBounds = computeMinimapWorldBounds(cards, viewportWorldRect);
+    const worldBounds = computeMinimapWorldBounds(cards, viewportWorldRect, zones);
     const drawableW = Math.max(1, safeMapW - safePad * 2);
     const drawableH = Math.max(1, safeMapH - safePad * 2);
     const scale = Math.min(
@@ -405,6 +459,11 @@ export function computeMinimapProjection({
     MINIMAP_MIN_VIEWPORT_SIZE_PX,
   );
 
+  const projectedZones: ProjectedMinimapZone[] = zones.map((zone) => ({
+    ...zone,
+    rect: projectWorldRectToMinimap(zone.box, basis, 6, 4),
+  }));
+
   const projectedCards: ProjectedMinimapCard[] = cards.map((card) => ({
     ...card,
     rect: projectWorldRectToMinimap(
@@ -420,6 +479,7 @@ export function computeMinimapProjection({
     ...basis,
     viewportWorldRect,
     viewportRect,
+    zones: projectedZones,
     cards: projectedCards,
   };
 }

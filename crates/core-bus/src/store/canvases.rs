@@ -227,6 +227,7 @@ impl StateStore {
             "DELETE FROM canvas_viewports WHERE canvas_id = ?1",
             params![id],
         )?;
+        tx.execute("DELETE FROM canvas_zones WHERE canvas_id = ?1", params![id])?;
         let affected = tx.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(CanvasDeleteOutcome {
