@@ -549,7 +549,7 @@ describe('L3: Vertical Scroll Reading & Readable Scale Floor for Living Graph & 
                 HTMLAnchorElement.prototype.click = origClick;
               }
               return {
-                svgOk: svgMarkup.includes('viewBox="0 0 620 2400"'),
+                svgOk: svgMarkup.includes('viewBox="0 0 620 2348"'),
                 pngRequested: pngTriggered,
                 pngSize: pngBlobSize,
               };
@@ -761,7 +761,7 @@ describe('L3: Vertical Scroll Reading & Readable Scale Floor for Living Graph & 
             expect(focusSketchCheck.zoomMode).toBe('vertical-1x');
             expect(focusSketchCheck.scale).toBe(1);
             expect(focusSketchCheck.svgWidth).toBe(620);
-            expect(focusSketchCheck.svgHeight).toBe(2400);
+            expect(focusSketchCheck.svgHeight).toBe(2348);
             expect(focusSketchCheck.canScrollY).toBe(true);
             expect(focusSketchCheck.scrolledTop).toBeGreaterThanOrEqual(400);
             expect(focusSketchCheck.overflowY).toBe('auto');

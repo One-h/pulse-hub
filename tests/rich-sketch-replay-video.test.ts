@@ -348,7 +348,8 @@ describe('richVideo planner, auto-camera pan & sketch stroke math', () => {
     const step3Layout = layoutRichDocument(snapshots[2].state, 760);
     const step4Layout = layoutRichDocument(snapshots[3].state, 760);
 
-    expect(step2Layout.totalHeight).toBeGreaterThan(680);
+    expect(step2Layout.totalHeight).toBeGreaterThan(600);
+    expect(step3Layout.totalHeight).toBeGreaterThan(680);
     expect(step3Layout.shapeBoundsById['s-top']).toBeDefined();
     expect(step3Layout.shapeBoundsById['s-bot']).toBeDefined();
     expect(step3Layout.shapeBoundsById['s-bot'].minY).toBeGreaterThan(

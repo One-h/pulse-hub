@@ -1293,6 +1293,7 @@ export function toggleChecklistItemInState(
 
 export {
   buildSketchRenderScene,
+  computeRequiredClosedShapeHeight,
   computeSketchDisplayLayout,
   computeSketchPngExportSize,
   hashSketchSeed,

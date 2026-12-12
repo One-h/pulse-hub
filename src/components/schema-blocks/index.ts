@@ -6,6 +6,7 @@ export { TimelineBlockView } from './TimelineBlockView';
 export { computeFlowLayout } from './flowLayout';
 export {
   buildSketchRenderScene,
+  computeRequiredClosedShapeHeight,
   hashSketchSeed,
   normalizeSketchBlock,
   normalizeSketchColor,
