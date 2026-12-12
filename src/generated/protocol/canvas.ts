@@ -24,6 +24,22 @@ export interface CanvasViewport {
   scale: number;
 }
 
+export type CanvasZoneColor = 'blue' | 'teal' | 'green' | 'orange' | 'violet' | 'gray';
+
+export interface CanvasZone {
+  id: string;
+  canvasId: string;
+  title: string;
+  color: CanvasZoneColor;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  zIndex: number;
+  collapsed: boolean;
+  updatedAt: number;
+}
+
 export interface CardChromeMetrics {
   headerHeight: number;
   actionBarHeight: number;

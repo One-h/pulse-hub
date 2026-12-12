@@ -13,6 +13,7 @@ import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import { useBusEvents } from '../hooks/useBusEvents';
 import { useCanvasMinimap } from '../hooks/useCanvasMinimap';
 import { useCanvasState } from '../hooks/useCanvasState';
+import { useCanvasZones } from '../hooks/canvas/useCanvasZones';
 import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifactLocate';
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
@@ -55,6 +56,9 @@ export interface AppShellOverlaysState {
 export interface AppWorkspaceValue {
   desktop: ReturnType<typeof useDesktopSettings>;
   canvas: ReturnType<typeof useCanvasState>;
+  canvasZones: ReturnType<typeof useCanvasZones>;
+  selectedIdsRef: React.MutableRefObject<ReadonlySet<string>>;
+  onSelectedIdsChange: (ids: ReadonlySet<string>) => void;
   edgeSummon: ReturnType<typeof useEdgeSummon>;
   hitl: ReturnType<typeof useHitlInbox>;
   notifications: ReturnType<typeof useNotifications>;
@@ -409,6 +413,25 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   });
 
   const minimap = useCanvasMinimap();
+  const selectedIdsRef = useRef<ReadonlySet<string>>(new Set());
+  const onSelectedIdsChange = useCallback((ids: ReadonlySet<string>) => {
+    selectedIdsRef.current = ids;
+  }, []);
+  const acpSessionsRef = useRef(acpSessions.sessions);
+  acpSessionsRef.current = acpSessions.sessions;
+
+  const canvasZones = useCanvasZones({
+    activeCanvasId: desktop.activeCanvasId,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    bundlesRef: canvas.bundlesRef,
+    acpSessionsRef,
+    viewportRef: canvas.viewportRef,
+    selectedIdsRef,
+    onBatchWidgetLayouts: canvas.handleBatchLayoutChange,
+    onBatchAcpLayouts: acpSessions.updateSessionLayoutsBatch,
+    coordinator,
+    showToast,
+  });
 
   const commandPalette = useCommandPalette({
     canvases: canvas.canvases,
@@ -590,6 +613,9 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     () => ({
       desktop,
       canvas,
+      canvasZones,
+      selectedIdsRef,
+      onSelectedIdsChange,
       edgeSummon,
       hitl,
       notifications,
@@ -621,6 +647,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       artifactLocate.revealWidget,
       bus,
       canvas,
+      canvasZones,
       cardAi,
       coordinatedCommandPalette,
       confirmDialog,
@@ -631,6 +658,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       hitl,
       minimap,
       notifications,
+      onSelectedIdsChange,
       overlays,
       sessionCascade,
       sharedResolvers,

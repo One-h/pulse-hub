@@ -26,6 +26,13 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../canvas-runtime/cardGeometry';
+import {
+  collectZoneCardGeometries,
+  computeZoneDiveInBox,
+  computeZoneMemberships,
+  ZONE_COLLAPSED_HEIGHT,
+  type ZoneCardGeometry,
+} from '../canvas-runtime/canvasZones';
 import { deriveEffectiveInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import {
@@ -54,6 +61,8 @@ import type {
   ActionSpec,
   CanvasInfo,
   CanvasLayoutItem,
+  CanvasZone,
+  CanvasZoneColor,
   EdgeDirection,
   RenderedBox,
   WidgetBundleDto,
@@ -74,6 +83,7 @@ import {
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { AcpSessionCard } from './AcpSessionCard';
+import { CanvasZoneLayer } from './CanvasZoneLayer';
 import {
   PulseOverlayCanvas,
   type PulseFeedItem,
@@ -95,6 +105,7 @@ const EMPTY_CONFIGS: Record<string, Record<string, unknown>> = {};
 const EMPTY_SECRET_KEYS = new Set<string>();
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_CANVASES: CanvasInfo[] = [];
+const EMPTY_ZONES: CanvasZone[] = [];
 const NOOP_ACP_SESSION_ID = () => {};
 const NOOP_ACP_SEND_PROMPT = () => {};
 const NOOP_ACP_RESPOND_PERMISSION = () => {};
@@ -124,6 +135,7 @@ interface HybridCanvasProps {
   acpDrawerOpen?: boolean;
   bundles: WidgetBundleDto[];
   acpSessions?: AcpSessionCardRecord[];
+  zones?: readonly CanvasZone[];
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
   states?: Record<string, Record<string, unknown>>;
   configs?: Record<string, Record<string, unknown>>;
@@ -156,6 +168,23 @@ interface HybridCanvasProps {
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
   onSelectionCountChange?: (count: number) => void;
+  onSelectedIdsChange?: (ids: ReadonlySet<string>) => void;
+  onZoneDragCommit?: (
+    zoneId: string,
+    memberCards: readonly ZoneCardGeometry[],
+    dx: number,
+    dy: number,
+  ) => void | Promise<void>;
+  onZoneResizeCommit?: (
+    zone: CanvasZone,
+    rect: { x: number; y: number; w: number; h: number },
+  ) => void | Promise<void>;
+  onRenameZone?: (zoneId: string, nextTitle: string) => void | Promise<void>;
+  onSetZoneColor?: (zoneId: string, color: CanvasZoneColor) => void | Promise<void>;
+  onArrangeZone?: (zoneId: string) => void | Promise<void>;
+  onToggleZoneCollapse?: (zoneId: string) => void | Promise<void>;
+  onDeleteZone?: (zoneId: string) => void | Promise<void>;
+  onDiveInZone?: (box: RenderedBox) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
@@ -243,6 +272,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   acpDrawerOpen = false,
   bundles,
   acpSessions = EMPTY_ACP_SESSIONS,
+  zones = EMPTY_ZONES,
   acpRuntimeById,
   states,
   configs = EMPTY_CONFIGS,
@@ -275,6 +305,15 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onChangeMarqueeMode,
   onSpaceHeldChange,
   onSelectionCountChange,
+  onSelectedIdsChange,
+  onZoneDragCommit,
+  onZoneResizeCommit,
+  onRenameZone,
+  onSetZoneColor,
+  onArrangeZone,
+  onToggleZoneCollapse,
+  onDeleteZone,
+  onDiveInZone,
   onLayoutChange,
   onBatchLayoutChange,
   onUpdateWidgetState,
@@ -605,6 +644,39 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     onLayoutChange: handleCombinedLayoutChange,
     onBatchLayoutChange: handleCombinedBatchLayoutChange,
   });
+
+  const onSelectedIdsChangeRef = useRef(onSelectedIdsChange);
+  onSelectedIdsChangeRef.current = onSelectedIdsChange;
+
+  useEffect(() => {
+    onSelectedIdsChangeRef.current?.(gestures.selectedIds);
+  }, [gestures.selectedIds]);
+
+  const activeZones = useMemo(
+    () =>
+      isEdgeAdapted
+        ? EMPTY_ZONES
+        : zones
+            .filter((z) => z.canvasId === activeCanvasId && z.w > 0 && z.h > 0)
+            .sort((a, b) => a.zIndex - b.zIndex || a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)),
+    [activeCanvasId, isEdgeAdapted, zones],
+  );
+
+  const zoneMemberships = useMemo(() => {
+    if (activeZones.length === 0) {
+      return {
+        cardToZoneId: new Map<string, string>(),
+        cardsByZoneId: new Map<string, ZoneCardGeometry[]>(),
+        collapsedCardIds: new Set<string>(),
+      };
+    }
+    const cards = collectZoneCardGeometries({
+      canvasId: activeCanvasId,
+      bundles,
+      acpSessions,
+    });
+    return computeZoneMemberships(activeZones, cards);
+  }, [acpSessions, activeCanvasId, activeZones, bundles]);
 
   const registerFrameRef = useCallback((widgetId: string, node: HTMLDivElement | null) => {
     if (node) {
@@ -942,6 +1014,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
   const onDiveInBoxRef = useRef(onDiveInBox);
   onDiveInBoxRef.current = onDiveInBox;
+  const onDiveInZoneRef = useRef(onDiveInZone);
+  onDiveInZoneRef.current = onDiveInZone;
 
   const handleDiveInBox = useCallback((box: RenderedBox) => {
     if (onDiveInBoxRef.current) {
@@ -955,10 +1029,54 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     onViewportChangeRef.current(next);
   }, []);
 
+  const handleDiveInZone = useCallback(
+    (box: RenderedBox) => {
+      if (onDiveInZoneRef.current) {
+        onDiveInZoneRef.current(box);
+        return;
+      }
+      handleDiveInBox(box);
+    },
+    [handleDiveInBox],
+  );
+
+  const activeZonesRef = useRef(activeZones);
+  activeZonesRef.current = activeZones;
+  const stageZoomLodRef = useRef(stageZoomLod);
+  stageZoomLodRef.current = stageZoomLod;
+
+  const handleRootDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (stageZoomLodRef.current === 'detail') return;
+      if (e.target !== rootRef.current && !(e.target instanceof Element && e.target.classList.contains('canvas-zone-layer'))) {
+        return;
+      }
+      const rootEl = rootRef.current;
+      if (!rootEl || activeZonesRef.current.length === 0) return;
+      const rect = rootEl.getBoundingClientRect();
+      const vp = liveViewportRef.current;
+      const scale = vp.scale > 0 ? vp.scale : 1;
+      const worldX = (e.clientX - rect.left - vp.offsetX) / scale;
+      const worldY = (e.clientY - rect.top - vp.offsetY) / scale;
+      const ordered = [...activeZonesRef.current].sort((a, b) => b.zIndex - a.zIndex);
+      const hit = ordered.find((z) => {
+        const h = z.collapsed ? ZONE_COLLAPSED_HEIGHT : z.h;
+        return worldX >= z.x && worldX <= z.x + z.w && worldY >= z.y && worldY <= z.y + h;
+      });
+      if (hit) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleDiveInZone(computeZoneDiveInBox(hit));
+      }
+    },
+    [handleDiveInZone],
+  );
+
   const renderWidgetCard = (
     bundle: WidgetBundleDto & { layout: CanvasLayoutItem },
     zoomLod: SemanticZoomLod,
     offscreenCulled: boolean,
+    zoneCollapsed = false,
   ) => {
     const id = bundle.package.manifest.id;
     return (
@@ -967,6 +1085,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         bundle={bundle}
         zoomLod={zoomLod}
         offscreenCulled={offscreenCulled}
+        zoneCollapsed={zoneCollapsed}
         onDiveInCard={handleDiveInBox}
         widgetState={states ? (states[id] ?? bundle.state?.state ?? EMPTY_STATE) : undefined}
         widgetConfig={configs[id] ?? bundle.config?.config ?? null}
@@ -1064,6 +1183,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     session: AcpSessionCardRecord,
     zoomLod: SemanticZoomLod,
     offscreenCulled: boolean,
+    zoneCollapsed = false,
   ) => {
     const sid = session.sessionId;
     const artifactCollapse = artifactCollapseBySessionId.get(sid);
@@ -1073,6 +1193,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         session={session}
         zoomLod={zoomLod}
         offscreenCulled={offscreenCulled}
+        zoneCollapsed={zoneCollapsed}
         onDiveInCard={handleDiveInBox}
         runtime={acpRuntimeById ? (acpRuntimeById[sid] ?? getFallbackAcpRuntime(session)) : undefined}
         activeCanvasId={activeCanvasId}
@@ -1140,6 +1261,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       data-edge-adapted={isEdgeAdapted ? 'true' : 'false'}
       data-edge-right-reserve={isEdgeAdapted ? edgeRightReservedWidth : 0}
       onPointerDown={gestures.handleRootPointerDown}
+      onDoubleClick={handleRootDoubleClick}
       onLostPointerCapture={gestures.handleLostPointerCapture}
     >
       <PulseOverlayCanvas
@@ -1180,11 +1302,46 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
+        {onZoneDragCommit &&
+          onZoneResizeCommit &&
+          onRenameZone &&
+          onSetZoneColor &&
+          onArrangeZone &&
+          onToggleZoneCollapse &&
+          onDeleteZone && (
+            <CanvasZoneLayer
+              zones={activeZones}
+              cardsByZoneId={zoneMemberships.cardsByZoneId}
+              zoomLod={stageZoomLod}
+              spaceHeld={spaceHeld}
+              isEdgeAdapted={isEdgeAdapted}
+              liveViewportRef={liveViewportRef}
+              cardFrameRefs={cardFrameRefs}
+              onDragCommit={onZoneDragCommit}
+              onResizeCommit={onZoneResizeCommit}
+              onRenameZone={onRenameZone}
+              onSetZoneColor={onSetZoneColor}
+              onArrangeZone={onArrangeZone}
+              onToggleCollapse={onToggleZoneCollapse}
+              onDeleteZone={onDeleteZone}
+              onDiveInZone={handleDiveInZone}
+            />
+          )}
         {stageBundles.map((b) =>
-          renderWidgetCard(b, stageZoomLod, culledCardIds.has(b.package.manifest.id)),
+          renderWidgetCard(
+            b,
+            stageZoomLod,
+            culledCardIds.has(b.package.manifest.id),
+            zoneMemberships.collapsedCardIds.has(b.package.manifest.id),
+          ),
         )}
         {stageAcpSessions.map((s) =>
-          renderAcpCard(s, stageZoomLod, culledCardIds.has(s.sessionId)),
+          renderAcpCard(
+            s,
+            stageZoomLod,
+            culledCardIds.has(s.sessionId),
+            zoneMemberships.collapsedCardIds.has(s.sessionId),
+          ),
         )}
       </div>
 
@@ -1210,7 +1367,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         />
       )}
 
-      {visibleBundles.length === 0 && visibleAcpSessions.length === 0 && (
+      {visibleBundles.length === 0 && visibleAcpSessions.length === 0 && activeZones.length === 0 && (
         <div className="canvas-empty-hint">
           {t.cards.emptyCanvasHintPrefix}
           <strong>{t.cards.emptyCanvasHintStrong}</strong>

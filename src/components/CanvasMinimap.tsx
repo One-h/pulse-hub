@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
 import {
+  collectZoneCardGeometries,
+  computeZoneMemberships,
+} from '../canvas-runtime/canvasZones';
+import {
   collectMinimapCards,
+  collectMinimapZones,
   computeMinimapProjection,
   computeOffscreenMinimapSummary,
   computeViewportCenteredAtMinimapPoint,
@@ -22,13 +27,14 @@ import {
   DEFAULT_FIT_TOP_INSET_PX,
   type ViewportState,
 } from '../canvas-runtime/Viewport';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../generated/protocol';
+import type { AcpSessionCardRecord, CanvasZone, WidgetBundleDto } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
 import type { WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/canvas-minimap.css';
 import '../styles/canvas-offscreen-perf.css';
+import '../styles/canvas-zones.css';
 
 const MINIMAP_DRAG_THRESHOLD_PX = 3;
 
@@ -48,6 +54,7 @@ export interface CanvasMinimapProps {
   activeCanvasId: string;
   bundles: readonly WidgetBundleDto[];
   acpSessions: readonly AcpSessionCardRecord[];
+  zones?: readonly CanvasZone[];
   acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
   highlightedWidgets?: Readonly<Record<string, WidgetAlertHighlight>>;
   viewport?: ViewportState;
@@ -116,6 +123,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   activeCanvasId,
   bundles,
   acpSessions,
+  zones,
   acpRuntimeById,
   highlightedWidgets,
   viewport: viewportProp,
@@ -180,6 +188,23 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
     return acpRuntimeStore?.getSnapshot();
   }, [acpRuntimeById, acpRuntimeStore, acpStatusVersion, isHidden]);
 
+  const minimapZones = useMemo(() => {
+    if (isHidden || !zones || zones.length === 0) return [];
+    return collectMinimapZones(activeCanvasId, zones);
+  }, [activeCanvasId, isHidden, zones]);
+
+  const collapsedZoneCardIds = useMemo(() => {
+    if (isHidden || !zones || zones.length === 0) return undefined;
+    const hasCollapsed = zones.some((z) => z.canvasId === activeCanvasId && z.collapsed);
+    if (!hasCollapsed) return undefined;
+    const cardsGeo = collectZoneCardGeometries({
+      canvasId: activeCanvasId,
+      bundles,
+      acpSessions,
+    });
+    return computeZoneMemberships(zones, cardsGeo).collapsedCardIds;
+  }, [acpSessions, activeCanvasId, bundles, isHidden, zones]);
+
   const cards = useMemo(() => {
     if (isHidden) return [];
     return collectMinimapCards({
@@ -188,12 +213,14 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
       acpSessions,
       acpRuntimeById: effectiveRuntimeMap,
       highlightedWidgets,
+      collapsedCardIds: collapsedZoneCardIds,
       locale: resolvedLocale,
     });
   }, [
     acpSessions,
     activeCanvasId,
     bundles,
+    collapsedZoneCardIds,
     effectiveRuntimeMap,
     highlightedWidgets,
     isHidden,
@@ -211,6 +238,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   const projection = useMemo(() => {
     return computeMinimapProjection({
       cards,
+      zones: minimapZones,
       viewport,
       containerSize: viewportSize,
       mapWidth: MINIMAP_WIDTH,
@@ -218,7 +246,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
       visibilityOptions,
       lockedBasis,
     });
-  }, [cards, lockedBasis, viewport, viewportSize, visibilityOptions]);
+  }, [cards, lockedBasis, minimapZones, viewport, viewportSize, visibilityOptions]);
 
   const projectionRef = useRef(projection);
   projectionRef.current = projection;
@@ -539,6 +567,22 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
           viewBox={`0 0 ${MINIMAP_WIDTH} ${MINIMAP_HEIGHT}`}
           aria-hidden="true"
         >
+          {projection.zones.map((zone) => (
+            <rect
+              key={zone.id}
+              className={`canvas-minimap-zone tone-${zone.color}${zone.collapsed ? ' is-collapsed' : ''}`}
+              data-testid="canvas-minimap-zone"
+              data-zone-id={zone.id}
+              data-zone-color={zone.color}
+              data-collapsed={zone.collapsed ? 'true' : 'false'}
+              x={zone.rect.x}
+              y={zone.rect.y}
+              width={zone.rect.width}
+              height={zone.rect.height}
+              rx={2}
+            />
+          ))}
+
           {projection.cards.map((card) => {
             const showAttentionRing =
               card.isOffscreen && (card.tone === 'danger' || card.tone === 'warning');
@@ -583,7 +627,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
           />
         </svg>
 
-        {projection.cards.length === 0 && (
+        {projection.cards.length === 0 && projection.zones.length === 0 && (
           <div className="canvas-minimap-empty">{t.minimap.emptyHint}</div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import type { EdgeDirection, RendererKind } from '../../generated/protocol';
+import type { CanvasZoneColor, EdgeDirection, RendererKind } from '../../generated/protocol';
 
 export interface CanvasLocaleMessages {
   hud: {
@@ -83,6 +83,10 @@ export interface CanvasLocaleMessages {
     pulseOffTitle: string;
     pulseLabel: string;
     selectedCount: (count: number) => string;
+    createZoneFromSelection: string;
+    createZoneFromSelectionTitle: string;
+    newZoneBtn: string;
+    newZoneTitle: string;
     edgeAdaptVertical: string;
     edgeAdaptHorizontal: string;
     edgeAdaptTooltipVertical: string;
@@ -196,5 +200,30 @@ export interface CanvasLocaleMessages {
     widgetAlertActive: string;
     widgetWaitingData: string;
     widgetReadyFallback: string;
+  };
+  zones: {
+    layerAria: string;
+    defaultTitle: (index: number) => string;
+    headerDoubleClickTitle: string;
+    overviewDoubleClickTitle: string;
+    renameAria: string;
+    renameTitle: string;
+    cardCountBadge: (count: number) => string;
+    colorBtnTitle: string;
+    colorBtnAria: (currentColor: string) => string;
+    colorPickerAria: string;
+    colors: Record<CanvasZoneColor, string>;
+    arrangeBtnLabel: string;
+    arrangeBtnTitle: string;
+    arrangeEmptyTitle: string;
+    collapseBtnTitle: string;
+    expandBtnTitle: string;
+    deleteBtnTitle: string;
+    deleteBtnAria: (title: string) => string;
+    resizeHandleAria: (corner: string) => string;
+    createdToast: (title: string) => string;
+    deletedToast: (title: string) => string;
+    arrangedToast: (title: string, count: number) => string;
+    noEligibleSelectionToast: string;
   };
 }

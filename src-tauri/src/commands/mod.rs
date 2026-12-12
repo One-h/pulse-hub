@@ -7,6 +7,7 @@ pub mod rich;
 pub mod shared_resolvers;
 pub mod updater;
 pub mod widgets;
+pub mod zones;
 
 pub use acp::*;
 pub use desktop::*;
@@ -17,3 +18,4 @@ pub use rich::*;
 pub use shared_resolvers::*;
 pub use updater::*;
 pub use widgets::*;
+pub use zones::*;
