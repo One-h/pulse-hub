@@ -12,6 +12,7 @@ import { getDictionary } from '../i18n';
 import { useOptionalAppWorkspace } from '../state/AppWorkspaceContext';
 import { getEdgeDirectionMeta } from '../theme/desktopConfig';
 import { FramelessTitleBar } from './FramelessTitleBar';
+import { HudAcpStatusMenu } from './HudAcpStatusMenu';
 import { HudToast } from './HudToast';
 import type { SettingsTab } from './SettingsModal';
 import '../styles/app-update.css';
@@ -145,6 +146,7 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
         </div>
 
         <nav className="hud-actions">
+          <HudAcpStatusMenu commandPaletteOpen={commandPaletteOpen} />
           <button
             type="button"
             data-testid="hud-command-palette-trigger"

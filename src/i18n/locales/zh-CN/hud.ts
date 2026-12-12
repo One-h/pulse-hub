@@ -1,0 +1,32 @@
+import type { HudLocaleMessages } from '../../types/hud';
+
+export const zhCNHud: HudLocaleMessages = {
+  hudAcpStatus: {
+    capsuleTitleIdle: '所有 AI 会话当前均处于空闲状态，点击查看全部画布会话',
+    capsuleTitleActive: (summary) => `AI 会话状态总览：${summary}（点击展开）`,
+    capsuleTitleNoSessions: '暂无活跃 AI 会话，点击查看详情',
+    capsuleAria: '全局 AI 会话状态总览',
+    idleCountLabel: (count) => `${count} 空闲`,
+    waitingShort: (count) => `待回复 ${count}`,
+    errorShort: (count) => `出错 ${count}`,
+    runningShort: (count) => `运行 ${count}`,
+    unreadShort: (count) => `完成 ${count}`,
+    popoverAria: '跨画布 AI 会话状态面板',
+    popoverHeading: '会话状态指挥台',
+    scopeAllTab: '全部画布',
+    scopeCurrentTab: '当前画布',
+    pendingApprovalBadge: (count) => (count > 1 ? `待审批 (${count})` : '待审批'),
+    currentCanvasTag: '当前画布',
+    focusActionLabel: '专注查看',
+    focusActionTitle: '跨画布定位并打开专注阅读（也可按住 Shift 或 ⌘ 点击条目）',
+    rowLocateTitle: (canvasName) => `点击定位到「${canvasName}」中的会话卡片（按住 Shift/⌘ 直接专注）`,
+    idleGroupToggle: (count) => `其余空闲会话 (${count})`,
+    emptyAllTitle: '暂无活跃 AI 会话',
+    emptyAllHint: '新建会话卡片后，将在此汇总各画布的运行与待办进度。',
+    emptyCurrentTitle: '当前画布暂无活跃会话',
+    emptyCurrentHint: '可切换至「全部画布」查看其他画布上的会话进展。',
+    emptySummaryFallback: '待命中，等待发送指令',
+    permissionSummaryPrefix: (title) => `待审批：${title}`,
+    toolSummaryPrefix: (title) => `正在执行：${title}`,
+  },
+};
