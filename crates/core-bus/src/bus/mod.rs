@@ -28,7 +28,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
-use widget_pkg::{BusEvent, SandboxContextResult, WidgetPackage, WidgetVerifyResult};
+use widget_pkg::{
+    BusEvent, SandboxContextResult, WidgetPackage, WidgetVerifyResult, WorkspaceSearchHit,
+    WorkspaceSearchQuery,
+};
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 
@@ -282,6 +285,14 @@ impl EventBus {
             return Vec::new();
         };
         queue.iter().rev().take(limit).cloned().collect()
+    }
+
+    pub fn search_workspace_content(
+        &self,
+        query: &WorkspaceSearchQuery,
+    ) -> Result<Vec<WorkspaceSearchHit>, BusError> {
+        let secrets = self.collect_all_secret_plaintexts();
+        self.store.search_workspace_content(query, &secrets)
     }
 }
 
