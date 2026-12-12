@@ -110,6 +110,7 @@ fn main() {
             commands::delete_canvas_zone,
             commands::remove_widget_from_canvas,
             commands::list_widgets_with_state,
+            commands::search_workspace_content,
             commands::save_widget_state,
             commands::save_widget_config,
             commands::set_widget_ai_readable,

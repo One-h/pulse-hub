@@ -5,6 +5,8 @@ import type {
   CanvasLayoutItem,
   WidgetArtifactKind,
   WidgetBundleDto,
+  WorkspaceSearchHit,
+  WorkspaceSearchMatchRange,
 } from '../generated/protocol';
 import {
   getCurrentLocale,
@@ -29,7 +31,13 @@ import {
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
 import type { SettingsTab } from '../components/SettingsModal';
 
-export type CommandPaletteGroupId = 'canvases' | 'sessions' | 'artifacts' | 'widgets' | 'actions';
+export type CommandPaletteGroupId =
+  | 'canvases'
+  | 'sessions'
+  | 'artifacts'
+  | 'widgets'
+  | 'actions'
+  | 'contentMatches';
 
 export const COMMAND_PALETTE_SEARCH_GROUP_ORDER: readonly CommandPaletteGroupId[] = [
   'canvases',
@@ -98,6 +106,10 @@ export type CommandPaletteItemPayload =
       layoutStrategy?: AutoLayoutStrategy;
       settingsTab?: SettingsTab;
       themeId?: ThemeId;
+    }
+  | {
+      kind: 'contentMatch';
+      hit: WorkspaceSearchHit;
     };
 
 export type CommandPaletteStatusTone = 'accent' | 'success' | 'warning' | 'danger' | 'muted';
@@ -107,6 +119,10 @@ export interface CommandPaletteItem {
   group: CommandPaletteGroupId;
   title: string;
   subtitle?: string;
+  /** Optional body/conversation excerpt for full-text search hits (rendered up to 2 lines). */
+  snippet?: string;
+  /** UTF-16 code unit highlight intervals within `snippet` (rendered via `<mark>`). */
+  matchRanges?: readonly WorkspaceSearchMatchRange[];
   badge?: string;
   badgeTone?: CommandPaletteStatusTone;
   secondaryBadge?: string;

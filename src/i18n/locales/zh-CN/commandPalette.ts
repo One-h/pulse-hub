@@ -18,6 +18,7 @@ export const zhCNCommandPalette: CommandPaletteLocaleMessages = {
       artifacts: '交付卡片与过程图谱',
       widgets: '画布卡片',
       actions: '快捷命令',
+      contentMatches: '正文与对话命中',
     },
     currentCanvasBadge: '当前',
     onCurrentCanvasLabel: '当前画布',

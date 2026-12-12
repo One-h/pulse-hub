@@ -1,5 +1,7 @@
 // Synced with schemas/*.schema.json exported from crates/widget-pkg
 
+import type { WidgetArtifactKind } from './widget';
+
 export interface CanvasInfo {
   id: string;
   name: string;
@@ -76,4 +78,30 @@ export interface RenderedLayoutEntry {
 export interface AutoLayoutCanvasResult {
   widgets: CanvasLayoutItem[];
   acpSessions: CanvasLayoutItem[];
+}
+
+export type WorkspaceSearchHitKind = 'artifact' | 'session';
+
+export interface WorkspaceSearchMatchRange {
+  start: number;
+  end: number;
+}
+
+export interface WorkspaceSearchQuery {
+  query: string;
+  canvasId?: string | null;
+  limit?: number | null;
+}
+
+export interface WorkspaceSearchHit {
+  kind: WorkspaceSearchHitKind;
+  targetId: string;
+  canvasId: string;
+  canvasName: string;
+  title: string;
+  artifactKind?: WidgetArtifactKind | null;
+  snippet: string;
+  matchRanges: WorkspaceSearchMatchRange[];
+  updatedAt: number;
+  messageSeq?: number | null;
 }

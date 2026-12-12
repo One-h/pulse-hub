@@ -486,6 +486,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         open={commandPalette.open}
         items={commandPalette.items}
         developerMode={developerMode}
+        onSearchContent={commandPalette.searchContent}
         onExecute={commandPalette.executeItem}
         onClose={commandPalette.closeCommandPalette}
       />

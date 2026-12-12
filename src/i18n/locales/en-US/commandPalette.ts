@@ -18,6 +18,7 @@ export const enUSCommandPalette: CommandPaletteLocaleMessages = {
       artifacts: 'Deliverables & Graphs',
       widgets: 'Canvas Cards',
       actions: 'Quick Actions',
+      contentMatches: 'Content Matches',
     },
     currentCanvasBadge: 'Current',
     onCurrentCanvasLabel: 'Current canvas',

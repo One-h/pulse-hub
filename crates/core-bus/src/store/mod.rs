@@ -8,6 +8,7 @@ mod notifications;
 mod secrets;
 mod shared_resolvers;
 mod widgets;
+mod workspace_search;
 
 pub use acp_sessions::AcpTimelineSummary;
 pub use canvas_zones::validate_canvas_zone_color;

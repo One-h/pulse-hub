@@ -513,6 +513,30 @@ impl StateStore {
         })
     }
 
+    pub(super) fn load_graph_projection_with_conn(
+        conn: &Connection,
+        artifact_id: &str,
+    ) -> Result<Option<GraphProjection>, BusError> {
+        let branches = list_branch_rows(conn, artifact_id)?;
+        let resolved_active = branches
+            .iter()
+            .find(|b| b.branch_id == DEFAULT_GRAPH_BRANCH_ID)
+            .or_else(|| branches.first())
+            .map(|b| b.branch_id.as_str())
+            .unwrap_or(DEFAULT_GRAPH_BRANCH_ID);
+        let full_active_ops =
+            resolve_lineage_ops_with_conn(conn, artifact_id, resolved_active, None)?;
+        if branches.is_empty() && full_active_ops.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(project_graph_ops(
+            artifact_id,
+            resolved_active,
+            &full_active_ops,
+            None,
+        )))
+    }
+
     pub fn delete_artifact_graph(&self, artifact_id: &str) -> Result<(), BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
