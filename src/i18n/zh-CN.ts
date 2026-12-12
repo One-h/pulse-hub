@@ -5,6 +5,7 @@ import { zhCNCommandPalette } from './locales/zh-CN/commandPalette';
 import { zhCNCommon } from './locales/zh-CN/common';
 import { zhCNGraph } from './locales/zh-CN/graph';
 import { zhCNHitl } from './locales/zh-CN/hitl';
+import { zhCNHud } from './locales/zh-CN/hud';
 import { zhCNNotifications } from './locales/zh-CN/notifications';
 import { zhCNSettings } from './locales/zh-CN/settings';
 import { zhCNToasts } from './locales/zh-CN/toasts';
@@ -21,6 +22,7 @@ export const zhCN: LocaleDictionary = {
   ...zhCNGraph,
   ...zhCNAcp,
   ...zhCNHitl,
+  ...zhCNHud,
   ...zhCNToasts,
   ...zhCNUpdater,
 };

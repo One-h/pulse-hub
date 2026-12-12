@@ -5,6 +5,7 @@ import type { CommandPaletteLocaleMessages } from './types/commandPalette';
 import type { CommonLocaleMessages } from './types/common';
 import type { GraphLocaleMessages } from './types/graph';
 import type { HitlLocaleMessages } from './types/hitl';
+import type { HudLocaleMessages } from './types/hud';
 import type { NotificationsLocaleMessages } from './types/notifications';
 import type { SettingsLocaleMessages } from './types/settings';
 import type { ToastsLocaleMessages } from './types/toasts';
@@ -18,6 +19,7 @@ export type {
   CommonLocaleMessages,
   GraphLocaleMessages,
   HitlLocaleMessages,
+  HudLocaleMessages,
   LocalePreference,
   NotificationsLocaleMessages,
   ResolvedLocale,
@@ -37,5 +39,6 @@ export interface LocaleDictionary
     GraphLocaleMessages,
     AcpLocaleMessages,
     HitlLocaleMessages,
+    HudLocaleMessages,
     ToastsLocaleMessages,
     UpdaterLocaleMessages {}
