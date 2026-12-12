@@ -5,6 +5,7 @@ import { enUSCommandPalette } from './locales/en-US/commandPalette';
 import { enUSCommon } from './locales/en-US/common';
 import { enUSGraph } from './locales/en-US/graph';
 import { enUSHitl } from './locales/en-US/hitl';
+import { enUSHud } from './locales/en-US/hud';
 import { enUSNotifications } from './locales/en-US/notifications';
 import { enUSSettings } from './locales/en-US/settings';
 import { enUSToasts } from './locales/en-US/toasts';
@@ -21,6 +22,7 @@ export const enUS: LocaleDictionary = {
   ...enUSGraph,
   ...enUSAcp,
   ...enUSHitl,
+  ...enUSHud,
   ...enUSToasts,
   ...enUSUpdater,
 };
