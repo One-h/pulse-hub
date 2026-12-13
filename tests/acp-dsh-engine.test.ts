@@ -10,7 +10,7 @@ import {
   normalizeAcpEngineId,
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import { getSourceAgentMeta } from '../src/components/hitlHelpers';
+import { getSourceAgentMeta } from '@features/hitl';
 import type { BusEvent, WidgetManifest } from '@contracts';
 import { extractConfigDefaults } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
@@ -86,7 +86,10 @@ describe('L1: DSH (DeepSeek Harness) ACP Engine Registration, Styles, HITL & Age
       path.join(process.cwd(), 'src/styles/acp-session-card.css'),
       'utf8',
     );
-    const hitlCss = fs.readFileSync(path.join(process.cwd(), 'src/styles/hitl-tray.css'), 'utf8');
+    const hitlCss = fs.readFileSync(
+      path.join(process.cwd(), 'src/features/hitl/components/hitl-tray.css'),
+      'utf8',
+    );
     expect(acpCss).toContain('.acp-engine-badge.engine-dsh');
     expect(hitlCss).toContain('.hitl-agent-dsh');
   });

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import '../styles/notifications.css';
 import { WidgetContextSharingBox } from './WidgetContextSharingBox';
 import {
   isValidSecretKeyName,
@@ -10,7 +9,7 @@ import {
   validateAndNormalizeConfigValues,
   type ConfigFieldSpec,
 } from '../canvas-runtime/configSchema';
-import { isPresetInstalled } from '../canvas-runtime/notificationRules';
+import { isPresetInstalled } from '@features/notifications';
 import type { NotificationPreset, NotificationRule } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import {

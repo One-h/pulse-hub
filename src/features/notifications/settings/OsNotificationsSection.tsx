@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   DEFAULT_OS_NOTIFICATION_PERMISSION,
   normalizeNotificationSettings,
-} from '../../canvas-runtime/osNotifications';
+} from '../model/osNotifications';
 import type { NotificationSettings, OsNotificationPermissionInfo } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

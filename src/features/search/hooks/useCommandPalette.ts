@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
 import { isTauriRuntime } from '@platform/runtime';
-import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import {
   loadAcpCreateDefaults,
   resolveInitialAcpCreateFormValues,
-} from '../canvas-runtime/acpCreateDefaults';
+} from '../../../canvas-runtime/acpCreateDefaults'; // TODO(#378)
 import {
   buildCommandPaletteItems,
   type CommandPaletteItem,
-} from '../canvas-runtime/commandPalette';
+} from '../model/commandPalette';
 import {
   buildContentMatchItems,
   searchWorkspaceContent,
-} from '../canvas-runtime/workspaceContentSearch';
+} from '../model/workspaceContentSearch';
 import {
   ACP_DRAWER_SESSION_ID,
   type AcpSessionRuntimeState,
-} from '../canvas-runtime/acpSessionTimeline';
-import { computeRenderedBox } from '../canvas-runtime/cardGeometry';
-import type { SettingsTab } from '../components/SettingsModal';
+} from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
+import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
+import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 import type {
   AcpSessionCardRecord,
   CanvasInfo,
@@ -29,13 +29,13 @@ import type {
   ResolvedLocale,
   WorkspaceSearchHit,
 } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
-import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
-import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
-import type { LocateAcpSessionOptions } from './acp/useAcpFocusNavigation';
-import type { CreateAcpSessionCardInput } from './useAcpSessions';
+import type { RestoredArtifactResult } from '../../../hooks/canvas/useArtifactArchive'; // TODO(#378)
+import type { ArtifactLocateTarget } from '../../../hooks/canvas/useOffscreenArtifactLocate'; // TODO(#378)
+import type { LocateAcpSessionOptions } from '../../../hooks/acp/useAcpFocusNavigation'; // TODO(#378)
+import type { CreateAcpSessionCardInput } from '../../../hooks/useAcpSessions'; // TODO(#378)
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseCommandPaletteParams {

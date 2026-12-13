@@ -171,8 +171,8 @@ src/
 | 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 待开工 |
 | 存储与域 | `#370` | `core-protocol` 更名 `agent-workspace` | `#369` | 待开工 |
 | 前端 | `#371` | `platform` 层（API / 事件 / preview） | `#366` | 已完成 |
-| 前端 | `#372` | `features` 骨架 + 别名 + eslint 边界 | `#371` | 已完成（本 PR 落地） |
-| 前端 | `#373` | 迁移 `hitl` / `notifications` / `search` | `#372` | 待开工 |
+| 前端 | `#372` | `features` 骨架 + 别名 + eslint 边界 | `#371` | 已完成 |
+| 前端 | `#373` | 迁移 `hitl` / `notifications` / `search` | `#372` | 已完成（本 PR 落地） |
 | 前端 | `#374` | 迁移 `settings` / `desktop` | `#372` | 待开工 |
 | 前端 | `#375` | 迁移 `artifacts` | `#372` | 待开工 |
 | 前端 | `#376` | 迁移 `widgets` | `#372` | 待开工 |

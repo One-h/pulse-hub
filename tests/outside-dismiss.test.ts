@@ -1,10 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_NOTIFICATION_SETTINGS } from '../src/canvas-runtime/notificationRules';
-import { HitlTray } from '../src/components/HitlTray';
-import { NotificationCenterDrawer } from '../src/components/NotificationCenterDrawer';
-import { EMPTY_HITL_SNAPSHOT } from '../src/components/hitlHelpers';
+import { EMPTY_HITL_SNAPSHOT, HitlTray } from '@features/hitl';
+import { DEFAULT_NOTIFICATION_SETTINGS, NotificationCenterDrawer } from '@features/notifications';
 import {
   DEFAULT_OUTSIDE_DISMISS_IGNORE_SELECTORS,
   resolveTargetElement,

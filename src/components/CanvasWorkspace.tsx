@@ -4,7 +4,7 @@ import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
   deriveMonitorFeedbackPillState,
   type MonitorFeedbackPillState,
-} from '../canvas-runtime/monitorFeedback';
+} from '@features/notifications';
 import type { ProjectedMinimapCard } from '../canvas-runtime/minimapGeometry';
 import type {
   AcpPermissionDecision,

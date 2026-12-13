@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   clearAcpRoutingHistory,
   clearNotificationHistory,
@@ -18,7 +18,7 @@ import { isTauriRuntime } from '@platform/runtime';
 import {
   buildPreviewManagedFeedbackRules,
   isArtifactFeedbackRuleForWidget,
-} from '../canvas-runtime/monitorFeedback';
+} from '../model/monitorFeedback';
 import {
   buildPreviewAcpDispatchAndHistory,
   buildPreviewTriggerAndHistory,
@@ -37,17 +37,17 @@ import {
   savePreviewNotificationHistory,
   savePreviewNotificationRules,
   savePreviewNotificationSettings,
-} from '../canvas-runtime/notificationRules';
+  type NotificationTopicFilter,
+} from '../model/notificationRules';
 import {
   checkOsNotificationPermission,
   DEFAULT_OS_NOTIFICATION_PERMISSION,
   normalizeNotificationSettings,
   requestOsNotificationPermission,
   sendTestOsNotification,
-} from '../canvas-runtime/osNotifications';
-import type { PulseSignal, WidgetAlertHighlight } from '../components/HybridCanvas';
-import type { NotificationTopicFilter } from '../components/settings/NotificationsTab';
-import type { SettingsTab } from '../components/SettingsModal';
+} from '../model/osNotifications';
+import type { PulseSignal, WidgetAlertHighlight } from '../../../components/HybridCanvas'; // TODO(#378)
+import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 import type {
   AcpRouteDispatchEvent,
   AcpRoutingHistoryEntry,
@@ -60,24 +60,51 @@ import type {
   NotificationTriggerEvent,
   OsNotificationPermissionInfo,
   TopicSummary,
+  WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import type { DesignTokens } from '@shared/theme/tokens';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '@shared/i18n';
-import {
-  useCoordinatorEvent,
-  useCoordinatorHandler,
-  type AppCoordinator,
-  type PreviewAcpRouteDeliveryResult,
-} from '@app/appCoordinator';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
-export type { PreviewAcpRouteDeliveryResult };
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+export interface PreviewAcpRouteDeliveryResult {
+  ok: boolean;
+  sessionLabel?: string;
+  error?: string;
+}
+
+export interface NotificationsCoordinatorPort {
+  emit(event: 'notificationCenterOpened'): void;
+  on(event: 'hitlTrayOpened', listener: () => void): () => void;
+  registerHandler(name: 'refreshNotificationData', handler: () => Promise<void>): () => void;
+  registerHandler(
+    name: 'evaluatePreviewNotificationEvents',
+    handler: (events: readonly BusEvent[]) => void,
+  ): () => void;
+  registerHandler(
+    name: 'syncArtifactFeedbackRules',
+    handler: (
+      action: 'sync' | 'disable' | 'cleanup',
+      pkgOrWidgetId: WidgetPackage | string,
+      enabled?: boolean,
+    ) => Promise<void>,
+  ): () => void;
+  hasHandler(name: 'deliverPreviewAcpRoute'): boolean;
+  deliverPreviewAcpRoute(
+    dispatch: AcpRouteDispatchEvent,
+  ): Promise<PreviewAcpRouteDeliveryResult>;
+  emitPulseEvents(events: readonly BusEvent[]): void;
+  getRecentTopicEvent(topic: string): BusEvent | undefined;
+  getAllRecentTopicEvents(): BusEvent[];
+}
 
 export interface UseNotificationsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  coordinator: AppCoordinator;
+  coordinator: NotificationsCoordinatorPort;
   onSummonEdge: (edge: EdgeDirection | null) => Promise<void>;
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
@@ -793,71 +820,100 @@ export function useNotifications({
     setNotificationCenterOpen(false);
   }, []);
 
-  useCoordinatorEvent(coordinator, 'hitlTrayOpened', () => {
-    closeNotificationCenter();
-  });
+  const refreshNotificationDataRef = useRef(refreshNotificationData);
+  refreshNotificationDataRef.current = refreshNotificationData;
+  const evaluatePreviewEventsRef = useRef(evaluatePreviewEvents);
+  evaluatePreviewEventsRef.current = evaluatePreviewEvents;
+  const syncArtifactFeedbackRulesHandlerRef = useRef<
+    (
+      action: 'sync' | 'disable' | 'cleanup',
+      pkgOrWidgetId: WidgetPackage | string,
+      enabled?: boolean,
+    ) => Promise<void>
+  >(async () => {});
+  syncArtifactFeedbackRulesHandlerRef.current = async (
+    action,
+    pkgOrWidgetId,
+    enabled = true,
+  ) => {
+    if (isTauriRuntime()) {
+      await refreshNotificationData();
+      return;
+    }
+    const widgetId =
+      typeof pkgOrWidgetId === 'string' ? pkgOrWidgetId : pkgOrWidgetId.manifest.id;
+    const now = Date.now();
+    const prev = notificationRulesRef.current;
+    let next: NotificationRule[];
 
-  useCoordinatorHandler(coordinator, 'refreshNotificationData', refreshNotificationData);
-  useCoordinatorHandler(coordinator, 'evaluatePreviewNotificationEvents', (events) => {
-    evaluatePreviewEvents(events);
-  });
-  useCoordinatorHandler(
-    coordinator,
-    'syncArtifactFeedbackRules',
-    async (action, pkgOrWidgetId, enabled = true) => {
-      if (isTauriRuntime()) {
-        await refreshNotificationData();
-        return;
-      }
-      const widgetId =
-        typeof pkgOrWidgetId === 'string' ? pkgOrWidgetId : pkgOrWidgetId.manifest.id;
-      const now = Date.now();
-      const prev = notificationRulesRef.current;
-      let next: NotificationRule[];
-
-      if (action === 'cleanup') {
-        next = prev.filter((rule) => {
-          const rid = rule.id ?? '';
-          if (rid && isArtifactFeedbackRuleForWidget(rid, widgetId)) {
-            clearPreviewDedupForRule(rid);
-            delete previewRuleRuntimeRef.current.lastFiredAt[rid];
-            delete previewRuleRuntimeRef.current.pendingSince[rid];
-            return false;
-          }
-          return true;
-        });
-      } else if (action === 'disable') {
+    if (action === 'cleanup') {
+      next = prev.filter((rule) => {
+        const rid = rule.id ?? '';
+        if (rid && isArtifactFeedbackRuleForWidget(rid, widgetId)) {
+          clearPreviewDedupForRule(rid);
+          delete previewRuleRuntimeRef.current.lastFiredAt[rid];
+          delete previewRuleRuntimeRef.current.pendingSince[rid];
+          return false;
+        }
+        return true;
+      });
+    } else if (action === 'disable') {
+      next = prev.map((rule) =>
+        rule.id && isArtifactFeedbackRuleForWidget(rule.id, widgetId)
+          ? { ...rule, enabled: false, updatedAt: now }
+          : rule,
+      );
+    } else {
+      if (typeof pkgOrWidgetId === 'string') {
         next = prev.map((rule) =>
           rule.id && isArtifactFeedbackRuleForWidget(rule.id, widgetId)
-            ? { ...rule, enabled: false, updatedAt: now }
+            ? { ...rule, enabled, updatedAt: now }
             : rule,
         );
       } else {
-        if (typeof pkgOrWidgetId === 'string') {
-          next = prev.map((rule) =>
-            rule.id && isArtifactFeedbackRuleForWidget(rule.id, widgetId)
-              ? { ...rule, enabled, updatedAt: now }
-              : rule,
-          );
+        const generated = buildPreviewManagedFeedbackRules(pkgOrWidgetId, enabled, now);
+        const others = prev.filter((r) => !(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)));
+        if (!enabled) {
+          const disabledExisting = prev
+            .filter((r) => Boolean(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)))
+            .map((r) => ({ ...r, enabled: false, updatedAt: now }));
+          next = [...others, ...disabledExisting];
         } else {
-          const generated = buildPreviewManagedFeedbackRules(pkgOrWidgetId, enabled, now);
-          const others = prev.filter((r) => !(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)));
-          if (!enabled) {
-            const disabledExisting = prev
-              .filter((r) => Boolean(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)))
-              .map((r) => ({ ...r, enabled: false, updatedAt: now }));
-            next = [...others, ...disabledExisting];
-          } else {
-            next = [...others, ...generated];
-          }
+          next = [...others, ...generated];
         }
       }
+    }
 
-      notificationRulesRef.current = next;
-      setNotificationRules(next);
-      savePreviewNotificationRules(next);
-    },
-  );
+    notificationRulesRef.current = next;
+    setNotificationRules(next);
+    savePreviewNotificationRules(next);
+  };
+
+  useIsomorphicLayoutEffect(() => {
+    return coordinator.on('hitlTrayOpened', () => {
+      closeNotificationCenter();
+    });
+  }, [closeNotificationCenter, coordinator]);
+
+  useIsomorphicLayoutEffect(() => {
+    return coordinator.registerHandler('refreshNotificationData', () =>
+      refreshNotificationDataRef.current(),
+    );
+  }, [coordinator]);
+
+  useIsomorphicLayoutEffect(() => {
+    return coordinator.registerHandler('evaluatePreviewNotificationEvents', (events) => {
+      evaluatePreviewEventsRef.current(events);
+    });
+  }, [coordinator]);
+
+  useIsomorphicLayoutEffect(() => {
+    return coordinator.registerHandler(
+      'syncArtifactFeedbackRules',
+      (action, pkgOrWidgetId, enabled) =>
+        syncArtifactFeedbackRulesHandlerRef.current(action, pkgOrWidgetId, enabled),
+    );
+  }, [coordinator]);
 
   const toggleNotificationCenter = useCallback(() => {
     const next = !notificationCenterOpenRef.current;

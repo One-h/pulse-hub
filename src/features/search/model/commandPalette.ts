@@ -7,7 +7,7 @@ import type {
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import {
   getCurrentLocale,
   getDictionary,
@@ -17,27 +17,22 @@ import {
 } from '@shared/i18n';
 import { THEME_LIST, type ThemeId } from '@shared/theme/tokens';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
-import { extractCwdName, getAcpEngineMeta } from './acpSessionTimeline';
+import { extractCwdName, getAcpEngineMeta } from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
 import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,
-} from './artifactDeliverables';
-import type { AutoLayoutStrategy } from './AutoLayout';
+} from '../../../canvas-runtime/artifactDeliverables'; // TODO(#378)
+import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import {
   getNewAcpSessionShortcutHint,
   isEditableTarget,
   type ShortcutKeyLike,
-} from './canvasShortcuts';
-import { isArtifactWidgetId, resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
-import type { SettingsTab } from '../components/SettingsModal';
+} from '../../../canvas-runtime/canvasShortcuts'; // TODO(#378)
+import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '../../../canvas-runtime/offscreenArtifactLocate'; // TODO(#378)
+import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
+import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 
-export type CommandPaletteGroupId =
-  | 'canvases'
-  | 'sessions'
-  | 'artifacts'
-  | 'widgets'
-  | 'actions'
-  | 'contentMatches';
+export type { CommandPaletteGroupId };
 
 export const COMMAND_PALETTE_SEARCH_GROUP_ORDER: readonly CommandPaletteGroupId[] = [
   'canvases',

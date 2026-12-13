@@ -65,8 +65,7 @@ import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
-import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
-import { MonitorFeedbackPill } from './MonitorFeedbackPill';
+import { MonitorFeedbackPill, type MonitorFeedbackPillState } from '@features/notifications';
 import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
