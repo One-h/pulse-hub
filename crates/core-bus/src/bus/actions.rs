@@ -1,10 +1,11 @@
 use super::{truncate_utf8, EventBus};
 use crate::error::BusError;
+use hub_contracts::bus::BusEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tracing::debug;
 use widget_pkg::{
-    validate_ai_result_target, validate_bus_publish_topic, ActionSpec, AiResultTarget, BusEvent,
+    validate_ai_result_target, validate_bus_publish_topic, ActionSpec, AiResultTarget,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

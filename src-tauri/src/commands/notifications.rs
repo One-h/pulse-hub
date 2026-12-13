@@ -2,11 +2,11 @@ use crate::desktop;
 use crate::os_notifications::default_test_notification_copy;
 use crate::platform;
 use crate::state::AppContext;
-use tauri::{AppHandle, Emitter, State};
-use widget_pkg::{
+use hub_contracts::notifications::{
     AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, TopicSummary,
 };
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub fn list_bus_topics(ctx: State<'_, AppContext>) -> Vec<TopicSummary> {

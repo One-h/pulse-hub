@@ -1,8 +1,9 @@
-use serde_json::json;
-use widget_pkg::{
-    audit_sketch_block, collect_sketch_layout_warnings_in_blocks, normalize_callout_block,
-    validate_and_normalize_graph_node_blocks, validate_and_normalize_sketch_block,
+use hub_contracts::graph::{normalize_callout_block, validate_and_normalize_graph_node_blocks};
+use hub_contracts::sketch::{
+    audit_sketch_block, collect_sketch_layout_warnings_in_blocks,
+    validate_and_normalize_sketch_block,
 };
+use serde_json::json;
 
 #[test]
 fn sketch_and_callout_alias_normalization_covers_width_height_content_and_body() {

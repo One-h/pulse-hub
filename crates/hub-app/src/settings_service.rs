@@ -1,14 +1,16 @@
 use crate::error::AppError;
 use crate::origin::Origin;
 use core_bus::{EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use hub_contracts::bus::BusEvent;
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
+use hub_contracts::notifications::{
+    AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
+};
 use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;
-use widget_pkg::{
-    AcpRoutingHistoryEntry, BusEvent, DesktopSettings, EdgeDirection, NotificationHistoryEntry,
-    NotificationRule, NotificationSettings, NotificationTriggerEvent, ResolvedLocale, TopicSummary,
-    DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
-};
 
 /// Outcome returned by [`SettingsService::upsert_notification_rule_with_event`].
 #[derive(Debug, Clone)]

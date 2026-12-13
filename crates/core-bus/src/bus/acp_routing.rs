@@ -1,16 +1,14 @@
 use super::EventBus;
 use crate::agent_monitor::{sanitize_label, AgentTaskState, ACP_SESSION_STATUS_TOPIC};
 use crate::notifications::AcpRouteDeliverer;
+use hub_contracts::acp::{derive_default_acp_title, extract_cwd_basename, AcpSessionStatus};
+use hub_contracts::notifications::{AcpRouteDispatchEvent, AcpRouteStatus};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast;
 use tracing::warn;
-use widget_pkg::{
-    derive_default_acp_title, extract_cwd_basename, AcpRouteDispatchEvent, AcpRouteStatus,
-    AcpSessionStatus,
-};
 
 pub const HUB_NOTIFICATION_ROUTED_TOPIC: &str = "hub.notification.routed";
 pub const HUB_NOTIFICATION_RULES_UPDATED_TOPIC: &str = "hub.notification.rules.updated";

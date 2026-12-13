@@ -1,8 +1,10 @@
-use widget_pkg::{
-    compute_acp_card_chrome, compute_card_chrome, AcpSessionCardRecord, CanvasLayoutItem,
-    CardChromeMetrics, WidgetPackage, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y,
-    CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, DEFAULT_CANVAS_ID,
+use hub_contracts::acp::AcpSessionCardRecord;
+use hub_contracts::canvas::{
+    compute_acp_card_chrome, CanvasLayoutItem, CardChromeMetrics, CANVAS_DEFAULT_ORIGIN_X,
+    CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX,
+    DEFAULT_CANVAS_ID,
 };
+use widget_pkg::{compute_card_chrome, WidgetPackage};
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
 

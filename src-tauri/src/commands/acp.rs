@@ -6,8 +6,7 @@ use crate::state::{
     AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
     AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
-use core_bus::expand_tilde_path;
-use core_protocol::{
+use agent_workspace::{
     decode_base64, detect_available_agents, prepare_attachment_from_local_path,
     read_managed_image_preview_data_url, save_managed_attachment_bytes, AcpArchiveSessionParams,
     AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteSessionParams, AcpDrawerEnsureParams,
@@ -16,15 +15,17 @@ use core_protocol::{
     AcpSessionTimelineSnapshot, AcpUpdateSessionLayoutParams, DetectedAcpAgent,
     ACP_DRAWER_SESSION_ID,
 };
+use core_bus::expand_tilde_path;
+use hub_contracts::acp::{
+    AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult, AcpTimelineEntry,
+    AcpTimelinePage, ACP_MAX_ATTACHMENTS_PER_PROMPT, ACP_MAX_FILE_ATTACHMENT_BYTES,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
+};
+use hub_contracts::artifact::CascadeArtifactsPolicy;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use widget_pkg::{
-    AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult, AcpTimelineEntry,
-    AcpTimelinePage, CascadeArtifactsPolicy, ACP_MAX_ATTACHMENTS_PER_PROMPT,
-    ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
-};
 
 fn map_acp_session_error(err: AcpSessionError) -> String {
     match err {
@@ -742,7 +743,7 @@ pub async fn acp_disconnect(
 #[tauri::command]
 pub fn acp_take_auto_resume_notice(
     ctx: State<'_, AppContext>,
-) -> Option<core_protocol::AcpAutoResumeNotice> {
+) -> Option<agent_workspace::AcpAutoResumeNotice> {
     ctx.acp_service.take_auto_resume_notice()
 }
 

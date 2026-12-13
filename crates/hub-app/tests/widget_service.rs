@@ -1,17 +1,19 @@
-use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_app::{
     remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk, AppPaths,
     ArtifactSourceSync, InstallOptions, Origin, Placement, RichStepInput,
     UpsertArtifactWidgetInput, WidgetService,
 };
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_store::StateStore;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use widget_pkg::{
-    ArtifactLiveStatus, CanvasLayoutItem, RendererKind, WidgetArtifactKind, WidgetArtifactMeta,
-    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+    RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
 };
 
 fn make_temp_root(label: &str) -> PathBuf {

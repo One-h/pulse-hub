@@ -1,8 +1,8 @@
-use serde_json::{json, Value};
-use widget_pkg::{
+use hub_contracts::sketch::{
     validate_and_normalize_sketch_block, MAX_SKETCH_COORD, MAX_SKETCH_DIM, MAX_SKETCH_HEIGHT,
     MAX_SKETCH_SHAPES,
 };
+use serde_json::{json, Value};
 
 #[test]
 fn vertical_scroll_sketch_allows_height_up_to_6000_and_300_shapes() {

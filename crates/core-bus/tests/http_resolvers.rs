@@ -7,9 +7,8 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use common::sample_widget_manifest;
-use core_bus::{
-    bind_local_listener, BusError, EventBus, MemorySecretResolver, NetworkProxy, StateStore,
-};
+use core_bus::{bind_local_listener, BusError, EventBus, MemorySecretResolver, NetworkProxy};
+use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Write;

@@ -4,7 +4,9 @@ use crate::agent_monitor::{
     ProbeRoots,
 };
 use crate::error::BusError;
-use crate::hub_analytics::{AnalyticsProvider, HubAnalyticsQuery, HubAnalyticsSummary};
+use crate::hub_analytics::AnalyticsProvider;
+use hub_contracts::artifact::ArtifactLiveStatus;
+use hub_store::analytics::{HubAnalyticsQuery, HubAnalyticsSummary};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,8 +16,8 @@ use tracing::{debug, info, warn};
 use widget_pkg::{
     is_secret_config_field, parse_template_tokens, resolve_hub_analytics_canvas_id,
     resolve_hub_analytics_window_hours, resolve_source_interval_sec, resolve_source_url,
-    validate_url_template_against_permissions, ArtifactLiveStatus, DataSourceSpec, TemplateToken,
-    WidgetPackage, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS,
+    validate_url_template_against_permissions, DataSourceSpec, TemplateToken, WidgetPackage,
+    DEFAULT_HUB_ANALYTICS_INTERVAL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS,
     MIN_HUB_ANALYTICS_INTERVAL_SEC,
 };
 

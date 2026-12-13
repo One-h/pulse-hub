@@ -1,9 +1,9 @@
-use serde_json::json;
-use widget_pkg::{
+use hub_contracts::desktop::{
     normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
     AppUpdateStatus, DesktopSettings, ResolvedLocale, DEFAULT_RELEASES_PAGE_URL,
     DEFAULT_UPDATER_ENDPOINT,
 };
+use serde_json::json;
 
 #[test]
 fn desktop_settings_updater_fields_default_and_remain_backward_compatible() {

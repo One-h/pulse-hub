@@ -1,6 +1,6 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
+use hub_contracts::canvas::{CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 use rusqlite::{params, OptionalExtension};
 
 pub fn validate_canvas_zone_color(raw: &str) -> Result<CanvasZoneColor, StoreError> {

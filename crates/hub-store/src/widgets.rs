@@ -1,6 +1,7 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{CanvasLayoutItem, WidgetConfigRecord, WidgetStateRecord};
+use hub_contracts::bus::{WidgetConfigRecord, WidgetStateRecord};
+use hub_contracts::canvas::CanvasLayoutItem;
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 use std::collections::HashMap;

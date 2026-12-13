@@ -1,8 +1,8 @@
-use serde_json::json;
-use widget_pkg::{
-    validate_artifact_source_url, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
-    WidgetPackage, WidgetPkgError,
+use hub_contracts::artifact::{
+    validate_artifact_source_url, ArtifactLiveStatus, WidgetArtifactKind,
 };
+use serde_json::json;
+use widget_pkg::{WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPkgError};
 
 #[test]
 fn validates_optional_artifact_metadata_and_preserves_legacy_compatibility() {
@@ -94,7 +94,7 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         source_hash: None,
         source_managed: None,
         live_proposal: None,
-        live_status: widget_pkg::ArtifactLiveStatus::Static,
+        live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
     };
@@ -114,7 +114,7 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         source_hash: None,
         source_managed: None,
         live_proposal: None,
-        live_status: widget_pkg::ArtifactLiveStatus::Static,
+        live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
     };
@@ -134,7 +134,7 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         source_hash: None,
         source_managed: None,
         live_proposal: None,
-        live_status: widget_pkg::ArtifactLiveStatus::Static,
+        live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
     };

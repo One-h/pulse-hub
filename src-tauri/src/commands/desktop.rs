@@ -1,9 +1,10 @@
 use crate::desktop;
 use crate::state::{AppContext, DesktopStateDto, RuntimeInfo};
 use hub_app::{CreateCanvasInput, Origin, RenameCanvasInput};
+use hub_contracts::canvas::{CanvasInfo, CanvasViewport};
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, State};
-use widget_pkg::{CanvasInfo, CanvasViewport, DesktopSettings, EdgeDirection};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {

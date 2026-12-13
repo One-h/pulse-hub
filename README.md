@@ -217,7 +217,7 @@ All 18 built-in widgets live under [`widgets/`](./widgets) and are auto-discover
 
 Pulse Hub runs a local Streamable HTTP **MCP Server** (`http://127.0.0.1:4820/mcp`, Bearer Token authenticated; copy ready-to-use client config from **Settings → AI Assistant** or **Developer & Local**). All ACP sessions spawned by Pulse Hub automatically receive this MCP server, and external MCP clients can connect directly.
 
-Current built-in MCP tools (**28 tools** across 7 domains, defined in [`crates/core-protocol/src/mcp/mod.rs`](./crates/core-protocol/src/mcp/mod.rs)):
+Current built-in MCP tools (**28 tools** across 7 domains, defined in [`crates/agent-workspace/src/mcp/mod.rs`](./crates/agent-workspace/src/mcp/mod.rs)):
 
 | Domain | Tools | Purpose |
 | :--- | :--- | :--- |

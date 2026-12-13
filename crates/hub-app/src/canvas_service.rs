@@ -6,21 +6,23 @@ use crate::origin::Origin;
 use crate::paths::AppPaths;
 use crate::widget_service::remove_widget_from_disk;
 use async_trait::async_trait;
-use core_bus::{CanvasDeleteOutcome, EventBus};
-use hub_store::StateStore;
+use core_bus::EventBus;
+use hub_contracts::acp::is_acp_observer_session_id;
+use hub_contracts::canvas::{
+    compute_acp_card_chrome, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, RenderedBox,
+    RenderedLayoutEntry, DEFAULT_CANVAS_ID,
+};
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
+use hub_store::{CanvasDeleteOutcome, StateStore};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
-use widget_pkg::{
-    compute_acp_card_chrome, compute_rendered_layout_entry, is_acp_observer_session_id, CanvasInfo,
-    CanvasLayoutItem, CanvasViewport, CanvasZone, DesktopSettings, EdgeDirection, RenderedBox,
-    RenderedLayoutEntry, WidgetPackage, DEFAULT_CANVAS_ID,
-};
+use widget_pkg::{compute_rendered_layout_entry, WidgetPackage};
 
 /// Cross-domain hook notified after a canvas is deleted in SQLite so upper-layer runtimes
 /// (such as `AcpSessionPool`) can terminate live sessions and remove managed attachments
-/// without introducing a reverse dependency from `hub-app` to `core-protocol`.
+/// without introducing a reverse dependency from `hub-app` to `agent-workspace`.
 #[async_trait]
 pub trait CanvasDeletionHook: Send + Sync {
     async fn on_canvas_deleted(&self, canvas_id: &str, outcome: &CanvasDeleteOutcome);

@@ -9,7 +9,7 @@ use crate::resolvers::{
     validate_http_body_and_content_type, validate_http_method, validate_invalidate_on,
     HttpContentType, ResolverInvalidationRule, ResolverVarCatalog,
 };
-pub use hub_contracts::validation::{is_cloud_metadata_host, CLOUD_METADATA_HOST};
+use hub_contracts::validation::is_cloud_metadata_host;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -1,7 +1,7 @@
 use crate::state::AppContext;
 use hub_app::Origin;
+use hub_contracts::canvas::CanvasZone;
 use tauri::State;
-use widget_pkg::CanvasZone;
 
 #[tauri::command]
 pub fn list_canvas_zones(

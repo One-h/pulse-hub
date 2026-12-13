@@ -7,12 +7,14 @@ use common::{
     sample_widget_manifest,
 };
 use core_bus::*;
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::desktop::DesktopSettings;
 use serde_json::json;
 use std::collections::HashMap;
 use tokio::time::{timeout, Duration};
 use widget_pkg::{
-    ActionSpec, CanvasLayoutItem, DataSourceSpec, DesktopSettings, IntervalSpec, RendererKind,
-    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+    ActionSpec, DataSourceSpec, IntervalSpec, RendererKind, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize,
 };
 
 #[tokio::test]
@@ -233,8 +235,8 @@ async fn local_command_source_executes_whitelisted_binary_without_shell() {
 #[tokio::test]
 async fn ws_verify_bridge_roundtrips_sandbox_result_and_handles_disconnect() {
     use futures_util::{SinkExt, StreamExt};
+    use hub_contracts::bus::{BusEvent, WidgetVerifyResult};
     use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
-    use widget_pkg::{BusEvent, WidgetVerifyResult};
 
     let (_, bus) = in_memory_bus();
 

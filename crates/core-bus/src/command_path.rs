@@ -1,11 +1,12 @@
+use hub_contracts::validation::contains_control_chars;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use widget_pkg::{
-    contains_control_chars, ensure_template_forbids_secrets, is_forbidden_shell,
-    is_secret_config_field, parse_template_tokens, resolve_non_secret_config_string, ActionSpec,
-    TemplateToken, WidgetPkgError,
+    ensure_template_forbids_secrets, is_forbidden_shell, is_secret_config_field,
+    parse_template_tokens, resolve_non_secret_config_string, ActionSpec, TemplateToken,
+    WidgetPkgError,
 };
 
 const CWD_CONFIG_KEYS: &[&str] = &[

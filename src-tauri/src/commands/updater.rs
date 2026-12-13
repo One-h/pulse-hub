@@ -1,7 +1,7 @@
 use crate::state::AppContext;
 use crate::updater;
+use hub_contracts::desktop::{AppUpdateState, DesktopSettings};
 use tauri::{AppHandle, State};
-use widget_pkg::{AppUpdateState, DesktopSettings};
 
 #[tauri::command]
 pub fn get_app_update_state(ctx: State<'_, AppContext>) -> AppUpdateState {

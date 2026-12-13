@@ -4,10 +4,8 @@ pub use zones::validate_canvas_zone_color;
 
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, ResolvedLocale,
-    DEFAULT_CANVAS_ID,
-};
+use hub_contracts::canvas::{CanvasInfo, CanvasLayoutItem, CanvasViewport, DEFAULT_CANVAS_ID};
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
 use widget_pkg::WidgetManifest;

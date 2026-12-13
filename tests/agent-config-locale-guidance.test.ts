@@ -112,7 +112,7 @@ describe('Issue #245: Locale-Aligned ACP Context & Auto-Deliver Guidance (Tier 1
   it('keeps frontend localized guidance mirror aligned with Rust prompts.rs', () => {
     const rustPromptsPath = path.resolve(
       process.cwd(),
-      'crates/core-protocol/src/acp/prompts.rs',
+      'crates/agent-workspace/src/acp/prompts.rs',
     );
     const rustSource = fs.readFileSync(rustPromptsPath, 'utf8');
 

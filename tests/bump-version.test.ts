@@ -261,13 +261,13 @@ describe('L1: bump-version.mjs atomic multi-file sync and --check consistency (I
         'Cargo.toml [workspace.package]',
         'crates/widget-pkg/Cargo.toml',
         'crates/core-bus/Cargo.toml',
-        'crates/core-protocol/Cargo.toml',
+        'crates/agent-workspace/Cargo.toml',
         'src-tauri/Cargo.toml',
         'src-tauri/tauri.conf.json',
         'Cargo.lock (pulse-hub)',
         'Cargo.lock (widget-pkg)',
         'Cargo.lock (core-bus)',
-        'Cargo.lock (core-protocol)',
+        'Cargo.lock (agent-workspace)',
       ]),
     );
   });

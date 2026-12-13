@@ -59,10 +59,10 @@
 
 - **`type`**：`feat` | `fix` | `perf` | `sec` | `refactor` | `test` | `docs` | `ci` | `chore`
 - **`scope`**：对应核心模块、目标分层 Crate 或通用域：
-  `hub-contracts` | `widget-pkg` | `hub-store` | `core-bus` | `hub-app` | `core-protocol` / `agent-workspace` | `desktop-shell` | `features` | `platform` | `canvas-runtime` | `ci` | `docs`
+  `hub-contracts` | `widget-pkg` | `hub-store` | `core-bus` | `hub-app` | `agent-workspace` | `desktop-shell` | `features` | `platform` | `canvas-runtime` | `ci` | `docs`
 
 示例：
-- `feat(core-protocol): inject local MCP server in ACP session/new`
+- `feat(agent-workspace): inject local MCP server in ACP session/new`
 - `sec(core-bus): block cloud metadata IP in network proxy`
 - `perf(canvas-runtime): freeze offscreen canvas worker after idle`
 
@@ -77,7 +77,7 @@
 - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：覆盖纯逻辑、状态机、协议/Schema 校验、几何计算、轻量 DOM 与 Node Worker 沙箱测试，零浏览器进程启动，每次提交必跑。
 - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于真实浏览器能力验证（`OffscreenCanvas` + Web Worker 生命周期、`<iframe sandbox="allow-scripts">` 隔离与 `postMessage`、真实 CSS `pointer-events` 命中与画布拖拽）。通过 `vitest.browser.config.ts` **串行**执行并复用同一共享无头 Chrome 实例。
 - **强制复用共享 Helper**：禁止在测试文件中私自 `spawn` Chrome 或复制 CDP/临时目录清理样板代码；所有真实浏览器测试必须放在 `tests/browser/`，统一使用 `tests/helpers/headlessChrome.ts` 与 `tests/helpers/browserTestHarness.ts`。
-- **新特性独立新增测试文件（防并发合并冲突）**：新增功能或独立缺陷修复的单元、集成与浏览器测试，优先按特性新建独立测试文件（例如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`、`crates/core-bus/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠用例；仅在修改既有测试逻辑本身时才编辑原测试文件。
+- **新特性独立新增测试文件（防并发合并冲突）**：新增功能或独立缺陷修复的单元、集成与浏览器测试，优先按特性新建独立测试文件（例如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/agent-workspace/tests/<feature>.rs`、`crates/core-bus/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠用例；仅在修改既有测试逻辑本身时才编辑原测试文件。
 
 ### 本机精准快测（Fast Local Gate）与云端 CI 全量回归分层
 
@@ -90,7 +90,7 @@
    - **Rust 改动**（仅当改动涉及 `crates/` 或 `src-tauri/` 时运行；纯前端/文档 PR 无需运行 Rust 检查）：
      - `cargo fmt --all -- --check`
      - `cargo clippy --workspace --all-targets -- -D warnings`
-     - 受影响 crate 的 `cargo test -p <crate>`（例如 `cargo test -p core-protocol`）；仅当修改跨 crate 公共契约（如 `widget-pkg` 或共享总线接口）时再运行 `cargo test --workspace`。
+     - 受影响 crate 的 `cargo test -p <crate>`（例如 `cargo test -p agent-workspace`）；仅当修改跨 crate 公共契约（如 `widget-pkg` 或共享总线接口）时再运行 `cargo test --workspace`。
    - **真实浏览器测试**（仅当改动涉及前端 / UI / 画布 / 沙箱时运行）：
      - 本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**，并完成真实 UI 验收截图：
        ```bash
@@ -131,7 +131,7 @@
    - **过渡期规则**：遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出和为迁移所需的最小修改；若目标骨架尚未建好（`#372` 合入前），允许暂时写在对应遗留位置（保持按域拆分），但**必须在 PR 中说明**。
    - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于所属 `settings` 组件目录并在 `tabRegistry.tsx` 注册。
    - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
-   - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（过渡期禁止向 `widget-pkg` 新增其他领域 DTO）。
+   - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（禁止向 `widget-pkg` 新增其他领域 DTO）。
 3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
    - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：

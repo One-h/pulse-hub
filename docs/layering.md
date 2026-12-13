@@ -14,7 +14,7 @@ flowchart BT
   S["hub-store\nSQLite / 迁移 / Repository"]
   K["core-bus\n总线内核"]
   APP["hub-app\n非 Agent 域用例服务"]
-  A["agent-workspace（现 core-protocol）\nACP / Artifact / HITL / 检索 / MCP"]
+  A["agent-workspace\nACP / Artifact / HITL / 检索 / MCP"]
   T["src-tauri\nIPC 适配 + 桌面壳"]
   X["schema-export（bin）"]
   W --> C
@@ -34,16 +34,14 @@ flowchart BT
 | `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出） |
 | `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排 |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
-| `hub-app`（新，目标态） | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
-| `agent-workspace`（目标态，由 `core-protocol` 更名） | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store |
+| `hub-app` | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
+| `agent-workspace` | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store |
 | `src-tauri` | Tauri IPC 适配、窗口 / 托盘 / 快捷键 / 更新器、组合根（bootstrap 中完成依赖装配） | 全部 | command 内直接编排业务 |
 | `schema-export`（bin） | 从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`（`cargo run -p schema-export -- schemas`） | `hub-contracts`、`widget-pkg` | — |
 
 ### 待迁出清单（`#369` 已清空）
 
-（已清空：原暂留 `widget-pkg` 的 `build_artifact_live_logic_js`、`build_artifact_static_logic_js`、`render_ai_prompt_template`、`resolve_action_cwd`、`expand_tilde_path`、`detect_system_locale` 6 个行为/环境读取函数已由 `#369` 全部迁出至对应域。）
-
-> 迁移过渡期说明：`crates/widget-pkg/src/lib.rs` 暂保留 `pub use hub_contracts::*;` 兼容 shim（由 `#370` 统一清理调用方 import 后删除）。
+（已清空：原暂留 `widget-pkg` 的 `build_artifact_live_logic_js`、`build_artifact_static_logic_js`、`render_ai_prompt_template`、`resolve_action_cwd`、`expand_tilde_path`、`detect_system_locale` 6 个行为/环境读取函数已由 `#369` 全部迁出至对应域；`#370` 已删除 `widget-pkg` 与 `core-bus` 的迁移期兼容 re-export。）
 
 ---
 
@@ -55,7 +53,7 @@ flowchart BT
 2. **禁止**直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件的 `publish`，以及文件系统副作用。这些全部属于服务。
 3. **读操作也走服务**（例如 `WidgetService::list_with_state`），不得因为「只是查询」就开后门。
 4. **事件来源标记保持不变**：`Origin`（如 `"ui:install"`、`"mcp:widget_write"` 等）由入口构造并传给服务，字符串保持不变。
-5. **入口纯度 CI 门禁**：`src-tauri/src/commands/**`、`crates/core-protocol/src/mcp/**` 与 `crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验。
+5. **入口纯度 CI 门禁**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**` 与 `crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验。
 
 ---
 
@@ -159,8 +157,8 @@ src/
 | 契约 | `#364` | 拆分 `widget-pkg` / 新建 `hub-contracts` | `#361` | 已完成 |
 | 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 已完成 |
 | 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 已完成 |
-| 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 已完成（本 PR 落地） |
-| 存储与域 | `#370` | `core-protocol` 更名 `agent-workspace` | `#369` | 待开工 |
+| 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 已完成 |
+| 存储与域 | `#370` | 原 `core-protocol` 更名 `agent-workspace` 并清理兼容 re-export | `#369` | 已完成 |
 | 前端 | `#371` | `platform` 层（API / 事件 / preview） | `#366` | 已完成 |
 | 前端 | `#372` | `features` 骨架 + 别名 + eslint 边界 | `#371` | 已完成 |
 | 前端 | `#373` | 迁移 `hitl` / `notifications` / `search` | `#372` | 已完成 |

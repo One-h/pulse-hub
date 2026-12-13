@@ -1,8 +1,9 @@
-use serde_json::{Map, Value};
-use widget_pkg::{
-    parse_finite_number, parse_hhmm_minutes, BusEvent, ConditionMatchMode, ConditionOperator,
+use hub_contracts::bus::BusEvent;
+use hub_contracts::notifications::{
+    parse_finite_number, parse_hhmm_minutes, ConditionMatchMode, ConditionOperator,
     NotificationCondition, NotificationRule, NotificationSettings,
 };
+use serde_json::{Map, Value};
 
 /// Deterministic wildcard topic matching (`alerts.*`, `*.failed`, `*`, exact).
 /// Internal `hub.*` lifecycle topics are excluded from catch-all wildcards unless explicitly targeted.

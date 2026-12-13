@@ -1,24 +1,26 @@
 use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
 use crate::os_notifications::OsNotificationPolicyState;
 use crate::updater::AppUpdaterManager;
-use core_bus::EventBus;
-use core_protocol::{
+use agent_workspace::{
     AcpSessionPool, AcpSessionService, AnalyticsService, ArtifactService, GraphService,
     HitlCoordinator, RichService, SearchService, WidgetAiActionService,
 };
+use core_bus::EventBus;
 use hub_app::{
     CanvasService, SecretService, SettingsService, SharedResolverService, WidgetService,
 };
+use hub_contracts::acp::{
+    AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem,
+};
+use hub_contracts::artifact::CascadeArtifactsPolicy;
+use hub_contracts::canvas::CanvasLayoutItem;
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
-use widget_pkg::{
-    AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, CanvasLayoutItem,
-    CascadeArtifactsPolicy, DesktopSettings, EdgeDirection,
-};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,7 +75,7 @@ pub struct StartWidgetAiActionArgs {
     pub agent_args: Vec<String>,
 }
 
-pub type StartWidgetAiActionResp = core_protocol::StartWidgetAiActionOutcome;
+pub type StartWidgetAiActionResp = agent_workspace::StartWidgetAiActionOutcome;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

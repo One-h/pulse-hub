@@ -1,6 +1,10 @@
 use crate::desktop;
 use crate::state::AppContext;
 use core_bus::EventBus;
+use hub_contracts::desktop::{
+    normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
+    AppUpdateStatus, DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT,
+};
 use serde::Deserialize;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
@@ -9,10 +13,6 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex as AsyncMutex;
 use tracing::{info, warn};
 use url::Url;
-use widget_pkg::{
-    normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
-    AppUpdateStatus, DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT,
-};
 
 pub const APP_UPDATE_STATE_EVENT: &str = "app-update-state-changed";
 pub const APP_UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
@@ -949,7 +949,7 @@ pub async fn restart_to_apply_update(app: &AppHandle) -> Result<(), String> {
 pub fn skip_update_version(
     app: &AppHandle,
     version: Option<String>,
-) -> Result<widget_pkg::DesktopSettings, String> {
+) -> Result<hub_contracts::desktop::DesktopSettings, String> {
     let ctx = app.state::<AppContext>();
     let mut settings = desktop::load_or_default_settings(&ctx);
     settings.skipped_update_version = version

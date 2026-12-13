@@ -1,6 +1,6 @@
 use crate::state::AppContext;
+use hub_contracts::search::{WorkspaceSearchHit, WorkspaceSearchQuery};
 use tauri::State;
-use widget_pkg::{WorkspaceSearchHit, WorkspaceSearchQuery};
 
 #[tauri::command]
 pub fn search_workspace_content(

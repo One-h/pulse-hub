@@ -6,7 +6,7 @@ pub enum AppError {
     #[error(transparent)]
     Bus(#[from] core_bus::BusError),
     #[error(transparent)]
-    Store(#[from] core_bus::StoreError),
+    Store(#[from] hub_store::StoreError),
     #[error(transparent)]
     Widget(#[from] widget_pkg::WidgetPkgError),
     #[error("io error: {0}")]
@@ -17,8 +17,8 @@ pub enum AppError {
     InvalidInput(String),
 }
 
-impl From<widget_pkg::ContractError> for AppError {
-    fn from(err: widget_pkg::ContractError) -> Self {
+impl From<hub_contracts::ContractError> for AppError {
+    fn from(err: hub_contracts::ContractError) -> Self {
         Self::Widget(err.into())
     }
 }

@@ -15,7 +15,7 @@ Pulse Hub 是一个跨平台（macOS / Windows）悬浮动态信息画布与本�
 
 ### 2.1 平台层只提供通用基础设施与安全护栏
 
-Pulse Hub 底座各模块（详见 [docs/layering.md](./layering.md) 中的 Rust 8 crate 目标分层与前端 `features/` 分层规范）仅负责领域无关的通用能力：
+Pulse Hub 底座各模块（详见 [docs/layering.md](./layering.md) 中的 Rust 8 Crate 分层与前端 `features/` 分层规范）仅负责领域无关的通用能力：
 
 1. **通用 Event Bus 与调度机制**：提供 Push 网关（HTTP Webhook / WebSocket）、声明式 Pull / `local_command` / `agent_monitor` 调度、条件规则匹配、冷却与去重（`forSec` / `cooldownSec`），不内置特定第三方系统的业务语义或字段解析。
 2. **通用会话生命周期与 MCP 控制原语**：通过 `acp_list` / `acp_read` / `acp_spawn` / `acp_send` / `acp_cancel`（以及 `canvas_*`、`widget_*`、`topic_*`、`ui_*`）暴露标准化的画布排布、跨引擎子进程托管、非阻塞指令排队与状态可视化能力。
@@ -40,10 +40,10 @@ flowchart LR
         Pull["Pull: 外部 API / 内网服务 (Ollama/Docker/HA)"]
     end
 
-    subgraph RustCore["Rust 底座 (Tauri v2 · 目标分层见 docs/layering.md)"]
+    subgraph RustCore["Rust 底座 (Tauri v2 · 分层规范见 docs/layering.md)"]
         Bus["core-bus + hub-store\nEvent Bus / Pull 调度 / Proxy / SQLite"]
         App["hub-app\n非 Agent 域用例服务"]
-        Workspace["agent-workspace (现 core-protocol)\nACP Host / Artifact / HITL / Search / MCP"]
+        Workspace["agent-workspace\nACP Host / Artifact / HITL / Search / MCP"]
         Shell["src-tauri\nIPC 适配 + 窗口 / 托盘 / 可见性信号"]
     end
 
@@ -112,7 +112,7 @@ flowchart LR
 
 ## 5. 目标仓库目录结构
 
-> 完整分层规则、依赖约束与迁移进度见 [docs/layering.md](./layering.md)（当前处于 Epic `#360` 演进过渡期，部分新 crate 与前端目录将按子 issue 顺序落地）。
+> 完整分层规则、依赖约束与迁移进度见 [docs/layering.md](./layering.md)（Rust 8 Crate 分层已全部完成，前端目录将按子 issue 顺序落地）。
 
 ```text
 pulse-hub/
@@ -126,13 +126,13 @@ pulse-hub/
 ├── schemas/                         # 由 schema-export 生成的 JSON Schema（唯一真相源）
 ├── widgets/                         # 内置示例卡片包（manifest.json + catalog.json）
 ├── crates/                          # Rust Workspace
-│   ├── hub-contracts/               # [目标态] 跨边界 DTO 与纯校验（零本仓依赖）
+│   ├── hub-contracts/               # 跨边界 DTO 与纯校验（零本仓依赖）
 │   ├── widget-pkg/                  # 卡片包规范、导入导出、沙箱静态扫描与几何计算
-│   ├── hub-store/                   # [目标态] 单库 SQLite、user_version 迁移与按域 Repository
+│   ├── hub-store/                   # 单库 SQLite、user_version 迁移与按域 Repository
 │   ├── core-bus/                    # EventBus、Push 网关、Pull/CLI 调度、proxy、secrets、规则引擎
-│   ├── hub-app/                     # [目标态] 非 Agent 域用例服务（WidgetService / CanvasService 等）
-│   ├── agent-workspace/             # [目标态，现 core-protocol] ACP / Artifact / HITL / 检索 / MCP
-│   └── schema-export/               # [目标态 bin] 导出 schemas/*.json
+│   ├── hub-app/                     # 非 Agent 域用例服务（WidgetService / CanvasService 等）
+│   ├── agent-workspace/             # ACP / Artifact / HITL / 检索 / MCP
+│   └── schema-export/               # bin：导出 schemas/*.json
 ├── src-tauri/                       # desktop-shell（Tauri IPC 适配、窗口、托盘、组合根）
 ├── src/                             # 前端目标分层（React + TypeScript）
 │   ├── app/                         # 组合根：App.tsx、providers、appCoordinator、HUD 外壳

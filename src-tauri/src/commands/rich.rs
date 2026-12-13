@@ -1,7 +1,7 @@
 use crate::state::AppContext;
+use hub_contracts::rich::{RichArtifactHistoryMeta, RichArtifactStepSnapshot};
 use serde::Deserialize;
 use tauri::State;
-use widget_pkg::{RichArtifactHistoryMeta, RichArtifactStepSnapshot};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

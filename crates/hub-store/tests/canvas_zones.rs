@@ -1,9 +1,9 @@
 mod common;
 
 use common::in_memory_store;
+use hub_contracts::canvas::{CanvasLayoutItem, CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 use hub_store::{validate_canvas_zone_color, StateStore, StoreError};
 use rusqlite::Connection;
-use widget_pkg::{CanvasLayoutItem, CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 
 fn make_zone(id: &str, canvas_id: &str, title: &str, color: CanvasZoneColor) -> CanvasZone {
     CanvasZone {

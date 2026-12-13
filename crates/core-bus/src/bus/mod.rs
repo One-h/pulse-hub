@@ -8,8 +8,8 @@ mod sources;
 pub use acp_routing::{HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
 pub use actions::{ActionExecutionResult, AiActionBackfillOutcome};
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
+pub use hub_contracts::notifications::TopicSummary;
 pub use sources::effective_poll_interval;
-pub use widget_pkg::TopicSummary;
 
 use crate::agent_monitor::{AgentMonitorRegistry, ProbeRoots, AGENT_PUSH_TOPIC};
 use crate::command_path::LocalCommandEnv;
@@ -18,6 +18,7 @@ use crate::hub_analytics::AnalyticsProvider;
 use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::resolvers::ResolverEngine;
+use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
 use hub_store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -27,7 +28,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
-use widget_pkg::{BusEvent, SandboxContextResult, WidgetPackage, WidgetVerifyResult};
+use widget_pkg::WidgetPackage;
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 

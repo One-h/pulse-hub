@@ -1,10 +1,10 @@
 use core_bus::{is_in_quiet_hours_for_minute, redact_sensitive_string};
+use hub_contracts::acp::AcpSessionStatus;
+use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::hitl::{HitlAskCard, HitlPresentCard, HitlPresentStatus, HitlUrgency};
+use hub_contracts::notifications::NotificationSettings;
 use serde_json::Value;
 use std::collections::HashMap;
-use widget_pkg::{
-    AcpSessionStatus, HitlAskCard, HitlPresentCard, HitlPresentStatus, HitlUrgency,
-    NotificationSettings, ResolvedLocale,
-};
 
 /// Minimum interval (ms) between non-escalating `ui_present` OS notifications for the same `cardId`.
 pub const HITL_PRESENT_THROTTLE_MS: i64 = 15_000;
@@ -490,8 +490,9 @@ impl OsNotificationPolicyState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hub_contracts::hitl::HitlResponseSpec;
+    use hub_contracts::notifications::QuietHoursConfig;
     use serde_json::json;
-    use widget_pkg::{HitlResponseSpec, QuietHoursConfig};
 
     fn make_ctx<'a>(
         settings: &'a NotificationSettings,

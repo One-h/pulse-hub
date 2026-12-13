@@ -6,7 +6,7 @@
 -->
 
 - **关联 Issue**：Closes #
-- **所属模块**：`widget-pkg` / `core-bus` / `core-protocol` / `canvas-runtime` / `desktop-shell` / `widgets` / `docs` / `ci`
+- **所属模块**：`hub-contracts` / `widget-pkg` / `hub-store` / `core-bus` / `hub-app` / `agent-workspace` / `desktop-shell` / `features` / `widgets` / `docs` / `ci`
 - **开发 Worktree 分支**：`feat/issue-<id>-<slug>` / `fix/issue-<id>-<slug>` / `docs/issue-<id>-<slug>`
 
 ---

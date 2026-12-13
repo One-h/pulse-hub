@@ -4,11 +4,11 @@ use super::window_state::{
 use crate::edge_geometry::{decide_edge_summon_action, EdgeSummonAction, WindowPresentationMode};
 use crate::platform;
 use crate::state::AppContext;
+use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
 use serde::Serialize;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::warn;
-use widget_pkg::{DesktopSettings, EdgeDirection};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

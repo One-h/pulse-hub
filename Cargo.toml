@@ -7,7 +7,7 @@ members = [
     "crates/schema-export",
     "crates/core-bus",
     "crates/hub-app",
-    "crates/core-protocol",
+    "crates/agent-workspace",
     "src-tauri",
 ]
 

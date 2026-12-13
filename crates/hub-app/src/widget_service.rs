@@ -3,16 +3,16 @@ use crate::error::AppError;
 use crate::origin::Origin;
 use crate::paths::AppPaths;
 use core_bus::{ActionExecutionResult, BusError, EventBus};
+use hub_contracts::bus::{BusEvent, WidgetConfigRecord, WidgetStateRecord};
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::notifications::TopicSummary;
 use hub_store::StateStore;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use widget_pkg::{
-    BusEvent, CanvasLayoutItem, TopicSummary, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
-    DEFAULT_CANVAS_ID,
-};
+use widget_pkg::WidgetPackage;
 
 /// Optional layout placement policy applied during widget installation.
 #[derive(Debug, Clone)]
@@ -80,8 +80,8 @@ pub struct WidgetBundle {
 }
 
 /// Cross-domain lifecycle hook notified when an artifact widget's feedback rules need
-/// disabling, synchronization, or cleanup (implemented by `ArtifactService` in `core-protocol`
-/// so `hub-app` never depends on `core-protocol`).
+/// disabling, synchronization, or cleanup (implemented by `ArtifactService` in `agent-workspace`
+/// so `hub-app` never depends on `agent-workspace`).
 pub trait WidgetLifecycleHook: Send + Sync {
     fn on_artifact_feedback_disable(&self, widget_id: &str, source: &str) -> Result<(), AppError>;
     fn on_artifact_feedback_sync(&self, pkg: &WidgetPackage, source: &str) -> Result<(), AppError>;

@@ -1,5 +1,5 @@
+use hub_contracts::sketch::{normalize_sketch_layout, validate_and_normalize_sketch_block};
 use serde_json::{json, Value};
-use widget_pkg::{normalize_sketch_layout, validate_and_normalize_sketch_block};
 
 #[test]
 fn normalize_sketch_layout_defaults_to_free_and_accepts_stack() {

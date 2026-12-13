@@ -4,14 +4,15 @@ use super::evaluator::{
 };
 use super::{EngineState, NotificationRuleEngine, PendingRuleState};
 use crate::error::BusError;
+use hub_contracts::bus::BusEvent;
+use hub_contracts::notifications::{
+    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
+    NotificationRule, NotificationTriggerEvent, RouteToAcpSessionAction,
+    DEFAULT_ACP_PROMPT_TEMPLATE,
+};
 use hub_store::StateStore;
 use tracing::warn;
 use uuid::Uuid;
-use widget_pkg::{
-    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, BusEvent,
-    NotificationHistoryEntry, NotificationRule, NotificationTriggerEvent, RouteToAcpSessionAction,
-    DEFAULT_ACP_PROMPT_TEMPLATE,
-};
 
 impl NotificationRuleEngine {
     pub(super) fn evaluate_event_at_internal(
@@ -470,7 +471,7 @@ fn build_trigger_and_history(
             } else {
                 rendered_title
             };
-            let rendered_os = widget_pkg::OsNotificationAction {
+            let rendered_os = hub_contracts::notifications::OsNotificationAction {
                 enabled: os.enabled,
                 title: final_title.clone(),
                 body: rendered_body.clone(),

@@ -1,10 +1,8 @@
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use hub_store::StateStore;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
-use widget_pkg::{
-    ArtifactLiveStatus, RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
-    WidgetPermissions, WidgetSize,
-};
+use widget_pkg::{RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPermissions, WidgetSize};
 
 #[test]
 fn legacy_widgets_table_without_archived_at_migrates_non_destructively() {

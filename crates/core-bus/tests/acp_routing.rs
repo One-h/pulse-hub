@@ -1,4 +1,5 @@
 use core_bus::*;
+use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
@@ -6,12 +7,12 @@ use tokio::time::{timeout, Duration};
 #[tokio::test]
 async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits_routed_bus_event()
 {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::sync::Mutex as AsyncMutex;
-    use widget_pkg::{
+    use hub_contracts::notifications::{
         AcpRouteDispatchEvent, AcpRouteStatus, ConditionMatchMode, NotificationActions,
         NotificationRule, NotificationSettings, OsNotificationAction, RouteToAcpSessionAction,
     };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::Mutex as AsyncMutex;
 
     struct MockDeliverer {
         delivered_prompts: AsyncMutex<Vec<(String, String)>>,
@@ -244,7 +245,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
 
 #[tokio::test]
 async fn notification_settings_persist_os_notify_flags() {
-    use widget_pkg::NotificationSettings;
+    use hub_contracts::notifications::NotificationSettings;
     let store = StateStore::open_in_memory().expect("sqlite");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);

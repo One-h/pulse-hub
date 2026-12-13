@@ -121,7 +121,7 @@ export function buildSampleHitlSnapshot(): HitlInboxSnapshot {
         },
         {
           type: 'log',
-          entries: [{ time: '19:20:01', level: 'info', message: 'cargo test -p core-protocol passed' }],
+          entries: [{ time: '19:20:01', level: 'info', message: 'cargo test -p agent-workspace passed' }],
         },
       ],
     },

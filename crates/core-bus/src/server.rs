@@ -6,13 +6,14 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
+use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
+use hub_contracts::notifications::TopicSummary;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing::info;
-use widget_pkg::{BusEvent, SandboxContextResult, TopicSummary, WidgetVerifyResult};
 
 pub type WsInitialSyncProvider = Arc<dyn Fn() -> Vec<BusEvent> + Send + Sync>;
 

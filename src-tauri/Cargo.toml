@@ -8,10 +8,12 @@ license.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+agent-workspace = { path = "../crates/agent-workspace" }
 axum.workspace = true
 core-bus = { path = "../crates/core-bus" }
-core-protocol = { path = "../crates/core-protocol" }
 hub-app = { path = "../crates/hub-app" }
+hub-contracts = { path = "../crates/hub-contracts" }
+hub-store = { path = "../crates/hub-store" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }

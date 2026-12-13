@@ -1,6 +1,7 @@
 use axum::routing::get;
 use axum::{Json, Router};
 use core_bus::*;
+use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
@@ -12,9 +13,11 @@ use widget_pkg::{
 #[test]
 fn notification_engine_matches_all_operators_nested_paths_and_templates() {
     use core_bus::notifications::interpolate_template;
-    use widget_pkg::{
-        BusEvent, ConditionMatchMode, ConditionOperator, EdgeDirection, NotificationActions,
-        NotificationCondition, NotificationRule, OsNotificationAction,
+    use hub_contracts::bus::BusEvent;
+    use hub_contracts::desktop::EdgeDirection;
+    use hub_contracts::notifications::{
+        ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
+        NotificationRule, OsNotificationAction,
     };
 
     let store = StateStore::open_in_memory().expect("store");
@@ -190,10 +193,11 @@ fn notification_engine_matches_all_operators_nested_paths_and_templates() {
 
 #[test]
 fn notification_engine_enforces_for_sec_cooldown_mute_quiet_hours_and_sqlite_persistence() {
-    use widget_pkg::{
-        BusEvent, ConditionMatchMode, ConditionOperator, NotificationActions,
-        NotificationCondition, NotificationRule, NotificationSettings, OsNotificationAction,
-        QuietHoursConfig, MAX_NOTIFICATION_HISTORY,
+    use hub_contracts::bus::BusEvent;
+    use hub_contracts::notifications::{
+        ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
+        NotificationRule, NotificationSettings, OsNotificationAction, QuietHoursConfig,
+        MAX_NOTIFICATION_HISTORY,
     };
 
     let dir = std::env::temp_dir().join(format!(
@@ -358,9 +362,10 @@ fn notification_engine_enforces_for_sec_cooldown_mute_quiet_hours_and_sqlite_per
 
 #[tokio::test]
 async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidden() {
-    use widget_pkg::{
-        ConditionMatchMode, ConditionOperator, EdgeDirection, NotificationActions,
-        NotificationCondition, NotificationRule, OsNotificationAction,
+    use hub_contracts::desktop::EdgeDirection;
+    use hub_contracts::notifications::{
+        ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
+        NotificationRule, OsNotificationAction,
     };
 
     let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
@@ -715,9 +720,10 @@ async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidd
 
 #[test]
 fn notification_dedup_persists_across_sqlite_reopen_and_coordinates_with_for_sec_and_cooldown() {
-    use widget_pkg::{
-        BusEvent, ConditionMatchMode, ConditionOperator, NotificationActions,
-        NotificationCondition, NotificationRule, RouteToAcpSessionAction,
+    use hub_contracts::bus::BusEvent;
+    use hub_contracts::notifications::{
+        ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
+        NotificationRule, RouteToAcpSessionAction,
     };
 
     let dir = std::env::temp_dir().join(format!("pulse-hub-dedup-persist-{}", std::process::id()));
@@ -810,7 +816,10 @@ fn notification_dedup_persists_across_sqlite_reopen_and_coordinates_with_for_sec
         let (_, d_dup) = engine.evaluate_event_full(&evt("INC-42", "high", 60_000));
         assert!(d_dup.is_empty());
         let hist = engine.list_acp_routing_history(10).expect("history");
-        assert_eq!(hist[0].status, widget_pkg::AcpRouteStatus::DedupSkipped);
+        assert_eq!(
+            hist[0].status,
+            hub_contracts::notifications::AcpRouteStatus::DedupSkipped
+        );
         assert_eq!(hist[0].rule_id, rule_id);
         assert_eq!(hist[0].dedup_key.as_deref(), Some("INC-42"));
 

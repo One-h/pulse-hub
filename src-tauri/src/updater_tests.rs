@@ -4,9 +4,9 @@ use crate::updater::{
     should_run_background_check, BACKGROUND_CHECK_INTERVAL_MS,
 };
 use axum::{routing::get, Json, Router};
+use hub_contracts::desktop::{AppUpdateStatus, DEFAULT_UPDATER_ENDPOINT};
 use serde_json::json;
 use std::path::Path;
-use widget_pkg::{AppUpdateStatus, DEFAULT_UPDATER_ENDPOINT};
 
 fn encode_base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

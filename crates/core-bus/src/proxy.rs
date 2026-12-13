@@ -3,6 +3,7 @@ use crate::error::BusError;
 use crate::privacy::redact_sensitive_string;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
+use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{Client, Method};
@@ -12,10 +13,9 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use widget_pkg::{
-    contains_control_chars, is_secret_config_field, parse_template_tokens,
-    resolve_source_url_with_vars, validate_url_against_allowed_hosts,
-    validate_url_against_permissions, HttpContentType, TemplateToken, TemplateVarScope,
-    WidgetPermissions,
+    is_secret_config_field, parse_template_tokens, resolve_source_url_with_vars,
+    validate_url_against_allowed_hosts, validate_url_against_permissions, HttpContentType,
+    TemplateToken, TemplateVarScope, WidgetPermissions,
 };
 
 /// Single in-memory value extracted by a card-level or workspace-shared resolver step.

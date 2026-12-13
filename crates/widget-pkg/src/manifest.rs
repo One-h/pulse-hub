@@ -9,17 +9,16 @@ use crate::resolvers::{
     ResolverSpec, ResolverVarCatalog,
 };
 use crate::sources::{
-    is_cloud_metadata_host, is_forbidden_shell, validate_data_source,
-    validate_downstream_payload_token, DataSourceSpec,
+    is_forbidden_shell, validate_data_source, validate_downstream_payload_token, DataSourceSpec,
 };
-pub use hub_contracts::artifact::{
-    validate_artifact_source_url, AffectedArtifactsSummary, ArtifactLiveStatus,
-    CascadeArtifactsPolicy, WidgetArtifactKind,
+use hub_contracts::artifact::{
+    validate_artifact_source_url, ArtifactLiveStatus, WidgetArtifactKind,
 };
 use hub_contracts::notifications::{
     normalize_notification_conditions, validate_dedup_key_template, ConditionMatchMode,
     NotificationCondition, NotificationPreset, DEFAULT_ACP_PROMPT_TEMPLATE,
 };
+use hub_contracts::validation::is_cloud_metadata_host;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1852,7 +1851,7 @@ mod tests {
         use hub_contracts::notifications::{
             ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
             NotificationPreset, NotificationRule, NotificationSettings, OsNotificationAction,
-            QuietHoursConfig,
+            QuietHoursConfig, RouteToAcpSessionAction, DEFAULT_ACP_PROMPT_TEMPLATE,
         };
 
         let mut m = sample_manifest();
@@ -1961,7 +1960,7 @@ mod tests {
             dedup_key_template: None,
             dedup_ttl_sec: 0,
             actions: NotificationActions {
-                route_to_acp_session: Some(crate::RouteToAcpSessionAction {
+                route_to_acp_session: Some(RouteToAcpSessionAction {
                     enabled: true,
                     target_session_id: "   ".into(),
                     prompt_template: "Check {{topic}}".into(),
@@ -1989,7 +1988,7 @@ mod tests {
             dedup_key_template: Some("  {{item.id}}  ".into()),
             dedup_ttl_sec: 180,
             actions: NotificationActions {
-                route_to_acp_session: Some(crate::RouteToAcpSessionAction {
+                route_to_acp_session: Some(RouteToAcpSessionAction {
                     enabled: true,
                     target_session_id: "  sess-1  ".into(),
                     prompt_template: "  ".into(),
@@ -2011,10 +2010,7 @@ mod tests {
             .route_to_acp_session
             .expect("route_to_acp_session");
         assert_eq!(route_action.target_session_id, "sess-1");
-        assert_eq!(
-            route_action.prompt_template,
-            crate::DEFAULT_ACP_PROMPT_TEMPLATE
-        );
+        assert_eq!(route_action.prompt_template, DEFAULT_ACP_PROMPT_TEMPLATE);
     }
 
     #[test]

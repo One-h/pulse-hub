@@ -1,4 +1,6 @@
-use widget_pkg::{DesktopSettings, EdgeDirection, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN};
+use hub_contracts::desktop::{
+    DesktopSettings, EdgeDirection, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+};
 
 const MIN_LOGICAL_DRAWER_WIDTH: f64 = 260.0;
 const MIN_LOGICAL_DRAWER_HEIGHT: f64 = 180.0;

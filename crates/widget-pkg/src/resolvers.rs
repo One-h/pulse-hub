@@ -5,9 +5,8 @@ use crate::config::{
 use crate::error::WidgetPkgError;
 use crate::manifest::{validate_permissions, WidgetPermissions};
 use crate::package::WidgetPackage;
-use crate::sources::{
-    is_cloud_metadata_host, validate_local_command, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
-};
+use crate::sources::{validate_local_command, MAX_LOCAL_COMMAND_TIMEOUT_SEC};
+use hub_contracts::validation::is_cloud_metadata_host;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

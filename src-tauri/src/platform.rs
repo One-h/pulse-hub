@@ -4,11 +4,12 @@ use crate::edge_geometry::{
     sanitize_scale_factor, select_monitor_index, EdgeResizePlacement, EdgeWindowPlacement,
     MonitorGeometryInput, RectPx, WindowGeometrySnapshot,
 };
+use hub_contracts::desktop::EdgeDirection;
+use hub_contracts::notifications::{OsNotificationPermissionInfo, OsNotificationPermissionState};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize,
     Position, Size, WebviewWindow,
 };
-use widget_pkg::{EdgeDirection, OsNotificationPermissionInfo, OsNotificationPermissionState};
 
 const MAX_REASONABLE_FRAME_INSET: u32 = 96;
 
