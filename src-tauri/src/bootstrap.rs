@@ -8,7 +8,9 @@ use core_bus::{
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, AcpSessionPool, AcpSessionService, McpServer};
-use hub_app::{AppPaths, InstallOptions, Origin, Placement, WidgetService};
+use hub_app::{
+    AppPaths, CanvasService, CreateCanvasInput, InstallOptions, Origin, Placement, WidgetService,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -102,7 +104,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
     ]
 }
 
-fn seed_or_schedule_widgets(widget_service: &WidgetService) {
+fn seed_or_schedule_widgets(widget_service: &WidgetService, canvas_service: &CanvasService) {
     let bus = widget_service.bus();
     let existing = bus.store().list_widgets().unwrap_or_default();
     if !existing.is_empty() {
@@ -124,9 +126,17 @@ fn seed_or_schedule_widgets(widget_service: &WidgetService) {
     }
 
     // Seed a lightweight second canvas so tray quick-switch works out of the box
-    if let Ok(canvases) = bus.store().list_canvases() {
-        if canvases.len() == 1 && bus.store().create_canvas("focus", "专注雷达").is_ok() {
-            let _ = bus.store().upsert_layout(&CanvasLayoutItem {
+    if let Ok(canvases) = canvas_service.list() {
+        if canvases.len() == 1
+            && canvas_service
+                .create(CreateCanvasInput {
+                    id: Some("focus".into()),
+                    name: "专注雷达".into(),
+                    origin: Origin::BootstrapSeed,
+                })
+                .is_ok()
+        {
+            let _ = canvas_service.save_layout(CanvasLayoutItem {
                 canvas_id: "focus".into(),
                 widget_id: "com.pulsehub.pulse-radar".into(),
                 x: 120.0,
@@ -165,15 +175,14 @@ pub fn init_app_context() -> AppContext {
     let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
-    let widget_service = Arc::new(WidgetService::new(
-        bus.clone(),
-        AppPaths {
-            widgets_dir: widgets_dir.clone(),
-            artifacts_dir: artifacts_dir.clone(),
-            export_dir: export_dir.clone(),
-            acp_attachments_dir: acp_attachments_dir.clone(),
-        },
-    ));
+    let app_paths = AppPaths {
+        widgets_dir: widgets_dir.clone(),
+        artifacts_dir: artifacts_dir.clone(),
+        export_dir: export_dir.clone(),
+        acp_attachments_dir: acp_attachments_dir.clone(),
+    };
+    let widget_service = Arc::new(WidgetService::new(bus.clone(), app_paths.clone()));
+    let seed_canvas_service = CanvasService::new(bus.clone(), app_paths.clone());
 
     let token = Uuid::new_v4().to_string();
     let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
@@ -183,7 +192,7 @@ pub fn init_app_context() -> AppContext {
 
     let (listener, bound_addr) = rt
         .block_on(async {
-            seed_or_schedule_widgets(&widget_service);
+            seed_or_schedule_widgets(&widget_service, &seed_canvas_service);
             match bind_local_listener(preferred_port).await {
                 Ok(pair) => Ok(pair),
                 Err(_) => bind_local_listener(0).await,
@@ -204,6 +213,8 @@ pub fn init_app_context() -> AppContext {
         acp_pool.hydrate_from_store().await;
     });
     bus.set_acp_route_deliverer(acp_pool.clone());
+    let canvas_service =
+        Arc::new(CanvasService::new(bus.clone(), app_paths).with_deletion_hook(acp_pool.clone()));
     let acp_service = Arc::new(
         AcpSessionService::new(bus.clone(), acp_pool.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
@@ -219,7 +230,8 @@ pub fn init_app_context() -> AppContext {
             .with_acp_session_service(acp_service.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_artifacts_dir(artifacts_dir.clone())
-            .with_widget_service(widget_service.clone()),
+            .with_widget_service(widget_service.clone())
+            .with_canvas_service(canvas_service.clone()),
     );
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -283,6 +295,7 @@ pub fn init_app_context() -> AppContext {
     AppContext {
         bus,
         widget_service,
+        canvas_service,
         secrets,
         acp_pool,
         acp_service,

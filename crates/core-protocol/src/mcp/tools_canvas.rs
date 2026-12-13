@@ -1,14 +1,12 @@
 use super::{McpError, McpServer, ResolvedCallerSession};
-use crate::layout::{
-    compute_acp_card_chrome, compute_auto_layout_for_canvas, compute_rendered_layout_entry,
-    AutoLayoutStrategy, RenderedBox, RenderedLayoutEntry,
-};
+use crate::layout::AutoLayoutStrategy;
 use core_bus::{
     notifications::topic_matches, redact_sensitive_string, sanitize_context_value,
     sanitize_non_secret_config, EventBus,
 };
+use hub_app::{AutoLayoutInput, CreateCanvasInput, Origin, SaveLayoutsInput};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinSet;
@@ -73,7 +71,7 @@ impl McpServer {
     }
 
     pub(super) fn tool_canvas_list(&self) -> Result<Value, McpError> {
-        let canvases = self.bus.store().list_canvases()?;
+        let canvases = self.canvas_service.list()?;
         Ok(json!({ "canvases": canvases }))
     }
 
@@ -89,14 +87,12 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| format!("canvas-{}", EventBus::now_ms()));
-        let canvas = self.bus.store().create_canvas(&id, name)?;
-        self.bus.publish(
-            "hub.canvas.updated",
-            json!({ "canvas": canvas }),
-            "mcp:canvas_create",
-        );
+            .map(ToString::to_string);
+        let canvas = self.canvas_service.create(CreateCanvasInput {
+            id,
+            name: name.to_string(),
+            origin: Origin::McpCanvasCreate,
+        })?;
         Ok(json!({ "ok": true, "canvas": canvas }))
     }
 
@@ -112,8 +108,6 @@ impl McpServer {
             .and_then(Value::as_array)
             .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?;
         let mut items = Vec::with_capacity(raw_items.len());
-        let mut widget_cache: HashMap<String, Option<WidgetPackage>> = HashMap::new();
-        let mut rendered_boxes = Vec::with_capacity(raw_items.len());
         for raw in raw_items {
             let has_explicit_canvas = raw.get("canvasId").and_then(Value::as_str).is_some();
             let mut item: CanvasLayoutItem = serde_json::from_value(raw.clone())
@@ -123,125 +117,48 @@ impl McpServer {
                     item.canvas_id = cid.clone();
                 }
             }
-            self.bus.store().upsert_layout(&item)?;
-            if !widget_cache.contains_key(&item.widget_id) {
-                let pkg = self.bus.store().get_widget(&item.widget_id)?;
-                widget_cache.insert(item.widget_id.clone(), pkg);
-            }
-            let pkg_ref = widget_cache.get(&item.widget_id).and_then(Option::as_ref);
-            rendered_boxes.push(compute_rendered_layout_entry(&item, pkg_ref));
             items.push(item);
         }
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({ "items": items }),
-            "mcp:canvas_layout",
-        );
+        let outcome = self.canvas_service.save_layouts(SaveLayoutsInput {
+            items,
+            origin: Origin::McpCanvasLayout,
+        })?;
         Ok(json!({
             "ok": true,
-            "count": items.len(),
-            "renderedBoxes": rendered_boxes
+            "count": outcome.count,
+            "renderedBoxes": outcome.rendered_boxes
         }))
     }
 
     pub(super) fn tool_canvas_auto_layout(&self, args: Value) -> Result<Value, McpError> {
-        let cid = args
+        let canvas_id = args
             .get("canvasId")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_CANVAS_ID);
+            .map(ToString::to_string);
         let strategy = AutoLayoutStrategy::parse(args.get("strategy").and_then(Value::as_str));
         let columns = args
             .get("columns")
             .and_then(Value::as_u64)
             .map(|v| v as usize);
         let gap = args.get("gap").and_then(Value::as_f64);
-        let all_widgets = self.bus.store().list_widgets()?;
-        let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
-        let acp_sessions = self.acp_service.list_stored_sessions(Some(cid))?;
-        let target_widgets: Vec<WidgetPackage> = if cid == DEFAULT_CANVAS_ID {
-            all_widgets.clone()
-        } else {
-            all_widgets
-                .iter()
-                .filter(|w| {
-                    existing_layouts
-                        .iter()
-                        .any(|l| l.widget_id == w.manifest.id && l.visible)
-                })
-                .cloned()
-                .collect()
-        };
-        let mut outcome = compute_auto_layout_for_canvas(
-            &target_widgets,
-            &existing_layouts,
-            &acp_sessions,
+        let outcome = self.canvas_service.auto_layout(AutoLayoutInput {
+            canvas_id,
             strategy,
             columns,
             gap,
-        );
-        let widget_map: HashMap<&str, &WidgetPackage> = all_widgets
-            .iter()
-            .map(|pkg| (pkg.manifest.id.as_str(), pkg))
-            .collect();
-        let mut rendered_boxes =
-            Vec::with_capacity(outcome.widgets.len() + outcome.acp_sessions.len());
-        for item in &mut outcome.widgets {
-            item.canvas_id = cid.to_string();
-            self.bus.store().upsert_layout(item)?;
-            let pkg = widget_map.get(item.widget_id.as_str()).copied();
-            rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
-        }
-        let acp_chrome = compute_acp_card_chrome();
-        for item in &mut outcome.acp_sessions {
-            item.canvas_id = cid.to_string();
-            self.acp_service.update_layout_item(item)?;
-            rendered_boxes.push(RenderedLayoutEntry {
-                canvas_id: cid.to_string(),
-                widget_id: item.widget_id.clone(),
-                visible: item.visible,
-                z_index: item.z_index,
-                pinned: item.pinned,
-                rendered_box: RenderedBox {
-                    x: item.x,
-                    y: item.y,
-                    width: f64::from(item.w) + acp_chrome.border_px,
-                    height: f64::from(item.h.max(140)) + acp_chrome.total_height(),
-                },
-                chrome: acp_chrome,
-            });
-        }
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({
-                "canvasId": cid,
-                "strategy": strategy.as_str(),
-                "items": outcome.widgets,
-                "acpItems": outcome.acp_sessions,
-            }),
-            "mcp:canvas_auto_layout",
-        );
-        if !outcome.acp_sessions.is_empty() {
-            self.bus.publish(
-                "hub.acp.updated",
-                json!({
-                    "canvasId": cid,
-                    "action": "auto_layout",
-                    "items": outcome.acp_sessions,
-                }),
-                "mcp:canvas_auto_layout",
-            );
-        }
+            origin: Origin::McpCanvasAutoLayout,
+        })?;
         let count = outcome.widgets.len() + outcome.acp_sessions.len();
         Ok(json!({
             "ok": true,
-            "canvasId": cid,
-            "strategy": strategy.as_str(),
+            "canvasId": outcome.canvas_id,
+            "strategy": outcome.strategy.as_str(),
             "count": count,
             "items": outcome.widgets,
             "acpItems": outcome.acp_sessions,
-            "renderedBoxes": rendered_boxes
+            "renderedBoxes": outcome.rendered_boxes
         }))
     }
 
@@ -251,18 +168,19 @@ impl McpServer {
     ) -> Result<CanvasInfo, McpError> {
         let store = self.bus.store();
         if let Some(raw_id) = requested_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
-            return store
-                .get_canvas(raw_id)?
+            return self
+                .canvas_service
+                .get(raw_id)?
                 .ok_or_else(|| McpError::InvalidParams(format!("unknown canvasId '{raw_id}'")));
         }
         let settings = store.load_desktop_settings()?;
         let preferred_id = settings.active_canvas_id.trim();
         if !preferred_id.is_empty() {
-            if let Some(canvas) = store.get_canvas(preferred_id)? {
+            if let Some(canvas) = self.canvas_service.get(preferred_id)? {
                 return Ok(canvas);
             }
         }
-        if let Some(default_canvas) = store.get_canvas(DEFAULT_CANVAS_ID)? {
+        if let Some(default_canvas) = self.canvas_service.get(DEFAULT_CANVAS_ID)? {
             return Ok(default_canvas);
         }
         Ok(CanvasInfo {
@@ -284,7 +202,7 @@ impl McpServer {
             if session.session_id != crate::acp::ACP_DRAWER_SESSION_ID {
                 let cid = session.canvas_id.trim();
                 if !cid.is_empty() {
-                    if let Some(canvas) = self.bus.store().get_canvas(cid)? {
+                    if let Some(canvas) = self.canvas_service.get(cid)? {
                         return Ok(canvas);
                     }
                 }
@@ -415,7 +333,7 @@ impl McpServer {
         let canvas = self.resolve_target_canvas_for_caller(requested_canvas_id, caller)?;
         let store = self.bus.store();
         let app_locale = store.load_desktop_settings()?.locale.resolve().as_str();
-        let layouts = store.list_layouts_for_canvas(&canvas.id)?;
+        let layouts = self.canvas_service.list_layouts_for_canvas(&canvas.id)?;
 
         let mut seen_widget_ids = HashSet::new();
         let mut entries: Vec<(WidgetPackage, PreparedWidgetSnapshot)> = Vec::new();
@@ -598,8 +516,7 @@ impl McpServer {
         caller: Option<&ResolvedCallerSession>,
     ) -> Result<CanvasInfo, McpError> {
         let preferred = self.resolve_target_canvas_for_caller(None, caller)?;
-        let store = self.bus.store();
-        let preferred_layouts = store.list_layouts_for_canvas(&preferred.id)?;
+        let preferred_layouts = self.canvas_service.list_layouts_for_canvas(&preferred.id)?;
         if preferred_layouts
             .iter()
             .any(|item| item.widget_id == widget_id && item.visible)
@@ -608,7 +525,7 @@ impl McpServer {
         }
         let active = self.resolve_target_canvas(None)?;
         if active.id != preferred.id {
-            let active_layouts = store.list_layouts_for_canvas(&active.id)?;
+            let active_layouts = self.canvas_service.list_layouts_for_canvas(&active.id)?;
             if active_layouts
                 .iter()
                 .any(|item| item.widget_id == widget_id && item.visible)
@@ -616,12 +533,12 @@ impl McpServer {
                 return Ok(active);
             }
         }
-        let all_layouts = store.list_layouts()?;
+        let all_layouts = self.canvas_service.list_layouts()?;
         if let Some(found) = all_layouts
             .into_iter()
             .find(|item| item.widget_id == widget_id && item.visible)
         {
-            if let Some(canvas) = store.get_canvas(&found.canvas_id)? {
+            if let Some(canvas) = self.canvas_service.get(&found.canvas_id)? {
                 return Ok(canvas);
             }
         }

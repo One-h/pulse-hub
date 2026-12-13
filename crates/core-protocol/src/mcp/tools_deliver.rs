@@ -1175,13 +1175,13 @@ impl McpServer {
             if sid == ACP_DRAWER_SESSION_ID {
                 self.resolve_target_canvas(None)?
             } else if let Some(live) = self.bus.acp_state().get_live_session(sid) {
-                if let Some(session_canvas) = store.get_canvas(&live.canvas_id)? {
+                if let Some(session_canvas) = self.canvas_service.get(&live.canvas_id)? {
                     session_canvas
                 } else {
                     self.resolve_target_canvas(None)?
                 }
             } else if let Some(session_rec) = self.acp_service.get_stored_session(sid, 10)? {
-                if let Some(session_canvas) = store.get_canvas(&session_rec.canvas_id)? {
+                if let Some(session_canvas) = self.canvas_service.get(&session_rec.canvas_id)? {
                     session_canvas
                 } else {
                     self.resolve_target_canvas(None)?
@@ -1566,7 +1566,9 @@ impl McpServer {
             pkg.validate()?;
         }
 
-        let existing_layouts = store.list_layouts_for_canvas(&target_canvas.id)?;
+        let existing_layouts = self
+            .canvas_service
+            .list_layouts_for_canvas(&target_canvas.id)?;
         let existing_layout = existing_layouts
             .iter()
             .find(|item| item.widget_id == widget_id)

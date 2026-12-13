@@ -6,7 +6,7 @@ use super::super::types::{
 };
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
-use core_bus::{normalize_engine_id, BusError, CanvasDeleteOutcome, EventBus};
+use core_bus::{normalize_engine_id, CanvasDeleteOutcome, EventBus};
 use serde_json::json;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -942,24 +942,6 @@ impl AcpSessionPool {
         Ok(true)
     }
 
-    /// Delete a canvas atomically via `EventBus::delete_canvas`, terminating any live non-drawer
-    /// ACP sessions on that canvas and removing their managed attachment directories.
-    pub async fn delete_canvas(&self, canvas_id: &str) -> Result<CanvasDeleteOutcome, BusError> {
-        let outcome = self.bus.delete_canvas(canvas_id)?;
-        if outcome.deleted {
-            for session_id in &outcome.deleted_session_ids {
-                if session_id == ACP_DRAWER_SESSION_ID {
-                    continue;
-                }
-                let _ = self.destroy_session(session_id).await;
-                if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
-                    remove_managed_session_attachments(attachments_dir, session_id);
-                }
-            }
-        }
-        Ok(outcome)
-    }
-
     /// Gracefully shut down all shared background ACP engine host subprocesses (returning
     /// idle footprint to 0 MB) while keeping registered session cards and timelines intact
     /// so subsequent prompts transparently spawn a fresh shared host and restore via `session/load`.
@@ -1051,5 +1033,31 @@ impl AcpSessionPool {
         self.observer_manager.shutdown();
         let _ = self.host_pool.shutdown_all().await;
         self.bus.clear_in_app_acp_sessions();
+    }
+}
+
+#[async_trait::async_trait]
+impl hub_app::CanvasDeletionHook for AcpSessionPool {
+    async fn on_canvas_deleted(&self, canvas_id: &str, outcome: &CanvasDeleteOutcome) {
+        if !outcome.deleted {
+            return;
+        }
+        for session_id in &outcome.deleted_session_ids {
+            if session_id == ACP_DRAWER_SESSION_ID {
+                continue;
+            }
+            let _ = self.destroy_session(session_id).await;
+            if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
+                remove_managed_session_attachments(attachments_dir, session_id);
+            }
+        }
+        let drawer_on_deleted = self
+            .bus
+            .acp_state()
+            .get_live_session(ACP_DRAWER_SESSION_ID)
+            .is_some_and(|m| m.canvas_id == canvas_id);
+        if drawer_on_deleted {
+            self.sync_drawer_canvas_id_sync(widget_pkg::DEFAULT_CANVAS_ID);
+        }
     }
 }
