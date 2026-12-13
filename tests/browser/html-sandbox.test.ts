@@ -7,7 +7,7 @@ import {
   buildHtmlSandboxSrcdoc,
   HTML_SANDBOX_ATTRIBUTE,
 } from '../../src/canvas-runtime/HtmlSandboxProtocol';
-import { getThemeCssVariables, THEMES } from '../../src/theme/tokens';
+import { getThemeCssVariables, THEMES } from '@shared/theme/tokens';
 import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage } from '../helpers/headlessChrome';
 

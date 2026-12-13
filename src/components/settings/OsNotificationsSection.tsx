@@ -4,9 +4,9 @@ import {
   normalizeNotificationSettings,
 } from '../../canvas-runtime/osNotifications';
 import type { NotificationSettings, OsNotificationPermissionInfo } from '@contracts';
-import { useI18n } from '../../i18n';
-import { useDeveloperMode } from '../../theme/developerMode';
-import { InfoTip } from '../ui/InfoTip';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { InfoTip } from '@shared/ui/InfoTip';
 
 export interface OsNotificationsSectionProps {
   settings: NotificationSettings;

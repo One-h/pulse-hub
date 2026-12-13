@@ -10,8 +10,8 @@ import type {
   AcpTimelinePage,
   CanvasInfo,
 } from '@contracts';
-import { getCurrentLocale, resolveCanvasDisplayName, type ResolvedLocale } from '../../i18n';
-import { stripInjectedAcpPromptContext } from '../../theme/agentConfig';
+import { getCurrentLocale, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
+import { stripInjectedAcpPromptContext } from '@features/agent';
 import {
   formatFriendlyAcpError,
   summarizeAcpPreviewText,

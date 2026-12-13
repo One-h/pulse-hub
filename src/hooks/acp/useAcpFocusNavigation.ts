@@ -10,7 +10,7 @@ import { computeAcpCardRenderedBox } from '../../canvas-runtime/cardGeometry';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
 import { isBoxFullyInViewport } from '../../canvas-runtime/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '@contracts';
-import type { ResolvedLocale } from '../../i18n';
+import type { ResolvedLocale } from '@shared/i18n';
 import { measureViewportSafeMetrics } from '../canvas/useCanvasViewport';
 import type { FocusSelectRequest } from '../useCanvasGestures';
 

@@ -14,7 +14,7 @@ import type {
   TopicSummary,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { enUS, getDictionary, zhCN, type ResolvedLocale } from '../i18n';
+import { enUS, getDictionary, zhCN, type ResolvedLocale } from '@shared/i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
 export const DEFAULT_ACP_PROMPT_TEMPLATE = '[{{topic}}] {{payload}}';

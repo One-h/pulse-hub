@@ -29,7 +29,7 @@ import {
 } from '../canvas-runtime/Viewport';
 import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
 import type { WidgetAlertHighlight } from './WidgetCardFrame';

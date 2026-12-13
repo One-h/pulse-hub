@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isArtifactFeedbackRuleId } from '../canvas-runtime/monitorFeedback';
 import type { AcpSessionCardRecord, BusEvent } from '@contracts';
-import { getDictionary, resolveWidgetName } from '../i18n';
+import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../state/acpRuntimeStore';
 import {
   useCoordinatorEvent,
   useCoordinatorHandler,
   useIsomorphicLayoutEffect,
-} from '../state/appCoordinator';
-import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
+} from '@app/appCoordinator';
+import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
   acpRecordToCanvasLayoutItem,

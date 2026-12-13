@@ -13,7 +13,7 @@ import {
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 
 function makeSession(
   overrides: Partial<AcpSessionCardRecord> & { sessionId: string },

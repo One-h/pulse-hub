@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import {
   formatBarChartNumber,
   normalizeBarChartBlock,

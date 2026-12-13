@@ -73,15 +73,15 @@ import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import {
   useCommittedViewport,
   useOptionalViewportStore,
   useViewportAnimating,
 } from '../state/ViewportContext';
-import type { TargetWidgetContext } from '../theme/agentConfig';
-import type { DesignTokens } from '../theme/tokens';
+import type { TargetWidgetContext } from '@features/agent';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { AcpSessionCard } from './AcpSessionCard';
 import { CanvasZoneLayer } from './CanvasZoneLayer';
 import {

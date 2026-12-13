@@ -23,7 +23,7 @@ import {
 } from '../../canvas-runtime/Viewport';
 import type { CanvasViewport, DesktopSettings, RenderedBox } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import type { AppCoordinator } from '../../state/appCoordinator';
+import type { AppCoordinator } from '@app/appCoordinator';
 import { createViewportStore, type ViewportStore } from '../../state/viewportStore';
 
 export interface ViewportContainerMetricsInput {

@@ -25,8 +25,8 @@ import type {
   ResolvedLocale,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
-import type { ShowToastFn } from '../useToast';
+import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 import { measureViewportSafeMetrics } from './useCanvasViewport';
 
 interface PendingArtifactDelivery extends ParsedNewArtifactDeliveryEvent {

@@ -1,4 +1,4 @@
-import type { CommandPaletteGroupId } from '../../canvas-runtime/commandPalette';
+import type { CommandPaletteGroupId } from '../../../canvas-runtime/commandPalette';
 
 export interface CommandPaletteLocaleMessages {
   commandPalette: {

@@ -1,5 +1,5 @@
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
-import { stripInjectedAcpPromptContext } from '../../theme/agentConfig';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
+import { stripInjectedAcpPromptContext } from '@features/agent';
 import { isToolFailedStatus, isToolRunningStatus } from './metadata';
 import type {
   AcpDisplayBlock,

@@ -4,14 +4,14 @@ import {
   isAcpObserverSessionId,
   reduceAcpEvent,
 } from '../src/canvas-runtime/acpSessionTimeline';
-import { enUSAcp } from '../src/i18n/locales/en-US/acp';
-import { enUSSettings } from '../src/i18n/locales/en-US/settings';
-import { zhCNAcp } from '../src/i18n/locales/zh-CN/acp';
-import { zhCNSettings } from '../src/i18n/locales/zh-CN/settings';
+import { enUSAcp } from '@shared/i18n/locales/en-US/acp';
+import { enUSSettings } from '@shared/i18n/locales/en-US/settings';
+import { zhCNAcp } from '@shared/i18n/locales/zh-CN/acp';
+import { zhCNSettings } from '@shared/i18n/locales/zh-CN/settings';
 import {
   DEFAULT_CANVAS_OBSERVER_SETTINGS,
   normalizeCanvasObserverSettings,
-} from '../src/theme/desktopConfig';
+} from '@features/settings';
 
 const FORBIDDEN_DEFAULT_JARGON = [
   'canvasObserver',

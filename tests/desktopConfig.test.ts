@@ -20,7 +20,7 @@ import {
   normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
   sanitizeEdgeSummonConfig,
-} from '../src/theme/desktopConfig';
+} from '@features/settings';
 
 describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
   it('provides cross-platform defaults and platform-aware hotkey display formatting', () => {

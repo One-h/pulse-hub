@@ -14,7 +14,7 @@ import {
 import { stabilizeDisplayBlocks } from '../src/canvas-runtime/acpTimelineWindow';
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -299,7 +299,7 @@ describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS S
     );
     expect(drawerCss).not.toMatch(/\banimation\s*:/);
 
-    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');
     expect(mainCss).not.toContain('acp-drawer-timeline');
 
     const drawerTsx = fs.readFileSync(

@@ -11,9 +11,9 @@ import type {
   NotificationHistoryEntry,
   NotificationSettings,
 } from '@contracts';
-import { useI18n, type ResolvedLocale } from '../i18n';
-import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
-import { useDeveloperMode } from '../theme/developerMode';
+import { useI18n, type ResolvedLocale } from '@shared/i18n';
+import { useOutsideDismiss } from '@shared/hooks/useOutsideDismiss';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 
 const OUTSIDE_DISMISS_IGNORE_SELECTORS = [
   '[data-testid="hud-notifications-trigger"]',

@@ -8,8 +8,8 @@ import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';
-import { HudToast } from '../src/components/HudToast';
-import { InfoTip } from '../src/components/ui/InfoTip';
+import { HudToast } from '@shared/ui/HudToast';
+import { InfoTip } from '@shared/ui/InfoTip';
 import type { BusEvent, WidgetManifest } from '@contracts';
 import {
   getDictionary,
@@ -23,11 +23,11 @@ import {
   resolveWidgetDescription,
   resolveWidgetName,
   resolveWidgetNotificationPreset,
-} from '../src/i18n';
+} from '@shared/i18n';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults, getBuiltinWidgetCatalog } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import { EMPTY_HITL_SNAPSHOT } from '../src/components/hitlHelpers';
-import { THEMES } from '../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 

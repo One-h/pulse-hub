@@ -16,10 +16,10 @@ import type { CanvasSyncCoordinator } from '../../canvas-runtime/canvasSync';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
 import type { BusEvent, CanvasLayoutItem, DesktopSettings } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getCurrentLocale, getDictionary } from '../../i18n';
-import type { AppCoordinator } from '../../state/appCoordinator';
+import { getCurrentLocale, getDictionary } from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import type { ShowToastFn } from '../useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export const DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS = 2500;
 export const DEFAULT_WIDGET_STATE_PERSIST_MAX_WAIT_MS = 10_000;

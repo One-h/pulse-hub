@@ -14,7 +14,7 @@ import {
   shouldTriggerCommandPaletteShortcut,
 } from '../canvas-runtime/commandPalette';
 import type { CanvasInfo } from '@contracts';
-import { isHotkeyRecordingActive } from './useHotkeyRecorder';
+import { isHotkeyRecordingActive } from '../hooks/useHotkeyRecorder';
 
 export interface UseAppKeyboardShortcutsParams {
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;

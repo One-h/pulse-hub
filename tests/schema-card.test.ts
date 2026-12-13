@@ -13,7 +13,7 @@ import {
   validateImageSource,
 } from '../src/components/schemaBlocks';
 import type { WidgetPermissions } from '@contracts';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 const VALID_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';

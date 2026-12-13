@@ -30,7 +30,7 @@ import {
 import { CanvasMinimap } from '../src/components/CanvasMinimap';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 function makeWidgetBundle(overrides: {
   id: string;

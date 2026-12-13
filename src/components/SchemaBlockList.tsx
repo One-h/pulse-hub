@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '@contracts';
-import { useI18n } from '../i18n';
-import { SafeInlineText, SafeMarkdownView } from './MarkdownContent';
+import { useI18n } from '@shared/i18n';
+import { SafeInlineText, SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import {
   BarChartBlockView,
   FlowBlockView,

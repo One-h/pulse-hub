@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '@contracts';
-import { useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getSettingsTabGroups } from './settings/tabRegistry';
 import type { SettingsModalProps, SettingsTab, SettingsTabContext } from './settings/types';
 

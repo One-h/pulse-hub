@@ -9,8 +9,8 @@ import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import type { WidgetManifest } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { THEME_LIST } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEME_LIST } from '@shared/theme/tokens';
 
 function runToContextInNodeWorker(
   logicCode: string,

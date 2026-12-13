@@ -1,14 +1,14 @@
 import React, { createContext, useContext, useState } from 'react';
-import { AcpRuntimeStoreContext, createAcpRuntimeStore, type AcpRuntimeStore } from './acpRuntimeStore';
+import { AcpRuntimeStoreContext, createAcpRuntimeStore, type AcpRuntimeStore } from '../state/acpRuntimeStore';
 import { AppCoordinatorContext, createAppCoordinator, type AppCoordinator } from './appCoordinator';
-import { createPulseFeedStore, PulseFeedStoreContext, type PulseFeedStore } from './pulseFeedStore';
+import { createPulseFeedStore, PulseFeedStoreContext, type PulseFeedStore } from '../state/pulseFeedStore';
 import {
   createWidgetRuntimeStore,
   WidgetRuntimeStoreContext,
   type WidgetRuntimeStore,
-} from './widgetRuntimeStore';
-import { ViewportStoreContext } from './ViewportContext';
-import { createViewportStore, type ViewportStore } from './viewportStore';
+} from '../state/widgetRuntimeStore';
+import { ViewportStoreContext } from '../state/ViewportContext';
+import { createViewportStore, type ViewportStore } from '../state/viewportStore';
 
 export interface AppRuntimeStores {
   widgetRuntimeStore: WidgetRuntimeStore;

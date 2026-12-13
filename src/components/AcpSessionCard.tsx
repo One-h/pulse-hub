@@ -41,7 +41,7 @@ import {
   type PinnedSafeInsets,
   type ViewportDimensions,
 } from '../canvas-runtime/pinnedLayout';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpInlineTitle } from './AcpInlineTitle';

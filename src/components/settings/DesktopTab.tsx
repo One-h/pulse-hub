@@ -4,7 +4,7 @@ import {
   useHotkeyRecorder,
   type ActiveHotkeyRecordingTarget,
 } from '../../hooks/useHotkeyRecorder';
-import { resolveCanvasDisplayName, useI18n } from '../../i18n';
+import { resolveCanvasDisplayName, useI18n } from '@shared/i18n';
 import '../../styles/hotkey-recorder.css';
 import {
   EDGE_DIRECTIONS,
@@ -13,10 +13,10 @@ import {
   formatHotkeyDisplay,
   getEdgeDirectionMeta,
   getHotkeyPresets,
-} from '../../theme/desktopConfig';
-import { useDeveloperMode } from '../../theme/developerMode';
-import { formatErrorFeedback } from '../../theme/errorFeedback';
-import { InfoTip } from '../ui/InfoTip';
+} from '@features/settings';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatErrorFeedback } from '@shared/lib/errorFeedback';
+import { InfoTip } from '@shared/ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const DesktopTab: React.FC<SettingsTabContext> = ({

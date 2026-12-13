@@ -20,7 +20,7 @@ import type {
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
 import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks/useAcpSessions';
-import { useAppWorkspace } from '../state/AppWorkspaceContext';
+import { useAppWorkspace } from '@app/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';
 import { EdgeDrawerResizeHandle } from './EdgeDrawerResizeHandle';

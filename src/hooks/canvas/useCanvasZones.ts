@@ -27,9 +27,9 @@ import type {
   DesktopSettings,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getDictionary } from '../../i18n';
-import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
-import type { ShowToastFn } from '../useToast';
+import { getDictionary } from '@shared/i18n';
+import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export const PREVIEW_ZONES_BY_CANVAS_KEY = 'pulse-hub:preview:zones-by-canvas';
 

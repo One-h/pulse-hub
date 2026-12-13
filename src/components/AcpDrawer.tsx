@@ -6,7 +6,7 @@ import type {
   AcpSessionCardRecord,
   DefaultAcpPermissionMode,
 } from '@contracts';
-import type { RuntimeInfo } from '../state/appCoordinator';
+import type { RuntimeInfo } from '@app/appCoordinator';
 import {
   ACP_DRAWER_SESSION_ID,
   ACP_ENGINE_IDS,
@@ -25,7 +25,7 @@ import type {
   SendAcpPromptOptions,
   UpdateAcpSessionConfigPatch,
 } from '../hooks/useAcpSessions';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import {
   buildTargetedAgentPrompt,
@@ -33,9 +33,9 @@ import {
   type AgentPreference,
   type DetectedAcpAgent,
   type TargetWidgetContext,
-} from '../theme/agentConfig';
-import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
-import { useDeveloperMode } from '../theme/developerMode';
+} from '@features/agent';
+import { defaultToAcpPermissionMode } from '@features/settings';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
@@ -43,7 +43,7 @@ import type {
   ResolvedTimelineArtifact,
   ResolveTimelineArtifactFn,
 } from '../canvas-runtime/acpTimelineArtifactLink';
-import { InfoTip } from './ui/InfoTip';
+import { InfoTip } from '@shared/ui/InfoTip';
 import '../styles/acp-session-card.css';
 import '../styles/acp-drawer-timeline.css';
 

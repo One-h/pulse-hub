@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import type { DefaultAcpPermissionMode } from '@contracts';
 import { isTauriRuntime } from '@platform/runtime';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
-} from '../../theme/desktopConfig';
-import { useDeveloperMode } from '../../theme/developerMode';
+} from '@features/settings';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import '../../styles/agent-default-cwd.css';
-import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { CanvasObserverSection } from './CanvasObserverSection';
 import { clearDefaultCwd, pickAndApplyDefaultCwd } from './defaultCwdPicker';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';

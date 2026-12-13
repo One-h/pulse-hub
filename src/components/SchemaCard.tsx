@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WidgetPermissions } from '@contracts';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import { MarkdownBlockView, SchemaBlockList } from './SchemaBlockList';
 import {
   normalizeTone,

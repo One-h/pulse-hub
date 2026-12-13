@@ -13,8 +13,8 @@ const MEMO_AND_BATCH_HARNESS_HTML = `<!doctype html>
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
       import { useAcpEventStream } from '/src/hooks/acp/useAcpEventStream.ts';
       import { hasAcpRecordPatchChanges } from '/src/hooks/useAcpSessions.ts';
-      import { I18nProvider } from '/src/i18n/index.ts';
-      import { THEMES } from '/src/theme/tokens.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
+      import { THEMES } from '/src/shared/theme/tokens.ts';
 
       const tokens = THEMES.obsidian;
 

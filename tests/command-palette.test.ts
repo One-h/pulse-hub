@@ -17,7 +17,7 @@ import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { deriveNextNewCanvasName } from '../src/hooks/useCommandPalette';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [
   'ACP',

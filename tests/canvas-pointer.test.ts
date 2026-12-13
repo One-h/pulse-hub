@@ -15,7 +15,7 @@ import {
 } from '../src/canvas-runtime/PointerInteraction';
 import { mapClientPointToCardLocal } from '../src/canvas-runtime/Viewport';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { THEMES } from '../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 
 interface WorkerPointerStep {
   kind: 'move' | 'down' | 'up' | 'click' | 'leave';

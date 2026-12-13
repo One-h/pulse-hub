@@ -3,7 +3,7 @@ import {
   copyTextToClipboard,
   splitCompactCwdDisplay,
 } from '../canvas-runtime/acpSessionTimeline';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 
 export interface AcpCwdBadgeProps {
   cwd: string;

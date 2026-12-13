@@ -4,8 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsModal, type SettingsTab } from '../src/components/SettingsModal';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 
 const ALL_TABS: SettingsTab[] = [
   'appearance',

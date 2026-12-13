@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CanvasInfo } from '@contracts';
-import { resolveCanvasDisplayName, useI18n } from '../i18n';
-import { isMacPlatform } from '../theme/desktopConfig';
+import { resolveCanvasDisplayName, useI18n } from '@shared/i18n';
+import { isMacPlatform } from '@features/settings';
 
 interface CanvasSwitcherProps {
   canvases: CanvasInfo[];

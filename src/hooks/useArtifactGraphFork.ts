@@ -8,10 +8,10 @@ import {
 } from '../canvas-runtime/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { getDictionary } from '../i18n';
+import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
-import type { ShowToastFn } from './useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseArtifactGraphForkParams {
   activeCanvasId: string;

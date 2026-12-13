@@ -18,11 +18,11 @@ import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   useI18n,
-} from '../i18n';
+} from '@shared/i18n';
 import { useViewportZoomPercent } from '../state/ViewportContext';
-import type { DetectedAcpAgent } from '../theme/agentConfig';
-import { useDeveloperMode } from '../theme/developerMode';
-import { getRendererCategoryLabel } from '../theme/uiCopy';
+import type { DetectedAcpAgent } from '@features/agent';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
 import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';

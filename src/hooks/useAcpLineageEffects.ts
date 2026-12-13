@@ -11,7 +11,7 @@ import {
 import { LINEAGE_SPAWN_REVEAL_MS } from '../canvas-runtime/acpLineageGeometry';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import type { ResolvedLocale } from '../i18n';
+import type { ResolvedLocale } from '@shared/i18n';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;

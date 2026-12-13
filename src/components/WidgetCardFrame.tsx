@@ -59,10 +59,10 @@ import {
   resolveWidgetConfigSchema,
   resolveWidgetName,
   useI18n,
-} from '../i18n';
-import type { TargetWidgetContext } from '../theme/agentConfig';
-import { useDeveloperMode } from '../theme/developerMode';
-import type { DesignTokens } from '../theme/tokens';
+} from '@shared/i18n';
+import type { TargetWidgetContext } from '@features/agent';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';

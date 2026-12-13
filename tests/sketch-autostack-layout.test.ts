@@ -13,7 +13,7 @@ import {
   type NormalizedSketchShape,
   type SketchBlock,
 } from '../src/components/schemaBlocks';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 function shapesOverlap(a: NormalizedSketchShape, b: NormalizedSketchShape): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

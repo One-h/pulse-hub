@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { WidgetPermissions } from '@contracts';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import {
   normalizeMediaCompareBlock,
   type MediaCompareBlock,

@@ -16,8 +16,8 @@ import {
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import type { CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { buildAutoDeliverArtifactsGuidance } from '../src/theme/agentConfig';
+import { I18nProvider } from '@shared/i18n';
+import { buildAutoDeliverArtifactsGuidance } from '@features/agent';
 
 function makeArtifactBundle(opts: {
   id: string;

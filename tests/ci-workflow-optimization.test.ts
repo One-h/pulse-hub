@@ -254,6 +254,7 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
   it('provisions Rust toolchain in web-check and routes contract crate changes to web drift checks (Issue #366)', () => {
     const webCheckJob = asObject(ciJobs['web-check'], 'ci.jobs.web-check');
     const webSteps = getSteps(webCheckJob, 'ci.jobs.web-check');
+    expect(webSteps.some((step) => step.run?.includes('pnpm legacy:check'))).toBe(true);
     expect(webSteps.some((step) => step.uses?.startsWith('dtolnay/rust-toolchain'))).toBe(true);
     const driftStep = webSteps.find((step) => step.run?.includes('pnpm schema:check'));
     expect(driftStep?.run).toContain('git diff --exit-code -- schemas src/contracts');

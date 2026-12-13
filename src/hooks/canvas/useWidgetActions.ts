@@ -19,10 +19,10 @@ import {
   getDictionary,
   resolveWidgetActionLabel,
   resolveWidgetName,
-} from '../../i18n';
-import type { AppCoordinator } from '../../state/appCoordinator';
+} from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import type { ShowToastFn } from '../useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 import type { PersistWidgetStateFn } from './useWidgetStore';
 import {
   buildConfigReevalEvent,

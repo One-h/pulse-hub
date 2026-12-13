@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionConfirmModal } from '../src/components/ActionConfirmModal';
 import { AcpDrawer } from '../src/components/AcpDrawer';
@@ -8,20 +8,20 @@ import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { CanvasCard } from '../src/components/CanvasCard';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
-import { HudToast } from '../src/components/HudToast';
+import { HudToast } from '@shared/ui/HudToast';
 import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { WidgetGallery } from '../src/components/WidgetGallery';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 import {
   DEVELOPER_MODE_STORAGE_KEY,
   DeveloperModeContext,
   loadDeveloperMode,
   saveDeveloperMode,
-} from '../src/theme/developerMode';
-import { formatErrorFeedback, normalizeErrorToastInput } from '../src/theme/errorFeedback';
-import { THEMES } from '../src/theme/tokens';
+} from '@shared/lib/developerMode';
+import { formatErrorFeedback, normalizeErrorToastInput } from '@shared/lib/errorFeedback';
+import { THEMES } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
 
 const BANNED_DEFAULT_JARGON = [

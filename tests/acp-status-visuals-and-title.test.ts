@@ -11,7 +11,7 @@ import {
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
 import type { AcpSessionCardRecord } from '@contracts';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 
 function makeSession(
@@ -206,7 +206,7 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
   });
 
   it('enforces modular CSS, 0 FPS hidden/reduced-motion gating, and bilingual i18n parity', () => {
-    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');
     expect(mainCss).not.toContain('acp-status-bar');
     expect(mainCss).not.toContain('acp-title-input');
 

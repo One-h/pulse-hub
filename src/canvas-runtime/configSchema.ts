@@ -1,4 +1,4 @@
-import { getDictionary, type ResolvedLocale } from '../i18n';
+import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export type ConfigFieldKind =
   | 'number'

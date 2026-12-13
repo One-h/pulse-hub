@@ -9,17 +9,17 @@ import {
   buildPreviewSessionCardRecord,
   hydratePreviewSessionDefaults,
 } from '@platform/preview/acpPreviewRuntime';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 import {
   buildAcpSessionCardPrompt,
   buildDefaultAcpContextPrompt,
   stripInjectedAcpPromptContext,
-} from '../src/theme/agentConfig';
+} from '@features/agent';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
-} from '../src/theme/desktopConfig';
+} from '@features/settings';
 
 describe('Issue #212: Auto-Deliver Canvas Artifacts Toggle (Tier 1)', () => {
   it('defaults DesktopSettings.autoDeliverCanvasArtifacts to false and migrates legacy preview JSON', () => {

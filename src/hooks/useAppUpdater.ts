@@ -20,9 +20,9 @@ import type {
   DesktopSettings,
   ResolvedLocale,
 } from '@contracts';
-import { getDictionary } from '../i18n';
+import { getDictionary } from '@shared/i18n';
 import { useAcpStatusVersion, type AcpRuntimeStore } from '../state/acpRuntimeStore';
-import type { ShowToastFn } from './useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 declare const __APP_VERSION__: string | undefined;
 

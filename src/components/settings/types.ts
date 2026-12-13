@@ -17,12 +17,12 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import type { RuntimeInfo } from '../../state/appCoordinator';
+import type { RuntimeInfo } from '@app/appCoordinator';
 import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
-import { getDictionary } from '../../i18n';
-import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
-import type { EdgeHotkeysStatus } from '../../theme/desktopConfig';
-import type { DesignTokens, ThemeId } from '../../theme/tokens';
+import { getDictionary } from '@shared/i18n';
+import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
+import type { EdgeHotkeysStatus } from '@features/settings';
+import type { DesignTokens, ThemeId } from '@shared/theme/tokens';
 import type { NotificationTopicFilter } from './NotificationsTab';
 
 export type SettingsTab =

@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useState } from 'react';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import {
   normalizeFlowBlock,
   type FlowBlock,

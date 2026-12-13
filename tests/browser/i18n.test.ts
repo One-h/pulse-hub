@@ -7,7 +7,7 @@ import {
   resolvePackageHtml,
 } from '../../src/canvas-runtime/HtmlSandboxProtocol';
 import type { WidgetManifest } from '@contracts';
-import { THEMES } from '../../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 

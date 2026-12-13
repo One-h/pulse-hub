@@ -157,7 +157,7 @@ describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', ()
   });
 
   it('keeps CSS containment modular in canvas-offscreen-perf.css and cleans redundant card blur', () => {
-    const rootCss = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const rootCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');
     expect(rootCss).not.toContain('content-visibility');
     expect(rootCss).not.toContain('canvas-offscreen-perf');
 

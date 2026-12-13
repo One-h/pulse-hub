@@ -14,9 +14,9 @@ import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprova
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { ArtifactLiveProposal, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { DeveloperModeContext } from '../src/theme/developerMode';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { DeveloperModeContext } from '@shared/lib/developerMode';
+import { THEMES } from '@shared/theme/tokens';
 
 const BANNED_DEFAULT_JARGON = [
   'local_command',

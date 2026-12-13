@@ -8,7 +8,7 @@ import {
   normalizeSketchBlock,
 } from '../src/components/schemaBlocks';
 import { estimateGraphNodeSize } from '../src/canvas-runtime/artifactGraph';
-import { I18nProvider, type ResolvedLocale } from '../src/i18n';
+import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderLocalizedCard(
   state: Record<string, unknown>,

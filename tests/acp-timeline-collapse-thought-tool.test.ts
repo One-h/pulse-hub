@@ -15,7 +15,7 @@ import {
 } from '../src/canvas-runtime/acpTimelineWindow';
 import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-permission (Issue #336)', () => {
   it('preserves multi-wave assistant replies when scheduled/background ticks trigger new thought/tool without a new user prompt', () => {

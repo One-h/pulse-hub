@@ -26,7 +26,7 @@ import type {
   DesktopSettings,
 } from '@contracts';
 import { buildSampleEventsForWidget } from './previewRuntime';
-import { getCurrentLocale } from '../../i18n';
+import { getCurrentLocale } from '@shared/i18n';
 import { isTauriRuntime } from '../runtime';
 
 export function formatActionResponseSummary(response: unknown): string {

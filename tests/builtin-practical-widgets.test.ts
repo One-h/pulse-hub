@@ -8,7 +8,7 @@ import { BottomDock } from '../src/components/BottomDock';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
 import { WidgetGallery } from '../src/components/WidgetGallery';
 import type { BusEvent } from '@contracts';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import {
   BUILTIN_WIDGET_CATALOG,
   BUILTIN_WIDGET_CATEGORIES,

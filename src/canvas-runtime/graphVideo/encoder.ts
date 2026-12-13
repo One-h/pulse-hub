@@ -1,4 +1,4 @@
-import { getCurrentLocale } from '../../i18n';
+import { getCurrentLocale } from '@shared/i18n';
 import type { GraphViewportTransform } from '../artifactGraph';
 import { computeSmartCameraTarget } from './motion';
 import { MinimalMp4Muxer } from './mp4Muxer';

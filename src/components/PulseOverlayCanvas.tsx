@@ -50,7 +50,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
-import type { DesignTokens } from '../theme/tokens';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { useAcpRuntimeStore } from '../state/acpRuntimeStore';
 import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
 import { useOptionalViewportStore } from '../state/ViewportContext';

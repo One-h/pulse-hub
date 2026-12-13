@@ -7,7 +7,7 @@ import {
   buildDefaultAcpContextPrompt,
   buildTargetedAgentPrompt,
   stripInjectedAcpPromptContext,
-} from '../src/theme/agentConfig';
+} from '@features/agent';
 
 const REQUIRED_ROUTING_TOKENS = [
   'sourceSessionId: "acp-245"',

@@ -12,7 +12,7 @@ import type {
   GraphOpRecord,
   GraphProjection,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import {
   computeGestureZoomFactor,
   computeWheelZoomFactor,

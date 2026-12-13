@@ -5,7 +5,7 @@ import {
   getDictionary,
   type LocaleDictionary,
   type ResolvedLocale,
-} from '../../i18n';
+} from '@shared/i18n';
 import { WidgetGallery } from '../WidgetGallery';
 import { AgentTab } from './AgentTab';
 import { AppearanceTab } from './AppearanceTab';

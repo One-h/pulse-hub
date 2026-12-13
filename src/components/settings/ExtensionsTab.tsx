@@ -8,11 +8,11 @@ import {
 } from '@platform/api/widgets';
 import type { WidgetPackage } from '@contracts';
 import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
-import { resolveWidgetName, useI18n } from '../../i18n';
-import { useDeveloperMode } from '../../theme/developerMode';
-import { formatErrorFeedback } from '../../theme/errorFeedback';
-import { formatWidgetPermissionNotice } from '../../theme/uiCopy';
-import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatErrorFeedback } from '@shared/lib/errorFeedback';
+import { formatWidgetPermissionNotice } from '@shared/i18n/uiCopy';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { SharedResolversSection } from './SharedResolversSection';
 import type { SettingsTabContext } from './types';
 

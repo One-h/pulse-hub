@@ -1,5 +1,5 @@
 import type { ActionSpec, WidgetPackage } from '@contracts';
-import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
+import { getThemeCssVariables, type DesignTokens } from '@shared/theme/tokens';
 import { actionRequiresConfirm } from './aiActionRuntime';
 
 /**

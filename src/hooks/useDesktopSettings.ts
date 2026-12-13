@@ -10,7 +10,7 @@ import {
   normalizeLocalePreference,
   resolveLocale,
   setCurrentLocale,
-} from '../i18n';
+} from '@shared/i18n';
 import {
   applyFramelessGlassToDom,
   DEFAULT_DESKTOP_SETTINGS,
@@ -19,16 +19,16 @@ import {
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
   type EdgeHotkeysStatus,
-} from '../theme/desktopConfig';
+} from '@features/settings';
 import {
   applyThemeTokensToDom,
   loadSavedThemeId,
   saveThemeId,
   THEMES,
   type ThemeId,
-} from '../theme/tokens';
-import type { AppCoordinator } from '../state/appCoordinator';
-import type { ShowToastFn } from './useToast';
+} from '@shared/theme/tokens';
+import type { AppCoordinator } from '@app/appCoordinator';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseDesktopSettingsParams {
   initialCanvases: CanvasInfo[];

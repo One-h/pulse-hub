@@ -6,7 +6,7 @@ import type {
   RenderedBox,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import type { DesignTokens } from '../theme/tokens';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { isActiveVisibleAcpSession, type LineageEdgeKind } from './acpLineage';
 import {
   buildLineageLayoutPlan,

@@ -21,9 +21,9 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="/src/styles.css" />
-    <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/app/styles.css" />
+    <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
+    <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
     <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
     <style>
@@ -48,13 +48,13 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
       } from '/src/canvas-runtime/acpSessionTimeline.ts';
       import { AcpFocusModal } from '/src/components/AcpFocusModal.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
       import {
         AcpRuntimeStoreContext,
         createAcpRuntimeStore,
         useAcpSessionRuntime,
       } from '/src/state/acpRuntimeStore.ts';
-      import { THEMES } from '/src/theme/tokens.ts';
+      import { THEMES } from '/src/shared/theme/tokens.ts';
 
       // 160 total entries:
       // - initial window: seq 111..160 (50 items -> 20 folded locally behind card batch button)
@@ -228,8 +228,8 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
+    <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
     <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
   </head>
@@ -243,7 +243,7 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
         prependEarlierTimelinePage,
       } from '/src/canvas-runtime/acpSessionTimeline.ts';
       import { AcpFocusModal } from '/src/components/AcpFocusModal.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       const ALL_ENTRIES = Array.from({ length: 160 }, (_, idx) => {
         const seq = idx + 1;

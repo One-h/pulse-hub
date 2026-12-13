@@ -8,14 +8,14 @@ import {
 } from '../canvas-runtime/hudAcpStatus';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import type { LocateAcpSessionOptions } from '../hooks/acp/useAcpFocusNavigation';
-import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { useOutsideDismiss } from '@shared/hooks/useOutsideDismiss';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import {
   useAcpRuntimeStore,
   useAcpStatusVersion,
   type AcpRuntimeStore,
 } from '../state/acpRuntimeStore';
-import { useOptionalAppWorkspace } from '../state/AppWorkspaceContext';
+import { useOptionalAppWorkspace } from '@app/AppWorkspaceContext';
 import '../styles/hud-acp-status.css';
 
 const EMPTY_SESSIONS: readonly AcpSessionCardRecord[] = [];

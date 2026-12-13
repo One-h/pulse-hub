@@ -12,7 +12,7 @@ import {
   type WorkspaceContentSearchController,
 } from '../canvas-runtime/workspaceContentSearch';
 import type { WorkspaceSearchMatchRange } from '@contracts';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/command-palette.css';
 
 export interface CommandPaletteModalProps {

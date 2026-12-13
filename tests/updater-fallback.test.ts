@@ -13,7 +13,7 @@ import {
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import type { AppUpdateState } from '@contracts';
 import { createInitialUpdateState } from '../src/hooks/useAppUpdater';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

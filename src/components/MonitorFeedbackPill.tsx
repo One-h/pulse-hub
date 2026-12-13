@@ -4,7 +4,7 @@ import {
   type MonitorFeedbackPillState,
 } from '../canvas-runtime/monitorFeedback';
 import type { AcpSessionCardRecord } from '@contracts';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/monitor-feedback.css';
 
 export interface MonitorFeedbackPillProps {

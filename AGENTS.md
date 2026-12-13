@@ -118,8 +118,7 @@
 - **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层)）**：
   - **前端目标分层（`features/` 规范）**：`src/` 按 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）与 `features/<domain>/` 组织；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件。
   - **过渡期规则**：
-    - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`）**冻结**，禁止新增文件，只允许迁出与为迁移所需的最小修改；新代码写到目标位置（`src/features/<domain>/`、`src/platform/`、`src/shared/`、`src/contracts/`，其中 `src/contracts/` 仅允许由 `pnpm contracts:gen` 自动生成）。
-    - **若目标骨架尚未建好（`#372` 合入前）**：允许将新增代码暂时写在对应遗留位置（保持单文件按域拆分、禁止向 `src/styles.css` / `src/App.tsx` / `HybridCanvas.tsx` 堆叠非编排代码），但**必须在 PR 描述中说明**。
+    - 骨架已建好（`#372` 已落地），**新代码必须写入 `src/features/<domain>/`、`src/shared/`、`src/platform/` 或 `src/contracts/`**（其中 `src/contracts/` 仅允许由 `pnpm contracts:gen` 自动生成）；遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`widgets/`，以及已迁空的 `theme/`、`demo/`、`i18n/`）由 `pnpm legacy:check` 与 CI **冻结**，禁止新增任何文件，只允许迁出与为迁移所需的最小修改（同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码）。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
   - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（过渡期 `pub use hub_contracts::*;` 兼容 shim 由 `#370` 删除）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
   - **SQLite 表结构变更铁律**：以后所有 SQLite 表结构变更只能以在 `crates/hub-store/src/migrations.rs` 中新增 `PRAGMA user_version` 版本化迁移的形式提交，禁止再写按列探测式迁移（`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 迁移函数中）。

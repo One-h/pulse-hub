@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { normalizeErrorToastInput } from '../theme/errorFeedback';
-import type { ToastTone } from './useAgentSession';
+import { normalizeErrorToastInput } from '../lib/errorFeedback';
+
+export type ToastTone = 'info' | 'success' | 'error';
 
 export const DEFAULT_TOAST_DURATION_MS = 3600;
 export const DEFAULT_ACTION_TOAST_DURATION_MS = 6400;

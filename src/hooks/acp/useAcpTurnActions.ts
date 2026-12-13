@@ -28,7 +28,7 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
-import { getDictionary } from '../../i18n';
+import { getDictionary } from '@shared/i18n';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import type {
   AcpDispatchBackendPromptFn,

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { AcpSessionCardRecord, ConditionOperator, TopicSummary } from '@contracts';
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
-import { useI18n } from '../../../i18n';
+import { useI18n } from '@shared/i18n';
 import { RuleActionsEditor } from './RuleActionsEditor';
 import { RuleConditionsEditor } from './RuleConditionsEditor';
 import type { RuleEditorDraft } from './ruleDraft';

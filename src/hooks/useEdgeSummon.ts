@@ -2,13 +2,13 @@ import { useCallback } from 'react';
 import { resizeEdgeDrawer, summonEdge } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
-import { getDictionary, resolveCanvasDisplayName } from '../i18n';
+import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   getEdgeDirectionMeta,
   type DesktopStateDto,
-} from '../theme/desktopConfig';
-import type { ShowToastFn } from './useToast';
+} from '@features/settings';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseEdgeSummonParams {
   activeEdge: EdgeDirection | null;

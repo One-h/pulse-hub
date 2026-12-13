@@ -12,7 +12,7 @@ import type {
   AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasInfo,
 } from '@contracts';
-import type { ResolvedLocale } from '../../i18n';
+import type { ResolvedLocale } from '@shared/i18n';
 import { ACP_DRAWER_SESSION_ID } from '../cardGeometry';
 
 export { ACP_DRAWER_SESSION_ID };

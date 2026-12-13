@@ -64,9 +64,10 @@ fn guidance_defines_positive_canvas_vs_brief_role_division_within_budget() {
 
     // Verify frontend agentConfig.ts mirror contains matching role division copy
     let frontend_agent_cfg = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/theme/agentConfig.ts"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/features/agent/model/agentConfig.ts"),
     )
-    .expect("read src/theme/agentConfig.ts");
+    .expect("read src/features/agent/model/agentConfig.ts");
     assert!(frontend_agent_cfg.contains("职责分工"));
     assert!(frontend_agent_cfg.contains("极简导读"));
     assert!(frontend_agent_cfg.contains("Canvas holds full reports"));
