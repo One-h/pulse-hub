@@ -1,4 +1,4 @@
-import type { DesktopSettings } from '../../generated/protocol';
+import type { DesktopSettings } from '@contracts';
 import { isTauriRuntime } from '../../hooks/useDesktopSettings';
 import { getDictionary } from '../../i18n';
 

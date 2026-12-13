@@ -20,7 +20,7 @@ import {
 } from '../src/canvas-runtime/canvasShortcuts';
 import { buildCommandPaletteItems } from '../src/canvas-runtime/commandPalette';
 import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
-import type { AcpSessionCardRecord } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 
 function createMemoryStorage(): StorageLike & { raw: Map<string, string> } {

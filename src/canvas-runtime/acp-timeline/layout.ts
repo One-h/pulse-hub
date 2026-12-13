@@ -1,9 +1,5 @@
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  RenderedBox,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem, RenderedBox } from '@contracts';
+import type { WidgetBundleDto } from '../canvasSync';
 import { isLayoutVisibleOnCanvas } from '../canvasSync';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -234,7 +230,7 @@ export function computeNextAcpCardLayout(
     const box = computeRenderedBox(b.layout, b.package);
     occupied.push({
       ...box,
-      zIndex: b.layout.zIndex,
+      zIndex: b.layout.zIndex ?? 0,
     });
   }
 
@@ -261,7 +257,7 @@ export function computeNextAcpCardLayout(
     }
     occupied.push({
       ...cardBox,
-      zIndex: card.zIndex,
+      zIndex: card.zIndex ?? 0,
     });
   }
 

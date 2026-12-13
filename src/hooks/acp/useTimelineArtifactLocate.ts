@@ -7,12 +7,8 @@ import {
   type TimelineArtifactRef,
 } from '../../canvas-runtime/acpTimelineArtifactLink';
 import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
-import type {
-  CanvasInfo,
-  CanvasLayoutItem,
-  ResolvedLocale,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary } from '../../i18n';
 import type { ArtifactLocateTarget } from '../canvas/useOffscreenArtifactLocate';
 import { isTauriRuntime } from '../useDesktopSettings';

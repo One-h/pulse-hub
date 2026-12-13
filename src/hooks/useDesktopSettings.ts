@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
 import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
 import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
-import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
+import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
 import {
   getDictionary,
   normalizeLocalePreference,
@@ -70,9 +70,9 @@ export function useDesktopSettings({
   const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
   const canvasSyncRef = useRef<CanvasSyncCoordinator | null>(null);
   if (!canvasSyncRef.current) {
-    canvasSyncRef.current = new CanvasSyncCoordinator(desktopSettings.activeCanvasId);
+    canvasSyncRef.current = new CanvasSyncCoordinator(desktopSettings.activeCanvasId ?? 'default');
   }
-  const activeCanvasId = desktopSettings.activeCanvasId;
+  const activeCanvasId = desktopSettings.activeCanvasId ?? 'default';
   const activeCanvasIdRef = useRef<string>(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
   const localePreference = normalizeLocalePreference(desktopSettings.locale);
@@ -100,8 +100,9 @@ export function useDesktopSettings({
     (next: DesktopSettings, prevCanvasId: string) => {
       desktopSettingsRef.current = next;
       setDesktopSettings(next);
-      if (next.activeCanvasId !== prevCanvasId) {
-        coordinator.emit('activeCanvasChanged', { nextCanvasId: next.activeCanvasId });
+      const nextCanvasId = next.activeCanvasId ?? 'default';
+      if (nextCanvasId !== prevCanvasId) {
+        coordinator.emit('activeCanvasChanged', { nextCanvasId });
       }
     },
     [coordinator],
@@ -111,8 +112,8 @@ export function useDesktopSettings({
     (nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings)) => {
       const prev = desktopSettingsRef.current;
       const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
-      canvasSyncRef.current?.syncActiveCanvasId(next.activeCanvasId);
-      commitDesktopSettingsState(next, prev.activeCanvasId);
+      canvasSyncRef.current?.syncActiveCanvasId(next.activeCanvasId ?? 'default');
+      commitDesktopSettingsState(next, prev.activeCanvasId ?? 'default');
       return next;
     },
     [commitDesktopSettingsState],
@@ -128,7 +129,7 @@ export function useDesktopSettings({
   }, [resolvedLocale]);
 
   useEffect(() => {
-    applyFramelessGlassToDom(desktopSettings.framelessGlass);
+    applyFramelessGlassToDom(desktopSettings.framelessGlass ?? false);
     if (!isTauriRuntime()) {
       savePreviewDesktopSettings(desktopSettings);
     }
@@ -142,7 +143,7 @@ export function useDesktopSettings({
   }, [coordinator, windowHidden]);
 
   useEffect(() => {
-    globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);
+    globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes ?? 4);
   }, [desktopSettings.maxActiveHtmlSandboxes]);
 
   const markWindowVisibleFromFrontend = useCallback(() => {
@@ -188,7 +189,7 @@ export function useDesktopSettings({
       const dto = await invoke<DesktopStateDto>('get_desktop_state');
       if (!sync || sync.isLatestSettingsSeq(reqSeq)) {
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(dto.settings) : dto.settings;
-        commitDesktopSettingsState(resolved, desktopSettingsRef.current.activeCanvasId);
+        commitDesktopSettingsState(resolved, desktopSettingsRef.current.activeCanvasId ?? 'default');
       }
       setHotkeyRegistered(dto.hotkeyRegistered);
       setHotkeyError(dto.hotkeyError ?? null);
@@ -278,7 +279,7 @@ export function useDesktopSettings({
       try {
         const saved = await invoke<DesktopSettings>('update_desktop_settings', { settings: next });
         const sync = canvasSyncRef.current;
-        const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+        const prevCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;
         sync?.nextSettingsSeq();
         commitDesktopSettingsState(resolved, prevCanvasId);

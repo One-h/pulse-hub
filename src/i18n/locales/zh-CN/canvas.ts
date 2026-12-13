@@ -1,4 +1,4 @@
-import type { EdgeDirection } from '../../../generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import type { CanvasLocaleMessages } from '../../types/canvas';
 
 export const zhCNCanvas: CanvasLocaleMessages = {

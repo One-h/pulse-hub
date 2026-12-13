@@ -11,7 +11,7 @@ import {
   runGenerateLatestCli,
 } from '../scripts/generate-updater-latest.mjs';
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
-import type { AppUpdateState } from '../src/generated/protocol';
+import type { AppUpdateState } from '@contracts';
 import { createInitialUpdateState } from '../src/hooks/useAppUpdater';
 import { I18nProvider, getDictionary } from '../src/i18n';
 

@@ -16,7 +16,7 @@ import type {
   HitlAskSubmission,
   HitlClearResult,
   HitlInboxSnapshot,
-} from '../generated/protocol';
+} from '@contracts';
 import { getDictionary } from '../i18n';
 import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
 import { isTauriRuntime } from './useDesktopSettings';

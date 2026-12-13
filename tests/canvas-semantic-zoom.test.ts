@@ -20,7 +20,8 @@ import {
 } from '../src/canvas-runtime/Viewport';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 
@@ -284,7 +285,7 @@ describe('L1: Viewport MIN_SCALE (10%) & Semantic Zoom LOD', () => {
     });
     const graphModel = extractArtifactSemanticModel({
       bundle: graphBundle,
-      widgetState: graphBundle.state?.state,
+      widgetState: toPlainRecord(graphBundle.state?.state),
       locale: 'en-US',
     });
     expect(graphModel.tone).toBe('artifact');
@@ -308,7 +309,7 @@ describe('L1: Viewport MIN_SCALE (10%) & Semantic Zoom LOD', () => {
     });
     const prModel = extractArtifactSemanticModel({
       bundle: prBundle,
-      widgetState: prBundle.state?.state,
+      widgetState: toPlainRecord(prBundle.state?.state),
       locale: 'zh-CN',
     });
     expect(prModel.tone).toBe('accent');
@@ -336,7 +337,7 @@ describe('L1: Viewport MIN_SCALE (10%) & Semantic Zoom LOD', () => {
     });
     const cpuModel = extractWidgetSemanticModel({
       bundle: cpuBundle,
-      widgetState: cpuBundle.state?.state,
+      widgetState: toPlainRecord(cpuBundle.state?.state),
       locale: 'en-US',
     });
     expect(cpuModel.tone).toBe('success');

@@ -12,7 +12,7 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../src/canvas-runtime/cardGeometry';
-import type { WidgetBundleDto } from '../src/generated/protocol';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
 
 function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundleDto {
@@ -151,7 +151,7 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
         entry.id,
         entry.package.manifest.defaultSize,
         'default',
-        entry.package.manifest.actions.length > 0,
+        (entry.package.manifest.actions?.length ?? 0) > 0,
       );
       const candidateBox = computeRenderedBox(layout, entry.package);
       for (const existing of installed) {

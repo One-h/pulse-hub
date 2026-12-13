@@ -11,7 +11,7 @@ import type {
   HitlResponseKind,
   HitlResponseSpec,
   HitlSelectOption,
-} from '../generated/protocol';
+} from '@contracts';
 import { getDictionary, type ResolvedLocale } from '../i18n';
 
 export const HITL_BULK_BUSY_ID = '__hitl_bulk__';
@@ -85,16 +85,20 @@ export function formatPresentStatusMeta(
   }
 }
 
-export function hasRichBodyContent(body: Record<string, unknown> | undefined): boolean {
-  if (!body || typeof body !== 'object') return false;
-  const blocks = Array.isArray(body.blocks) ? body.blocks : [];
-  const metrics = Array.isArray(body.metrics) ? body.metrics : [];
-  const items = Array.isArray(body.items) ? body.items : [];
+export function hasRichBodyContent(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const rec = body as Record<string, unknown>;
+  const blocks = Array.isArray(rec.blocks) ? rec.blocks : [];
+  const metrics = Array.isArray(rec.metrics) ? rec.metrics : [];
+  const items = Array.isArray(rec.items) ? rec.items : [];
   return blocks.length > 0 || metrics.length > 0 || items.length > 0;
 }
 
 export function buildSchemaStateForAskCard(card: HitlAskCard): Record<string, unknown> {
-  const body = card.body && typeof card.body === 'object' ? card.body : {};
+  const body =
+    card.body && typeof card.body === 'object' && !Array.isArray(card.body)
+      ? (card.body as Record<string, unknown>)
+      : {};
   return {
     ...body,
     title: typeof body.title === 'string' ? body.title : card.title,
@@ -102,7 +106,10 @@ export function buildSchemaStateForAskCard(card: HitlAskCard): Record<string, un
 }
 
 export function buildSchemaStateForPresentCard(card: HitlPresentCard): Record<string, unknown> {
-  const body = card.body && typeof card.body === 'object' ? card.body : {};
+  const body =
+    card.body && typeof card.body === 'object' && !Array.isArray(card.body)
+      ? (card.body as Record<string, unknown>)
+      : {};
   return {
     ...body,
     title: typeof body.title === 'string' ? body.title : card.title,
@@ -252,19 +259,19 @@ export function detectNewAttentionCard(
   next: HitlInboxSnapshot,
 ): boolean {
   const prevAttentionIds = new Set<string>();
-  for (const ask of prev.pendingAsks) {
+  for (const ask of prev.pendingAsks ?? []) {
     if (ask.urgency === 'attention') prevAttentionIds.add(`ask:${ask.requestId}`);
   }
-  for (const card of prev.ephemeralCards) {
+  for (const card of prev.ephemeralCards ?? []) {
     if (isAttentionPresentCard(card)) prevAttentionIds.add(`present:${card.cardId}`);
   }
 
-  for (const ask of next.pendingAsks) {
+  for (const ask of next.pendingAsks ?? []) {
     if (ask.urgency === 'attention' && !prevAttentionIds.has(`ask:${ask.requestId}`)) {
       return true;
     }
   }
-  for (const card of next.ephemeralCards) {
+  for (const card of next.ephemeralCards ?? []) {
     if (isAttentionPresentCard(card) && !prevAttentionIds.has(`present:${card.cardId}`)) {
       return true;
     }
@@ -276,13 +283,14 @@ export function applyPreviewAskSubmission(
   snapshot: HitlInboxSnapshot,
   submission: HitlAskSubmission,
 ): HitlInboxSnapshot {
-  const pendingAsks = snapshot.pendingAsks.filter((a) => a.requestId !== submission.requestId);
+  const ephemeralCards = snapshot.ephemeralCards ?? [];
+  const pendingAsks = (snapshot.pendingAsks ?? []).filter((a) => a.requestId !== submission.requestId);
   const pendingAskCount = pendingAsks.length;
-  const totalCount = pendingAskCount + snapshot.ephemeralCards.length;
-  const hasAttention = computeHitlHasAttention(pendingAsks, snapshot.ephemeralCards);
+  const totalCount = pendingAskCount + ephemeralCards.length;
+  const hasAttention = computeHitlHasAttention(pendingAsks, ephemeralCards);
   return {
     pendingAsks,
-    ephemeralCards: snapshot.ephemeralCards,
+    ephemeralCards,
     pendingAskCount,
     totalCount,
     hasAttention,
@@ -293,14 +301,15 @@ export function applyPreviewDismissPresent(
   snapshot: HitlInboxSnapshot,
   cardId: string,
 ): HitlInboxSnapshot {
-  const ephemeralCards = snapshot.ephemeralCards.filter(
+  const pendingAsks = snapshot.pendingAsks ?? [];
+  const ephemeralCards = (snapshot.ephemeralCards ?? []).filter(
     (c) => !(c.cardId === cardId && isPresentCardDismissible(c)),
   );
-  const pendingAskCount = snapshot.pendingAsks.length;
+  const pendingAskCount = pendingAsks.length;
   const totalCount = pendingAskCount + ephemeralCards.length;
-  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, ephemeralCards);
+  const hasAttention = computeHitlHasAttention(pendingAsks, ephemeralCards);
   return {
-    pendingAsks: snapshot.pendingAsks,
+    pendingAsks,
     ephemeralCards,
     pendingAskCount,
     totalCount,
@@ -309,15 +318,17 @@ export function applyPreviewDismissPresent(
 }
 
 export function applyPreviewClearCompletedPresents(snapshot: HitlInboxSnapshot): HitlClearResult {
-  const ephemeralCards = snapshot.ephemeralCards.filter((c) => c.status === 'running');
-  const clearedCount = snapshot.ephemeralCards.length - ephemeralCards.length;
-  const pendingAskCount = snapshot.pendingAsks.length;
+  const prevCards = snapshot.ephemeralCards ?? [];
+  const pendingAsks = snapshot.pendingAsks ?? [];
+  const ephemeralCards = prevCards.filter((c) => c.status === 'running');
+  const clearedCount = prevCards.length - ephemeralCards.length;
+  const pendingAskCount = pendingAsks.length;
   const totalCount = pendingAskCount + ephemeralCards.length;
-  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, ephemeralCards);
+  const hasAttention = computeHitlHasAttention(pendingAsks, ephemeralCards);
   return {
     clearedCount,
     snapshot: {
-      pendingAsks: snapshot.pendingAsks,
+      pendingAsks,
       ephemeralCards,
       pendingAskCount,
       totalCount,
@@ -327,13 +338,15 @@ export function applyPreviewClearCompletedPresents(snapshot: HitlInboxSnapshot):
 }
 
 export function applyPreviewClearAllPresents(snapshot: HitlInboxSnapshot): HitlClearResult {
-  const clearedCount = snapshot.ephemeralCards.length;
-  const pendingAskCount = snapshot.pendingAsks.length;
-  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, []);
+  const prevCards = snapshot.ephemeralCards ?? [];
+  const pendingAsks = snapshot.pendingAsks ?? [];
+  const clearedCount = prevCards.length;
+  const pendingAskCount = pendingAsks.length;
+  const hasAttention = computeHitlHasAttention(pendingAsks, []);
   return {
     clearedCount,
     snapshot: {
-      pendingAsks: snapshot.pendingAsks,
+      pendingAsks,
       ephemeralCards: [],
       pendingAskCount,
       totalCount: pendingAskCount,

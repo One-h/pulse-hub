@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { panViewport, toCssTransform, zoomViewportAt } from '../src/canvas-runtime/Viewport';
 import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas, isCanvasPanTarget } from '../src/components/HybridCanvas';
-import type { WidgetBundleDto } from '../src/generated/protocol';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 

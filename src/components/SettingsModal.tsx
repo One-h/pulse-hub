@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '../generated/protocol';
+import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '@contracts';
 import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getSettingsTabGroups } from './settings/tabRegistry';
@@ -68,7 +68,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
           edgeSummon: {
             ...prev.edgeSummon,
             [dir]: {
-              ...prev.edgeSummon[dir],
+              ...prev.edgeSummon?.[dir],
               ...patch,
             },
           },

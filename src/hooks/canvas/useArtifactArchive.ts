@@ -21,8 +21,8 @@ import type {
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DesktopSettings,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { computeNextWidgetLayout } from '../../widgets/builtinCatalog';

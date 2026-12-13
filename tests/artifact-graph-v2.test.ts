@@ -17,7 +17,7 @@ import type {
   GraphNode,
   GraphOpRecord,
   GraphProjection,
-} from '../src/generated/protocol';
+} from '@contracts';
 import { enUS } from '../src/i18n/en-US';
 import { zhCN } from '../src/i18n/zh-CN';
 

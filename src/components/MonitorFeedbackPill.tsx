@@ -3,7 +3,7 @@ import {
   formatFeedbackLastTime,
   type MonitorFeedbackPillState,
 } from '../canvas-runtime/monitorFeedback';
-import type { AcpSessionCardRecord } from '../generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import { useI18n } from '../i18n';
 import '../styles/monitor-feedback.css';
 

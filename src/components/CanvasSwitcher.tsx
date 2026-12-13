@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { CanvasInfo } from '../generated/protocol';
+import type { CanvasInfo } from '@contracts';
 import { resolveCanvasDisplayName, useI18n } from '../i18n';
 import { isMacPlatform } from '../theme/desktopConfig';
 

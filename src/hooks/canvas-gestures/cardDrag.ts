@@ -20,7 +20,8 @@ import {
   snapToGrid,
   type ResizeCorner,
 } from '../../canvas-runtime/Viewport';
-import type { CanvasLayoutItem, WidgetBundleDto } from '../../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { DragPointerGesture, PointerGesture, ResizePointerGesture } from './types';
 
 export function isInteractiveElement(target: EventTarget | null): boolean {
@@ -96,7 +97,7 @@ export function buildCardDragGesture(params: {
             origY: clampedOrigin.y,
             w: anchorLayout.w,
             h: anchorLayout.h,
-            zIndex: anchorLayout.zIndex,
+            zIndex: anchorLayout.zIndex ?? 0,
             pinned: true,
           },
         ],
@@ -127,7 +128,7 @@ export function buildCardDragGesture(params: {
         origY: b.layout.y,
         w: b.layout.w,
         h: b.layout.h,
-        zIndex: b.layout.zIndex,
+        zIndex: b.layout.zIndex ?? 0,
         pinned: false,
       })),
     ...extraCardLayouts
@@ -138,7 +139,7 @@ export function buildCardDragGesture(params: {
         origY: layout.y,
         w: layout.w,
         h: layout.h,
-        zIndex: layout.zIndex,
+        zIndex: layout.zIndex ?? 0,
         pinned: false,
       })),
   ];
@@ -222,7 +223,7 @@ export function buildCardResizeGesture(params: {
     origH: layout.h,
     x: startOrigin.x,
     y: startOrigin.y,
-    zIndex: layout.zIndex,
+    zIndex: layout.zIndex ?? 0,
     pinned,
     extraW,
     extraH,

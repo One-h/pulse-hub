@@ -29,7 +29,8 @@ import {
   type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
 import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
-import type { GraphNodeStatus, WidgetPermissions } from '../generated/protocol';
+import type { GraphNodeStatus, WidgetPermissions } from '@contracts';
+import type { SchemaBlock } from './schemaBlocks';
 import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
@@ -314,10 +315,9 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   );
 
   const visibleNodeCountEstimate = useMemo(() => {
+    const nodes = projection?.nodes ?? [];
     if (!projection) return 0;
-    return hideRejected
-      ? projection.nodes.filter((n) => n.status !== 'rejected').length
-      : projection.nodes.length;
+    return hideRejected ? nodes.filter((n) => n.status !== 'rejected').length : nodes.length;
   }, [projection, hideRejected]);
 
   const readableEligible = useMemo(() => {
@@ -640,7 +640,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
   const selectedNode = useMemo(() => {
     if (!selectedNodeId || !projection) return null;
-    return projection.nodes.find((n) => n.id === selectedNodeId) ?? null;
+    return (projection.nodes ?? []).find((n) => n.id === selectedNodeId) ?? null;
   }, [selectedNodeId, projection]);
 
   const causalFocusNodeId = hoveredNodeId ?? selectedNodeId;
@@ -1365,7 +1365,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                       data-testid={`graph-node-blocks-${node.id}`}
                     >
                       <SchemaBlockList
-                        blocks={nodeBlocks}
+                        blocks={nodeBlocks as SchemaBlock[]}
                         permissions={permissions}
                         compact
                         isolateInteractions
@@ -1570,7 +1570,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   <div className="artifact-graph-detail-label">{g.nodeDetailsLabel}</div>
                   <div className="artifact-graph-detail-blocks">
                     <SchemaBlockList
-                      blocks={selectedNode.blocks}
+                      blocks={selectedNode.blocks as SchemaBlock[]}
                       permissions={permissions}
                       compact={false}
                     />
@@ -1617,11 +1617,11 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 </div>
               )}
 
-              {selectedNode.history.length > 0 && (
+              {(selectedNode.history ?? []).length > 0 && (
                 <div className="artifact-graph-detail-section">
                   <div className="artifact-graph-detail-label">{g.nodeHistoryLabel}</div>
                   <ul className="artifact-graph-history-list">
-                    {selectedNode.history.map((entry, idx) => (
+                    {(selectedNode.history ?? []).map((entry, idx) => (
                       <li key={`${entry.seq}-${idx}`} className="artifact-graph-history-item">
                         <div className="artifact-graph-history-meta">
                           <span>{g.nodeHistoryStep(entry.seq)}</span>

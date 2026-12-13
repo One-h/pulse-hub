@@ -11,7 +11,7 @@ import type {
   GraphNodeStatus,
   GraphOpRecord,
   GraphProjection,
-} from '../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import {
   computeGestureZoomFactor,
@@ -226,7 +226,8 @@ function hasNodeStatusChangedAtStep(
   let statusAtStep: GraphNodeStatus | null = null;
   let statusBeforeStep: GraphNodeStatus | null = null;
 
-  for (const entry of node.history) {
+  const history = node.history ?? [];
+  for (const entry of history) {
     if (entry.status == null) continue;
     if (entry.seq < stepSeq) {
       statusBeforeStep = entry.status;
@@ -239,7 +240,7 @@ function hasNodeStatusChangedAtStep(
     return statusAtStep !== statusBeforeStep;
   }
 
-  if (node.history.length === 0 && lastStep && lastStep.seq === stepSeq) {
+  if (history.length === 0 && lastStep && lastStep.seq === stepSeq) {
     if (
       (lastStep.op.op === 'update_node' || lastStep.op.op === 'add_node') &&
       lastStep.op.id === node.id &&
@@ -281,20 +282,26 @@ export function computeGraphStepMotionMeta(
       previousProjection.stepSeq < stepSeq,
   );
 
-  if (isForwardDelta && previousProjection) {
-    const prevGroupIds = new Set(previousProjection.groups.map((g) => g.id));
-    const prevNodeStatusById = new Map<string, GraphNodeStatus>(
-      previousProjection.nodes.map((n) => [n.id, n.status]),
-    );
-    const prevEdgeIds = new Set(previousProjection.edges.map((e) => e.id));
+  const projGroups = projection.groups ?? [];
+  const projNodes = projection.nodes ?? [];
+  const projEdges = projection.edges ?? [];
+  const projMilestones = projection.milestones ?? [];
+  const projChangedEdgeIds = projection.changedEdgeIds ?? [];
 
-    const addedGroupIds = projection.groups
+  if (isForwardDelta && previousProjection) {
+    const prevGroupIds = new Set((previousProjection.groups ?? []).map((g) => g.id));
+    const prevNodeStatusById = new Map<string, GraphNodeStatus>(
+      (previousProjection.nodes ?? []).map((n) => [n.id, n.status]),
+    );
+    const prevEdgeIds = new Set((previousProjection.edges ?? []).map((e) => e.id));
+
+    const addedGroupIds = projGroups
       .filter((g) => !prevGroupIds.has(g.id))
       .map((g) => g.id);
 
     const addedNodeIds: string[] = [];
     const statusChangedNodeIds: string[] = [];
-    for (const node of projection.nodes) {
+    for (const node of projNodes) {
       const prevStatus = prevNodeStatusById.get(node.id);
       if (prevStatus === undefined) {
         addedNodeIds.push(node.id);
@@ -303,17 +310,17 @@ export function computeGraphStepMotionMeta(
       }
     }
 
-    const addedEdgeKeys = projection.edges
+    const addedEdgeKeys = projEdges
       .filter((e) => !prevEdgeIds.has(e.id))
       .map((e) => e.id);
 
-    const edgeIdSet = new Set(projection.edges.map((e) => e.id));
+    const edgeIdSet = new Set(projEdges.map((e) => e.id));
     const changedEdgeKeys = dedupeStrings([
       ...addedEdgeKeys,
-      ...projection.changedEdgeIds.filter((id) => edgeIdSet.has(id)),
+      ...projChangedEdgeIds.filter((id) => edgeIdSet.has(id)),
     ]);
 
-    const reachedMilestones = projection.milestones.filter(
+    const reachedMilestones = projMilestones.filter(
       (m) => m.seq > previousProjection.stepSeq && m.seq <= stepSeq,
     );
     const activeMilestone =
@@ -333,25 +340,25 @@ export function computeGraphStepMotionMeta(
     };
   }
 
-  const addedGroupIds = projection.groups
+  const addedGroupIds = projGroups
     .filter((g) => g.createdSeq === stepSeq)
     .map((g) => g.id);
-  const addedNodeIds = projection.nodes
+  const addedNodeIds = projNodes
     .filter((n) => n.createdSeq === stepSeq)
     .map((n) => n.id);
-  const statusChangedNodeIds = projection.nodes
+  const statusChangedNodeIds = projNodes
     .filter((n) => hasNodeStatusChangedAtStep(n, stepSeq, projection.lastStep))
     .map((n) => n.id);
-  const addedEdgeKeys = projection.edges
+  const addedEdgeKeys = projEdges
     .filter((e) => e.createdSeq === stepSeq)
     .map((e) => e.id);
-  const edgeIdSet = new Set(projection.edges.map((e) => e.id));
+  const edgeIdSet = new Set(projEdges.map((e) => e.id));
   const changedEdgeKeys = dedupeStrings([
     ...addedEdgeKeys,
-    ...projection.changedEdgeIds.filter((id) => edgeIdSet.has(id)),
+    ...projChangedEdgeIds.filter((id) => edgeIdSet.has(id)),
   ]);
 
-  const stepMilestones = projection.milestones.filter((m) => m.seq === stepSeq);
+  const stepMilestones = projMilestones.filter((m) => m.seq === stepSeq);
   const activeMilestone =
     stepMilestones.length > 0 ? stepMilestones[stepMilestones.length - 1] : null;
   const isMilestoneStep =
@@ -452,7 +459,7 @@ export function projectGraphAtStep(
   branchId: string,
   upToSeq?: number | null,
 ): GraphProjection {
-  const allOps = resolveBranchOps(snapshot.branches, snapshot.opsByBranch, branchId);
+  const allOps = resolveBranchOps(snapshot.branches ?? [], snapshot.opsByBranch ?? {}, branchId);
   const totalSteps = allOps.length > 0 ? allOps[allOps.length - 1].seq : 0;
   const cutoff =
     typeof upToSeq === 'number' ? Math.max(0, Math.min(totalSteps, Math.floor(upToSeq))) : totalSteps;
@@ -529,7 +536,7 @@ export function projectGraphAtStep(
           if (Array.isArray(op.tags) && op.tags.length > 0) existing.tags = [...op.tags];
           if (opBlocks.length > 0) existing.blocks = opBlocks;
           existing.updatedSeq = record.seq;
-          existing.history.push(histEntry);
+          (existing.history ??= []).push(histEntry);
         } else {
           nodeOrder.push(op.id);
           nodeMap.set(op.id, {
@@ -579,7 +586,7 @@ export function projectGraphAtStep(
           if (op.url != null) existing.url = op.url;
           if (hasBlocksUpdate) existing.blocks = updatedBlocks ?? [];
           existing.updatedSeq = record.seq;
-          existing.history.push(histEntry);
+          (existing.history ??= []).push(histEntry);
         } else {
           nodeOrder.push(op.id);
           nodeMap.set(op.id, {
@@ -1087,7 +1094,7 @@ export function resolveGraphLayoutDirection(
   if (options.preference === 'LR' || options.preference === 'TB') {
     return options.preference;
   }
-  if (!projection || projection.nodes.length === 0) {
+  if (!projection || (projection.nodes ?? []).length === 0) {
     return 'LR';
   }
   const cw = options.containerWidth ?? 0;
@@ -1519,10 +1526,14 @@ export function computeGraphLayout(
   const tbGroupGap = compact ? 46 : 58;
   const tbRichRowMaxW = compact ? 860 : 1040;
 
-  const rejectedTotalCount = projection.nodes.filter((n) => n.status === 'rejected').length;
+  const projNodes = projection.nodes ?? [];
+  const projEdges = projection.edges ?? [];
+  const projGroups = projection.groups ?? [];
+
+  const rejectedTotalCount = projNodes.filter((n) => n.status === 'rejected').length;
   const visibleNodes = hideRejected
-    ? projection.nodes.filter((n) => n.status !== 'rejected')
-    : projection.nodes;
+    ? projNodes.filter((n) => n.status !== 'rejected')
+    : projNodes;
   const rejectedHiddenCount = hideRejected ? rejectedTotalCount : 0;
 
   const nodeSizeById = new Map<string, GraphNodeSize>();
@@ -1533,7 +1544,7 @@ export function computeGraphLayout(
     nodeSizeById.get(node.id) ?? { w: defaultNodeW, h: baseNodeH };
 
   const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
-  const visibleEdges = projection.edges.filter(
+  const visibleEdges = projEdges.filter(
     (e) => visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to),
   );
 
@@ -1545,18 +1556,18 @@ export function computeGraphLayout(
   const addedEdgeSet = new Set(motion.addedEdgeKeys);
 
   const changedNodeSet = new Set([
-    ...projection.changedNodeIds,
+    ...(projection.changedNodeIds ?? []),
     ...motion.addedNodeIds,
     ...motion.statusChangedNodeIds,
   ]);
-  const changedEdgeSet = new Set([...projection.changedEdgeIds, ...motion.changedEdgeKeys]);
-  const changedGroupSet = new Set([...projection.changedGroupIds, ...motion.addedGroupIds]);
+  const changedEdgeSet = new Set([...(projection.changedEdgeIds ?? []), ...motion.changedEdgeKeys]);
+  const changedGroupSet = new Set([...(projection.changedGroupIds ?? []), ...motion.addedGroupIds]);
 
   const nodeLayouts: GraphNodeLayout[] = [];
   const groupZones: GraphGroupZoneLayout[] = [];
   const nodeBoxById = new Map<string, GraphNodeLayout>();
 
-  const hasExplicitGroups = projection.groups.length > 0;
+  const hasExplicitGroups = projGroups.length > 0;
   const topoRank = computeTopologicalColumns(visibleNodes, visibleEdges);
 
   if (!hasExplicitGroups) {
@@ -1751,9 +1762,9 @@ export function computeGraphLayout(
   }
 
   // Group-zone layout: collect nodes by declared semantic group
-  const declaredGroupIds = new Set(projection.groups.map((g) => g.id));
+  const declaredGroupIds = new Set(projGroups.map((g) => g.id));
   const nodesByGroup = new Map<string, GraphNode[]>();
-  for (const g of projection.groups) {
+  for (const g of projGroups) {
     nodesByGroup.set(g.id, []);
   }
   const ungrouped: GraphNode[] = [];
@@ -1771,7 +1782,7 @@ export function computeGraphLayout(
     tone: string;
     nodes: GraphNode[];
     isFallback: boolean;
-  }> = projection.groups.map((g) => ({
+  }> = projGroups.map((g) => ({
     id: g.id,
     title: g.title,
     tone: g.tone ?? 'default',
@@ -2287,9 +2298,11 @@ export function formatGraphCopyMarkdown(
     `- ${g.branchSelectLabel}: \`${proj.branchId}\` (${g.stepCounter(proj.stepSeq, proj.totalSteps)})`,
   ];
 
-  if (proj.nodes.length > 0) {
+  const projNodes = proj.nodes ?? [];
+  const projMilestones = proj.milestones ?? [];
+  if (projNodes.length > 0) {
     lines.push('');
-    for (const node of proj.nodes) {
+    for (const node of projNodes) {
       const statusText = g.statusLabels[node.status];
       const summary = node.summary ? ` — ${node.summary}` : '';
       lines.push(`- [${statusText}] **${node.title}**${summary}`);
@@ -2302,9 +2315,9 @@ export function formatGraphCopyMarkdown(
     }
   }
 
-  if (proj.milestones.length > 0) {
+  if (projMilestones.length > 0) {
     lines.push('');
-    for (const ms of proj.milestones) {
+    for (const ms of projMilestones) {
       lines.push(`- ${g.milestoneBadge} (${g.stepPrefix(ms.seq)}): ${ms.title}`);
     }
   }
@@ -2328,9 +2341,11 @@ export function buildPreviewTruncatedForkContext(
     `[Living Graph Fork Snapshot — artifactId: ${projection.artifactId} | branchId: ${newBranch.branchId} | forked from ${fromBranch} @ Step ${fromSeq}]`,
     `Branch title: ${newBranch.title}`,
   ];
+  const nodes = projection.nodes ?? [];
+  const edges = projection.edges ?? [];
 
   if (focusNodeId) {
-    const focus = projection.nodes.find((n) => n.id === focusNodeId);
+    const focus = nodes.find((n) => n.id === focusNodeId);
     if (focus) {
       lines.push(`Focus node: ${focus.title} (${focus.id}) [status: ${focus.status}]`);
     }
@@ -2338,19 +2353,23 @@ export function buildPreviewTruncatedForkContext(
 
   const activeNodes: string[] = [];
   const rejectedNodes: string[] = [];
-  for (const node of projection.nodes) {
+  for (const node of nodes) {
     let desc = `- [${node.status}] ${node.title} (\`${node.id}\`)`;
     if (node.summary) desc += `: ${node.summary}`;
     if (node.evidence) desc += ` | evidence: ${node.evidence}`;
     if (node.fileRef) desc += ` | ref: ${node.fileRef}`;
     if (Array.isArray(node.blocks) && node.blocks.length > 0) {
       const types = node.blocks
-        .map((b) => (b && typeof b === 'object' && typeof b.type === 'string' ? b.type : 'block'))
+        .map((b) =>
+          b && typeof b === 'object' && 'type' in b && typeof (b as Record<string, unknown>).type === 'string'
+            ? String((b as Record<string, unknown>).type)
+            : 'block',
+        )
         .join(', ');
       desc += ` | blocks: ${node.blocks.length} (${types})`;
     }
     if (node.status === 'rejected') {
-      const reason = [...node.history].reverse().find((h) => h.reason)?.reason;
+      const reason = [...(node.history ?? [])].reverse().find((h) => h.reason)?.reason;
       if (reason) desc += ` | rejected reason: ${reason}`;
       rejectedNodes.push(desc);
     } else {
@@ -2365,9 +2384,9 @@ export function buildPreviewTruncatedForkContext(
     lines.push(`Already ruled-out / rejected paths up to Step ${fromSeq}:`, ...rejectedNodes);
   }
 
-  if (projection.edges.length > 0) {
+  if (edges.length > 0) {
     lines.push('Known relations:');
-    for (const edge of projection.edges) {
+    for (const edge of edges) {
       const lbl = edge.label ? ` (${edge.label})` : '';
       lines.push(`- ${edge.from} --[${edge.kind}]--> ${edge.to}${lbl}`);
     }
@@ -2400,7 +2419,7 @@ export function createPreviewForkBranchInSnapshot(
   branch: GraphBranchMeta;
   truncatedContext: string;
 } {
-  const existingIds = new Set(snapshot.branches.map((b) => b.branchId));
+  const existingIds = new Set((snapshot.branches ?? []).map((b) => b.branchId));
   let idx = 1;
   while (existingIds.has(`fork-${idx}`)) {
     idx += 1;
@@ -2447,8 +2466,8 @@ export function createPreviewForkBranchInSnapshot(
         summary: params.direction?.trim() || null,
         status: 'active',
         groupId:
-          truncatedProjection.nodes.find((n) => n.id === params.focusNodeId)?.groupId ??
-          truncatedProjection.groups[truncatedProjection.groups.length - 1]?.id ??
+          (truncatedProjection.nodes ?? []).find((n) => n.id === params.focusNodeId)?.groupId ??
+          (truncatedProjection.groups ?? [])[(truncatedProjection.groups ?? []).length - 1]?.id ??
           null,
         sessionId: params.sourceSessionId ?? null,
         tags: [branchId],
@@ -2456,10 +2475,11 @@ export function createPreviewForkBranchInSnapshot(
     },
   ];
 
+  const projNodes = truncatedProjection.nodes ?? [];
   const anchorNodeId =
-    params.focusNodeId && truncatedProjection.nodes.some((n) => n.id === params.focusNodeId)
+    params.focusNodeId && projNodes.some((n) => n.id === params.focusNodeId)
       ? params.focusNodeId
-      : truncatedProjection.nodes[truncatedProjection.nodes.length - 1]?.id ?? null;
+      : projNodes[projNodes.length - 1]?.id ?? null;
 
   if (anchorNodeId) {
     initialForkOps.push({
@@ -2480,7 +2500,7 @@ export function createPreviewForkBranchInSnapshot(
     });
   }
 
-  const nextBranches = [...snapshot.branches, branch];
+  const nextBranches = [...(snapshot.branches ?? []), branch];
   const nextOpsByBranch: Record<string, GraphOpRecord[]> = {
     ...snapshot.opsByBranch,
     [branchId]: initialForkOps,

@@ -1,4 +1,4 @@
-import type { RenderedBox } from '../generated/protocol';
+import type { RenderedBox } from '@contracts';
 
 export interface ViewportState {
   offsetX: number;

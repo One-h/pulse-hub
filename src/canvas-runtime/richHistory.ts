@@ -1,8 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type {
-  RichArtifactHistoryMeta,
-  RichArtifactStepSnapshot,
-} from '../generated/protocol';
+import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import {
   getPreviewRichHistoryMeta,

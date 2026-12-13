@@ -3,7 +3,7 @@ import type {
   BusEvent,
   SandboxVerifyRequest,
   WidgetVerifyResult,
-} from '../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale } from '../i18n';
 import type { DesignTokens } from '../theme/tokens';
 import { FRAME_BUDGET_60_MS } from './FrameBudgetController';

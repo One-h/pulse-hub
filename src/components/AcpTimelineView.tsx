@@ -1,9 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  AcpPermissionDecision,
-  AcpPromptAttachment,
-  AcpPromptCapabilities,
-} from '../generated/protocol';
+import type { AcpPermissionDecision, AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import {
   ACP_COMPOSER_MAX_HEIGHT_PX,
   computeComposerTargetHeightPx,

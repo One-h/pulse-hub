@@ -8,7 +8,7 @@ import type {
   RenderedLayoutEntry,
   WidgetManifest,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 
 export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
@@ -101,10 +101,10 @@ export function computeRenderedLayoutEntry(
 ): RenderedLayoutEntry {
   const chrome = computeCardChrome(widget);
   return {
-    canvasId: layout.canvasId,
+    canvasId: layout.canvasId ?? 'default',
     widgetId: layout.widgetId,
-    visible: layout.visible,
-    zIndex: layout.zIndex,
+    visible: layout.visible ?? true,
+    zIndex: layout.zIndex ?? 0,
     pinned: Boolean(layout.pinned),
     renderedBox: {
       x: layout.x,

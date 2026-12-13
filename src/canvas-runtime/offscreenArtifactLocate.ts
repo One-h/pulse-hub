@@ -3,9 +3,9 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   RenderedBox,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import {
   getCurrentLocale,
   getDictionary,

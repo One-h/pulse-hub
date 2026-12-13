@@ -17,9 +17,9 @@ import type {
   AcpSessionCardRecord,
   CanvasInfo,
   CanvasLayoutItem,
-  WidgetBundleDto,
   WorkspaceSearchHit,
-} from '../src/generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [

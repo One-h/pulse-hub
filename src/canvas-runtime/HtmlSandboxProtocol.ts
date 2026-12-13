@@ -1,4 +1,4 @@
-import type { ActionSpec, WidgetPackage } from '../generated/protocol';
+import type { ActionSpec, WidgetPackage } from '@contracts';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
 import { actionRequiresConfirm } from './aiActionRuntime';
 

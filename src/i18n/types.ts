@@ -1,4 +1,4 @@
-import type { LocalePreference, ResolvedLocale } from '../generated/protocol';
+import type { LocalePreference, ResolvedLocale } from '@contracts';
 import type { AcpLocaleMessages } from './types/acp';
 import type { CanvasLocaleMessages } from './types/canvas';
 import type { CommandPaletteLocaleMessages } from './types/commandPalette';

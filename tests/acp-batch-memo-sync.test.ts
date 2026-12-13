@@ -13,11 +13,8 @@ import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { SchemaCard } from '../src/components/SchemaCard';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   ACP_STREAM_BATCH_WINDOW_MS,
   AcpStreamRuntimeBatcher,

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AcpSessionRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   clampFocusModalSize,
   computeResizedFocusModalSize,

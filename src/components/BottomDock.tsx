@@ -10,9 +10,9 @@ import type {
   CanvasInfo,
   DefaultAcpPermissionMode,
   EdgeDirection,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import {
   resolveCanvasDisplayName,
@@ -668,8 +668,8 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
                         const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
                         const { manifest } = entry.package;
                         const requiresApproval =
-                          manifest.permissions.network.length > 0 ||
-                          (manifest.permissions.commands?.length ?? 0) > 0;
+                          (manifest.permissions?.network?.length ?? 0) > 0 ||
+                          (manifest.permissions?.commands?.length ?? 0) > 0;
                         const isBusy = galleryBusyId === entry.id || galleryBusyId === '__all__';
 
                         return (

@@ -1,4 +1,4 @@
-import type { AcpSessionStatus, RenderedBox } from '../generated/protocol';
+import type { AcpSessionStatus, RenderedBox } from '@contracts';
 import type { LineageEdgeKind } from './acpLineage';
 import { clamp01 } from './pulseBeam';
 

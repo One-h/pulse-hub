@@ -5,7 +5,7 @@ import {
   resolveArtifactExportExtension,
   type ArtifactSourceUiState,
 } from '../canvas-runtime/artifactSourceFiles';
-import type { WidgetArtifactMeta } from '../generated/protocol';
+import type { WidgetArtifactMeta } from '@contracts';
 import { useI18n } from '../i18n';
 import '../styles/artifact-source-file.css';
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
+  type ActionExecutionOutcome,
   applyAiResultToWidgetState,
   buildAiResultTopicPayload,
   executePreviewAiPromptStream,
@@ -9,16 +10,50 @@ import {
   validateAiActionSpec,
 } from '../canvas-runtime/aiActionRuntime';
 import { resolveWidgetConfig } from '../canvas-runtime/configSchema';
+import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { runLogicInSandbox } from '../canvas-runtime/WorkerHost';
 import type {
-  ActionExecutionOutcome,
   ActionSpec,
   BusEvent,
   DesktopSettings,
-  StartWidgetAiActionResp,
-  WidgetAiStreamEvent,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+
+export type CardAiStreamEventKind =
+  | 'started'
+  | 'thoughtChunk'
+  | 'textChunk'
+  | 'toolCall'
+  | 'permissionApproved'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface WidgetAiStreamEvent {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+  kind: CardAiStreamEventKind;
+  text?: string;
+  title?: string;
+  status?: string;
+  structured?: unknown;
+  stopReason?: string;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
+  backfilledState?: Record<string, unknown> | null;
+  publishedEvent?: BusEvent | null;
+  message?: string;
+}
+
+export interface StartWidgetAiActionResp {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+}
 import {
   resolveActiveAgentSpec,
   type AgentPreference,
@@ -152,7 +187,7 @@ export function useCardAiActions({
           configsRef.current[widgetId] ?? bundle.config?.config ?? null,
         );
         const ev: BusEvent = eventOverride ?? {
-          topic: bundle.package.manifest.topics[0] ?? 'hub.ai_action',
+          topic: (bundle.package.manifest.topics ?? [])[0] ?? 'hub.ai_action',
           payload: baseState,
           ts: Date.now(),
           source: 'ui:ai_action',
@@ -188,7 +223,7 @@ export function useCardAiActions({
           return prev;
         }
         const matchedBundle = bundlesRef.current.find((b) => b.package.manifest.id === payload.widgetId);
-        const matchedAction = matchedBundle?.package.manifest.actions.find((a) => a.id === payload.actionId);
+        const matchedAction = (matchedBundle?.package.manifest.actions ?? []).find((a) => a.id === payload.actionId);
         const displayLabel =
           matchedBundle && matchedAction
             ? resolveWidgetActionLabel(matchedBundle.package.manifest, matchedAction)
@@ -308,7 +343,7 @@ export function useCardAiActions({
 
       const d = getDictionary();
       const eventBundle = bundlesRef.current.find((b) => b.package.manifest.id === payload.widgetId);
-      const eventAction = eventBundle?.package.manifest.actions.find((a) => a.id === payload.actionId);
+      const eventAction = (eventBundle?.package.manifest.actions ?? []).find((a) => a.id === payload.actionId);
       const toastLabel =
         eventBundle && eventAction
           ? resolveWidgetActionLabel(eventBundle.package.manifest, eventAction)
@@ -317,8 +352,7 @@ export function useCardAiActions({
         const currentState =
           payload.backfilledState ??
           widgetRuntimeStore.getState(payload.widgetId) ??
-          eventBundle?.state?.state ??
-          {};
+          toPlainRecord(eventBundle?.state?.state);
         if (eventBundle) {
           void refreshWidgetLogicAfterBackfill(
             eventBundle,
@@ -434,8 +468,8 @@ export function useCardAiActions({
         await cancelAiAction(widgetId);
       }
 
-      const currentState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
-      const currentConfig = configsRef.current[widgetId] ?? bundle.config?.config ?? {};
+      const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
+      const currentConfig = configsRef.current[widgetId] ?? toPlainRecord(bundle.config?.config);
 
       if (isTauriRuntime()) {
         const activeSpec = resolveActiveAgentSpec(agentsRef.current, agentPrefRef.current);
@@ -624,7 +658,7 @@ export function useCardAiActions({
           : (widgetRuntimeStore.getState(widgetId) ?? latestState);
         if (
           backfill.writtenToState &&
-          (!publishedEvent || !bundle.package.manifest.topics.includes(publishedEvent.topic))
+          !(publishedEvent && (bundle.package.manifest.topics ?? []).includes(publishedEvent.topic))
         ) {
           await refreshWidgetLogicAfterBackfill(bundle, updatedBase, publishedEvent, false);
         } else if (backfill.writtenToState) {
@@ -726,10 +760,10 @@ export function useCardAiActions({
       const run = runsRef.current[widgetId];
       if (!run || run.status !== 'completed') return;
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
-      const action = bundle?.package.manifest.actions.find((a) => a.id === run.actionId);
+      const action = (bundle?.package.manifest.actions ?? []).find((a) => a.id === run.actionId);
       if (!bundle || !action) return;
 
-      const latestState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
+      const latestState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
 
       if (isTauriRuntime()) {
         try {

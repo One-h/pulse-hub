@@ -1,10 +1,6 @@
 import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlocks';
-import type {
-  AcpSessionCardRecord,
-  RenderedBox,
-  WidgetArtifactKind,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind } from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '../i18n';
 import type { AcpSessionRuntimeState } from './acpSessionTimeline';
 import {
@@ -493,7 +489,8 @@ export function extractArtifactSemanticModel({
     primaryMetricValue = `${nodes.length}`;
     primaryMetricLabel = statsLabel;
 
-    const latestMilestone = snapshot?.projection.milestones[snapshot.projection.milestones.length - 1];
+    const milestones = snapshot?.projection.milestones ?? [];
+    const latestMilestone = milestones[milestones.length - 1];
     const activeNode =
       nodes.find((n) => n.status === 'active' || n.status === 'decided') ??
       nodes[nodes.length - 1];

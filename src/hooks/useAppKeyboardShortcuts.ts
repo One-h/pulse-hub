@@ -13,7 +13,7 @@ import {
   isMacPlatform,
   shouldTriggerCommandPaletteShortcut,
 } from '../canvas-runtime/commandPalette';
-import type { CanvasInfo } from '../generated/protocol';
+import type { CanvasInfo } from '@contracts';
 import { isHotkeyRecordingActive } from './useHotkeyRecorder';
 
 export interface UseAppKeyboardShortcutsParams {

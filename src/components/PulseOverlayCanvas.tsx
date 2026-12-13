@@ -47,8 +47,8 @@ import type {
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { DesignTokens } from '../theme/tokens';
 import { useAcpRuntimeStore } from '../state/acpRuntimeStore';

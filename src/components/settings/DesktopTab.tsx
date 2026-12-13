@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { EdgeDirection } from '../../generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import {
   useHotkeyRecorder,
   type ActiveHotkeyRecordingTarget,
@@ -43,12 +43,13 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const ap = t.appearanceTab;
   const hotkeyPresets = getHotkeyPresets(resolvedLocale);
   const isDevMode = useDeveloperMode(developerMode);
-  const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
+  const globalHotkey = desktopSettings.globalHotkey ?? '';
+  const [hotkeyDraft, setHotkeyDraft] = useState(globalHotkey);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
-    left: desktopSettings.edgeSummon.left.hotkey,
-    right: desktopSettings.edgeSummon.right.hotkey,
-    top: desktopSettings.edgeSummon.top.hotkey,
-    bottom: desktopSettings.edgeSummon.bottom.hotkey,
+    left: desktopSettings.edgeSummon?.left?.hotkey ?? '',
+    right: desktopSettings.edgeSummon?.right?.hotkey ?? '',
+    top: desktopSettings.edgeSummon?.top?.hotkey ?? '',
+    bottom: desktopSettings.edgeSummon?.bottom?.hotkey ?? '',
   }));
   const [newCanvasName, setNewCanvasName] = useState('');
 
@@ -83,15 +84,15 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   });
 
   useEffect(() => {
-    setHotkeyDraft(desktopSettings.globalHotkey);
-  }, [desktopSettings.globalHotkey]);
+    setHotkeyDraft(globalHotkey);
+  }, [globalHotkey]);
 
   useEffect(() => {
     setEdgeHotkeyDrafts({
-      left: desktopSettings.edgeSummon.left.hotkey,
-      right: desktopSettings.edgeSummon.right.hotkey,
-      top: desktopSettings.edgeSummon.top.hotkey,
-      bottom: desktopSettings.edgeSummon.bottom.hotkey,
+      left: desktopSettings.edgeSummon?.left?.hotkey ?? '',
+      right: desktopSettings.edgeSummon?.right?.hotkey ?? '',
+      top: desktopSettings.edgeSummon?.top?.hotkey ?? '',
+      bottom: desktopSettings.edgeSummon?.bottom?.hotkey ?? '',
     });
   }, [desktopSettings.edgeSummon]);
 
@@ -114,7 +115,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
             type="checkbox"
             className="setting-switch"
             data-testid="desktop-always-on-top-toggle"
-            checked={desktopSettings.alwaysOnTop}
+            checked={desktopSettings.alwaysOnTop ?? false}
             disabled={savingDesktop}
             onChange={(e) => void applyDesktopPatch({ alwaysOnTop: e.target.checked })}
           />
@@ -173,9 +174,9 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
               ? dt.statusDisabled
               : runtime
                 ? hotkeyRegistered
-                  ? dt.statusRegistered(formatHotkeyDisplay(desktopSettings.globalHotkey))
+                  ? dt.statusRegistered(formatHotkeyDisplay(globalHotkey))
                   : dt.statusConflict
-                : dt.statusPreview(formatHotkeyDisplay(desktopSettings.globalHotkey))}
+                : dt.statusPreview(formatHotkeyDisplay(globalHotkey))}
           </span>
         </div>
 
@@ -186,11 +187,11 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
             <div className="setting-toggle-title">{dt.enableGlobalHotkeyTitle}</div>
             <div className="setting-toggle-desc">
               {dt.currentConfigPrefix}
-              {formatHotkeyDisplay(desktopSettings.globalHotkey)}
+              {formatHotkeyDisplay(globalHotkey)}
               {isDevMode && (
                 <>
                   {' '}
-                  (<code>{desktopSettings.globalHotkey}</code>)
+                  (<code>{globalHotkey}</code>)
                 </>
               )}
             </div>
@@ -198,7 +199,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           <input
             type="checkbox"
             className="setting-switch"
-            checked={desktopSettings.globalHotkeyEnabled}
+            checked={desktopSettings.globalHotkeyEnabled ?? false}
             disabled={savingDesktop}
             onChange={(e) =>
               void applyDesktopPatch({ globalHotkeyEnabled: e.target.checked })
@@ -311,30 +312,32 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           {EDGE_DIRECTIONS.map((dir) => {
             const meta = getEdgeDirectionMeta(dir, resolvedLocale);
             const dirText = t.edgeDirections[dir];
-            const slot = desktopSettings.edgeSummon[dir];
-            const draft = edgeHotkeyDrafts[dir] ?? slot.hotkey;
+            const slot = desktopSettings.edgeSummon?.[dir];
+            const slotEnabled = slot?.enabled ?? false;
+            const slotHotkey = slot?.hotkey ?? '';
+            const draft = edgeHotkeyDrafts[dir] ?? slotHotkey;
             const regStatus = edgeHotkeys?.[dir];
             const slotError = edgeErrors[dir] ?? regStatus?.error ?? null;
             const isRecording = recordingEdge === dir;
             const isCurrentEdge = activeEdge === dir;
 
-            const statusTone = !slot.enabled
+            const statusTone = !slotEnabled
               ? 'muted'
               : runtime && regStatus && !regStatus.registered
                 ? 'warn'
                 : 'ok';
-            const statusLabel = !slot.enabled
+            const statusLabel = !slotEnabled
               ? dt.statusDisabled
               : runtime
                 ? regStatus?.registered
-                  ? dt.statusRegistered(formatHotkeyDisplay(slot.hotkey))
+                  ? dt.statusRegistered(formatHotkeyDisplay(slotHotkey))
                   : dt.statusConflict
-                : dt.statusPreview(formatHotkeyDisplay(slot.hotkey || meta.defaultHotkey));
+                : dt.statusPreview(formatHotkeyDisplay(slotHotkey || meta.defaultHotkey));
 
             return (
               <div
                 key={dir}
-                className={`edge-slot-card ${slot.enabled ? 'enabled' : ''} ${
+                className={`edge-slot-card ${slotEnabled ? 'enabled' : ''} ${
                   isCurrentEdge ? 'active-edge' : ''
                 }`}
                 data-edge-slot={dir}
@@ -371,7 +374,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       type="checkbox"
                       className="setting-switch"
                       aria-label={dirText.enableAria}
-                      checked={slot.enabled}
+                      checked={slotEnabled}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
                           enabled: e.target.checked,
@@ -453,7 +456,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       className="edge-select"
                       aria-label={dirText.canvasAria}
                       value={
-                        canvases.some((c) => c.id === slot.canvasId) ? slot.canvasId : 'default'
+                        slot?.canvasId && canvases.some((c) => c.id === slot.canvasId) ? slot.canvasId : 'default'
                       }
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, { canvasId: e.target.value })
@@ -469,7 +472,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
                   <label className="edge-control-field">
                     <span className="edge-control-label">
-                      {meta.axisLabel}: <code>{slot.sizePercent}%</code>
+                      {meta.axisLabel}: <code>{slot?.sizePercent ?? 35}%</code>
                     </span>
                     <input
                       type="range"
@@ -478,7 +481,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       max={EDGE_SIZE_MAX_PERCENT}
                       step={1}
                       aria-label={`${meta.label} ${meta.axisLabel}`}
-                      value={slot.sizePercent}
+                      value={slot?.sizePercent ?? 35}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
                           sizePercent: Number(e.target.value),
@@ -492,7 +495,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   <label className="edge-mini-check">
                     <input
                       type="checkbox"
-                      checked={slot.autoHideOnBlur}
+                      checked={slot?.autoHideOnBlur ?? false}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
                           autoHideOnBlur: e.target.checked,
@@ -505,7 +508,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   <label className="edge-mini-check">
                     <input
                       type="checkbox"
-                      checked={slot.autoAdaptLayout}
+                      checked={slot?.autoAdaptLayout ?? false}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
                           autoAdaptLayout: e.target.checked,

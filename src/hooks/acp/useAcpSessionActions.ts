@@ -7,8 +7,8 @@ import type {
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
   RenderedBox,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getLinkedArtifactsForSession } from '../../canvas-runtime/artifactDeliverables';
 import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
 import {
@@ -76,7 +76,7 @@ export function applyAcpLayoutUpdates(
     const nextY = Number.isFinite(match.y) ? match.y : rec.y;
     const nextW = Number.isFinite(match.w) && match.w > 0 ? Math.round(match.w) : rec.w;
     const nextH = Number.isFinite(match.h) && match.h > 0 ? Math.round(match.h) : rec.h;
-    const nextZ = Number.isFinite(match.zIndex) ? Math.round(match.zIndex) : rec.zIndex;
+    const nextZ = Number.isFinite(match.zIndex) ? Math.round(match.zIndex ?? 0) : (rec.zIndex ?? 0);
     const nextVisible = typeof match.visible === 'boolean' ? match.visible : rec.visible;
     const nextPinned = Boolean(match.pinned);
     const normalized: CanvasLayoutItem = {
@@ -457,7 +457,7 @@ export function useAcpSessionActions({
       if (curRuntime && envChanged) {
         const nextState = {
           ...curRuntime,
-          status: finalRecord.status,
+          status: finalRecord.status ?? curRuntime.status,
           lastError: finalRecord.lastError ?? null,
           hasUnreadReply: false,
         };

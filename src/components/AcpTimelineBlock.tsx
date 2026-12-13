@@ -1,9 +1,5 @@
 import React, { useMemo } from 'react';
-import type {
-  AcpDispatchSource,
-  AcpPermissionDecision,
-  AcpPromptAttachment,
-} from '../generated/protocol';
+import type { AcpDispatchSource, AcpPermissionDecision, AcpPromptAttachment } from '@contracts';
 import {
   formatDispatchSourceLabel,
   isToolFailedStatus,

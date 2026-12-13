@@ -15,7 +15,7 @@ import {
   type LogicWorkerLike,
   type LogicWorkerResponse,
 } from '../src/canvas-runtime/WorkerHost';
-import type { BusEvent } from '../src/generated/protocol';
+import type { BusEvent } from '@contracts';
 import {
   bindWidgetStateFlushLifecycle,
   DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS,

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
-import type { AcpPromptAttachment } from '../generated/protocol';
+import type { AcpPromptAttachment } from '@contracts';
 import {
   cacheAttachmentPreviewUrl,
   formatAttachmentSize,

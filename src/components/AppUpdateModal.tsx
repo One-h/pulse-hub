@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type { AppUpdateState } from '../generated/protocol';
+import type { AppUpdateState } from '@contracts';
 import {
   DEFAULT_GITHUB_RELEASES_URL,
   formatByteSize,

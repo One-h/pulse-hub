@@ -4,7 +4,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   BusEvent,
-} from '../../generated/protocol';
+} from '@contracts';
 import { getPreviewDefaultPromptCapabilities } from '../../canvas-runtime/acpAttachments';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -380,11 +380,12 @@ export function buildPreviewRestoredSession(
   availableCanvasIds?: readonly string[],
   now = Date.now(),
 ): AcpSessionCardRecord {
-  const canvasExists = !availableCanvasIds || availableCanvasIds.includes(target.canvasId);
-  const targetCanvasId = canvasExists ? target.canvasId : activeCanvasId;
+  const targetSessionCanvasId = target.canvasId ?? 'default';
+  const canvasExists = !availableCanvasIds || availableCanvasIds.includes(targetSessionCanvasId);
+  const targetCanvasId = canvasExists ? targetSessionCanvasId : activeCanvasId;
   const maxZ = allSessions
-    .filter((s) => s.visible && s.archivedAt == null && s.canvasId === targetCanvasId)
-    .reduce((acc, s) => Math.max(acc, s.zIndex), 0);
+    .filter((s) => s.visible && s.archivedAt == null && (s.canvasId ?? 'default') === targetCanvasId)
+    .reduce((acc, s) => Math.max(acc, s.zIndex ?? 0), 0);
   return {
     ...target,
     canvasId: targetCanvasId,
@@ -392,7 +393,7 @@ export function buildPreviewRestoredSession(
     archived: false,
     archivedAt: null,
     status: 'idle',
-    zIndex: Math.max(target.zIndex, maxZ + 1),
+    zIndex: Math.max(target.zIndex ?? 0, maxZ + 1),
     updatedAt: now,
   };
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { LocalePreference } from '../../generated/protocol';
+import type { LocalePreference } from '@contracts';
 import { resolveSystemLocale, useI18n } from '../../i18n';
 import { THEME_LIST } from '../../theme/tokens';
 import { InfoTip } from '../ui/InfoTip';

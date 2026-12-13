@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { WidgetPermissions } from '../generated/protocol';
+import type { WidgetPermissions } from '@contracts';
 import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../hooks/useRichVideoExport';
 import { RichReplayBar } from './RichReplayBar';

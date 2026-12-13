@@ -236,6 +236,44 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
     );
     expect(buildMatrix.os).toEqual(['macos-latest', 'windows-latest']);
   });
+
+  it('provisions Rust toolchain in web-check and routes contract crate changes to web drift checks (Issue #366)', () => {
+    const webCheckJob = asObject(ciJobs['web-check'], 'ci.jobs.web-check');
+    const webSteps = getSteps(webCheckJob, 'ci.jobs.web-check');
+    expect(webSteps.some((step) => step.uses?.startsWith('dtolnay/rust-toolchain'))).toBe(true);
+    const driftStep = webSteps.find((step) => step.run?.includes('pnpm schema:check'));
+    expect(driftStep?.run).toContain('git diff --exit-code -- schemas src/contracts');
+
+    for (const contractFile of [
+      'crates/hub-contracts/src/desktop.rs',
+      'crates/widget-pkg/src/manifest.rs',
+      'crates/schema-export/src/main.rs',
+    ]) {
+      const res = classifyChangedPaths([contractFile]);
+      expect(
+        { rust: res.rust, tauri_build: res.tauri_build, web: res.web, browser: res.browser },
+        `contract crate file ${contractFile}`,
+      ).toEqual({
+        rust: true,
+        tauri_build: true,
+        web: true,
+        browser: false,
+      });
+    }
+
+    const schemaOnly = classifyChangedPaths(['schemas/desktop-settings.schema.json']);
+    expect({
+      rust: schemaOnly.rust,
+      tauri_build: schemaOnly.tauri_build,
+      web: schemaOnly.web,
+      browser: schemaOnly.browser,
+    }).toEqual({
+      rust: false,
+      tauri_build: false,
+      web: true,
+      browser: false,
+    });
+  });
 });
 
 describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mjs)', () => {

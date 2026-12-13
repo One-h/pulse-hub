@@ -29,11 +29,8 @@ import { HybridCanvas } from '../src/components/HybridCanvas';
 import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
 function makeBundle(
   id: string,

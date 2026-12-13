@@ -15,9 +15,9 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
 import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks/useAcpSessions';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';

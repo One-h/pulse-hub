@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '../../generated/protocol';
+import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '@contracts';
 import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,

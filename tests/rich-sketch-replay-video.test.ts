@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toPlainRecord } from '../src/canvas-runtime/canvasSync';
 import type { SketchBlock } from '../src/components/schemaBlocks';
 import {
   createRichReplayControllerState,
@@ -29,10 +30,7 @@ import {
   splitAndSampleSketchSvgPath,
   synthesizeSketchVideoSnapshots,
 } from '../src/canvas-runtime/richVideoExport';
-import type {
-  RichArtifactHistoryMeta,
-  RichArtifactStepSnapshot,
-} from '../src/generated/protocol';
+import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 
 function makeMeta(stepCount = 4): RichArtifactHistoryMeta {
   return {
@@ -344,9 +342,9 @@ describe('richReplay state machine', () => {
 describe('richVideo planner, auto-camera pan & sketch stroke math', () => {
   it('computes vertical document layout and pans camera down to center newly added tall sketch shapes', () => {
     const snapshots = makeSnapshots();
-    const step2Layout = layoutRichDocument(snapshots[1].state, 760);
-    const step3Layout = layoutRichDocument(snapshots[2].state, 760);
-    const step4Layout = layoutRichDocument(snapshots[3].state, 760);
+    const step2Layout = layoutRichDocument(toPlainRecord(snapshots[1].state), 760);
+    const step3Layout = layoutRichDocument(toPlainRecord(snapshots[2].state), 760);
+    const step4Layout = layoutRichDocument(toPlainRecord(snapshots[3].state), 760);
 
     expect(step2Layout.totalHeight).toBeGreaterThan(600);
     expect(step3Layout.totalHeight).toBeGreaterThan(680);
@@ -460,7 +458,7 @@ describe('richVideo planner, auto-camera pan & sketch stroke math', () => {
     const allAdded = snaps.flatMap((s) => s.addedShapeIds);
     expect(allAdded).toEqual(['sh-1', 'sh-2', 'sh-3', 'sh-4', 'sh-5', 'sh-6']);
     expect(snaps[0].note).toContain('Stroke beat');
-    const lastShapes = (snaps[snaps.length - 1].state.blocks as SketchBlock[])[0].shapes;
+    const lastShapes = (toPlainRecord(snaps[snaps.length - 1].state).blocks as SketchBlock[])[0].shapes;
     expect(lastShapes).toHaveLength(6);
   });
 });

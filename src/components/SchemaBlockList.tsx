@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { WidgetPermissions } from '../generated/protocol';
+import type { WidgetPermissions } from '@contracts';
 import { useI18n } from '../i18n';
 import { SafeInlineText, SafeMarkdownView } from './MarkdownContent';
 import {

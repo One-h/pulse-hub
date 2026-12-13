@@ -11,10 +11,10 @@ import type {
   SharedResolverSummary,
   WidgetArtifactKind,
   WidgetArtifactMeta,
-  WidgetBundleDto,
   WidgetManifest,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from './acpLineage';
@@ -922,7 +922,7 @@ export function buildPreviewArtifactLiveEvent(
   now = Date.now(),
 ): BusEvent {
   const manifest = bundle.package.manifest;
-  const topic = manifest.topics[0] ?? 'artifact.live';
+  const topic = (manifest.topics ?? [])[0] ?? 'artifact.live';
   const kind = manifest.artifact?.kind ?? 'rich';
   const timeLabel = new Date(now).toISOString().slice(11, 19);
 

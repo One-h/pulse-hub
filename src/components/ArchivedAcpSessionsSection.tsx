@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { AcpSessionCardRecord } from '../generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import { getAcpEngineMeta } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
 

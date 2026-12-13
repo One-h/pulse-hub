@@ -10,14 +10,14 @@ import type {
   NotificationSettings,
   OsNotificationPermissionInfo,
   ResolvedLocale,
-  RuntimeInfo,
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
   TopicSummary,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
+import type { RuntimeInfo } from '../../state/appCoordinator';
 import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
 import { getDictionary } from '../../i18n';
 import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';

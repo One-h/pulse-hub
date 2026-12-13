@@ -19,6 +19,7 @@ use hub_contracts::canvas::{
 };
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
+    ResolvedLocale,
 };
 use hub_contracts::graph::{
     GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind, GraphForkResult, GraphGroup,
@@ -210,6 +211,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "desktop-settings.schema.json",
             serde_json::to_string_pretty(&schema_for!(DesktopSettings))?,
+        ),
+        (
+            "resolved-locale.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolvedLocale))?,
         ),
         (
             "app-update-status.schema.json",

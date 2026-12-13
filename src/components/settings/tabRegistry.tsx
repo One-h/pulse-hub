@@ -1,10 +1,6 @@
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../canvas-runtime/notificationRules';
-import type {
-  AcpSessionCardRecord,
-  NotificationRule,
-  TopicSummary,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { AcpSessionCardRecord, NotificationRule, TopicSummary } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import {
   getDictionary,
   type LocaleDictionary,

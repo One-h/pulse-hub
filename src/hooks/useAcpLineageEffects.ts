@@ -9,12 +9,8 @@ import {
   type ParentCardResolution,
 } from '../canvas-runtime/acpLineage';
 import { LINEAGE_SPAWN_REVEAL_MS } from '../canvas-runtime/acpLineageGeometry';
-import type {
-  AcpSessionCardRecord,
-  CanvasInfo,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResolvedLocale } from '../i18n';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
 
@@ -173,7 +169,7 @@ export function useAcpLineageEffects({
       const id = b.package.manifest.id;
       currentIds.add(id);
       const artifact = b.package.manifest.artifact;
-      if (artifact) {
+      if (artifact && typeof artifact.version === 'number') {
         currentArtifactVersions.set(id, artifact.version);
       }
     }

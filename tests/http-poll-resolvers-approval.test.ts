@@ -8,7 +8,8 @@ import {
   describeArtifactLiveProposal,
 } from '../src/canvas-runtime/artifactDeliverables';
 import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprovalModal';
-import type { ArtifactLiveProposal, WidgetBundleDto } from '../src/generated/protocol';
+import type { ArtifactLiveProposal } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { DeveloperModeContext } from '../src/theme/developerMode';
 
@@ -242,7 +243,7 @@ describe('L1: Non-GET http_poll and resolvers Approval Modal & Preview State (Is
     const pkg = makeBundle().package;
     const activated = applyPreviewArtifactLiveActivation(pkg);
     expect(activated.manifest.resolvers).toHaveLength(2);
-    expect(activated.manifest.sources[0]?.method).toBe('POST');
+    expect(activated.manifest.sources?.[0]?.method).toBe('POST');
 
     const paused = applyPreviewArtifactLivePause(activated);
     expect(paused.manifest.resolvers).toEqual([]);

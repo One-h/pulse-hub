@@ -45,8 +45,8 @@ import type {
   NotificationTriggerEvent,
   OsNotificationPermissionInfo,
   TopicSummary,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { DesignTokens } from '../theme/tokens';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
 import {
@@ -399,8 +399,8 @@ export function useNotifications({
         const now = Date.now();
         const normalized: NotificationRule = {
           ...rule,
-          id: rule.id.trim() || `preview-rule-${now}-${Math.random().toString(36).slice(2, 6)}`,
-          createdAt: rule.createdAt > 0 ? rule.createdAt : now,
+          id: (rule.id ?? '').trim() || `preview-rule-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: (rule.createdAt ?? 0) > 0 ? rule.createdAt : now,
           updatedAt: now,
         };
         const existing = notificationRulesRef.current;
@@ -493,12 +493,13 @@ export function useNotifications({
           ts: Date.now(),
           source: 'preview:test-fire',
         };
-        const acpAction = rule.actions.routeToAcpSession;
-        const hasAcpRoute = Boolean(acpAction?.enabled && acpAction.targetSessionId.trim());
+        const actions = rule.actions ?? {};
+        const acpAction = actions.routeToAcpSession;
+        const hasAcpRoute = Boolean(acpAction?.enabled && (acpAction.targetSessionId ?? '').trim());
         const hasExplicitAlert =
-          Boolean(rule.actions.osNotification?.enabled) ||
-          Boolean(rule.actions.highlightWidgetId) ||
-          Boolean(rule.actions.summonEdge);
+          Boolean(actions.osNotification?.enabled) ||
+          Boolean(actions.highlightWidgetId) ||
+          Boolean(actions.summonEdge);
         const now = Date.now();
         if (hasExplicitAlert || !hasAcpRoute) {
           const { trigger } = buildPreviewTriggerAndHistory(rule, sampleEvt, now, true);
@@ -737,7 +738,7 @@ export function useNotifications({
       setNotificationTopicFilter({
         widgetId: bundle.package.manifest.id,
         widgetName: resolveWidgetName(bundle.package.manifest, getCurrentLocale()),
-        topics: bundle.package.manifest.topics,
+        topics: bundle.package.manifest.topics ?? [],
       });
       setSettingsTab('notifications');
       setSettingsOpen(true);
@@ -806,33 +807,34 @@ export function useNotifications({
 
       if (action === 'cleanup') {
         next = prev.filter((rule) => {
-          if (isArtifactFeedbackRuleForWidget(rule.id, widgetId)) {
-            clearPreviewDedupForRule(rule.id);
-            delete previewRuleRuntimeRef.current.lastFiredAt[rule.id];
-            delete previewRuleRuntimeRef.current.pendingSince[rule.id];
+          const rid = rule.id ?? '';
+          if (rid && isArtifactFeedbackRuleForWidget(rid, widgetId)) {
+            clearPreviewDedupForRule(rid);
+            delete previewRuleRuntimeRef.current.lastFiredAt[rid];
+            delete previewRuleRuntimeRef.current.pendingSince[rid];
             return false;
           }
           return true;
         });
       } else if (action === 'disable') {
         next = prev.map((rule) =>
-          isArtifactFeedbackRuleForWidget(rule.id, widgetId)
+          rule.id && isArtifactFeedbackRuleForWidget(rule.id, widgetId)
             ? { ...rule, enabled: false, updatedAt: now }
             : rule,
         );
       } else {
         if (typeof pkgOrWidgetId === 'string') {
           next = prev.map((rule) =>
-            isArtifactFeedbackRuleForWidget(rule.id, widgetId)
+            rule.id && isArtifactFeedbackRuleForWidget(rule.id, widgetId)
               ? { ...rule, enabled, updatedAt: now }
               : rule,
           );
         } else {
           const generated = buildPreviewManagedFeedbackRules(pkgOrWidgetId, enabled, now);
-          const others = prev.filter((r) => !isArtifactFeedbackRuleForWidget(r.id, widgetId));
+          const others = prev.filter((r) => !(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)));
           if (!enabled) {
             const disabledExisting = prev
-              .filter((r) => isArtifactFeedbackRuleForWidget(r.id, widgetId))
+              .filter((r) => Boolean(r.id && isArtifactFeedbackRuleForWidget(r.id, widgetId)))
               .map((r) => ({ ...r, enabled: false, updatedAt: now }));
             next = [...others, ...disabledExisting];
           } else {

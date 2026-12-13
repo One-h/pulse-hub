@@ -14,12 +14,8 @@ import {
   type CommandPaletteBuildInput,
 } from '../src/canvas-runtime/commandPalette';
 import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
-import type {
-  AcpSessionCardRecord,
-  CanvasInfo,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { deriveNextNewCanvasName } from '../src/hooks/useCommandPalette';
 import { I18nProvider } from '../src/i18n';
 

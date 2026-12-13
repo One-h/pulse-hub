@@ -11,7 +11,7 @@ import {
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { getSourceAgentMeta } from '../src/components/hitlHelpers';
-import type { BusEvent, WidgetManifest } from '../src/generated/protocol';
+import type { BusEvent, WidgetManifest } from '@contracts';
 import { extractConfigDefaults } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
 
@@ -100,7 +100,7 @@ describe('L1: DSH (DeepSeek Harness) ACP Engine Registration, Styles, HITL & Age
     const defaults = extractConfigDefaults(manifest.configSchema);
     const baseTs = 1_765_200_000_000;
 
-    expect(manifest.sources[0]?.engines).toContain('dsh');
+    expect(manifest.sources?.[0]?.engines).toContain('dsh');
 
     // Preview samples include dsh
     const samples = buildSampleEventsForWidget('com.pulsehub.agent-radar', baseTs, 'en-US');

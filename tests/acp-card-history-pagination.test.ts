@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import type { AcpSessionCardRecord } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 

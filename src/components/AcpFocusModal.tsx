@@ -4,9 +4,9 @@ import type {
   AcpPermissionMode,
   AcpPromptAttachment,
   AcpSessionCardRecord,
-  ActionExecutionOutcome,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import {
   deriveDefaultAcpCardTitle,
   getAcpEngineMeta,

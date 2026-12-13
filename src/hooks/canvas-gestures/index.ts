@@ -11,7 +11,7 @@ import {
   createWheelGestureLockState,
   type WheelGestureLockState,
 } from '../../canvas-runtime/wheelGestureLock';
-import type { CanvasLayoutItem } from '../../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
 import {
   applyCardDragMove,
   applyCardResizeMove,

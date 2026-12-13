@@ -10,11 +10,7 @@ import {
   projectGraphAtStep,
 } from '../src/canvas-runtime/artifactGraph';
 import { ArtifactGraphCard } from '../src/components/ArtifactGraphCard';
-import type {
-  GraphArtifactSnapshot,
-  GraphBranchMeta,
-  GraphOpRecord,
-} from '../src/generated/protocol';
+import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
 import {
   advanceGraphMotionTracker,
   createInitialGraphMotionTracker,

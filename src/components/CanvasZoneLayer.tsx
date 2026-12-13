@@ -2,7 +2,7 @@ import React from 'react';
 import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
 import type { SemanticZoomLod } from '../canvas-runtime/semanticZoom';
 import type { ViewportState } from '../canvas-runtime/Viewport';
-import type { CanvasZone, CanvasZoneColor, RenderedBox } from '../generated/protocol';
+import type { CanvasZone, CanvasZoneColor, RenderedBox } from '@contracts';
 import { useI18n } from '../i18n';
 import { CanvasZoneFrame } from './CanvasZoneFrame';
 import '../styles/canvas-zones.css';

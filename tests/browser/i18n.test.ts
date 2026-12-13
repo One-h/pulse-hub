@@ -6,7 +6,7 @@ import {
   HTML_SANDBOX_ATTRIBUTE,
   resolvePackageHtml,
 } from '../../src/canvas-runtime/HtmlSandboxProtocol';
-import type { WidgetManifest } from '../../src/generated/protocol';
+import type { WidgetManifest } from '@contracts';
 import { THEMES } from '../../src/theme/tokens';
 import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
@@ -200,7 +200,7 @@ describe('L2/L3: Real Browser Full App Shell, Widgets & HTML Sandbox Live i18n E
               tokens: THEMES.obsidian,
               size: { width: 460, height: 300 },
               hidden: false,
-              actions: manifest.actions,
+              actions: manifest.actions ?? [],
               locale: 'zh-CN',
             });
 

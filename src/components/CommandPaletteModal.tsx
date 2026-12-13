@@ -11,7 +11,7 @@ import {
   mergeCommandPaletteContentMatches,
   type WorkspaceContentSearchController,
 } from '../canvas-runtime/workspaceContentSearch';
-import type { WorkspaceSearchMatchRange } from '../generated/protocol';
+import type { WorkspaceSearchMatchRange } from '@contracts';
 import { useI18n } from '../i18n';
 import '../styles/command-palette.css';
 

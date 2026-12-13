@@ -14,7 +14,7 @@ import {
 } from '../src/canvas-runtime/hudAcpStatus';
 import { AppHudHeader } from '../src/components/AppHudHeader';
 import { HudAcpStatusMenu } from '../src/components/HudAcpStatusMenu';
-import type { AcpSessionCardRecord, CanvasInfo } from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 

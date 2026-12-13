@@ -1,4 +1,4 @@
-import type { CanvasZoneColor, EdgeDirection, RendererKind } from '../../generated/protocol';
+import type { CanvasZoneColor, EdgeDirection, RendererKind } from '@contracts';
 
 export interface CanvasLocaleMessages {
   hud: {

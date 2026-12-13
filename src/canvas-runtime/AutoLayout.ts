@@ -3,8 +3,8 @@ import type {
   CanvasLayoutItem,
   CardChromeMetrics,
   EdgeDirection,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
@@ -51,7 +51,7 @@ export function isEligibleAcpAutoLayoutCard(
   session: AcpSessionCardRecord,
   canvasId = 'default',
 ): boolean {
-  return (
+  return Boolean(
     session.sessionId !== ACP_DRAWER_SESSION_ID &&
     (session.canvasId || 'default') === canvasId &&
     session.visible &&
@@ -285,7 +285,7 @@ export function computeEdgeAdaptedLayout(
       y: b.layout.y,
       w: b.layout.w,
       h: b.layout.h,
-      zIndex: b.layout.zIndex,
+      zIndex: b.layout.zIndex ?? 0,
       chromeHeight: totalChromeHeight(computeCardChrome(b.package)),
     });
   }
@@ -306,7 +306,7 @@ export function computeEdgeAdaptedLayout(
       y: session.y,
       w: session.w,
       h: Math.max(140, session.h),
-      zIndex: session.zIndex,
+      zIndex: session.zIndex ?? 0,
       chromeHeight: acpChromeHeight,
     });
   }

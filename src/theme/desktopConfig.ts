@@ -6,7 +6,7 @@ import type {
   EdgeDirection,
   EdgeSummonConfig,
   EdgeSummonSlot,
-} from '../generated/protocol';
+} from '@contracts';
 import {
   DEFAULT_LOCALE_PREFERENCE,
   getDictionary,
@@ -81,17 +81,17 @@ export function normalizeCanvasObserverSettings(
     engine: cleanOptionalString(raw.engine),
     model: cleanOptionalString(raw.model),
     thoughtLevel: cleanOptionalString(raw.thoughtLevel),
-    minToolCalls: clampInt(raw.minToolCalls, DEFAULT_CANVAS_OBSERVER_SETTINGS.minToolCalls, 1, 20),
+    minToolCalls: clampInt(raw.minToolCalls, DEFAULT_CANVAS_OBSERVER_SETTINGS.minToolCalls ?? 3, 1, 20),
     minDurationSec: clampInt(
       raw.minDurationSec,
-      DEFAULT_CANVAS_OBSERVER_SETTINGS.minDurationSec,
+      DEFAULT_CANVAS_OBSERVER_SETTINGS.minDurationSec ?? 15,
       1,
       300,
     ),
-    throttleSec: clampInt(raw.throttleSec, DEFAULT_CANVAS_OBSERVER_SETTINGS.throttleSec, 1, 300),
+    throttleSec: clampInt(raw.throttleSec, DEFAULT_CANVAS_OBSERVER_SETTINGS.throttleSec ?? 15, 1, 300),
     maxUpdatesPerTurn: clampInt(
       raw.maxUpdatesPerTurn,
-      DEFAULT_CANVAS_OBSERVER_SETTINGS.maxUpdatesPerTurn,
+      DEFAULT_CANVAS_OBSERVER_SETTINGS.maxUpdatesPerTurn ?? 8,
       1,
       30,
     ),
@@ -304,7 +304,7 @@ function sanitizeEdgeSlot(
   }
   const rawPct = typeof raw.sizePercent === 'number' && Number.isFinite(raw.sizePercent)
     ? Math.round(raw.sizePercent)
-    : fallback.sizePercent;
+    : (fallback.sizePercent ?? 35);
   return {
     enabled: Boolean(raw.enabled),
     hotkey: typeof raw.hotkey === 'string' ? raw.hotkey : fallback.hotkey,
@@ -336,7 +336,7 @@ export function findHotkeyConflict(
   const dict = getDictionary(locale);
   const used = new Map<string, string>();
   if (settings.globalHotkeyEnabled) {
-    const mainKey = settings.globalHotkey.trim().toLowerCase();
+    const mainKey = (settings.globalHotkey ?? '').trim().toLowerCase();
     if (!mainKey) {
       return { edge: null, message: dict.hotkeys.primaryEmptyError };
     }
@@ -344,9 +344,9 @@ export function findHotkeyConflict(
   }
 
   for (const dir of EDGE_DIRECTIONS) {
-    const slot = settings.edgeSummon[dir];
-    if (!slot.enabled) continue;
-    const key = slot.hotkey.trim().toLowerCase();
+    const slot = settings.edgeSummon?.[dir];
+    if (!slot?.enabled) continue;
+    const key = (slot.hotkey ?? '').trim().toLowerCase();
     const label = getEdgeDirectionMeta(dir, locale).label;
     if (!key) {
       return { edge: dir, message: dict.hotkeys.edgeEmptyError(label) };
@@ -355,7 +355,7 @@ export function findHotkeyConflict(
     if (existing) {
       return {
         edge: dir,
-        message: dict.hotkeys.conflictError(label, existing, slot.hotkey),
+        message: dict.hotkeys.conflictError(label, existing, slot.hotkey ?? ''),
       };
     }
     used.set(key, label);

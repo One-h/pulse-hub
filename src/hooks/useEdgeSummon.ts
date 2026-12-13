@@ -1,8 +1,12 @@
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
+import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '../i18n';
-import { getEdgeDirectionMeta, type DesktopStateDto } from '../theme/desktopConfig';
+import {
+  DEFAULT_DESKTOP_SETTINGS,
+  getEdgeDirectionMeta,
+  type DesktopStateDto,
+} from '../theme/desktopConfig';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
@@ -46,8 +50,8 @@ export function useEdgeSummon({
           showToast(getDictionary().toasts.restoredCenterWindow);
           return;
         }
-        const slot = desktopSettingsRef.current.edgeSummon[edge];
-        const targetCanvasId = canvasesRef.current.some((c) => c.id === slot.canvasId)
+        const slot = desktopSettingsRef.current.edgeSummon?.[edge];
+        const targetCanvasId = slot?.canvasId && canvasesRef.current.some((c) => c.id === slot.canvasId)
           ? slot.canvasId
           : 'default';
         const targetCanvas = canvasesRef.current.find((c) => c.id === targetCanvasId);
@@ -60,7 +64,7 @@ export function useEdgeSummon({
         showToast(
           getDictionary().toasts.previewedEdgeDrawer(
             getEdgeDirectionMeta(edge).label,
-            slot.sizePercent,
+            slot?.sizePercent ?? 35,
             targetName,
           ),
           'success',
@@ -92,9 +96,11 @@ export function useEdgeSummon({
       applyDesktopSettings((prev) => ({
         ...prev,
         edgeSummon: {
+          ...DEFAULT_DESKTOP_SETTINGS.edgeSummon,
           ...prev.edgeSummon,
           [edge]: {
-            ...prev.edgeSummon[edge],
+            ...DEFAULT_DESKTOP_SETTINGS.edgeSummon?.[edge],
+            ...prev.edgeSummon?.[edge],
             sizePercent,
           },
         },
@@ -167,10 +173,10 @@ export function useEdgeSummon({
   );
 
   const activeEdgeAutoAdapt = activeEdge
-    ? desktopSettings.edgeSummon[activeEdge].autoAdaptLayout
+    ? (desktopSettings.edgeSummon?.[activeEdge]?.autoAdaptLayout ?? false)
     : false;
   const activeEdgeSizePercent = activeEdge
-    ? desktopSettings.edgeSummon[activeEdge].sizePercent
+    ? (desktopSettings.edgeSummon?.[activeEdge]?.sizePercent ?? 35)
     : 30;
 
   return {

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ConditionMatchMode, ConditionOperator } from '../../../generated/protocol';
+import type { ConditionMatchMode, ConditionOperator } from '@contracts';
 import { useI18n } from '../../../i18n';
 import type { RuleEditorDraft } from './ruleDraft';
 

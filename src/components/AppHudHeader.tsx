@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { getCommandPaletteShortcutHint, isMacPlatform } from '../canvas-runtime/commandPalette';
-import type { EdgeDirection } from '../generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useAppUpdater } from '../hooks/useAppUpdater';
 import type { useDesktopSettings } from '../hooks/useDesktopSettings';
@@ -110,7 +110,7 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
     <>
       {desktop.desktopSettings.framelessGlass && (
         <FramelessTitleBar
-          closeToTray={desktop.desktopSettings.closeToTray}
+          closeToTray={desktop.desktopSettings.closeToTray ?? true}
           edgeLocked={desktop.activeEdge !== null}
           onExitFrameless={() =>
             void desktop.handleUpdateDesktopSettings((prev) => ({

@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { compileLogicModule, transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
-import type { WidgetBundleDto, WidgetManifest } from '../src/generated/protocol';
+import type { WidgetManifest } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { THEME_LIST } from '../src/theme/tokens';
 

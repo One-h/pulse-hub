@@ -5,7 +5,7 @@ import {
   isActiveVisibleAcpSession,
   resolveParentCardInfo,
 } from '../src/canvas-runtime/acpLineage';
-import type { AcpSessionCardRecord, CanvasInfo } from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { buildDefaultAcpContextPrompt } from '../src/theme/agentConfig';
 

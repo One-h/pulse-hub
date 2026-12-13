@@ -4,8 +4,8 @@ import type {
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import type { DesignTokens } from '../theme/tokens';
 import { isActiveVisibleAcpSession, type LineageEdgeKind } from './acpLineage';
 import {

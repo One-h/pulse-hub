@@ -7,7 +7,8 @@ import {
   buildPreviewArtifactLiveEvent,
 } from '../../canvas-runtime/artifactDeliverables';
 import { upsertPreviewCustomPackage } from '../../canvas-runtime/browserPreview';
-import type { NotificationRule, WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
+import type { NotificationRule, WidgetPackage } from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
@@ -120,10 +121,10 @@ export function useArtifactLive({
           const nextBundles = replaceBundlePackage(widgetId, updatedPkg);
           await coordinator.syncArtifactFeedbackRules('sync', updatedPkg, enableFeedback);
           const nextBundle = nextBundles.find((b) => b.package.manifest.id === widgetId);
-          if (nextBundle && updatedPkg.manifest.sources.length > 0) {
+          if (nextBundle && (updatedPkg.manifest.sources?.length ?? 0) > 0) {
             const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
             previewRefreshSeqRef.current[widgetId] = seq;
-            const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
+            const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(target.state?.state);
             const sampleEvent = buildPreviewArtifactLiveEvent(nextBundle, currentState, seq);
             await coordinator.dispatchEventsToWidgets([sampleEvent], [nextBundle], false);
             coordinator.evaluatePreviewNotificationEvents([sampleEvent]);
@@ -225,7 +226,7 @@ export function useArtifactLive({
         } else {
           const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
           previewRefreshSeqRef.current[widgetId] = seq;
-          const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
+          const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(target.state?.state);
           const sampleEvent = buildPreviewArtifactLiveEvent(target, currentState, seq);
           await coordinator.dispatchEventsToWidgets([sampleEvent], [target], false);
           coordinator.evaluatePreviewNotificationEvents([sampleEvent]);

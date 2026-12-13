@@ -21,7 +21,7 @@ import {
   hydrateRuntimeFromSnapshot,
   reduceAcpEvent,
 } from '../src/canvas-runtime/acpSessionTimeline';
-import type { AcpPromptAttachment } from '../src/generated/protocol';
+import type { AcpPromptAttachment } from '@contracts';
 import { getDictionary } from '../src/i18n';
 
 const SAMPLE_IMAGE: AcpPromptAttachment = {

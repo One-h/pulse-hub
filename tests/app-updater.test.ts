@@ -5,7 +5,7 @@ import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTi
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import { DesktopTab } from '../src/components/settings/DesktopTab';
 import { UpdatesTab } from '../src/components/settings/UpdatesTab';
-import type { AcpSessionCardRecord, AppUpdateState } from '../src/generated/protocol';
+import type { AcpSessionCardRecord, AppUpdateState } from '@contracts';
 import {
   countActiveAcpSessions,
   createInitialUpdateState,

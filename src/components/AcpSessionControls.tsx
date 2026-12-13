@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AcpPermissionMode, AcpSessionCardRecord } from '../generated/protocol';
+import type { AcpPermissionMode, AcpSessionCardRecord } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
   isDblClickInteractiveTarget,

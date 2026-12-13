@@ -18,11 +18,8 @@ import {
 } from '../src/canvas-runtime/Viewport';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   applyCardResizeMove,
   buildCardResizeGesture,

@@ -17,12 +17,8 @@ import {
   upsertCanvasLayoutMap,
 } from '../src/canvas-runtime/canvasSync';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '../src/demo/previewData';
-import type {
-  CanvasInfo,
-  CanvasLayoutItem,
-  DesktopSettings,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
 
 function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetBundleDto {

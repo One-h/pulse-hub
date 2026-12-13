@@ -19,7 +19,7 @@ import {
   WEBCODECS_H264_CODECS_HD,
   WEBCODECS_H264_CODECS_SD,
 } from '../src/canvas-runtime/graphVideoExport';
-import type { GraphArtifactSnapshot, GraphOpRecord } from '../src/generated/protocol';
+import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
 import { enUS } from '../src/i18n/en-US';
 import { zhCN } from '../src/i18n/zh-CN';
 

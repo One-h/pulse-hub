@@ -13,8 +13,8 @@ import type {
   NotificationSettings,
   OsNotificationPermissionInfo,
   TopicSummary,
-  WidgetBundleDto,
-} from '../../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
 import { getDictionary, type ResolvedLocale } from '../../../i18n';
 
 export interface NotificationTopicFilter {
@@ -113,13 +113,14 @@ export function createDraftFromRule(
       sourceWidgetId: null,
     };
   }
+  const actions = rule.actions ?? {};
   return {
-    id: rule.id,
+    id: rule.id ?? '',
     name: rule.name,
-    enabled: rule.enabled,
+    enabled: rule.enabled ?? true,
     topic: rule.topic,
-    matchMode: rule.matchMode,
-    conditions: rule.conditions.map((c) => ({
+    matchMode: rule.matchMode ?? 'all',
+    conditions: (rule.conditions ?? []).map((c) => ({
       path: c.path,
       op: c.op,
       rawValue: formatConditionInputValue(
@@ -130,15 +131,15 @@ export function createDraftFromRule(
     cooldownSec: String(rule.cooldownSec ?? 300),
     dedupKeyTemplate: rule.dedupKeyTemplate ?? '',
     dedupTtlSec: String(rule.dedupTtlSec ?? 0),
-    osEnabled: rule.actions.osNotification?.enabled ?? false,
-    osTitle: rule.actions.osNotification?.title ?? rule.name,
-    osBody: rule.actions.osNotification?.body ?? '',
-    highlightWidgetId: rule.actions.highlightWidgetId ?? '',
-    summonEdge: rule.actions.summonEdge ?? '',
-    acpRouteEnabled: rule.actions.routeToAcpSession?.enabled ?? false,
-    acpTargetSessionId: rule.actions.routeToAcpSession?.targetSessionId ?? '',
+    osEnabled: actions.osNotification?.enabled ?? false,
+    osTitle: actions.osNotification?.title ?? rule.name,
+    osBody: actions.osNotification?.body ?? '',
+    highlightWidgetId: actions.highlightWidgetId ?? '',
+    summonEdge: actions.summonEdge ?? '',
+    acpRouteEnabled: actions.routeToAcpSession?.enabled ?? false,
+    acpTargetSessionId: actions.routeToAcpSession?.targetSessionId ?? '',
     acpPromptTemplate:
-      rule.actions.routeToAcpSession?.promptTemplate ?? nt.acpPromptTemplatePlaceholder,
+      actions.routeToAcpSession?.promptTemplate ?? nt.acpPromptTemplatePlaceholder,
     sourceWidgetId: rule.sourceWidgetId ?? null,
   };
 }

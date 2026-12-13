@@ -17,7 +17,7 @@ import {
 import { computeCardChrome, getVisibleBarActions } from '../src/canvas-runtime/cardGeometry';
 import { scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import type { ActionSpec, BusEvent, WidgetManifest } from '../src/generated/protocol';
+import type { ActionSpec, BusEvent, WidgetManifest } from '@contracts';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
 
@@ -229,7 +229,7 @@ describe('L1: Card One-Click AI Actions Protocol, Validation, CWD & Backfill (Is
     });
 
     const rendered = renderAiPromptTemplate({
-      template: manifest.actions[0].promptTemplate!,
+      template: manifest.actions?.[0]?.promptTemplate ?? '',
       manifest,
       state: {
         title: 'Git Working Tree',
@@ -338,7 +338,7 @@ describe('L1: Card One-Click AI Actions Protocol, Validation, CWD & Backfill (Is
     for (const exp of expectedConfigs) {
       const entry = byId.get(exp.id);
       expect(entry, `missing ${exp.id}`).toBeDefined();
-      const action = entry!.package.manifest.actions.find((a) => a.id === exp.actionId);
+      const action = (entry!.package.manifest.actions ?? []).find((a) => a.id === exp.actionId);
       expect(action, `missing action ${exp.actionId} on ${exp.id}`).toBeDefined();
       expect(action!.label).toBe(exp.label);
       expect(resolveActionKind(action!)).toBe('ai_prompt');
@@ -430,7 +430,7 @@ describe('L1: Card One-Click AI Actions Protocol, Validation, CWD & Backfill (Is
 
   it('streams and cancels preview AI action cleanly', async () => {
     const gitEntry = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.git-status')!;
-    const action = gitEntry.package.manifest.actions[0];
+    const action = gitEntry.package.manifest.actions![0];
     const events: string[] = [];
 
     const run = executePreviewAiPromptStream({
