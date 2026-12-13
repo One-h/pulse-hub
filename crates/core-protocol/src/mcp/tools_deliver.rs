@@ -14,18 +14,19 @@ use core_bus::{
     managed_extension_for_kind, read_validated_artifact_source, sanitize_managed_path_segment,
     sha256_hex, write_managed_artifact_source, BusError, EventBus,
 };
-use hub_app::{ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput};
+use hub_app::{
+    ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput, WidgetService,
+};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{
-    build_artifact_live_logic_js, build_artifact_static_logic_js, build_graph_widget_state,
-    contains_control_chars, detect_system_locale, validate_artifact_source_url,
-    ArtifactLiveProposal, ArtifactLiveStatus, CanvasLayoutItem, GraphOp, RendererKind,
-    ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
+    build_artifact_live_logic_js, build_artifact_static_logic_js, contains_control_chars,
+    validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus, CanvasLayoutItem,
+    GraphOp, RendererKind, ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
+    WidgetPackage, WidgetPermissions, WidgetSize,
 };
 
-pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
+pub(crate) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
 
 /// Build a localized, concise final-reply nudge returned by `canvas_deliver` so agents keep
 /// full content on the delivered canvas card and write only an executive brief in chat.
@@ -331,13 +332,13 @@ pub(crate) fn sanitize_artifact_slug(raw: &str) -> Result<String, McpError> {
 }
 
 fn find_unarchived_observer_artifact(
-    store: &core_bus::StateStore,
+    widget_service: &WidgetService,
     main_session_id: &str,
     kind: WidgetArtifactKind,
     canonical_id: &str,
 ) -> Result<Option<WidgetPackage>, McpError> {
     let mut fallback: Option<WidgetPackage> = None;
-    for pkg in store.list_widgets()? {
+    for pkg in widget_service.list()? {
         let Some(ref art) = pkg.manifest.artifact else {
             continue;
         };
@@ -358,7 +359,7 @@ fn find_unarchived_observer_artifact(
 }
 
 fn resolve_observer_artifact_id(
-    store: &core_bus::StateStore,
+    widget_service: &WidgetService,
     main_session_id: &str,
     kind: WidgetArtifactKind,
     raw_artifact_id: &str,
@@ -371,7 +372,7 @@ fn resolve_observer_artifact_id(
     };
 
     let Some(existing_pkg) =
-        find_unarchived_observer_artifact(store, main_session_id, kind, &canonical_id)?
+        find_unarchived_observer_artifact(widget_service, main_session_id, kind, &canonical_id)?
     else {
         return Ok(canonical_id);
     };
@@ -405,7 +406,7 @@ fn resolve_observer_artifact_id(
     let mut sketch_tags = Vec::new();
     let mut sketch_ids = Vec::new();
     let mut fadeable_blocks = Vec::new();
-    if let Some(st) = store.get_widget_state(&existing_pkg.manifest.id)? {
+    if let Some(st) = widget_service.get_state(&existing_pkg.manifest.id)? {
         if let Some(blocks) = st.state.get("blocks").and_then(Value::as_array) {
             sketch_ids = collect_sketch_block_ids(blocks);
             let mut anon_idx = 0usize;
@@ -1121,11 +1122,10 @@ impl McpServer {
             }
         };
 
-        let store = self.bus.store();
         let is_observer_caller = caller.is_some_and(|c| c.is_observer);
         let effective_artifact_id = if let Some(obs) = caller.filter(|c| c.is_observer) {
             resolve_observer_artifact_id(
-                store,
+                &self.widget_service,
                 &obs.session_id,
                 kind,
                 raw_artifact_id,
@@ -1137,7 +1137,7 @@ impl McpServer {
         let sanitized_slug = sanitize_artifact_slug(&effective_artifact_id)?;
         let widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{sanitized_slug}");
 
-        let existing_widget = store.get_widget(&widget_id)?;
+        let existing_widget = self.widget_service.get(&widget_id)?;
         let updated = existing_widget.is_some();
         let next_version = existing_widget
             .as_ref()
@@ -1586,7 +1586,7 @@ impl McpServer {
                 if !layout.visible {
                     continue;
                 }
-                let existing_pkg = store.get_widget(&layout.widget_id)?;
+                let existing_pkg = self.widget_service.get(&layout.widget_id)?;
                 let mut rbox = compute_rendered_box(layout, existing_pkg.as_ref());
                 if existing_pkg
                     .as_ref()
@@ -1677,51 +1677,25 @@ impl McpServer {
                     .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
                 None => None,
             };
-            store.ensure_graph_branch(
+            let initial_note = content
+                .get("note")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            self.graph_service.initialize_delivered_graph(
                 &effective_artifact_id,
-                DEFAULT_GRAPH_BRANCH_ID,
-                DEFAULT_GRAPH_BRANCH_ID,
                 source_session_id.as_deref(),
+                actor.as_deref(),
+                &initial_ops,
+                initial_note,
+                title,
+                summary.as_deref(),
+                pkg.manifest
+                    .artifact
+                    .as_ref()
+                    .and_then(|a| a.source_path.as_deref()),
                 now_ms,
-            )?;
-            if !initial_ops.is_empty() {
-                let initial_note = content
-                    .get("note")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty());
-                store.append_graph_ops(
-                    &effective_artifact_id,
-                    DEFAULT_GRAPH_BRANCH_ID,
-                    source_session_id.as_deref(),
-                    actor.as_deref(),
-                    initial_note,
-                    &initial_ops,
-                    now_ms,
-                )?;
-            }
-            let snapshot =
-                store.get_graph_snapshot(&effective_artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
-            let mut graph_warnings = Vec::new();
-            for node in &snapshot.projection.nodes {
-                for w in widget_pkg::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
-                    if graph_warnings.len() < widget_pkg::MAX_SKETCH_LAYOUT_WARNINGS {
-                        graph_warnings.push(w);
-                    }
-                }
-            }
-            (
-                build_graph_widget_state(
-                    title,
-                    summary.as_deref(),
-                    pkg.manifest
-                        .artifact
-                        .as_ref()
-                        .and_then(|a| a.source_path.as_deref()),
-                    &snapshot,
-                ),
-                graph_warnings,
-            )
+            )?
         } else {
             let rich_warnings = initial_state
                 .get("blocks")
@@ -1801,10 +1775,7 @@ impl McpServer {
             "delivered canvas artifact card via MCP"
         );
 
-        let app_locale = store
-            .load_desktop_settings()?
-            .locale
-            .resolve_with(detect_system_locale);
+        let app_locale = self.settings_service.resolve_locale_strict()?;
         let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
 
         let mut response = json!({

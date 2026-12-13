@@ -1,27 +1,11 @@
-use super::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
 use super::{McpError, McpServer, ResolvedCallerSession};
-use crate::acp::{detect_available_agents, AcpSessionPool, AcpSpawnParams};
-use core_bus::{normalize_engine_id, EventBus};
+use crate::services::{GraphPatchInput, GraphPatchOutcome};
+use hub_app::Origin;
 use serde_json::{json, Value};
-use std::path::Path;
 use widget_pkg::{
-    build_graph_widget_state, build_truncated_fork_context, contains_control_chars,
-    expand_tilde_path, validate_graph_branch_id, validate_graph_identifier,
-    validate_graph_ops_batch, GraphEdgeKind, GraphForkResult, GraphGroupTone, GraphNodeStatus,
-    GraphOp, WidgetArtifactKind, WidgetPackage, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
+    validate_graph_branch_id, validate_graph_ops_batch, GraphEdgeKind, GraphGroupTone,
+    GraphNodeStatus, GraphOp, DEFAULT_GRAPH_BRANCH_ID,
 };
-
-#[derive(Debug, Clone)]
-pub struct ArtifactGraphForkParams {
-    pub artifact_id: String,
-    pub from_branch: String,
-    pub from_seq: u64,
-    pub focus_node_id: Option<String>,
-    pub title: String,
-    pub engine: Option<String>,
-    pub prompt: String,
-    pub cwd: Option<String>,
-}
 
 /// Convert initial `canvas_deliver(kind: "graph", content)` payload into validated `GraphOp`s.
 /// Supports empty `{}` as well as `{ groups?, nodes?, edges?, milestones?, ops? }`.
@@ -214,318 +198,6 @@ pub(super) fn parse_initial_graph_ops(content: &Value) -> Result<Vec<GraphOp>, M
     Ok(validate_graph_ops_batch(&ops)?)
 }
 
-/// Resolve a Living Graph widget package by `artifactId` (exact metadata match or deterministic widget ID).
-pub fn resolve_graph_artifact_widget(
-    bus: &EventBus,
-    raw_artifact_id: &str,
-) -> Result<(String, WidgetPackage), McpError> {
-    let trimmed = raw_artifact_id.trim();
-    if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
-        return Err(McpError::InvalidParams(
-            "missing or invalid 'artifactId'".into(),
-        ));
-    }
-    let store = bus.store();
-    let slug = sanitize_artifact_slug(trimmed)?;
-    let candidate_widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{slug}");
-    let pkg = match store.get_widget(&candidate_widget_id)? {
-        Some(found) => found,
-        None => store
-            .list_widgets()?
-            .into_iter()
-            .find(|w| {
-                w.manifest
-                    .artifact
-                    .as_ref()
-                    .is_some_and(|a| a.artifact_id == trimmed)
-            })
-            .ok_or_else(|| {
-                McpError::InvalidParams(format!("graph artifact '{trimmed}' not found"))
-            })?,
-    };
-
-    let artifact_meta = pkg.manifest.artifact.as_ref().ok_or_else(|| {
-        McpError::InvalidParams(format!(
-            "widget '{}' is not an artifact card",
-            pkg.manifest.id
-        ))
-    })?;
-    if artifact_meta.kind != WidgetArtifactKind::Graph {
-        return Err(McpError::InvalidParams(format!(
-            "artifact '{}' has kind '{}', expected 'graph'",
-            artifact_meta.artifact_id,
-            artifact_meta.kind.as_str()
-        )));
-    }
-    Ok((artifact_meta.artifact_id.clone(), pkg))
-}
-
-fn read_existing_graph_summary(bus: &EventBus, widget_id: &str) -> Option<String> {
-    bus.store()
-        .get_widget_state(widget_id)
-        .ok()
-        .flatten()
-        .and_then(|rec| {
-            rec.state
-                .get("subtitle")
-                .and_then(Value::as_str)
-                .map(ToString::to_string)
-        })
-}
-
-/// Fork a Living Graph at historical step `from_seq` (strictly isolating `> from_seq` history),
-/// spawn a linked ACP session card with the truncated context snapshot, and switch the graph's
-/// active branch to the newly created fork.
-pub async fn fork_artifact_graph(
-    bus: &EventBus,
-    acp_pool: &AcpSessionPool,
-    params: ArtifactGraphForkParams,
-) -> Result<GraphForkResult, McpError> {
-    let (canonical_artifact_id, pkg) = resolve_graph_artifact_widget(bus, &params.artifact_id)?;
-    let widget_id = pkg.manifest.id.clone();
-    let from_branch = validate_graph_branch_id(&params.from_branch)?;
-    let focus_node_id = match params
-        .focus_node_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(nid) => Some(validate_graph_identifier(
-            nid,
-            "focusNodeId",
-            MAX_GRAPH_ID_LEN,
-        )?),
-        None => None,
-    };
-
-    let store = bus.store();
-    let source_branch = store
-        .get_graph_branch(&canonical_artifact_id, &from_branch)?
-        .ok_or_else(|| {
-            McpError::InvalidParams(format!(
-                "source branch '{from_branch}' not found for graph artifact '{canonical_artifact_id}'"
-            ))
-        })?;
-
-    // Strict historical projection <= from_seq (zero > from_seq leakage).
-    let truncated_projection =
-        store.project_graph_at_step(&canonical_artifact_id, &from_branch, Some(params.from_seq))?;
-    if params.from_seq > truncated_projection.total_steps {
-        return Err(McpError::InvalidParams(format!(
-            "fromSeq ({}) exceeds latest step ({}) on branch '{}'",
-            params.from_seq, truncated_projection.total_steps, from_branch
-        )));
-    }
-
-    let parent_session_id = source_branch.source_session_id.clone().or_else(|| {
-        pkg.manifest
-            .artifact
-            .as_ref()
-            .and_then(|a| a.source_session_id.clone())
-    });
-    let parent_session = match parent_session_id.as_deref() {
-        Some(sid) => store.get_acp_session(sid)?,
-        None => None,
-    };
-
-    // Resolve target canvas: parent session canvas -> widget layout canvas -> active canvas.
-    let settings = store.load_desktop_settings()?;
-    let target_canvas_id = if let Some(ref ps) = parent_session {
-        ps.canvas_id.clone()
-    } else {
-        let canvases = store.list_canvases()?;
-        let mut found_canvas: Option<String> = None;
-        for c in canvases {
-            let layouts = store.list_layouts_for_canvas(&c.id)?;
-            if layouts
-                .iter()
-                .any(|l| l.widget_id == widget_id && l.visible)
-            {
-                found_canvas = Some(c.id);
-                break;
-            }
-        }
-        found_canvas.unwrap_or_else(|| settings.active_canvas_id.clone())
-    };
-
-    // Resolve valid local working directory for spawned ACP session.
-    let resolved_cwd = params
-        .cwd
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(expand_tilde_path)
-        .or_else(|| {
-            parent_session
-                .as_ref()
-                .map(|ps| ps.cwd.clone())
-                .filter(|p| Path::new(p).is_dir())
-        })
-        .or_else(|| {
-            settings
-                .default_cwd
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(expand_tilde_path)
-                .filter(|p| Path::new(p).is_dir())
-        })
-        .or_else(|| {
-            std::env::current_dir()
-                .ok()
-                .map(|p| p.to_string_lossy().to_string())
-        })
-        .ok_or_else(|| {
-            McpError::InvalidParams("unable to resolve a valid working directory".into())
-        })?;
-
-    if !Path::new(&resolved_cwd).is_dir() {
-        return Err(McpError::InvalidParams(format!(
-            "invalid working directory '{resolved_cwd}'"
-        )));
-    }
-
-    let engine = match params
-        .engine
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(raw) => normalize_engine_id(raw)
-            .ok_or_else(|| McpError::InvalidParams(format!("unknown ACP engine '{raw}'")))?
-            .to_string(),
-        None => parent_session
-            .as_ref()
-            .map(|ps| ps.engine.clone())
-            .or_else(|| {
-                detect_available_agents()
-                    .into_iter()
-                    .find(|a| a.installed)
-                    .map(|a| a.id)
-            })
-            .unwrap_or_else(|| "claude".to_string()),
-    };
-
-    let now_ms = EventBus::now_ms();
-    let new_branch = store.create_graph_fork_branch(
-        &canonical_artifact_id,
-        &from_branch,
-        params.from_seq,
-        focus_node_id.as_deref(),
-        &params.title,
-        None,
-        now_ms,
-    )?;
-
-    let truncated_context = build_truncated_fork_context(
-        &truncated_projection,
-        &new_branch,
-        focus_node_id.as_deref(),
-        &params.prompt,
-    );
-
-    let fork_system_prompt = format!(
-        "You are continuing a forked exploration of Living Graph artifact \"{canonical_artifact_id}\" on branch \"{}\" (forked from {from_branch} @ Step {}). Append incremental graph steps via MCP tool `canvas_graph_patch` targeting branchId=\"{}\".",
-        new_branch.branch_id, params.from_seq, new_branch.branch_id
-    );
-
-    let session_title = format!("{} · {}", new_branch.title, new_branch.branch_id);
-    let permission_mode = Some(
-        settings
-            .default_acp_permission_mode
-            .to_acp_permission_mode(),
-    );
-    let parent_label = parent_session.as_ref().map(|ps| ps.title.clone());
-
-    let spawned = match acp_pool
-        .spawn_session_card(AcpSpawnParams {
-            canvas_id: target_canvas_id.clone(),
-            title: session_title,
-            engine,
-            cwd: resolved_cwd,
-            initial_prompt: Some(truncated_context.clone()),
-            system_prompt: Some(fork_system_prompt),
-            permission_mode,
-            auto_deliver_artifacts: None,
-            model: None,
-            parent_session_id: parent_session_id.clone(),
-            parent_label,
-        })
-        .await
-    {
-        Ok(outcome) => outcome,
-        Err(err) => {
-            // Roll back empty branch metadata if spawning the ACP session failed (e.g. concurrency guardrail).
-            let _ = store.delete_graph_branch(&canonical_artifact_id, &new_branch.branch_id);
-            return Err(McpError::from(err));
-        }
-    };
-
-    let _ = store.update_graph_branch_session(
-        &canonical_artifact_id,
-        &new_branch.branch_id,
-        &spawned.session_id,
-    );
-
-    let updated_branch = store
-        .get_graph_branch(&canonical_artifact_id, &new_branch.branch_id)?
-        .unwrap_or(new_branch);
-
-    let snapshot =
-        store.get_graph_snapshot(&canonical_artifact_id, Some(&updated_branch.branch_id))?;
-    let summary = read_existing_graph_summary(bus, &widget_id);
-    let source_path = pkg
-        .manifest
-        .artifact
-        .as_ref()
-        .and_then(|a| a.source_path.as_deref());
-    let next_state = build_graph_widget_state(
-        &pkg.manifest.name,
-        summary.as_deref(),
-        source_path,
-        &snapshot,
-    );
-    store.save_widget_state(&widget_id, &next_state, EventBus::now_ms())?;
-
-    bus.publish(
-        "hub.graph.patched",
-        json!({
-            "action": "forked",
-            "widgetId": widget_id,
-            "artifactId": canonical_artifact_id,
-            "branchId": updated_branch.branch_id,
-            "forkedFromBranch": updated_branch.forked_from_branch,
-            "forkedFromSeq": updated_branch.forked_from_seq,
-            "sessionId": spawned.session_id,
-            "snapshot": snapshot,
-            "state": next_state,
-        }),
-        "acp:artifact_graph_fork",
-    );
-
-    let session_record = store
-        .get_acp_session(&spawned.session_id)?
-        .ok_or_else(|| McpError::InvalidParams("spawned ACP session not persisted".into()))?;
-
-    tracing::info!(
-        artifact_id = %canonical_artifact_id,
-        from_branch = %from_branch,
-        from_seq = params.from_seq,
-        new_branch = %updated_branch.branch_id,
-        session_id = %session_record.session_id,
-        "forked Living Graph artifact into new branch and ACP session"
-    );
-
-    Ok(GraphForkResult {
-        ok: true,
-        artifact_id: canonical_artifact_id,
-        widget_id,
-        branch: updated_branch,
-        session: session_record,
-        truncated_context,
-    })
-}
-
 pub(super) fn graph_op_item_schema() -> Value {
     json!({
         "type": "object",
@@ -612,11 +284,8 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?;
-
-        let (canonical_artifact_id, pkg) =
-            resolve_graph_artifact_widget(&self.bus, raw_artifact_id)?;
-        let widget_id = pkg.manifest.id.clone();
+            .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?
+            .to_string();
 
         let branch_id = match args
             .get("branchId")
@@ -628,29 +297,14 @@ impl McpServer {
             None => DEFAULT_GRAPH_BRANCH_ID.to_string(),
         };
 
-        let session_id = if caller.is_some_and(|c| c.is_observer) {
-            let target_sid = caller.map(|c| c.session_id.clone());
-            if let Some(existing_owner) = pkg
-                .manifest
-                .artifact
-                .as_ref()
-                .and_then(|meta| meta.source_session_id.as_deref())
-            {
-                if target_sid.as_deref() != Some(existing_owner) {
-                    return Err(McpError::ObserverToolForbidden(format!(
-                        "canvas_graph_patch: artifact '{canonical_artifact_id}' belongs to another session"
-                    )));
-                }
-            }
-            target_sid
-        } else {
-            args.get("sessionId")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-                .or_else(|| caller.map(|c| c.session_id.clone()))
-        };
+        let caller_is_observer = caller.is_some_and(|c| c.is_observer);
+        let caller_session_id = caller.map(|c| c.session_id.clone());
+        let explicit_session_id = args
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
 
         let explicit_actor = args
             .get("actor")
@@ -658,18 +312,6 @@ impl McpServer {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
-
-        let actor = match explicit_actor {
-            Some(a) => Some(a),
-            None => match session_id.as_deref() {
-                Some(sid) => self
-                    .acp_service
-                    .get_stored_session(sid, 10)?
-                    .map(|rec| rec.title)
-                    .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
-                None => None,
-            },
-        };
 
         let note = args
             .get("note")
@@ -696,114 +338,37 @@ impl McpServer {
             ops.push(op);
         }
 
-        let now_ms = EventBus::now_ms();
-        let store = self.bus.store();
-        let appended = store.append_graph_ops(
-            &canonical_artifact_id,
-            &branch_id,
-            session_id.as_deref(),
-            actor.as_deref(),
-            note.as_deref(),
-            &ops,
-            now_ms,
-        )?;
-
-        let start_seq = appended.first().map_or(0, |r| r.seq);
-        let end_seq = appended.last().map_or(0, |r| r.seq);
-
-        let snapshot = store.get_graph_snapshot(&canonical_artifact_id, Some(&branch_id))?;
-        let summary = read_existing_graph_summary(&self.bus, &widget_id);
-        let source_path = pkg
-            .manifest
-            .artifact
-            .as_ref()
-            .and_then(|a| a.source_path.as_deref());
-        let next_state = build_graph_widget_state(
-            &pkg.manifest.name,
-            summary.as_deref(),
-            source_path,
-            &snapshot,
-        );
-        store.save_widget_state(&widget_id, &next_state, now_ms)?;
-
-        // Collect all nodes/edges/groups touched in this batch for live pulse highlight.
-        let mut changed_node_ids = Vec::new();
-        let mut changed_edge_ids = Vec::new();
-        let mut changed_group_ids = Vec::new();
-        for rec in &appended {
-            match &rec.op {
-                GraphOp::UpsertGroup { id, .. } => {
-                    if !changed_group_ids.contains(id) {
-                        changed_group_ids.push(id.clone());
-                    }
-                }
-                GraphOp::AddNode { id, .. } | GraphOp::UpdateNode { id, .. } => {
-                    if !changed_node_ids.contains(id) {
-                        changed_node_ids.push(id.clone());
-                    }
-                }
-                GraphOp::AddEdge {
-                    id, from, to, kind, ..
-                } => {
-                    let eid = id
-                        .clone()
-                        .unwrap_or_else(|| widget_pkg::derive_graph_edge_id(from, to, *kind));
-                    if !changed_edge_ids.contains(&eid) {
-                        changed_edge_ids.push(eid);
-                    }
-                }
-                GraphOp::MarkMilestone { .. } => {}
-            }
-        }
-
-        self.bus.publish(
-            "hub.graph.patched",
-            json!({
-                "action": "patched",
-                "widgetId": widget_id,
-                "artifactId": canonical_artifact_id,
-                "branchId": branch_id,
-                "startSeq": start_seq,
-                "endSeq": end_seq,
-                "totalSteps": snapshot.projection.total_steps,
-                "changedNodeIds": changed_node_ids,
-                "changedEdgeIds": changed_edge_ids,
-                "changedGroupIds": changed_group_ids,
-                "snapshot": snapshot,
-                "state": next_state,
-            }),
-            "mcp:canvas_graph_patch",
-        );
-
-        tracing::info!(
-            widget_id = %widget_id,
-            artifact_id = %canonical_artifact_id,
-            branch_id = %branch_id,
+        let GraphPatchOutcome {
+            widget_id,
+            artifact_id,
+            branch_id,
             start_seq,
             end_seq,
-            ops_count = appended.len(),
-            "patched Living Graph artifact via MCP"
-        );
-
-        let mut layout_warnings = Vec::new();
-        for node in &snapshot.projection.nodes {
-            if changed_node_ids.contains(&node.id) {
-                for w in widget_pkg::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
-                    if layout_warnings.len() < widget_pkg::MAX_SKETCH_LAYOUT_WARNINGS {
-                        layout_warnings.push(w);
-                    }
-                }
-            }
-        }
+            total_steps,
+            changed_node_ids,
+            changed_edge_ids,
+            changed_group_ids,
+            layout_warnings,
+        } = self.graph_service.patch(GraphPatchInput {
+            raw_artifact_id,
+            branch_id,
+            caller_is_observer,
+            caller_session_id,
+            explicit_session_id,
+            explicit_actor,
+            note,
+            ops,
+            origin: Origin::McpCanvasGraphPatch,
+        })?;
 
         let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
-            "artifactId": canonical_artifact_id,
+            "artifactId": artifact_id,
             "branchId": branch_id,
             "startSeq": start_seq,
             "endSeq": end_seq,
-            "totalSteps": snapshot.projection.total_steps,
+            "totalSteps": total_steps,
             "changedNodeIds": changed_node_ids,
             "changedEdgeIds": changed_edge_ids,
             "changedGroupIds": changed_group_ids,
@@ -823,10 +388,6 @@ impl McpServer {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?;
-
-        let (canonical_artifact_id, pkg) =
-            resolve_graph_artifact_widget(&self.bus, raw_artifact_id)?;
-        let widget_id = pkg.manifest.id.clone();
 
         let branch_id = match args
             .get("branchId")
@@ -850,32 +411,23 @@ impl McpServer {
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        let store = self.bus.store();
-        if store
-            .get_graph_branch(&canonical_artifact_id, &branch_id)?
-            .is_none()
-        {
-            return Err(McpError::InvalidParams(format!(
-                "branch '{branch_id}' not found for graph artifact '{canonical_artifact_id}'"
-            )));
-        }
-
-        let branches = store.list_graph_branches(&canonical_artifact_id)?;
-        let projection =
-            store.project_graph_at_step(&canonical_artifact_id, &branch_id, up_to_seq)?;
+        let outcome = self.graph_service.read_for_mcp(
+            raw_artifact_id,
+            &branch_id,
+            up_to_seq,
+            include_history,
+        )?;
 
         let mut result = json!({
             "ok": true,
-            "artifactId": canonical_artifact_id,
-            "widgetId": widget_id,
-            "branchId": branch_id,
-            "branches": branches,
-            "projection": projection,
+            "artifactId": outcome.artifact_id,
+            "widgetId": outcome.widget_id,
+            "branchId": outcome.branch_id,
+            "branches": outcome.branches,
+            "projection": outcome.projection,
         });
 
-        if include_history {
-            let ops =
-                store.resolve_branch_lineage_ops(&canonical_artifact_id, &branch_id, up_to_seq)?;
+        if let Some(ops) = outcome.ops {
             if let Some(obj) = result.as_object_mut() {
                 obj.insert("ops".into(), serde_json::to_value(ops)?);
             }

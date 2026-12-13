@@ -1,11 +1,8 @@
 use crate::state::AppContext;
-use core_protocol::{fork_artifact_graph, resolve_graph_artifact_widget, ArtifactGraphForkParams};
+use core_protocol::ArtifactGraphForkParams;
 use serde::Deserialize;
 use tauri::State;
-use widget_pkg::{
-    validate_graph_branch_id, GraphArtifactSnapshot, GraphForkResult, GraphProjection,
-    DEFAULT_GRAPH_BRANCH_ID,
-};
+use widget_pkg::{GraphArtifactSnapshot, GraphForkResult};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,36 +36,9 @@ pub fn artifact_graph_read(
     ctx: State<'_, AppContext>,
     args: ArtifactGraphReadArgs,
 ) -> Result<GraphArtifactSnapshot, String> {
-    let (canonical_id, _pkg) =
-        resolve_graph_artifact_widget(&ctx.bus, &args.artifact_id).map_err(|e| e.to_string())?;
-    let branch_id = match args
-        .branch_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(raw) => Some(validate_graph_branch_id(raw).map_err(|e| e.to_string())?),
-        None => None,
-    };
-    let mut snapshot = ctx
-        .bus
-        .store()
-        .get_graph_snapshot(&canonical_id, branch_id.as_deref())
-        .map_err(|e| e.to_string())?;
-    if let Some(up_to) = args.up_to_seq {
-        let target_branch = branch_id
-            .as_deref()
-            .unwrap_or(snapshot.active_branch_id.as_str());
-        let projection: GraphProjection = ctx
-            .bus
-            .store()
-            .project_graph_at_step(&canonical_id, target_branch, Some(up_to))
-            .map_err(|e| e.to_string())?;
-        snapshot.projection = projection;
-    } else if snapshot.branches.is_empty() {
-        snapshot.active_branch_id = DEFAULT_GRAPH_BRANCH_ID.to_string();
-    }
-    Ok(snapshot)
+    ctx.graph_service
+        .read_snapshot(&args.artifact_id, args.branch_id.as_deref(), args.up_to_seq)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -76,10 +46,8 @@ pub async fn artifact_graph_fork(
     ctx: State<'_, AppContext>,
     args: ArtifactGraphForkArgs,
 ) -> Result<GraphForkResult, String> {
-    fork_artifact_graph(
-        &ctx.bus,
-        &ctx.acp_pool,
-        ArtifactGraphForkParams {
+    ctx.graph_service
+        .fork(ArtifactGraphForkParams {
             artifact_id: args.artifact_id,
             from_branch: args.from_branch,
             from_seq: args.from_seq,
@@ -88,8 +56,7 @@ pub async fn artifact_graph_fork(
             engine: args.engine,
             prompt: args.prompt,
             cwd: args.cwd,
-        },
-    )
-    .await
-    .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())
 }

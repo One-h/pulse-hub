@@ -236,6 +236,20 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
     );
     expect(buildMatrix.os).toEqual(['macos-latest', 'windows-latest']);
   });
+
+  it('enforces adapter purity check in both rust-check and web-check CI jobs', () => {
+    const rustCheckJob = asObject(ciJobs['rust-check'], 'ci.jobs.rust-check');
+    const rustSteps = getSteps(rustCheckJob, 'ci.jobs.rust-check');
+    const rustPurityStep = rustSteps.find((step) =>
+      step.run?.includes('scripts/check-adapter-purity.mjs'),
+    );
+    expect(rustPurityStep?.run).toBe('node scripts/check-adapter-purity.mjs');
+
+    const webCheckJob = asObject(ciJobs['web-check'], 'ci.jobs.web-check');
+    const webSteps = getSteps(webCheckJob, 'ci.jobs.web-check');
+    const webPurityStep = webSteps.find((step) => step.run?.includes('adapter:check'));
+    expect(webPurityStep?.run).toBe('pnpm adapter:check');
+  });
 });
 
 describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mjs)', () => {

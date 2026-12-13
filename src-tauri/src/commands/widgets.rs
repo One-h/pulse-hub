@@ -1,31 +1,21 @@
 use super::acp::default_acp_cwd;
-use crate::desktop;
 use crate::state::{
     AdoptWidgetAiActionArgs, AppContext, AutoLayoutCanvasResult, StartWidgetAiActionArgs,
-    StartWidgetAiActionResp, WidgetAiStreamEvent, WidgetBundleDto,
+    StartWidgetAiActionResp, WidgetBundleDto,
 };
-use core_bus::{
-    extract_artifact_export_content, sanitize_managed_path_segment, ActionExecutionResult,
-    AgentTaskState, AiActionBackfillOutcome, EventBus,
-};
-use core_protocol::{
-    compute_restore_artifact_layout, decode_base64, detect_available_agents, infer_acp_engine,
-    run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
-};
-use hub_app::{
-    remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk,
-    AutoLayoutInput, AutoLayoutStrategy, InstallOptions, Origin, Placement,
-};
+use core_bus::{ActionExecutionResult, AiActionBackfillOutcome};
+#[cfg(test)]
+pub use core_protocol::default_artifact_export_filename;
+use core_protocol::{decode_base64, AdoptWidgetAiActionInput, StartWidgetAiActionInput};
+use hub_app::{AutoLayoutInput, AutoLayoutStrategy, InstallOptions, Origin, Placement};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use uuid::Uuid;
 use widget_pkg::{
-    render_ai_prompt_template, resolve_action_cwd, AffectedArtifactsSummary,
-    ArtifactFileExportResult, ArtifactSourceReloadResult, BusEvent, CanvasLayoutItem,
-    WidgetArtifactKind, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
+    AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactSourceReloadResult, BusEvent,
+    CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
 };
 
 #[tauri::command]
@@ -44,45 +34,9 @@ pub fn list_widgets_with_state(
     ctx: State<'_, AppContext>,
     canvas_id: Option<String>,
 ) -> Result<Vec<WidgetBundleDto>, String> {
-    let cid = canvas_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_CANVAS_ID);
-    let widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
-    let layouts = ctx
-        .canvas_service
-        .list_layouts_for_canvas(cid)
-        .map_err(|e| e.to_string())?;
-    let mut out = Vec::with_capacity(widgets.len());
-    for pkg in widgets {
-        let state = ctx
-            .bus
-            .store()
-            .get_widget_state(&pkg.manifest.id)
-            .map_err(|e| e.to_string())?;
-        let layout = layouts
-            .iter()
-            .find(|l| l.widget_id == pkg.manifest.id)
-            .cloned();
-        let config = ctx
-            .bus
-            .store()
-            .get_widget_config(&pkg.manifest.id)
-            .map_err(|e| e.to_string())?;
-        let allow_ai_read = ctx
-            .bus
-            .is_widget_ai_readable(&pkg)
-            .map_err(|e| e.to_string())?;
-        out.push(WidgetBundleDto {
-            package: pkg,
-            state,
-            layout,
-            config,
-            allow_ai_read,
-        });
-    }
-    Ok(out)
+    ctx.widget_service
+        .list_with_state(canvas_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -91,16 +45,9 @@ pub fn set_widget_ai_readable(
     widget_id: String,
     allow_ai_read: bool,
 ) -> Result<bool, String> {
-    let updated = ctx
-        .bus
-        .set_widget_ai_readable(&widget_id, allow_ai_read)
-        .map_err(|e| e.to_string())?;
-    ctx.bus.publish(
-        "hub.widget.updated",
-        json!({ "widgetId": widget_id, "allowAiRead": updated }),
-        "ui:context_sharing",
-    );
-    Ok(updated)
+    ctx.widget_service
+        .set_ai_readable(&widget_id, allow_ai_read, Origin::UiContextSharing)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -109,9 +56,8 @@ pub fn save_widget_state(
     widget_id: String,
     state: Value,
 ) -> Result<(), String> {
-    ctx.bus
-        .store()
-        .save_widget_state(&widget_id, &state, EventBus::now_ms())
+    ctx.widget_service
+        .save_state(&widget_id, &state)
         .map_err(|e| e.to_string())
 }
 
@@ -121,8 +67,8 @@ pub fn save_widget_config(
     widget_id: String,
     config: Value,
 ) -> Result<WidgetConfigRecord, String> {
-    ctx.bus
-        .update_widget_config(&widget_id, config)
+    ctx.widget_service
+        .save_config(&widget_id, config)
         .map_err(|e| e.to_string())
 }
 
@@ -134,8 +80,8 @@ pub async fn execute_widget_action(
     confirmed: bool,
     payload: Option<Value>,
 ) -> Result<ActionExecutionResult, String> {
-    ctx.bus
-        .execute_widget_action_with_payload(&widget_id, &action_id, confirmed, payload)
+    ctx.widget_service
+        .execute_action(&widget_id, &action_id, confirmed, payload)
         .await
         .map_err(|e| e.to_string())
 }
@@ -192,16 +138,10 @@ pub fn export_widget_package(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<String, String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
-    let bytes = pkg.export_zip_bytes().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&ctx.export_dir).map_err(|e| e.to_string())?;
-    let path = ctx.export_dir.join(format!("{widget_id}.pulsewidget"));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let path = ctx
+        .widget_service
+        .export_package(&widget_id)
+        .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }
 
@@ -366,40 +306,26 @@ pub async fn reveal_exported_media_file(
 
 #[tauri::command]
 pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Result<(), String> {
-    ctx.secrets
+    ctx.secret_service
         .set_secret(&key, &value)
-        .map_err(|e| e.to_string())?;
-    let _ = ctx.bus.refresh_secret_dependent_sources_for_key(Some(&key));
-    Ok(())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
-    let deleted = ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())?;
-    if deleted {
-        let _ = ctx.bus.refresh_secret_dependent_sources_for_key(Some(&key));
-    }
-    Ok(deleted)
+    ctx.secret_service
+        .delete_secret(&key)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn list_secret_keys(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
-    ctx.secrets.list_secret_keys().map_err(|e| e.to_string())
+    ctx.secret_service.list_keys().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn get_recent_topic_events(ctx: State<'_, AppContext>, topics: Vec<String>) -> Vec<BusEvent> {
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for topic in topics {
-        if !seen.insert(topic.clone()) {
-            continue;
-        }
-        if let Some(evt) = ctx.bus.inspect_topic(&topic, 1).into_iter().next() {
-            out.push(evt);
-        }
-    }
-    out
+    ctx.widget_service.get_recent_topic_events(&topics)
 }
 
 #[tauri::command]
@@ -437,8 +363,8 @@ pub fn widget_activate_artifact_live(
     widget_id: String,
     enable_feedback: Option<bool>,
 ) -> Result<WidgetPackage, String> {
-    ctx.bus
-        .activate_artifact_live_with_options(&widget_id, enable_feedback.unwrap_or(true))
+    ctx.artifact_service
+        .activate_live(&widget_id, enable_feedback.unwrap_or(true))
         .map_err(|e| e.to_string())
 }
 
@@ -448,8 +374,8 @@ pub fn widget_set_artifact_feedback_enabled(
     widget_id: String,
     enabled: bool,
 ) -> Result<Vec<widget_pkg::NotificationRule>, String> {
-    ctx.bus
-        .set_artifact_feedback_enabled(&widget_id, enabled)
+    ctx.artifact_service
+        .set_feedback_enabled(&widget_id, enabled)
         .map_err(|e| e.to_string())
 }
 
@@ -458,8 +384,8 @@ pub fn widget_pause_artifact_live(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<WidgetPackage, String> {
-    ctx.bus
-        .pause_artifact_live(&widget_id)
+    ctx.artifact_service
+        .pause_live(&widget_id)
         .map_err(|e| e.to_string())
 }
 
@@ -468,8 +394,8 @@ pub fn widget_refresh_artifact_live(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<bool, String> {
-    ctx.bus
-        .refresh_artifact_live(&widget_id)
+    ctx.artifact_service
+        .refresh_live(&widget_id)
         .map_err(|e| e.to_string())
 }
 
@@ -478,12 +404,9 @@ pub fn widget_promote_artifact(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<WidgetPackage, String> {
-    let pkg = ctx
-        .bus
-        .promote_artifact(&widget_id)
-        .map_err(|e| e.to_string())?;
-    write_widget_to_disk(&ctx.widgets_dir, &pkg).map_err(|e| e.to_string())?;
-    Ok(pkg)
+    ctx.artifact_service
+        .promote(&widget_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -491,8 +414,8 @@ pub fn widget_archive_artifact(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<WidgetPackage, String> {
-    ctx.bus
-        .archive_artifact_widget(&widget_id)
+    ctx.artifact_service
+        .archive(&widget_id)
         .map_err(|e| e.to_string())
 }
 
@@ -502,118 +425,18 @@ pub fn widget_restore_artifact(
     widget_id: String,
     fallback_canvas_id: Option<String>,
 ) -> Result<WidgetBundleDto, String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
-    let next_layout =
-        compute_restore_artifact_layout(ctx.bus.store(), &pkg, fallback_canvas_id.as_deref())
-            .map_err(|e| e.to_string())?;
-    let (restored_pkg, applied_layout) = ctx
-        .bus
-        .restore_artifact_widget_with_layout(&widget_id, next_layout)
-        .map_err(|e| e.to_string())?;
-    let state = ctx
-        .bus
-        .store()
-        .get_widget_state(&widget_id)
-        .map_err(|e| e.to_string())?;
-    let config = ctx
-        .bus
-        .store()
-        .get_widget_config(&widget_id)
-        .map_err(|e| e.to_string())?;
-    let allow_ai_read = ctx
-        .bus
-        .is_widget_ai_readable(&restored_pkg)
-        .map_err(|e| e.to_string())?;
-    Ok(WidgetBundleDto {
-        package: restored_pkg,
-        state,
-        layout: Some(applied_layout),
-        config,
-        allow_ai_read,
-    })
+    ctx.artifact_service
+        .restore(&widget_id, fallback_canvas_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn widget_list_archived_artifacts(
     ctx: State<'_, AppContext>,
 ) -> Result<Vec<WidgetBundleDto>, String> {
-    let archived = ctx
-        .bus
-        .store()
-        .list_archived_artifacts()
-        .map_err(|e| e.to_string())?;
-    let mut out = Vec::with_capacity(archived.len());
-    for pkg in archived {
-        let id = pkg.manifest.id.clone();
-        let state = ctx
-            .bus
-            .store()
-            .get_widget_state(&id)
-            .map_err(|e| e.to_string())?;
-        let layout = ctx
-            .bus
-            .store()
-            .list_layouts_for_widget(&id)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next();
-        let config = ctx
-            .bus
-            .store()
-            .get_widget_config(&id)
-            .map_err(|e| e.to_string())?;
-        let allow_ai_read = ctx
-            .bus
-            .is_widget_ai_readable(&pkg)
-            .map_err(|e| e.to_string())?;
-        out.push(WidgetBundleDto {
-            package: pkg,
-            state,
-            layout,
-            config,
-            allow_ai_read,
-        });
-    }
-    Ok(out)
-}
-
-pub fn default_artifact_export_filename(pkg: &WidgetPackage, default_ext: &str) -> String {
-    let artifact = pkg.manifest.artifact.as_ref();
-    if let Some(raw_path) = artifact.and_then(|a| a.source_path.as_deref()) {
-        if let Some(name) = Path::new(raw_path).file_name().and_then(|n| n.to_str()) {
-            let trimmed = name.trim();
-            if !trimmed.is_empty()
-                && !trimmed.chars().any(char::is_control)
-                && !trimmed.contains('/')
-                && !trimmed.contains('\\')
-            {
-                let ext = Path::new(trimmed)
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(str::to_ascii_lowercase)
-                    .unwrap_or_default();
-                let valid_ext = match artifact.map(|a| a.kind) {
-                    Some(WidgetArtifactKind::Markdown) => {
-                        matches!(ext.as_str(), "md" | "markdown" | "txt")
-                    }
-                    Some(WidgetArtifactKind::Html) => matches!(ext.as_str(), "html" | "htm"),
-                    _ => false,
-                };
-                if valid_ext {
-                    return trimmed.to_string();
-                }
-            }
-        }
-    }
-    let slug = artifact
-        .map(|a| sanitize_managed_path_segment(&a.artifact_id, "artifact"))
-        .unwrap_or_else(|| sanitize_managed_path_segment(&pkg.manifest.id, "artifact"));
-    format!("{slug}.{default_ext}")
+    ctx.artifact_service
+        .list_archived()
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -621,8 +444,8 @@ pub fn reload_artifact_from_source(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<ArtifactSourceReloadResult, String> {
-    ctx.bus
-        .reload_artifact_from_source(&widget_id)
+    ctx.artifact_service
+        .reload_from_source(&widget_id)
         .map_err(|e| e.to_string())
 }
 
@@ -631,8 +454,8 @@ pub fn sync_artifact_sources(
     ctx: State<'_, AppContext>,
     widget_ids: Vec<String>,
 ) -> Result<Vec<ArtifactSourceReloadResult>, String> {
-    ctx.bus
-        .sync_artifact_sources(&widget_ids)
+    ctx.artifact_service
+        .sync_sources(&widget_ids)
         .map_err(|e| e.to_string())
 }
 
@@ -641,28 +464,10 @@ pub async fn reveal_artifact_source_file(
     ctx: State<'_, AppContext>,
     widget_id: String,
 ) -> Result<(), String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
-    let source_path = pkg
-        .manifest
-        .artifact
-        .and_then(|a| a.source_path)
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "artifact does not have a bound local file".to_string())?;
-    let target = PathBuf::from(&source_path);
-    if !target.is_absolute() {
-        return Err("artifact sourcePath must be an absolute path".to_string());
-    }
-    let meta = std::fs::metadata(&target)
-        .map_err(|_| format!("source file does not exist: {source_path}"))?;
-    if !meta.is_file() {
-        return Err(format!("source path is not a regular file: {source_path}"));
-    }
+    let target = ctx
+        .artifact_service
+        .resolve_source_file_for_reveal(&widget_id)
+        .map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || crate::platform::reveal_file_in_file_manager(&target))
         .await
         .map_err(|e| format!("Failed to reveal artifact source file: {e}"))?
@@ -675,20 +480,10 @@ pub async fn export_artifact_file(
     widget_id: String,
     target_path: Option<String>,
 ) -> Result<ArtifactFileExportResult, String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
-    let state = ctx
-        .bus
-        .store()
-        .get_widget_state(&widget_id)
+    let prepared = ctx
+        .artifact_service
+        .prepare_export(&widget_id)
         .map_err(|e| e.to_string())?;
-    let (content, ext) = extract_artifact_export_content(&pkg, state.as_ref().map(|s| &s.state))
-        .map_err(|e| e.to_string())?;
-    let filename = default_artifact_export_filename(&pkg, ext);
 
     let dest_path = if let Some(raw_target) = target_path
         .as_deref()
@@ -707,16 +502,9 @@ pub async fn export_artifact_file(
         let mut builder = app
             .dialog()
             .file()
-            .set_file_name(&filename)
-            .add_filter(ext.to_ascii_uppercase(), &[ext]);
-        if let Some(default_dir) = pkg
-            .manifest
-            .artifact
-            .as_ref()
-            .and_then(|a| a.source_path.as_deref())
-            .and_then(|p| Path::new(p).parent())
-            .filter(|d| d.is_dir())
-        {
+            .set_file_name(&prepared.filename)
+            .add_filter(prepared.ext.to_ascii_uppercase(), &[prepared.ext]);
+        if let Some(ref default_dir) = prepared.default_dir {
             builder = builder.set_directory(default_dir);
         } else if ctx.export_dir.is_dir() {
             builder = builder.set_directory(&ctx.export_dir);
@@ -739,32 +527,19 @@ pub async fn export_artifact_file(
                     saved: false,
                     cancelled: true,
                     path: None,
-                    filename,
+                    filename: prepared.filename,
                     size_bytes: 0,
                 });
             }
         }
     } else {
         std::fs::create_dir_all(&ctx.export_dir).map_err(|e| e.to_string())?;
-        ctx.export_dir.join(&filename)
+        ctx.export_dir.join(&prepared.filename)
     };
 
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(&dest_path, content.as_bytes()).map_err(|e| e.to_string())?;
-    let resolved_name = dest_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(ToString::to_string)
-        .unwrap_or(filename);
-    Ok(ArtifactFileExportResult {
-        saved: true,
-        cancelled: false,
-        path: Some(dest_path.to_string_lossy().to_string()),
-        filename: resolved_name,
-        size_bytes: content.len(),
-    })
+    ctx.artifact_service
+        .write_exported_file(&dest_path, &prepared.content, &prepared.filename)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -772,27 +547,9 @@ pub fn widget_clear_archived_artifacts(
     ctx: State<'_, AppContext>,
     confirmed: bool,
 ) -> Result<AffectedArtifactsSummary, String> {
-    if !confirmed {
-        return Err("clearing archived artifacts requires explicit confirmation".into());
-    }
-    let archived_pkgs = ctx
-        .bus
-        .store()
-        .list_archived_artifacts()
-        .map_err(|e| e.to_string())?;
-    let summary = ctx
-        .bus
-        .clear_archived_artifacts()
-        .map_err(|e| e.to_string())?;
-    for pkg in &archived_pkgs {
-        if summary.widget_ids.contains(&pkg.manifest.id) {
-            remove_managed_artifact_file_if_owned(&ctx.artifacts_dir, pkg);
-        }
-    }
-    for wid in &summary.widget_ids {
-        remove_widget_from_disk(&ctx.widgets_dir, wid);
-    }
-    Ok(summary)
+    ctx.artifact_service
+        .clear_archived(confirmed)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -815,289 +572,25 @@ pub async fn start_widget_ai_action(
     ctx: State<'_, AppContext>,
     args: StartWidgetAiActionArgs,
 ) -> Result<StartWidgetAiActionResp, String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&args.widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{}' not found", args.widget_id))?;
-
-    let action = pkg
-        .manifest
-        .actions
-        .iter()
-        .find(|a| a.id == args.action_id)
-        .cloned()
-        .ok_or_else(|| {
-            format!(
-                "action '{}' not found on widget '{}'",
-                args.action_id, args.widget_id
-            )
-        })?;
-
-    if action.effective_kind() != "ai_prompt" {
-        return Err(format!(
-            "action '{}' has type '{}', expected 'ai_prompt'",
-            action.id,
-            action.effective_kind()
-        ));
-    }
-
-    if action.requires_confirm && !args.confirmed {
-        return Err(format!(
-            "confirmation required before executing action '{}'",
-            action.id
-        ));
-    }
-
-    let tpl = action
-        .prompt_template
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| format!("ai_prompt action '{}' missing promptTemplate", action.id))?;
-
-    let effective_config = ctx
-        .bus
-        .load_effective_config(&pkg)
-        .map_err(|e| e.to_string())?;
-    let desktop_settings = desktop::load_or_default_settings(&ctx);
-    let fallback_cwd = default_acp_cwd();
-
-    let cwd = resolve_action_cwd(
-        &action,
-        &pkg.manifest.config_schema,
-        &effective_config,
-        desktop_settings.default_cwd.as_deref(),
-        &fallback_cwd,
-    )
-    .map_err(|e| e.to_string())?;
-
-    if !Path::new(&cwd).is_dir() {
-        return Err(format!("工作目录不存在：{cwd}"));
-    }
-
-    let state_val = match args.current_state {
-        Some(val) if val.is_object() => val,
-        _ => ctx
-            .bus
-            .store()
-            .get_widget_state(&args.widget_id)
-            .map_err(|e| e.to_string())?
-            .map(|rec| rec.state)
-            .unwrap_or_else(|| json!({})),
-    };
-
-    let rendered_prompt = render_ai_prompt_template(
-        tpl,
-        &pkg.manifest,
-        &state_val,
-        &pkg.manifest.config_schema,
-        &effective_config,
-        &cwd,
-        args.payload.as_ref(),
-    )
-    .map_err(|e| e.to_string())?;
-
-    let (agent_cmd, agent_args) = if let Some(cmd) = args
-        .agent_command
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        (cmd.to_string(), args.agent_args.clone())
-    } else if let Some(installed) = detect_available_agents().into_iter().find(|a| a.installed) {
-        (installed.command, installed.args)
-    } else {
-        return Err("未检测到可用的本地 ACP Agent，请在「设置 → Agent (ACP)」中配置命令".into());
-    };
-
-    let acp_engine = infer_acp_engine(&agent_cmd, &agent_args);
-    let run_id = format!("ai-{}", &Uuid::new_v4().simple().to_string()[..12]);
-    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
-    ctx.ai_action_runs
-        .lock()
-        .await
-        .insert(run_id.clone(), cancel_tx);
-
-    let resp = StartWidgetAiActionResp {
-        run_id: run_id.clone(),
-        widget_id: args.widget_id.clone(),
-        action_id: action.id.clone(),
-        label: action.label.clone(),
-        cwd: cwd.clone(),
-    };
-
-    let bus = ctx.bus.clone();
-    let runs_map = ctx.ai_action_runs.clone();
-    let mcp_url = ctx.runtime.mcp_url.clone();
-    let mcp_token = ctx.runtime.token.clone();
-    let widget_id = args.widget_id;
-    let action_label = action.label.clone();
-    let action_id = action.id.clone();
-    let result_topic = action.result_topic.clone();
-    let result_target = action.result_target.clone();
-    let app_for_task = app.clone();
-
-    tokio::spawn(async move {
-        let emit_event = |evt: WidgetAiStreamEvent| {
-            let _ = app_for_task.emit("widget-ai-event", evt);
-        };
-        let make_base = |kind: &str| WidgetAiStreamEvent {
-            run_id: run_id.clone(),
-            widget_id: widget_id.clone(),
-            action_id: action_id.clone(),
-            label: action_label.clone(),
-            cwd: cwd.clone(),
-            kind: kind.to_string(),
-            text: None,
-            title: None,
-            status: None,
-            structured: None,
-            stop_reason: None,
-            result_topic: result_topic.clone(),
-            result_target: result_target.clone(),
-            backfilled_state: None,
-            published_event: None,
-            message: None,
-        };
-
-        emit_event(make_base("started"));
-
-        let session_key = format!("card-action:{run_id}");
-        if let Some(engine) = acp_engine {
-            bus.update_in_app_acp_session(
-                engine,
-                &session_key,
-                AgentTaskState::Running,
-                Some(&action_label),
-            );
-        }
-
-        let (acp_tx, mut acp_rx) = tokio::sync::mpsc::unbounded_channel::<AcpEvent>();
-        let app_for_stream = app_for_task.clone();
-        let stream_run_id = run_id.clone();
-        let stream_widget_id = widget_id.clone();
-        let stream_action_id = action_id.clone();
-        let stream_label = action_label.clone();
-        let stream_cwd = cwd.clone();
-        let forwarder = tokio::spawn(async move {
-            while let Some(evt) = acp_rx.recv().await {
-                let mut payload = WidgetAiStreamEvent {
-                    run_id: stream_run_id.clone(),
-                    widget_id: stream_widget_id.clone(),
-                    action_id: stream_action_id.clone(),
-                    label: stream_label.clone(),
-                    cwd: stream_cwd.clone(),
-                    kind: String::new(),
-                    text: None,
-                    title: None,
-                    status: None,
-                    structured: None,
-                    stop_reason: None,
-                    result_topic: None,
-                    result_target: None,
-                    backfilled_state: None,
-                    published_event: None,
-                    message: None,
-                };
-                match evt {
-                    AcpEvent::TextChunk { text } => {
-                        payload.kind = "textChunk".into();
-                        payload.text = Some(text);
-                    }
-                    AcpEvent::ThoughtChunk { text } => {
-                        payload.kind = "thoughtChunk".into();
-                        payload.text = Some(text);
-                    }
-                    AcpEvent::ToolCall { title, status, .. } => {
-                        payload.kind = "toolCall".into();
-                        payload.title = Some(title);
-                        payload.status = Some(status);
-                    }
-                    AcpEvent::PermissionApproved { title } => {
-                        payload.kind = "permissionApproved".into();
-                        payload.title = Some(title);
-                    }
-                    AcpEvent::Error { message } => {
-                        payload.kind = "error".into();
-                        payload.message = Some(message);
-                    }
-                    AcpEvent::UserPrompt { .. }
-                    | AcpEvent::TurnFinished { .. }
-                    | AcpEvent::PermissionRequest { .. }
-                    | AcpEvent::PermissionResolved { .. }
-                    | AcpEvent::SessionMetaUpdated { .. }
-                    | AcpEvent::ModelUpdated { .. }
-                    | AcpEvent::TitleUpdated { .. }
-                    | AcpEvent::StatusChanged { .. }
-                    | AcpEvent::QueueUpdated { .. }
-                    | AcpEvent::ObserverStatusChanged { .. } => continue,
-                }
-                let _ = app_for_stream.emit("widget-ai-event", payload);
-            }
-        });
-
-        let acp_cfg = AcpAgentConfig {
-            command: agent_cmd,
-            args: agent_args,
-            cwd: cwd.clone(),
-        };
-        let run_res = run_acp_prompt_once(
-            &acp_cfg,
-            &mcp_url,
-            &mcp_token,
-            &rendered_prompt,
-            cancel_rx,
-            acp_tx,
+    let app_for_emit = app.clone();
+    ctx.widget_ai_action_service
+        .start(
+            StartWidgetAiActionInput {
+                widget_id: args.widget_id,
+                action_id: args.action_id,
+                confirmed: args.confirmed,
+                payload: args.payload,
+                current_state: args.current_state,
+                agent_command: args.agent_command,
+                agent_args: args.agent_args,
+                fallback_cwd: default_acp_cwd(),
+            },
+            move |evt| {
+                let _ = app_for_emit.emit("widget-ai-event", evt);
+            },
         )
-        .await;
-
-        let _ = forwarder.await;
-        runs_map.lock().await.remove(&run_id);
-        if let Some(engine) = acp_engine {
-            bus.update_in_app_acp_session(engine, &session_key, AgentTaskState::Done, None);
-        }
-
-        match run_res {
-            Ok(AcpRunOutcome::Cancelled) => {
-                emit_event(make_base("cancelled"));
-            }
-            Ok(AcpRunOutcome::Completed(output)) => {
-                match bus.apply_widget_ai_action_result(
-                    &widget_id,
-                    &action,
-                    &cwd,
-                    &output.text,
-                    output.structured.as_ref(),
-                    Some(state_val),
-                    false,
-                    false,
-                ) {
-                    Ok(backfill) => {
-                        let mut done = make_base("completed");
-                        done.text = Some(output.text);
-                        done.structured = output.structured;
-                        done.stop_reason = Some(output.stop_reason);
-                        done.backfilled_state = backfill.backfilled_state;
-                        done.published_event = backfill.published_event;
-                        emit_event(done);
-                    }
-                    Err(err) => {
-                        let mut fail = make_base("error");
-                        fail.message = Some(err.to_string());
-                        emit_event(fail);
-                    }
-                }
-            }
-            Err(err) => {
-                let mut fail = make_base("error");
-                fail.message = Some(err.to_string());
-                emit_event(fail);
-            }
-        }
-    });
-
-    Ok(resp)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1105,12 +598,7 @@ pub async fn cancel_widget_ai_action(
     ctx: State<'_, AppContext>,
     run_id: String,
 ) -> Result<bool, String> {
-    let tx = ctx.ai_action_runs.lock().await.remove(&run_id);
-    if let Some(sender) = tx {
-        let _ = sender.send(());
-        return Ok(true);
-    }
-    Ok(false)
+    Ok(ctx.widget_ai_action_service.cancel(&run_id).await)
 }
 
 #[tauri::command]
@@ -1118,36 +606,14 @@ pub fn adopt_widget_ai_action(
     ctx: State<'_, AppContext>,
     args: AdoptWidgetAiActionArgs,
 ) -> Result<AiActionBackfillOutcome, String> {
-    let pkg = ctx
-        .bus
-        .store()
-        .get_widget(&args.widget_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("widget '{}' not found", args.widget_id))?;
-
-    let action = pkg
-        .manifest
-        .actions
-        .iter()
-        .find(|a| a.id == args.action_id)
-        .cloned()
-        .ok_or_else(|| {
-            format!(
-                "action '{}' not found on widget '{}'",
-                args.action_id, args.widget_id
-            )
-        })?;
-
-    ctx.bus
-        .apply_widget_ai_action_result(
-            &args.widget_id,
-            &action,
-            &args.cwd,
-            &args.text,
-            args.structured.as_ref(),
-            args.current_state,
-            true,
-            true,
-        )
+    ctx.widget_ai_action_service
+        .adopt(AdoptWidgetAiActionInput {
+            widget_id: args.widget_id,
+            action_id: args.action_id,
+            cwd: args.cwd,
+            text: args.text,
+            structured: args.structured,
+            current_state: args.current_state,
+        })
         .map_err(|e| e.to_string())
 }

@@ -64,6 +64,7 @@ flowchart BT
 2. **禁止**直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件的 `publish`，以及文件系统副作用。这些全部属于服务。
 3. **读操作也走服务**（例如 `WidgetService::list_with_state`），不得因为「只是查询」就开后门。
 4. **事件来源标记保持不变**：`Origin`（如 `"ui:install"`、`"mcp:widget_write"` 等）由入口构造并传给服务，字符串保持不变。
+5. **入口纯度 CI 门禁**：`src-tauri/src/commands/**`、`crates/core-protocol/src/mcp/**` 与 `crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验。
 
 ---
 
@@ -162,8 +163,8 @@ src/
 | 规范 | `#361` | 落地分层规范并修正文档漂移 | — | 已完成 |
 | 用例层 | `#362` | `hub-app`：卡片生命周期用例 | `#361` | 已完成 |
 | 用例层 | `#363` | ACP 会话用例收口 | `#361` | 已完成 |
-| 用例层 | `#365` | `hub-app`：画布 / 布局 / 分区用例 | `#362` | 已完成（本 PR 落地） |
-| 用例层 | `#367` | 剩余直连收口 + 适配器纯度门禁 | `#365`, `#363` | 待开工 |
+| 用例层 | `#365` | `hub-app`：画布 / 布局 / 分区用例 | `#362` | 已完成 |
+| 用例层 | `#367` | 剩余直连收口 + 适配器纯度门禁 | `#365`, `#363` | 已完成（本 PR 落地） |
 | 契约 | `#364` | 拆分 `widget-pkg` / 新建 `hub-contracts` | `#361` | 已完成 |
 | 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 待开工 |
 | 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 待开工 |

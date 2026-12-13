@@ -1,6 +1,7 @@
 pub mod acp;
 pub mod layout;
 pub mod mcp;
+pub mod services;
 
 pub use acp::{
     build_acp_auto_deliver_delta_prompt, build_acp_auto_deliver_delta_prompt_for_locale,
@@ -54,8 +55,15 @@ pub use layout::{
 };
 pub use mcp::{
     build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, build_mcp_router,
-    fork_artifact_graph, resolve_graph_artifact_widget, resolve_rich_artifact_widget,
-    ArtifactGraphForkParams, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpCallerRole,
-    McpError, McpRequestContext, McpServer, SandboxVerifier, MCP_OBSERVER_TARGET_SESSION_ID_HEADER,
-    MCP_ROLE_HEADER, MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER, OBSERVER_ALLOWED_MCP_TOOLS,
+    ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpCallerRole, McpError, McpRequestContext,
+    McpServer, SandboxVerifier, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER,
+    MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER, OBSERVER_ALLOWED_MCP_TOOLS,
+};
+pub use services::{
+    default_artifact_export_filename, fork_artifact_graph, resolve_graph_artifact_widget,
+    resolve_rich_artifact_widget, AdoptWidgetAiActionInput, AnalyticsService,
+    ArtifactGraphForkParams, ArtifactService, GraphMcpReadOutcome, GraphPatchInput,
+    GraphPatchOutcome, GraphService, PreparedArtifactExport, RichPatchInput, RichPatchOutcome,
+    RichService, SearchService, StartWidgetAiActionInput, StartWidgetAiActionOutcome,
+    WidgetAiActionService, WidgetAiActionStreamEvent,
 };
