@@ -543,11 +543,13 @@ async fn delete_canvas_cleans_non_drawer_attachments_and_exclusive_delivered_art
         })
         .expect("layout normal widget on sprint-1");
 
-    // Delete canvas `sprint-1` through AcpSessionPool
-    let outcome = pool
-        .delete_canvas("sprint-1")
+    // Delete canvas `sprint-1` through CanvasService with AcpSessionPool injected as CanvasDeletionHook
+    let outcome = mcp
+        .canvas_service()
+        .delete("sprint-1", hub_app::Origin::UiCanvasDelete)
         .await
-        .expect("delete sprint-1 canvas");
+        .expect("delete sprint-1 canvas")
+        .outcome;
     assert!(outcome.deleted);
     assert_eq!(
         outcome.deleted_session_ids,

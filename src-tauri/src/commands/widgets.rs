@@ -9,13 +9,12 @@ use core_bus::{
     AgentTaskState, AiActionBackfillOutcome, EventBus,
 };
 use core_protocol::{
-    compute_auto_layout_for_canvas, compute_restore_artifact_layout, decode_base64,
-    detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
-    AcpRunOutcome, AutoLayoutStrategy,
+    compute_restore_artifact_layout, decode_base64, detect_available_agents, infer_acp_engine,
+    run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
 };
 use hub_app::{
     remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk,
-    InstallOptions, Origin, Placement,
+    AutoLayoutInput, AutoLayoutStrategy, InstallOptions, Origin, Placement,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -35,19 +34,9 @@ pub fn remove_widget_from_canvas(
     canvas_id: String,
     widget_id: String,
 ) -> Result<bool, String> {
-    let removed = ctx
-        .bus
-        .store()
-        .remove_layout_from_canvas(&canvas_id, &widget_id)
-        .map_err(|e| e.to_string())?;
-    if removed {
-        ctx.bus.publish(
-            "hub.layout.updated",
-            json!({ "canvasId": canvas_id, "widgetId": widget_id, "removed": true }),
-            "ui:canvas.remove_widget",
-        );
-    }
-    Ok(removed)
+    ctx.canvas_service
+        .remove_widget(&canvas_id, &widget_id, Origin::UiCanvasRemoveWidget)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -62,8 +51,7 @@ pub fn list_widgets_with_state(
         .unwrap_or(DEFAULT_CANVAS_ID);
     let widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
     let layouts = ctx
-        .bus
-        .store()
+        .canvas_service
         .list_layouts_for_canvas(cid)
         .map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(widgets.len());
@@ -153,16 +141,9 @@ pub async fn execute_widget_action(
 }
 
 #[tauri::command]
-pub fn save_layout(ctx: State<'_, AppContext>, mut item: CanvasLayoutItem) -> Result<(), String> {
-    if item.w == 0 || item.h == 0 {
-        return Err("layout width and height must be > 0".into());
-    }
-    if item.canvas_id.trim().is_empty() {
-        item.canvas_id = DEFAULT_CANVAS_ID.to_string();
-    }
-    ctx.bus
-        .store()
-        .upsert_layout(&item)
+pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result<(), String> {
+    ctx.canvas_service
+        .save_layout(item)
         .map_err(|e| e.to_string())
 }
 
@@ -173,80 +154,16 @@ pub fn auto_layout_canvas(
     columns: Option<usize>,
     canvas_id: Option<String>,
 ) -> Result<AutoLayoutCanvasResult, String> {
-    let cid = canvas_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_CANVAS_ID);
-    let strat = AutoLayoutStrategy::parse(Some(&strategy));
-    let all_widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
-    let existing_layouts = ctx
-        .bus
-        .store()
-        .list_layouts_for_canvas(cid)
+    let outcome = ctx
+        .canvas_service
+        .auto_layout(AutoLayoutInput {
+            canvas_id,
+            strategy: AutoLayoutStrategy::parse(Some(&strategy)),
+            columns,
+            gap: None,
+            origin: Origin::UiAutoLayout,
+        })
         .map_err(|e| e.to_string())?;
-    let mut acp_sessions = ctx
-        .acp_service
-        .list_stored_sessions(Some(cid))
-        .map_err(|e| e.to_string())?;
-    acp_sessions.retain(|s| {
-        s.session_id != core_protocol::ACP_DRAWER_SESSION_ID
-            && !widget_pkg::is_acp_observer_session_id(&s.session_id)
-    });
-    let widgets = if cid == DEFAULT_CANVAS_ID {
-        all_widgets
-    } else {
-        all_widgets
-            .into_iter()
-            .filter(|w| {
-                existing_layouts
-                    .iter()
-                    .any(|l| l.widget_id == w.manifest.id && l.visible)
-            })
-            .collect()
-    };
-    let mut outcome = compute_auto_layout_for_canvas(
-        &widgets,
-        &existing_layouts,
-        &acp_sessions,
-        strat,
-        columns,
-        None,
-    );
-    for item in &mut outcome.widgets {
-        item.canvas_id = cid.to_string();
-        ctx.bus
-            .store()
-            .upsert_layout(item)
-            .map_err(|e| e.to_string())?;
-    }
-    for item in &mut outcome.acp_sessions {
-        item.canvas_id = cid.to_string();
-        ctx.acp_service
-            .update_layout_item(item)
-            .map_err(|e| e.to_string())?;
-    }
-    ctx.bus.publish(
-        "hub.layout.updated",
-        json!({
-            "canvasId": cid,
-            "strategy": strat.as_str(),
-            "items": outcome.widgets,
-            "acpItems": outcome.acp_sessions,
-        }),
-        "ui:auto_layout",
-    );
-    if !outcome.acp_sessions.is_empty() {
-        ctx.bus.publish(
-            "hub.acp.updated",
-            json!({
-                "canvasId": cid,
-                "action": "auto_layout",
-                "items": outcome.acp_sessions,
-            }),
-            "ui:auto_layout",
-        );
-    }
     Ok(AutoLayoutCanvasResult {
         widgets: outcome.widgets,
         acp_sessions: outcome.acp_sessions,

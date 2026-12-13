@@ -24,7 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use core_bus::EventBus;
-use hub_app::{AppError, AppPaths, WidgetService};
+use hub_app::{AppError, AppPaths, CanvasService, WidgetService};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -379,6 +379,8 @@ pub struct McpServer {
     bus: EventBus,
     widget_service: Arc<WidgetService>,
     has_custom_widget_service: bool,
+    canvas_service: Arc<CanvasService>,
+    has_custom_canvas_service: bool,
     export_dir: PathBuf,
     bearer_token: String,
     verifier: Arc<dyn SandboxVerifier>,
@@ -451,12 +453,16 @@ impl McpServer {
             bearer_token.clone(),
         ));
         let paths = default_app_paths(&export_dir, None, None);
-        let widget_service = Arc::new(WidgetService::new(bus.clone(), paths));
+        let widget_service = Arc::new(WidgetService::new(bus.clone(), paths.clone()));
+        let canvas_service =
+            Arc::new(CanvasService::new(bus.clone(), paths).with_deletion_hook(acp_pool.clone()));
         let acp_service = Arc::new(AcpSessionService::new(bus.clone(), acp_pool.clone()));
         Self {
             bus,
             widget_service,
             has_custom_widget_service: false,
+            canvas_service,
+            has_custom_canvas_service: false,
             export_dir,
             bearer_token,
             verifier,
@@ -480,15 +486,31 @@ impl McpServer {
         self.acp_service = Arc::new(svc);
     }
 
+    fn rebuild_default_canvas_service(&mut self) {
+        if !self.has_custom_canvas_service {
+            let paths = default_app_paths(
+                &self.export_dir,
+                self.artifacts_dir.as_deref(),
+                self.acp_attachments_dir.as_deref(),
+            );
+            self.canvas_service = Arc::new(
+                CanvasService::new(self.bus.clone(), paths)
+                    .with_deletion_hook(self.acp_pool.clone()),
+            );
+        }
+    }
+
     pub fn with_acp_pool(mut self, acp_pool: Arc<AcpSessionPool>) -> Self {
         self.acp_pool = acp_pool;
         self.rebuild_acp_service();
+        self.rebuild_default_canvas_service();
         self
     }
 
     pub fn with_acp_session_service(mut self, acp_service: Arc<AcpSessionService>) -> Self {
         self.acp_pool = acp_service.acp_pool().clone();
         self.acp_service = acp_service;
+        self.rebuild_default_canvas_service();
         self
     }
 
@@ -502,6 +524,16 @@ impl McpServer {
         &self.widget_service
     }
 
+    pub fn with_canvas_service(mut self, canvas_service: Arc<CanvasService>) -> Self {
+        self.canvas_service = canvas_service;
+        self.has_custom_canvas_service = true;
+        self
+    }
+
+    pub fn canvas_service(&self) -> &Arc<CanvasService> {
+        &self.canvas_service
+    }
+
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.acp_attachments_dir = Some(dir.into());
         self.rebuild_acp_service();
@@ -513,6 +545,7 @@ impl McpServer {
             );
             self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
         }
+        self.rebuild_default_canvas_service();
         self
     }
 
@@ -527,6 +560,7 @@ impl McpServer {
             );
             self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
         }
+        self.rebuild_default_canvas_service();
         self
     }
 

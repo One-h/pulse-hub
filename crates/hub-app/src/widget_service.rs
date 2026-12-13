@@ -1,10 +1,11 @@
+use crate::canvas_service::CanvasService;
 use crate::error::AppError;
 use crate::origin::Origin;
 use crate::paths::AppPaths;
 use core_bus::EventBus;
 use serde_json::{json, Value};
 use std::path::{Component, Path};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
+use widget_pkg::{CanvasLayoutItem, WidgetPackage};
 
 /// Optional layout placement policy applied during widget installation.
 #[derive(Debug, Clone)]
@@ -99,10 +100,11 @@ impl WidgetService {
 
         match options.placement {
             Some(Placement::NextSlot { canvas_id }) => {
-                self.place_next_slot(&canvas_id, &pkg)?;
+                let _ = CanvasService::new(self.bus.clone(), self.paths.clone())
+                    .place_widget(&canvas_id, &pkg)?;
             }
             Some(Placement::Exact(layout)) => {
-                self.bus.store().upsert_layout(&layout)?;
+                CanvasService::new(self.bus.clone(), self.paths.clone()).save_layout(layout)?;
             }
             None => {}
         }
@@ -152,7 +154,8 @@ impl WidgetService {
         };
 
         if let Some(ref layout_item) = input.layout {
-            self.bus.store().upsert_layout(layout_item)?;
+            CanvasService::new(self.bus.clone(), self.paths.clone())
+                .save_layout(layout_item.clone())?;
         }
 
         match input.source_sync {
@@ -237,50 +240,6 @@ impl WidgetService {
             }
         }
         Ok(count)
-    }
-
-    fn place_next_slot(&self, canvas_id: &str, pkg: &WidgetPackage) -> Result<(), AppError> {
-        let cid = {
-            let trimmed = canvas_id.trim();
-            if trimmed.is_empty() {
-                DEFAULT_CANVAS_ID
-            } else {
-                trimmed
-            }
-        };
-        let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
-        if !existing_layouts
-            .iter()
-            .any(|l| l.widget_id == pkg.manifest.id)
-        {
-            let idx = existing_layouts.len();
-            let next_z = existing_layouts
-                .iter()
-                .map(|l| l.z_index)
-                .max()
-                .unwrap_or(0)
-                + 1;
-            let _ = self.bus.store().upsert_layout(&CanvasLayoutItem {
-                canvas_id: cid.to_string(),
-                widget_id: pkg.manifest.id.clone(),
-                x: if pkg.manifest.default_pinned {
-                    20.0
-                } else {
-                    60.0 + (idx % 3) as f64 * 360.0
-                },
-                y: if pkg.manifest.default_pinned {
-                    80.0
-                } else {
-                    80.0 + (idx / 3) as f64 * 240.0
-                },
-                w: pkg.manifest.default_size.w,
-                h: pkg.manifest.default_size.h,
-                visible: true,
-                z_index: next_z,
-                pinned: pkg.manifest.default_pinned,
-            });
-        }
-        Ok(())
     }
 }
 

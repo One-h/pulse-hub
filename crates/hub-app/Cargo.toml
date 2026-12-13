@@ -5,13 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 core-bus = { path = "../core-bus" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 widget-pkg = { path = "../widget-pkg" }
 
 [dev-dependencies]
 tokio.workspace = true
-uuid.workspace = true
