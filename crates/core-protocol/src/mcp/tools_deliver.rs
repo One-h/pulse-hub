@@ -1179,7 +1179,7 @@ impl McpServer {
                 } else {
                     self.resolve_target_canvas(None)?
                 }
-            } else if let Some(session_rec) = store.get_acp_session(sid)? {
+            } else if let Some(session_rec) = self.acp_service.get_stored_session(sid, 10)? {
                 if let Some(session_canvas) = store.get_canvas(&session_rec.canvas_id)? {
                     session_canvas
                 } else {
@@ -1607,7 +1607,9 @@ impl McpServer {
             }
 
             let mut parent_anchor: Option<(RenderedBox, bool)> = None;
-            let acp_cards = store.list_acp_sessions(Some(&target_canvas.id))?;
+            let acp_cards = self
+                .acp_service
+                .list_stored_sessions(Some(&target_canvas.id))?;
             for card in acp_cards {
                 if !card.visible
                     || card.archived
@@ -1665,8 +1667,9 @@ impl McpServer {
 
         let (final_state, layout_warnings) = if let Some(initial_ops) = pending_graph_ops {
             let actor = match source_session_id.as_deref() {
-                Some(sid) => store
-                    .get_acp_session(sid)?
+                Some(sid) => self
+                    .acp_service
+                    .get_stored_session(sid, 10)?
                     .map(|rec| rec.title)
                     .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
                 None => None,

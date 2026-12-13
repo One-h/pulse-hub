@@ -159,7 +159,7 @@ impl McpServer {
         let gap = args.get("gap").and_then(Value::as_f64);
         let all_widgets = self.bus.store().list_widgets()?;
         let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
-        let acp_sessions = self.bus.store().list_acp_sessions(Some(cid))?;
+        let acp_sessions = self.acp_service.list_stored_sessions(Some(cid))?;
         let target_widgets: Vec<WidgetPackage> = if cid == DEFAULT_CANVAS_ID {
             all_widgets.clone()
         } else {
@@ -193,11 +193,10 @@ impl McpServer {
             let pkg = widget_map.get(item.widget_id.as_str()).copied();
             rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
         }
-        let now_ms = EventBus::now_ms();
         let acp_chrome = compute_acp_card_chrome();
         for item in &mut outcome.acp_sessions {
             item.canvas_id = cid.to_string();
-            self.bus.store().update_acp_session_layout(item, now_ms)?;
+            self.acp_service.update_layout_item(item)?;
             rendered_boxes.push(RenderedLayoutEntry {
                 canvas_id: cid.to_string(),
                 widget_id: item.widget_id.clone(),
