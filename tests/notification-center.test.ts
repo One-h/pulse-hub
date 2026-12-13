@@ -10,7 +10,7 @@ import type {
   AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
   NotificationHistoryEntry,
-} from '../src/generated/protocol';
+} from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
 import { THEMES } from '../src/theme/tokens';

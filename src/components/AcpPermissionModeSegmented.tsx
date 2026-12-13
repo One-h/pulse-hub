@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AcpPermissionMode } from '../generated/protocol';
+import type { AcpPermissionMode } from '@contracts';
 import { useI18n } from '../i18n';
 import '../styles/acp-session-card.css';
 

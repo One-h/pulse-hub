@@ -16,7 +16,7 @@ import {
   savePreviewViewport,
   savePreviewWidgetAiRead,
 } from '../../canvas-runtime/browserPreview';
-import { projectBundlesForCanvas } from '../../canvas-runtime/canvasSync';
+import { projectBundlesForCanvas, toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { resolveWidgetConfig } from '../../canvas-runtime/configSchema';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
 import type {
@@ -24,8 +24,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
 import { buildSampleEventsForWidget } from '../../widgets/previewRuntime';
 import { getCurrentLocale } from '../../i18n';
 import { isTauriRuntime } from '../useDesktopSettings';
@@ -89,10 +88,13 @@ export function extractBundleStatesAndConfigs(list: readonly WidgetBundleDto[]):
   const configs: Record<string, Record<string, unknown>> = {};
   for (const b of list) {
     const id = b.package.manifest.id;
-    if (b.state?.state) {
-      states[id] = b.state.state;
+    if (b.state?.state !== undefined && b.state.state !== null) {
+      states[id] = toPlainRecord(b.state.state);
     }
-    configs[id] = resolveWidgetConfig(b.package.manifest.configSchema, b.config?.config ?? null);
+    configs[id] = resolveWidgetConfig(
+      b.package.manifest.configSchema,
+      b.config?.config != null ? toPlainRecord(b.config.config) : null,
+    );
   }
   return { states, configs };
 }
@@ -113,7 +115,7 @@ export function buildConfigReevalEvent(
     : previewFallbackEvent
       ? { ...previewFallbackEvent, ts: now, source: 'ui:config' }
       : {
-          topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
+          topic: (bundle.package.manifest.topics ?? [])[0] ?? 'hub.config.updated',
           payload: currentState,
           ts: now,
           source: 'ui:config',
@@ -128,22 +130,24 @@ export function cleanupDeletedCanvasSettings(
   const nextActiveCanvasId = prev.activeCanvasId === canvasId ? 'default' : prev.activeCanvasId;
   const es = prev.edgeSummon;
   const edgeChanged =
-    es.left.canvasId === canvasId ||
-    es.right.canvasId === canvasId ||
-    es.top.canvasId === canvasId ||
-    es.bottom.canvasId === canvasId;
+    es?.left?.canvasId === canvasId ||
+    es?.right?.canvasId === canvasId ||
+    es?.top?.canvasId === canvasId ||
+    es?.bottom?.canvasId === canvasId;
   if (nextActiveCanvasId === prev.activeCanvasId && !edgeChanged) {
     return prev;
   }
   return {
     ...prev,
     activeCanvasId: nextActiveCanvasId,
-    edgeSummon: {
-      left: es.left.canvasId === canvasId ? { ...es.left, canvasId: 'default' } : es.left,
-      right: es.right.canvasId === canvasId ? { ...es.right, canvasId: 'default' } : es.right,
-      top: es.top.canvasId === canvasId ? { ...es.top, canvasId: 'default' } : es.top,
-      bottom: es.bottom.canvasId === canvasId ? { ...es.bottom, canvasId: 'default' } : es.bottom,
-    },
+    edgeSummon: es
+      ? {
+          left: es.left?.canvasId === canvasId ? { ...es.left, canvasId: 'default' } : es.left,
+          right: es.right?.canvasId === canvasId ? { ...es.right, canvasId: 'default' } : es.right,
+          top: es.top?.canvasId === canvasId ? { ...es.top, canvasId: 'default' } : es.top,
+          bottom: es.bottom?.canvasId === canvasId ? { ...es.bottom, canvasId: 'default' } : es.bottom,
+        }
+      : prev.edgeSummon,
   };
 }
 

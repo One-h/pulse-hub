@@ -180,11 +180,11 @@ describe('Issue #170: Outside Click & Escape Dismiss for Notification Center and
             const quietHitl = {
               ...sampleHitl,
               hasAttention: false,
-              pendingAsks: sampleHitl.pendingAsks.map((ask) => ({
+              pendingAsks: (sampleHitl.pendingAsks ?? []).map((ask) => ({
                 ...ask,
                 urgency: 'normal' as const,
               })),
-              ephemeralCards: sampleHitl.ephemeralCards.map((card) => ({
+              ephemeralCards: (sampleHitl.ephemeralCards ?? []).map((card) => ({
                 ...card,
                 urgency: 'normal' as const,
               })),

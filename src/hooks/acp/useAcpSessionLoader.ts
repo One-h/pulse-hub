@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type {
-  AcpSessionCardRecord,
-  AcpTimelinePage,
-  DefaultAcpPermissionMode,
-} from '../../generated/protocol';
+import type { AcpSessionCardRecord, AcpTimelinePage, DefaultAcpPermissionMode } from '@contracts';
 import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -228,11 +224,12 @@ export function useAcpSessionLoader({
         const existingDrawer = prevRuntime[ACP_DRAWER_SESSION_ID];
         if (existingDrawer) {
           const nextError = resolvedDrawer.lastError ?? existingDrawer.lastError;
+          const nextStatus = resolvedDrawer.status ?? existingDrawer.status;
           nextRuntime[ACP_DRAWER_SESSION_ID] =
-            existingDrawer.status === resolvedDrawer.status &&
+            existingDrawer.status === nextStatus &&
             existingDrawer.lastError === nextError
               ? existingDrawer
-              : { ...existingDrawer, status: resolvedDrawer.status, lastError: nextError };
+              : { ...existingDrawer, status: nextStatus, lastError: nextError };
         } else {
           nextRuntime[ACP_DRAWER_SESSION_ID] = createInitialAcpRuntimeState(
             resolvedDrawer.status,
@@ -253,10 +250,11 @@ export function useAcpSessionLoader({
         const existing = prevRuntime[rec.sessionId];
         if (existing) {
           const nextError = rec.lastError ?? existing.lastError;
+          const nextStatus = rec.status ?? existing.status;
           nextRuntime[rec.sessionId] =
-            existing.status === rec.status && existing.lastError === nextError
+            existing.status === nextStatus && existing.lastError === nextError
               ? existing
-              : { ...existing, status: rec.status, lastError: nextError };
+              : { ...existing, status: nextStatus, lastError: nextError };
         } else {
           nextRuntime[rec.sessionId] = createInitialAcpRuntimeState(
             rec.status,
@@ -450,7 +448,7 @@ export function useAcpSessionLoader({
           runtimeRef.current = { ...runtimeRef.current, [sessionId]: mergedState };
           acpRuntimeStore.set(sessionId, mergedState);
         }
-        return page.entries.length > 0;
+        return (page.entries?.length ?? 0) > 0;
       } catch {
         const target = runtimeRef.current[sessionId];
         if (target && target.loadingEarlierHistory) {

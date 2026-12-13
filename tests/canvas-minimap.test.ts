@@ -28,7 +28,8 @@ import {
   saveMinimapVisible,
 } from '../src/canvas-runtime/minimapGeometry';
 import { CanvasMinimap } from '../src/components/CanvasMinimap';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 
 function makeWidgetBundle(overrides: {

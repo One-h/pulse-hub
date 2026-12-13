@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { getArtifactKindBadgeLabel } from '../canvas-runtime/artifactDeliverables';
-import type { CascadeArtifactsPolicy } from '../generated/protocol';
+import type { CascadeArtifactsPolicy } from '@contracts';
 import type { SessionCascadeDialogState } from '../hooks/useSessionCascadeDialog';
 import { resolveWidgetName, useI18n } from '../i18n';
 import '../styles/confirm-modal.css';

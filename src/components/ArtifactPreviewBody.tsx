@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
-import type {
-  ActionExecutionOutcome,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '../i18n';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
@@ -71,7 +69,9 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
     widgetStateProp === undefined ? widgetId : null,
   );
   const widgetState =
-    widgetStateProp ?? subscribedWidgetState ?? bundle.state?.state ?? EMPTY_WIDGET_STATE;
+    widgetStateProp ??
+    subscribedWidgetState ??
+    (bundle.state?.state !== undefined ? toPlainRecord(bundle.state.state) : EMPTY_WIDGET_STATE);
 
   const isHtmlRenderer = manifest.renderer === 'html-sandbox';
   const htmlStageRef = useRef<HTMLDivElement | null>(null);
@@ -172,7 +172,7 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
           key={widgetId}
           widgetId={widgetId}
           artifactId={artifact.artifactId}
-          artifactVersion={artifact.version}
+          artifactVersion={artifact.version ?? 1}
           title={title}
           widgetState={widgetState}
           permissions={manifest.permissions}

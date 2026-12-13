@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import type { HitlInboxSnapshot } from '../../src/generated/protocol';
+import type { HitlInboxSnapshot } from '@contracts';
 import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 import { buildSampleHitlSnapshot } from '../helpers/hitlSampleSnapshot';
@@ -8,7 +8,7 @@ function buildMixedClearSnapshot(): HitlInboxSnapshot {
   const sample = buildSampleHitlSnapshot();
   const now = 1765000000000;
   return {
-    pendingAsks: [sample.pendingAsks[0]],
+    pendingAsks: sample.pendingAsks?.[0] ? [sample.pendingAsks[0]] : [],
     ephemeralCards: [
       {
         cardId: 'job-running-locked',

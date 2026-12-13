@@ -5,7 +5,8 @@ import {
   HTML_SANDBOX_ATTRIBUTE,
   parseSandboxInboundMessage,
 } from '../canvas-runtime/HtmlSandboxProtocol';
-import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
+import type { ActionSpec } from '@contracts';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { useI18n, type ResolvedLocale } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';

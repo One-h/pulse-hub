@@ -15,12 +15,8 @@ import {
   sanitizeViewportState,
   type ViewportState,
 } from '../../canvas-runtime/Viewport';
-import type {
-  CanvasViewport,
-  DesktopSettings,
-  RenderedBox,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { CanvasViewport, DesktopSettings, RenderedBox } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import { createViewportStore, type ViewportStore } from '../../state/viewportStore';
 import { isTauriRuntime } from '../useDesktopSettings';
@@ -105,7 +101,7 @@ export function useCanvasViewport({
   const initializedStoreRef = useRef(false);
   if (!initializedStoreRef.current) {
     initializedStoreRef.current = true;
-    const initialCid = desktopSettingsRef.current.activeCanvasId;
+    const initialCid = desktopSettingsRef.current.activeCanvasId ?? 'default';
     const initialVp = viewportsByCanvasRef.current[initialCid]
       ? { ...viewportsByCanvasRef.current[initialCid] }
       : { ...DEFAULT_VIEWPORT };
@@ -227,7 +223,7 @@ export function useCanvasViewport({
       const sanitized = sanitizeViewportState(nextOverride ?? viewportRef.current);
       viewportRef.current = sanitized;
       viewportStore.commit(sanitized, { animating: false });
-      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, false);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, false);
     },
     [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
@@ -241,7 +237,7 @@ export function useCanvasViewport({
       const sanitized = sanitizeViewportState(rawNext);
       viewportRef.current = sanitized;
       viewportStore.commit(sanitized, { animating: false });
-      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, false);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, false);
     },
     [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
@@ -255,7 +251,7 @@ export function useCanvasViewport({
         normalized[cleanId] = sanitizeViewportState(vp);
       }
       viewportsByCanvasRef.current = normalized;
-      const cid = targetCanvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const cid = targetCanvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default';
       const next = normalized[cid] ? { ...normalized[cid] } : { ...DEFAULT_VIEWPORT };
       viewportRef.current = next;
       if (!areViewportsEqual(viewportStore.getSnapshot(), next)) {
@@ -267,7 +263,7 @@ export function useCanvasViewport({
 
   const applyRecoveredViewport = useCallback(
     (next: ViewportState, canvasId?: string) => {
-      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default';
       const sanitized = sanitizeViewportState(next);
       clearViewportAnimation();
       if (areViewportsEqual(viewportRef.current, sanitized)) {
@@ -310,7 +306,7 @@ export function useCanvasViewport({
         viewportStore.commit(zero, { animating: false });
         return;
       }
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       const restored = viewportsByCanvasRef.current[cid]
         ? { ...viewportsByCanvasRef.current[cid] }
         : { ...DEFAULT_VIEWPORT };
@@ -326,7 +322,7 @@ export function useCanvasViewport({
     const zero = { ...DEFAULT_VIEWPORT };
     viewportRef.current = zero;
     viewportStore.commit(zero, { animating: true });
-    persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, zero, true);
+    persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', zero, true);
   }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation, viewportStore]);
 
   const commitViewport = useCallback(
@@ -336,14 +332,14 @@ export function useCanvasViewport({
       const sanitized = sanitizeViewportState(next);
       viewportRef.current = sanitized;
       viewportStore.commit(sanitized, { animating: false });
-      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, true);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, true);
     },
     [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
 
   const applyAnimatedViewport = useCallback(
     (next: ViewportState, canvasId?: string) => {
-      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default';
       userViewportSeqRef.current += 1;
       triggerViewportAnimation();
       const sanitized = sanitizeViewportState(next);
@@ -363,7 +359,7 @@ export function useCanvasViewport({
 
   const handleFitToView = useCallback(
     (container?: ViewportContainerMetricsInput) => {
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       const boxes: RenderedBox[] = [];
       for (const b of bundlesRef.current) {
         if (b.layout && isLayoutVisibleOnCanvas(b.layout, cid) && !b.layout.pinned) {
@@ -393,7 +389,7 @@ export function useCanvasViewport({
       canvasId?: string,
       options?: { minComfortScale?: number; maxComfortScale?: number },
     ) => {
-      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default';
       const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
       const baseViewport =
         viewportsByCanvasRef.current[cid] ?? viewportRef.current ?? DEFAULT_VIEWPORT;
@@ -410,7 +406,7 @@ export function useCanvasViewport({
 
   const handleRevealBox = useCallback(
     (box: RenderedBox, container?: ViewportContainerMetricsInput, canvasId?: string) => {
-      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default';
       const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
       const baseViewport =
         viewportsByCanvasRef.current[cid] ?? viewportRef.current ?? DEFAULT_VIEWPORT;

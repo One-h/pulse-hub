@@ -1,8 +1,5 @@
-import type {
-  WidgetArtifactKind,
-  WidgetArtifactMeta,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { WidgetArtifactKind, WidgetArtifactMeta } from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { getArtifactLiveStatus, getLinkedArtifactsForSession } from './artifactDeliverables';
 
 export const ACP_FOCUS_SPLIT_BREAKPOINT_PX = 1080;
@@ -52,7 +49,9 @@ export function getArtifactUpdatedAt(
 ): number {
   const rawState = bundle.state?.state;
   const stateObj =
-    rawState && typeof rawState === 'object' && !Array.isArray(rawState) ? rawState : null;
+    rawState && typeof rawState === 'object' && !Array.isArray(rawState)
+      ? (rawState as Record<string, unknown>)
+      : null;
   return Math.max(
     readPositiveFiniteNumber(runtimeUpdatedAt),
     readPositiveFiniteNumber(bundle.state?.updatedAt),

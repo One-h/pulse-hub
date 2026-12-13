@@ -7,7 +7,7 @@ import {
   clearDefaultCwd,
   pickAndApplyDefaultCwd,
 } from '../src/components/settings/defaultCwdPicker';
-import type { DesktopSettings } from '../src/generated/protocol';
+import type { DesktopSettings } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
 import { THEMES, type ThemeId } from '../src/theme/tokens';

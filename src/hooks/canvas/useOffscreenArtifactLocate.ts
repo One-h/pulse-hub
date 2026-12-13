@@ -23,8 +23,8 @@ import type {
   DesktopSettings,
   RenderedBox,
   ResolvedLocale,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
 import type { ShowToastFn } from '../useToast';
 import { measureViewportSafeMetrics } from './useCanvasViewport';
@@ -141,7 +141,7 @@ export function useOffscreenArtifactLocate({
 
   const revealWidget = useCallback(
     (widgetId: string, fallbackLayout?: CanvasLayoutItem | null) => {
-      const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
+      const activeCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
       const bundle =
         bundlesRef.current.find((b) => b.package.manifest.id === widgetId) ?? null;
       const layout =
@@ -222,7 +222,7 @@ export function useOffscreenArtifactLocate({
   }, [windowHiddenRef]);
 
   const flushEvaluations = useCallback(() => {
-    const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
+    const activeCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
     const bundles = bundlesRef.current;
     const bundlesById = new Map<string, WidgetBundleDto>();
     for (const bundle of bundles) {

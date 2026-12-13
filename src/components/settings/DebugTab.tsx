@@ -59,7 +59,7 @@ export const DebugTab: React.FC<SettingsTabContext> = ({
                 <span className="theme-active-pill">
                   {ap.htmlSandboxActiveCount(
                     globalHtmlSandboxPool.activeCount(),
-                    desktopSettings.maxActiveHtmlSandboxes,
+                    desktopSettings.maxActiveHtmlSandboxes ?? 5,
                   )}
                 </span>
               </div>

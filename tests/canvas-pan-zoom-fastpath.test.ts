@@ -10,7 +10,7 @@ import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { PulseOverlayCanvas } from '../src/components/PulseOverlayCanvas';
 import { SemanticCardShell } from '../src/components/SemanticCardShell';
-import type { WidgetBundleDto } from '../src/generated/protocol';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   createWheelFrameCoalescer,
   shouldCommitFastPathZoom,

@@ -4,13 +4,9 @@ import { actionRequiresConfirm, resolveActionKind } from '../../canvas-runtime/a
 import { executePreviewAction } from '../../canvas-runtime/browserPreview';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
 import type { PendingActionConfirm } from '../../components/ActionConfirmModal';
-import type {
-  ActionExecutionOutcome,
-  ActionExecutionResult,
-  ActionSpec,
-  BusEvent,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { ActionSpec, BusEvent } from '@contracts';
+import type { ActionExecutionOutcome, ActionExecutionResult } from '../../canvas-runtime/aiActionRuntime';
+import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import {
   getCurrentLocale,
   getDictionary,
@@ -133,7 +129,7 @@ export function useWidgetActions({
 
         const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
         if (bundle?.package.logicJs) {
-          const currentState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
+          const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
           const prevEvent = coordinator.getLastWidgetEvent(widgetId);
           const { eventToRun, previewFallbackEvent } = buildConfigReevalEvent(
             bundle,
@@ -337,7 +333,7 @@ export function useWidgetActions({
       if (!bundle) {
         return { ok: false, error: `widget '${widgetId}' not found` };
       }
-      const action = bundle.package.manifest.actions.find((a) => a.id === actionId);
+      const action = (bundle.package.manifest.actions ?? []).find((a) => a.id === actionId);
       if (!action) {
         return { ok: false, error: `action '${actionId}' is not declared in manifest.actions` };
       }

@@ -47,13 +47,9 @@ import {
   hasConfigSchemaFields,
 } from '../canvas-runtime/configSchema';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
-import type {
-  ActionExecutionOutcome,
-  ActionSpec,
-  CanvasLayoutItem,
-  RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { AcpSessionCardRecord, ActionSpec, CanvasLayoutItem, RenderedBox } from '@contracts';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResizeCorner } from '../canvas-runtime/Viewport';
 import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
@@ -133,7 +129,7 @@ interface WidgetCardFrameProps {
   monitorFeedbackPill?: MonitorFeedbackPillState | null;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
   onToggleArtifactFeedback?: (widgetId: string, enabled: boolean) => void;
-  onLocateFeedbackSession?: (session: import('../generated/protocol').AcpSessionCardRecord) => void;
+  onLocateFeedbackSession?: (session: AcpSessionCardRecord) => void;
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
@@ -276,7 +272,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
 
   const id = bundle.package.manifest.id;
   const subscribedWidgetState = useWidgetState(widgetStateProp === undefined ? id : null);
-  const widgetState = widgetStateProp ?? subscribedWidgetState ?? bundle.state?.state ?? EMPTY_WIDGET_STATE;
+  const widgetState =
+    widgetStateProp ??
+    subscribedWidgetState ??
+    (bundle.state?.state !== undefined ? toPlainRecord(bundle.state.state) : EMPTY_WIDGET_STATE);
   const artifact = bundle.package.manifest.artifact ?? null;
   const artifactLiveStatus = getArtifactLiveStatus(artifact);
   const artifactHasLiveProposal = hasArtifactLiveProposal(artifact);
@@ -518,7 +517,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
           width: intrinsicOuterW,
           '--ph-card-intrinsic-w': `${intrinsicOuterW}px`,
           '--ph-card-intrinsic-h': `${intrinsicOuterH}px`,
-          zIndex: layout.zIndex + (isSelected ? 10 : 0) + (isDraggingThis || isResizingThis ? 20 : 0),
+          zIndex: (layout.zIndex ?? 0) + (isSelected ? 10 : 0) + (isDraggingThis || isResizingThis ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
       }
@@ -694,7 +693,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
           {isDevMode && (
             <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
           )}
-          {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
+          {onOpenWidgetNotifications && (bundle.package.manifest.topics?.length ?? 0) > 0 && (
             <button
               type="button"
               data-widget-notif-btn={id}
@@ -793,7 +792,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             data-testid="artifact-version-pill"
             title={isDevMode ? `${artifact.artifactId} · v${artifact.version}` : undefined}
           >
-            {ac.versionBadge(artifact.version)}
+            {ac.versionBadge(artifact.version ?? 1)}
           </span>
           {artifactSourceCopy &&
             artifactSourceInfo &&
@@ -996,7 +995,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
           <RichArtifactView
             widgetId={id}
             artifactId={artifact.artifactId}
-            artifactVersion={artifact.version}
+            artifactVersion={artifact.version ?? 1}
             title={widgetTitle}
             widgetState={widgetState}
             permissions={bundle.package.manifest.permissions}

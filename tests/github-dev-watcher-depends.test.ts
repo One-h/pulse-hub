@@ -1,7 +1,7 @@
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import type { BusEvent } from '../src/generated/protocol';
+import type { BusEvent } from '@contracts';
 import {
   BUILTIN_WIDGET_CATALOG,
   extractConfigDefaults,
@@ -134,12 +134,12 @@ describe('Issue #189: GitHub Dev Watcher Issue Dependency Parsing & Context Outp
   const ts = 1_765_100_000_000;
 
   it('raises gh-open-issues per_page to 50 without adding extra network domains or commands', () => {
-    const issueSource = pkg.manifest.sources.find((s) => s.id === 'gh-open-issues');
+    const issueSource = (pkg.manifest.sources ?? []).find((s) => s.id === 'gh-open-issues');
     expect(issueSource).toBeDefined();
     expect(issueSource?.type).toBe('http_poll');
     expect(issueSource?.url).toBe('https://api.github.com/repos/{{config:repoSlug}}/issues?state=open&per_page=50');
-    expect(pkg.manifest.permissions.network).toEqual(['api.github.com']);
-    expect(pkg.manifest.permissions.commands).toEqual([]);
+    expect(pkg.manifest.permissions?.network).toEqual(['api.github.com']);
+    expect(pkg.manifest.permissions?.commands).toEqual([]);
   });
 
   it('parses all dependency keywords, markdown formats, self-references, prose mentions, and code fences accurately', async () => {

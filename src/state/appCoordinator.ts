@@ -5,10 +5,16 @@ import type {
   ActionSpec,
   BusEvent,
   CanvasLayoutItem,
-  RuntimeInfo,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+
+export interface RuntimeInfo {
+  baseUrl: string;
+  wsUrl: string;
+  mcpUrl: string;
+  token: string;
+}
 
 export interface PreviewAcpRouteDeliveryResult {
   ok: boolean;

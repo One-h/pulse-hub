@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { WidgetPackage } from '../generated/protocol';
+import type { WidgetPackage } from '@contracts';
 import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { formatWidgetPermissionNotice } from '../theme/uiCopy';
@@ -95,8 +95,8 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
     const isInstalled = installedIds.has(entry.id);
     const { manifest } = entry.package;
     const requiresApproval =
-      manifest.permissions.network.length > 0 ||
-      (manifest.permissions.commands?.length ?? 0) > 0;
+      (manifest.permissions?.network?.length ?? 0) > 0 ||
+      (manifest.permissions?.commands?.length ?? 0) > 0;
     const isBusy = busyId === entry.id || busyId === '__all__';
 
     return (

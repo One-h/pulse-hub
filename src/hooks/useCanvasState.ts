@@ -4,11 +4,7 @@ import {
   clearStaleCanvasLayouts,
   projectBundlesForCanvas,
 } from '../canvas-runtime/canvasSync';
-import type {
-  CanvasInfo,
-  CanvasLayoutItem,
-  DesktopSettings,
-} from '../generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
 import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
 import type { ViewportStore } from '../state/viewportStore';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';

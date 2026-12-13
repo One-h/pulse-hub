@@ -3,7 +3,7 @@ import { computeEdgeAdaptedLayout } from '../src/canvas-runtime/AutoLayout';
 import { CanvasWorkerPool } from '../src/canvas-runtime/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
 import { DEMO_WIDGETS } from '../src/demo/previewData';
-import type { WidgetBundleDto } from '../src/generated/protocol';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   acpToDefaultPermissionMode,
   createDefaultEdgeSummonConfig,
@@ -410,15 +410,15 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
   });
 
   it('provides disabled-by-default 4-edge defaults, arrow key capture, and conflict detection', () => {
-    const edges = DEFAULT_DESKTOP_SETTINGS.edgeSummon;
-    expect(edges.left.enabled).toBe(false);
-    expect(edges.right.enabled).toBe(false);
-    expect(edges.top.enabled).toBe(false);
-    expect(edges.bottom.enabled).toBe(false);
-    expect(edges.left.sizePercent).toBe(30);
-    expect(edges.right.sizePercent).toBe(30);
-    expect(edges.top.sizePercent).toBe(35);
-    expect(edges.bottom.sizePercent).toBe(35);
+    const edges = DEFAULT_DESKTOP_SETTINGS.edgeSummon!;
+    expect(edges.left?.enabled).toBe(false);
+    expect(edges.right?.enabled).toBe(false);
+    expect(edges.top?.enabled).toBe(false);
+    expect(edges.bottom?.enabled).toBe(false);
+    expect(edges.left?.sizePercent).toBe(30);
+    expect(edges.right?.sizePercent).toBe(30);
+    expect(edges.top?.sizePercent).toBe(35);
+    expect(edges.bottom?.sizePercent).toBe(35);
 
     expect(
       keyboardEventToHotkey(
@@ -455,8 +455,8 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
         autoAdaptLayout: true,
       },
     });
-    expect(sanitized.left.sizePercent).toBe(20);
-    expect(sanitized.top.sizePercent).toBe(60);
+    expect(sanitized.left?.sizePercent).toBe(20);
+    expect(sanitized.top?.sizePercent).toBe(60);
 
     // Detects conflict with main global hotkey and between enabled edges
     const conflictMain = {

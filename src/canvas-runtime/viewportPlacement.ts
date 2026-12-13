@@ -1,4 +1,4 @@
-import type { RenderedBox } from '../generated/protocol';
+import type { RenderedBox } from '@contracts';
 import {
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,

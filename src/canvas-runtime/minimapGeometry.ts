@@ -23,8 +23,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, resolveWidgetName, type ResolvedLocale } from '../i18n';
 
 export const MINIMAP_WIDTH = 180;

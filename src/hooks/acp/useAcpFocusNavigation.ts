@@ -9,7 +9,7 @@ import {
 import { computeAcpCardRenderedBox } from '../../canvas-runtime/cardGeometry';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
 import { isBoxFullyInViewport } from '../../canvas-runtime/viewportVisibilityGuard';
-import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '../../generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '@contracts';
 import type { ResolvedLocale } from '../../i18n';
 import { measureViewportSafeMetrics } from '../canvas/useCanvasViewport';
 import type { FocusSelectRequest } from '../useCanvasGestures';
@@ -198,8 +198,9 @@ export function useAcpFocusNavigation({
     if (canvases.length === 0) return;
     const validIds = new Set(canvases.map((c) => c.id));
     for (const session of sessions) {
-      if (session.visible && session.archivedAt == null && !validIds.has(session.canvasId)) {
-        removeSessionsForCanvas(session.canvasId);
+      const sidCanvas = session.canvasId ?? 'default';
+      if (session.visible && session.archivedAt == null && !validIds.has(sidCanvas)) {
+        removeSessionsForCanvas(sidCanvas);
       }
     }
   }, [canvases, sessions, removeSessionsForCanvas]);

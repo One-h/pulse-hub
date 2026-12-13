@@ -5,7 +5,7 @@ import type {
   AcpThoughtLevelOption,
   CanvasObserverSettings,
   DesktopSettings,
-} from '../../generated/protocol';
+} from '@contracts';
 import {
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,

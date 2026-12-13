@@ -4,8 +4,8 @@ import type {
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
 import { resolveWidgetName, useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
@@ -90,7 +90,7 @@ function extractUrlAuthority(rawUrl: string): string | null {
 }
 
 function formFromSpec(spec: SharedResolverSpec): EditorFormState {
-  const firstStep = spec.steps[0];
+  const firstStep = spec.steps?.[0];
   const firstExtract = firstStep?.extract?.[0];
   const src: 'json' | 'header' | 'cookie' =
     firstExtract?.from === 'header' || firstExtract?.from === 'cookie'
@@ -725,7 +725,7 @@ export const SharedResolversSection: React.FC<SharedResolversSectionProps> = ({
 
                 <div className="shared-resolver-meta-row">
                   <span className="shared-resolver-reuse-pill" data-testid="shared-resolver-reuse">
-                    {srCopy.reuseCount(item.referencedWidgetCount)}
+                    {srCopy.reuseCount(item.referencedWidgetCount ?? 0)}
                   </span>
                   {item.hasSensitiveVars && (
                     <span className="shared-resolver-protected-pill">
@@ -736,10 +736,10 @@ export const SharedResolversSection: React.FC<SharedResolversSectionProps> = ({
 
                 <div className="shared-resolver-hosts-row" data-testid="shared-resolver-hosts">
                   <span>{srCopy.allowedHostsLabel}:</span>
-                  {item.spec.allowedTargetHosts.length === 0 ? (
+                  {(item.spec.allowedTargetHosts?.length ?? 0) === 0 ? (
                     <span>{srCopy.allowedHostsEmpty}</span>
                   ) : (
-                    item.spec.allowedTargetHosts.map((host) => (
+                    (item.spec.allowedTargetHosts ?? []).map((host) => (
                       <span key={host} className="shared-resolver-host-chip">
                         {host}
                       </span>
@@ -766,9 +766,9 @@ export const SharedResolversSection: React.FC<SharedResolversSectionProps> = ({
                     {testResult.ok ? (
                       <>
                         <strong>{srCopy.testPassed(testResult.elapsedMs)}</strong>
-                        {testResult.vars.length > 0 && (
+                        {(testResult.vars?.length ?? 0) > 0 && (
                           <div className="shared-resolver-test-vars">
-                            {testResult.vars.map((v) => (
+                            {(testResult.vars ?? []).map((v) => (
                               <div key={v.name} className="shared-resolver-test-var-row">
                                 <span className="shared-resolver-test-var-name">
                                   {v.name}

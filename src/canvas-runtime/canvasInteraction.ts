@@ -1,4 +1,4 @@
-import type { CanvasLayoutItem } from '../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
 import { GRID_SIZE, snapToGrid, type ViewportState } from './Viewport';
 export {
   WIDGET_ACTION_BAR_HEIGHT,

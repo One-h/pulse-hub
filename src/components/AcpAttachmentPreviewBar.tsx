@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { AcpPromptAttachment, AcpPromptCapabilities } from '../generated/protocol';
+import type { AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import {
   cacheAttachmentPreviewUrl,
   formatAttachmentSize,

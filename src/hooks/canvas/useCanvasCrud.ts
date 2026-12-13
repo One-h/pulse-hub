@@ -4,7 +4,7 @@ import {
   type CanvasSyncCoordinator,
   createUniquePreviewCanvasId,
 } from '../../canvas-runtime/canvasSync';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '../../generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { DesktopStateDto } from '../../theme/desktopConfig';
@@ -99,9 +99,10 @@ export function useCanvasCrud({
 
       const sync = canvasSyncRef.current;
       const prevSettings = desktopSettingsRef.current;
+      const prevActiveCanvasId = prevSettings.activeCanvasId ?? 'default';
       const switchSeq = sync?.beginSwitchCanvas(canvasId) ?? 0;
       const optimistic: DesktopSettings = { ...prevSettings, activeCanvasId: canvasId };
-      commitDesktopSettingsState(optimistic, prevSettings.activeCanvasId);
+      commitDesktopSettingsState(optimistic, prevActiveCanvasId);
 
       try {
         const saved = sync
@@ -110,29 +111,30 @@ export function useCanvasCrud({
             )
           : await invoke<DesktopSettings>('switch_canvas', { canvasId });
 
-        if (!saved || (sync && !sync.commitSwitchCanvas(switchSeq, saved.activeCanvasId))) {
+        const savedCanvasId = saved?.activeCanvasId ?? 'default';
+        if (!saved || (sync && !sync.commitSwitchCanvas(switchSeq, savedCanvasId))) {
           return;
         }
-        commitDesktopSettingsState(saved, desktopSettingsRef.current.activeCanvasId);
+        commitDesktopSettingsState(saved, desktopSettingsRef.current.activeCanvasId ?? 'default');
         await Promise.all([
-          loadWidgets(saved.activeCanvasId),
-          coordinator.loadAcpSessions(saved.activeCanvasId),
+          loadWidgets(savedCanvasId),
+          coordinator.loadAcpSessions(savedCanvasId),
         ]);
-        if (desktopSettingsRef.current.activeCanvasId === saved.activeCanvasId) {
+        if ((desktopSettingsRef.current.activeCanvasId ?? 'default') === savedCanvasId) {
           coordinator.emit('canvasHydrated', {
-            canvasId: saved.activeCanvasId,
+            canvasId: savedCanvasId,
             reason: 'switch',
           });
         }
-        const target = canvasesRef.current.find((c) => c.id === saved.activeCanvasId);
-        const targetName = target ? resolveCanvasDisplayName(target) : saved.activeCanvasId;
+        const target = canvasesRef.current.find((c) => c.id === savedCanvasId);
+        const targetName = target ? resolveCanvasDisplayName(target) : savedCanvasId;
         if (!options?.silent) {
           showToast(getDictionary().toasts.switchedCanvas(targetName));
         }
       } catch (err) {
-        if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevSettings.activeCanvasId)) {
-          commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId);
-          void loadWidgets(prevSettings.activeCanvasId);
+        if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevActiveCanvasId)) {
+          commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId ?? 'default');
+          void loadWidgets(prevActiveCanvasId);
           showToast(getDictionary().toasts.switchCanvasFailed, 'error', { details: err });
         }
       }

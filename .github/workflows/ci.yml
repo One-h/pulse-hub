@@ -117,6 +117,16 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Setup Rust toolchain (for contract schema export)
+        if: steps.has-web.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache (for contract schema export)
+        if: steps.has-web.outputs.exists == 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          shared-key: schema-export
+
       - name: Setup pnpm
         if: steps.has-web.outputs.exists == 'true'
         uses: pnpm/action-setup@v6
@@ -146,9 +156,11 @@ jobs:
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm adapter:check
 
-      - name: Schema sync check (Rust <-> TS)
+      - name: Schema & contracts drift check (Rust -> JSON Schema -> TS)
         if: steps.has-web.outputs.exists == 'true'
-        run: pnpm schema:check
+        run: |
+          pnpm schema:check
+          git diff --exit-code -- schemas src/contracts
 
       - name: Frontend unit & Worker sandbox security tests (L1/L2)
         if: steps.has-web.outputs.exists == 'true'

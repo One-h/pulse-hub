@@ -4,7 +4,7 @@ import type {
   OsNotificationPermissionInfo,
   OsNotificationPermissionState,
   OsNotificationTestResult,
-} from '../generated/protocol';
+} from '@contracts';
 import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { DEFAULT_NOTIFICATION_SETTINGS } from './notificationRules';
 

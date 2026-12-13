@@ -1,4 +1,4 @@
-import type { RendererKind, ResolvedLocale } from '../generated/protocol';
+import type { RendererKind, ResolvedLocale } from '@contracts';
 
 export interface DetectedAcpAgent {
   id: string;

@@ -2,7 +2,26 @@ import type {
   ActionSpec,
   WidgetManifest,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
+
+export interface ActionExecutionResult {
+  widgetId: string;
+  actionId: string;
+  label: string;
+  status: number;
+  ok: boolean;
+  response: unknown;
+}
+
+export interface ActionExecutionOutcome {
+  seq: number;
+  widgetId: string;
+  actionId: string;
+  ok: boolean;
+  status?: number;
+  response?: unknown;
+  error?: string;
+}
 import {
   getCurrentLocale,
   getDictionary,

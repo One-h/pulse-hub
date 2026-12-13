@@ -2,12 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { CanvasSyncCoordinator } from '../../canvas-runtime/canvasSync';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
-import type {
-  BusEvent,
-  CanvasLayoutItem,
-  DesktopSettings,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { BusEvent, CanvasLayoutItem, DesktopSettings } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getCurrentLocale, getDictionary } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
@@ -403,7 +399,7 @@ export function useWidgetStore({
       const sync = canvasSyncRef.current;
       const { seq: reqSeq, targetCanvasId } = sync
         ? sync.beginLoadWidgets(canvasId)
-        : { seq: 0, targetCanvasId: canvasId ?? desktopSettingsRef.current.activeCanvasId };
+        : { seq: 0, targetCanvasId: canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default' };
 
       if (!isTauriRuntime()) {
         const previewList = resolvePreviewBundlesForCanvas(
@@ -467,14 +463,14 @@ export function useWidgetStore({
           return (
             !nextStates[id] &&
             !widgetRuntimeStore.getState(id) &&
-            b.package.manifest.topics.length > 0
+            (b.package.manifest.topics?.length ?? 0) > 0
           );
         });
         if (missingStateBundles.length > 0) {
           const replayMap = new Map<string, BusEvent>();
           const missingTopics = new Set<string>();
           for (const b of missingStateBundles) {
-            for (const topic of b.package.manifest.topics) {
+            for (const topic of b.package.manifest.topics ?? []) {
               const cached = coordinator.getRecentTopicEvent(topic);
               if (cached) {
                 replayMap.set(topic, cached);

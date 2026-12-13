@@ -9,12 +9,8 @@ import {
   resolveBranchOps,
 } from '../src/canvas-runtime/artifactGraph';
 import { extractArtifactCopyText } from '../src/canvas-runtime/artifactDeliverables';
-import type {
-  GraphArtifactSnapshot,
-  GraphBranchMeta,
-  GraphOpRecord,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { enUS } from '../src/i18n/en-US';
 import { zhCN } from '../src/i18n/zh-CN';
@@ -142,12 +138,12 @@ describe('Living Graph deterministic projection, layout, replay & fork isolation
     const step6 = projectGraphAtStep(snap, 'main', 6);
     expect(step6.stepSeq).toBe(6);
     expect(step6.totalSteps).toBe(9);
-    expect(step6.nodes.map((n) => n.id)).toEqual(['n-sym', 'n-redis']);
-    expect(step6.nodes.find((n) => n.id === 'n-redis')?.status).toBe('rejected');
+    expect(step6.nodes?.map((n) => n.id)).toEqual(['n-sym', 'n-redis']);
+    expect(step6.nodes?.find((n) => n.id === 'n-redis')?.status).toBe('rejected');
     expect(step6.changedNodeIds).toEqual(['n-redis']);
 
     const step9 = projectGraphAtStep(snap, 'main', 9);
-    expect(step9.nodes.map((n) => n.id)).toEqual(['n-sym', 'n-redis', 'n-db', 'n-future-fix']);
+    expect(step9.nodes?.map((n) => n.id)).toEqual(['n-sym', 'n-redis', 'n-db', 'n-future-fix']);
   });
 
   it('inherits ancestor ops 1..=forkedFromSeq across multi-level branches without leaking parent > K', () => {
@@ -173,13 +169,13 @@ describe('Living Graph deterministic projection, layout, replay & fork isolation
 
     // Resolved ops for fork-1 include main[1..=6] + fork-1 ops (>= 7), never main[7..=9]
     const resolvedForkOps = resolveBranchOps(
-      fork1.nextSnapshot.branches,
-      fork1.nextSnapshot.opsByBranch,
+      fork1.nextSnapshot.branches ?? [],
+      fork1.nextSnapshot.opsByBranch ?? {},
       'fork-1',
     );
     expect(resolvedForkOps.slice(0, 6).map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(fork1.nextSnapshot.projection.nodes.some((n) => n.id === 'n-future-fix')).toBe(false);
-    expect(fork1.nextSnapshot.projection.nodes.some((n) => n.id === 'fork-start-fork-1')).toBe(
+    expect(fork1.nextSnapshot.projection.nodes?.some((n) => n.id === 'n-future-fix')).toBe(false);
+    expect(fork1.nextSnapshot.projection.nodes?.some((n) => n.id === 'fork-start-fork-1')).toBe(
       true,
     );
 
@@ -251,7 +247,7 @@ describe('Living Graph deterministic projection, layout, replay & fork isolation
     expect(copied).toContain('API P99 latency 4.2s');
     expect(copied).toContain('Redis lock contention');
 
-    const step6 = snap.opsByBranch.main[5];
+    const step6 = snap.opsByBranch?.main[5];
     expect(formatGraphStepCaption(step6, 'zh-CN')).toContain('第 6 步');
     expect(formatGraphStepCaption(step6, 'en-US')).toContain('Step 6');
   });

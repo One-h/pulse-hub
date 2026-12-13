@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { getArtifactPillLiveBadge } from '../canvas-runtime/acpFocusLinkedArtifacts';
-import type { WidgetBundleDto } from '../generated/protocol';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveWidgetName, useI18n } from '../i18n';
 import '../styles/acp-focus-split.css';
 
@@ -75,7 +75,7 @@ export const AcpFocusLinkedArtifactsBar: React.FC<AcpFocusLinkedArtifactsBarProp
           const widgetId = manifest.id;
           const title = resolveWidgetName(manifest, resolvedLocale);
           const kindLabel = fa.kindLabels[artifact.kind];
-          const versionLabel = ac.versionBadge(artifact.version);
+          const versionLabel = ac.versionBadge(artifact.version ?? 1);
           const liveBadge = getArtifactPillLiveBadge(artifact);
           const isSelected = isPreviewActive && selectedWidgetId === widgetId;
           const isNew = newlyDeliveredIds.has(widgetId);

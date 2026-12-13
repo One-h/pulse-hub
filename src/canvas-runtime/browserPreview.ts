@@ -6,7 +6,6 @@ import metricsLogicJs from '../../widgets/com.pulsehub.service-metrics/logic.js?
 import metricsViewJs from '../../widgets/com.pulsehub.service-metrics/view.js?raw';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '../demo/previewData';
 import type {
-  ActionExecutionResult,
   BusEvent,
   CanvasInfo,
   CanvasLayoutItem,
@@ -14,11 +13,12 @@ import type {
   RichArtifactHistoryMeta,
   RichArtifactStepSnapshot,
   RichStepMeta,
-  WidgetBundleDto,
   WidgetManifest,
   WidgetPackage,
   WidgetPermissions,
-} from '../generated/protocol';
+} from '@contracts';
+import type { ActionExecutionResult } from './aiActionRuntime';
+import type { WidgetBundleDto } from './canvasSync';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { upsertCanvasLayoutMap } from './canvasSync';
 import { sanitizeViewportState, type ViewportState } from './Viewport';
@@ -518,14 +518,16 @@ export function validateActionUrlPermissions(
     return { ok: false, error: `blocked cloud metadata host: ${hostOnly}` };
   }
 
-  for (const entry of permissions.network) {
+  for (const entry of permissions.network ?? []) {
     if (entry.includes('*')) {
       return { ok: false, error: `wildcard host '${entry}' is forbidden in permissions.network` };
     }
   }
 
   const authority = parsed.port ? `${hostOnly}:${parsed.port}` : hostOnly;
-  const allowed = permissions.network.some((entry) => entry === authority || entry === hostOnly);
+  const allowed = (permissions.network ?? []).some(
+    (entry) => entry === authority || entry === hostOnly,
+  );
   if (!allowed) {
     return {
       ok: false,
@@ -560,7 +562,7 @@ export async function executePreviewAction(
   confirmed: boolean,
   payloadOverride?: Record<string, unknown>,
 ): Promise<ActionExecutionResult> {
-  const action = bundle.package.manifest.actions.find((a) => a.id === actionId);
+  const action = (bundle.package.manifest.actions ?? []).find((a) => a.id === actionId);
   if (!action) {
     throw new Error(`action '${actionId}' not found on widget '${bundle.package.manifest.id}'`);
   }
@@ -607,7 +609,10 @@ export async function executePreviewAction(
     throw new Error(`unsupported action type '${kind}'`);
   }
 
-  const check = validateActionUrlPermissions(action.url ?? '', bundle.package.manifest.permissions);
+  const check = validateActionUrlPermissions(
+    action.url ?? '',
+    bundle.package.manifest.permissions ?? { network: [] },
+  );
   if (!check.ok) {
     throw new Error(check.error);
   }

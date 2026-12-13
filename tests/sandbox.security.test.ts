@@ -25,7 +25,7 @@ import {
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
 import { WidgetGallery } from '../src/components/WidgetGallery';
 import { I18nProvider } from '../src/i18n';
-import type { SandboxVerifyRequest } from '../src/generated/protocol';
+import type { SandboxVerifyRequest } from '@contracts';
 import { buildTargetedAgentPrompt } from '../src/theme/agentConfig';
 import { THEMES } from '../src/theme/tokens';
 import {
@@ -603,7 +603,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     expect(renderers).toEqual(new Set(['canvas-worker', 'svg', 'schema', 'html-sandbox']));
 
     const sourceTypes = new Set(
-      BUILTIN_WIDGET_CATALOG.flatMap((w) => w.package.manifest.sources.map((s) => s.type)),
+      BUILTIN_WIDGET_CATALOG.flatMap((w) => (w.package.manifest.sources ?? []).map((s) => s.type)),
     );
     expect(sourceTypes.has('system_metrics')).toBe(true);
     expect(sourceTypes.has('local_command')).toBe(true);
@@ -612,11 +612,11 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     expect(sourceTypes.has('hub_analytics')).toBe(true);
 
     for (const entry of BUILTIN_WIDGET_CATALOG) {
-      for (const host of entry.package.manifest.permissions.network) {
+      for (const host of entry.package.manifest.permissions?.network ?? []) {
         expect(host).not.toContain('*');
         expect(host).not.toContain('169.254.169.254');
       }
-      for (const cmd of entry.package.manifest.permissions.commands ?? []) {
+      for (const cmd of entry.package.manifest.permissions?.commands ?? []) {
         expect(['sh', 'bash', 'zsh', 'powershell', 'cmd']).not.toContain(cmd.toLowerCase());
       }
     }

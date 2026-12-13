@@ -15,7 +15,7 @@ import {
   isHitlStaleError,
   isPresentCardDismissible,
 } from '../src/components/hitlHelpers';
-import type { HitlInboxSnapshot, HitlPresentCard } from '../src/generated/protocol';
+import type { HitlInboxSnapshot, HitlPresentCard } from '@contracts';
 import { getDictionary, I18nProvider } from '../src/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';
 
@@ -167,7 +167,7 @@ describe('Issue #161: HITL top-bar badge, attention semantics, and batch clear h
     });
 
     const mixed: HitlInboxSnapshot = {
-      pendingAsks: [sample.pendingAsks[1]],
+      pendingAsks: [sample.pendingAsks![1]],
       ephemeralCards: [lockedRunning, finishedOk, finishedErr],
       pendingAskCount: 1,
       totalCount: 4,
@@ -177,7 +177,7 @@ describe('Issue #161: HITL top-bar badge, attention semantics, and batch clear h
     const clearedCompleted = applyPreviewClearCompletedPresents(mixed);
     expect(clearedCompleted.clearedCount).toBe(2);
     expect(clearedCompleted.snapshot.pendingAskCount).toBe(1);
-    expect(clearedCompleted.snapshot.ephemeralCards.map((c) => c.cardId)).toEqual(['run-locked']);
+    expect(clearedCompleted.snapshot.ephemeralCards?.map((c) => c.cardId)).toEqual(['run-locked']);
     expect(clearedCompleted.snapshot.hasAttention).toBe(true);
 
     const clearedAll = applyPreviewClearAllPresents(clearedCompleted.snapshot);
@@ -188,7 +188,7 @@ describe('Issue #161: HITL top-bar badge, attention semantics, and batch clear h
 
     const afterAskDone = applyPreviewAskSubmission(
       clearedAll.snapshot,
-      buildAskSubmissionPayload(sample.pendingAsks[1].requestId, 'answered', {
+      buildAskSubmissionPayload(sample.pendingAsks![1].requestId, 'answered', {
         values: { env: 'prod' },
       }),
     );

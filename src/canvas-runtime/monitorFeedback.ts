@@ -6,7 +6,7 @@ import type {
   NotificationRule,
   WidgetManifest,
   WidgetPackage,
-} from '../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import { isActiveVisibleAcpSession } from './acpLineage';
 import { DEFAULT_ACP_PROMPT_TEMPLATE } from './notificationRules';
@@ -234,7 +234,7 @@ export function deriveMonitorFeedbackPillState(params: {
 
   const widgetId = manifest.id;
   const managedRules = notificationRules.filter((r) =>
-    isArtifactFeedbackRuleForWidget(r.id, widgetId),
+    r.id ? isArtifactFeedbackRuleForWidget(r.id, widgetId) : false,
   );
   const proposedEntries = normalizeAcpFeedbackList(artifact.liveProposal?.acpFeedback);
 
@@ -256,7 +256,7 @@ export function deriveMonitorFeedbackPillState(params: {
   const primaryRule = managedRules.find((r) => r.enabled) ?? managedRules[0] ?? null;
   const primaryProposal = proposedEntries[0] ?? null;
   const targetSessionId =
-    primaryRule?.actions.routeToAcpSession?.targetSessionId?.trim() ||
+    primaryRule?.actions?.routeToAcpSession?.targetSessionId?.trim() ||
     primaryProposal?.targetSessionId?.trim() ||
     artifact.sourceSessionId?.trim() ||
     '';

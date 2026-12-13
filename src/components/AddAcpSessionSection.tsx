@@ -15,11 +15,7 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
 import { isMacPlatform } from '../canvas-runtime/commandPalette';
-import type {
-  AcpPermissionMode,
-  AcpSessionCardRecord,
-  DefaultAcpPermissionMode,
-} from '../generated/protocol';
+import type { AcpPermissionMode, AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
 import { isAcpTauriRuntime } from '../hooks/acp/acpPreviewRuntime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';

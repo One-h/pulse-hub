@@ -1,4 +1,4 @@
-import type { CanvasInfo } from '../generated/protocol';
+import type { CanvasInfo } from '@contracts';
 import { isCanvasAcpEditableControl, type ShortcutTargetLike } from './canvasInteraction';
 
 export type CanvasShortcutAction =

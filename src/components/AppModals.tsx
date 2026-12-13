@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
-import type { WidgetBundleDto } from '../generated/protocol';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { resolveWidgetName } from '../i18n';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';

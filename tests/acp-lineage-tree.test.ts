@@ -27,8 +27,8 @@ import type {
   AcpSessionStatus,
   CanvasLayoutItem,
   RenderedBox,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { detectNewlySpawnedLineageEdges } from '../src/hooks/useAcpLineageEffects';
 import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';

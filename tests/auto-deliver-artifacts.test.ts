@@ -97,7 +97,7 @@ describe('Issue #212: Auto-Deliver Canvas Artifacts Toggle (Tier 1)', () => {
       rec.engine,
       rec.cwd,
       rec.title,
-      rec.updatedAt + 1000,
+      (rec.updatedAt ?? 0) + 1000,
       false,
     );
     expect(toggledOff.autoDeliverArtifacts).toBe(false);

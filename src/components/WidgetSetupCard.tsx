@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ConfigReadinessResult } from '../canvas-runtime/configSchema';
-import type { WidgetBundleDto } from '../generated/protocol';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 
@@ -34,7 +34,7 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
     })),
   ];
 
-  const sourceCount = bundle.package.manifest.sources.length;
+  const sourceCount = bundle.package.manifest.sources?.length ?? 0;
 
   return (
     <div

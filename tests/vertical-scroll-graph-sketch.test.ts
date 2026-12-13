@@ -19,7 +19,7 @@ import {
   MIN_READABLE_SKETCH_SCALE,
   normalizeSketchBlock,
 } from '../src/components/schemaBlocks';
-import type { GraphOpRecord } from '../src/generated/protocol';
+import type { GraphOpRecord } from '@contracts';
 
 function buildDense12NodeOps(): GraphOpRecord[] {
   const ops: GraphOpRecord[] = [
@@ -110,7 +110,7 @@ describe('L1: Vertical Scroll Reading for Living Graph & Sketch Whiteboard (#327
     expect(fullFit.scale).toBeLessThan(0.5);
     expect(
       shouldDefaultToReadableGraphMode({
-        visibleNodeCount: projection.nodes.length,
+        visibleNodeCount: (projection.nodes ?? []).length,
         fitScale: fullFit.scale,
       }),
     ).toBe(true);

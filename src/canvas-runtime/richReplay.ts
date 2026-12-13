@@ -1,7 +1,4 @@
-import type {
-  RichArtifactHistoryMeta,
-  RichStepMeta,
-} from '../generated/protocol';
+import type { RichArtifactHistoryMeta, RichStepMeta } from '@contracts';
 
 export type RichReplaySpeed = 1 | 1.5 | 2;
 
@@ -108,8 +105,8 @@ function transitionToIndex(
     isPlaying: options.keepPlaying === true && !options.motionDisabled && !pinnedToLatest,
     motionEpoch: isForward ? prev.motionEpoch + 1 : prev.motionEpoch,
     animateForward: isForward,
-    activeAddedBlockIds: isForward ? step.addedBlockIds.slice() : [],
-    activeAddedShapeIds: isForward ? step.addedShapeIds.slice() : [],
+    activeAddedBlockIds: isForward ? (step.addedBlockIds ?? []).slice() : [],
+    activeAddedShapeIds: isForward ? (step.addedShapeIds ?? []).slice() : [],
   };
 }
 
@@ -165,8 +162,8 @@ export function reconcileRichReplayMeta(
       isPlaying: false,
       motionEpoch: shouldAnimate ? prev.motionEpoch + 1 : prev.motionEpoch,
       animateForward: shouldAnimate,
-      activeAddedBlockIds: shouldAnimate ? latestStep.addedBlockIds.slice() : [],
-      activeAddedShapeIds: shouldAnimate ? latestStep.addedShapeIds.slice() : [],
+      activeAddedBlockIds: shouldAnimate ? (latestStep.addedBlockIds ?? []).slice() : [],
+      activeAddedShapeIds: shouldAnimate ? (latestStep.addedShapeIds ?? []).slice() : [],
     };
   }
 

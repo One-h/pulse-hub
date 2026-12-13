@@ -6,7 +6,8 @@ import {
   type GraphForkRequestPayload,
 } from '../canvas-runtime/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
-import type { GraphForkResult, WidgetBundleDto } from '../generated/protocol';
+import type { GraphForkResult } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { getDictionary } from '../i18n';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
@@ -75,10 +76,13 @@ export function useArtifactGraphFork({
         }
 
         // Standalone browser preview mode: create fork branch locally + spawn linked preview ACP session
-        const currentState =
+        const rawState =
           widgetRuntimeStore.getState(request.widgetId) ??
-          bundlesRef.current.find((b) => b.package.manifest.id === request.widgetId)?.state?.state ??
-          {};
+          bundlesRef.current.find((b) => b.package.manifest.id === request.widgetId)?.state?.state;
+        const currentState =
+          rawState && typeof rawState === 'object' && !Array.isArray(rawState)
+            ? (rawState as Record<string, unknown>)
+            : {};
         const snapshot = extractGraphSnapshotFromState(currentState, request.artifactId);
         if (!snapshot) {
           throw new Error('Graph snapshot unavailable');
@@ -105,7 +109,7 @@ export function useArtifactGraphFork({
         const linkedSnapshot = spawned
           ? {
               ...previewFork.nextSnapshot,
-              branches: previewFork.nextSnapshot.branches.map((b) =>
+              branches: (previewFork.nextSnapshot.branches ?? []).map((b) =>
                 b.branchId === previewFork.branch.branchId
                   ? { ...b, sourceSessionId: spawned.sessionId }
                   : b,

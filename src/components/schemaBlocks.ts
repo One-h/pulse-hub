@@ -1,6 +1,6 @@
 import { validateActionUrlPermissions } from '../canvas-runtime/browserPreview';
 import { sanitizeCssColor } from '../canvas-runtime/configSchema';
-import type { WidgetPermissions } from '../generated/protocol';
+import type { WidgetPermissions } from '@contracts';
 export {
   parseSafeMarkdown,
   sanitizeMarkdownUrl,

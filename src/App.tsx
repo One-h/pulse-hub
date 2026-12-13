@@ -2,7 +2,7 @@ import React from 'react';
 import { AppHudHeader, getHudDragRegion } from './components/AppHudHeader';
 import { AppModals } from './components/AppModals';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
-import type { EdgeDirection } from './generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from './i18n';
 import { AppRuntimeProvider } from './state/AppRuntimeProvider';
 import { AppWorkspaceProvider, useAppWorkspace } from './state/AppWorkspaceContext';

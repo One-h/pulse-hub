@@ -79,8 +79,8 @@ flowchart BT
 
 ## 4. 契约与前端类型
 
-- **唯一真相链**：Rust 类型（`hub-contracts` / `widget-pkg`）→ `schemas/*.json` → **生成** `src/contracts/**/*.ts`。
-- **禁止手改生成物**：CI 中重新生成后 `git diff --exit-code` 必须为空（字段级防漂移）。
+- **唯一真相链**：Rust 类型（`hub-contracts` / `widget-pkg`）→ `schemas/*.json` → **自动生成** `src/contracts/**/*.ts`（通过 `pnpm contracts:gen`）。
+- **禁止手改生成物**：`pnpm schema:check` 与 CI 重新生成后 `git diff --exit-code -- schemas src/contracts` 必须为空（字段级防漂移）。
 - **严格隔离手写类型**：前端专用的手写类型不得放进 `src/contracts/`。
 
 ---
@@ -127,7 +127,7 @@ src/
 **过渡期规则**：
 - **`#372` 合入前**：`features/` 骨架与路径别名尚未建立时，如业务需求必须新增前端文件，允许暂时写入对应遗留位置（遵循按域/按文件拆分的防冲突约定），但**必须在 PR 中明确说明**并在对应前端迁移 issue 中一并迁出。
 - **从 `#372` 到 `#378`**：
-  - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**：禁止新增文件，只允许迁出和为迁移所需的最小修改，新代码必须写到目标位置。
+  - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`）**冻结**：禁止新增文件，只允许迁出和为迁移所需的最小修改，新代码必须写到目标位置（原 `src/generated/` 已随 `#366` 删除并迁至自动生成的 `src/contracts/`）。
   - eslint 对遗留目录使用 allowlist 放宽规则，`#378` 完成全量迁移后删除遗留目录与 allowlist。
 
 迁移文件时需要同步：
@@ -166,7 +166,7 @@ src/
 | 用例层 | `#365` | `hub-app`：画布 / 布局 / 分区用例 | `#362` | 已完成 |
 | 用例层 | `#367` | 剩余直连收口 + 适配器纯度门禁 | `#365`, `#363` | 已完成（本 PR 落地） |
 | 契约 | `#364` | 拆分 `widget-pkg` / 新建 `hub-contracts` | `#361` | 已完成 |
-| 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 待开工 |
+| 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 已完成 |
 | 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 待开工 |
 | 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 待开工 |
 | 存储与域 | `#370` | `core-protocol` 更名 `agent-workspace` | `#369` | 待开工 |

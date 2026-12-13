@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useRef, useStat
 import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
 import { zoomViewportAt } from '../canvas-runtime/Viewport';
 import type { SettingsTab } from '../components/SettingsModal';
-import type { EdgeDirection, LocalePreference } from '../generated/protocol';
+import type { EdgeDirection, LocalePreference } from '@contracts';
 import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
 import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
 import { useAcpSessions } from '../hooks/useAcpSessions';
@@ -240,8 +240,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   const acpSessions = useAcpSessions({
     activeCanvasId: desktop.activeCanvasId,
     activeCanvasName: activeCanvasDisplayName,
-    defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
-    defaultAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts,
+    defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode ?? 'ask',
+    defaultAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts ?? false,
     defaultEngine: agent.agentPref.selectedId,
     bundles: canvas.bundles,
     agents: agent.agents,
@@ -448,8 +448,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     defaultEngine: agent.agentPref.selectedId,
     defaultAcpCwd: acpSessions.defaultCwd,
     recentAcpCwds: acpSessions.recentCwds,
-    defaultAcpPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
-    defaultAcpAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts,
+    defaultAcpPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode ?? 'ask',
+    defaultAcpAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts ?? false,
     unreadNotificationCount: notifications.unreadNotificationCount,
     pendingHitlCount: hitl.hitlSnapshot.pendingAskCount,
     developerMode,

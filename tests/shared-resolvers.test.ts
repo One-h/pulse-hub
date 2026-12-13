@@ -4,11 +4,7 @@ import {
   applyPreviewArtifactLivePause,
   describeArtifactLiveProposal,
 } from '../src/canvas-runtime/artifactDeliverables';
-import type {
-  ArtifactLiveProposal,
-  SharedResolverSummary,
-  WidgetPackage,
-} from '../src/generated/protocol';
+import type { ArtifactLiveProposal, SharedResolverSummary, WidgetPackage } from '@contracts';
 
 const WORKSPACE_SHARED: SharedResolverSummary[] = [
   {
@@ -125,9 +121,9 @@ describe('L1: Shared Resolvers approval summary and preview lifecycle (Issue #30
     };
 
     const active = applyPreviewArtifactLiveActivation(pkg);
-    expect(active.manifest.permissions.resolvers).toEqual(['corp_sso']);
+    expect(active.manifest.permissions?.resolvers).toEqual(['corp_sso']);
 
     const paused = applyPreviewArtifactLivePause(active);
-    expect(paused.manifest.permissions.resolvers).toEqual([]);
+    expect(paused.manifest.permissions?.resolvers).toEqual([]);
   });
 });

@@ -22,11 +22,8 @@ import {
   collectMinimapZones,
   computeMinimapProjection,
 } from '../src/canvas-runtime/minimapGeometry';
-import type {
-  AcpSessionCardRecord,
-  CanvasZone,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
 function makeWidgetBundle(params: {
   id: string;

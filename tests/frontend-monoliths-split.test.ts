@@ -13,7 +13,7 @@ import {
   createDraftFromRule,
   draftToRule,
 } from '../src/components/settings/notifications/ruleDraft';
-import type { NotificationRule, NotificationSettings } from '../src/generated/protocol';
+import type { NotificationRule, NotificationSettings } from '@contracts';
 import * as canvasGesturesBarrel from '../src/hooks/useCanvasGestures';
 import * as canvasGesturesIndex from '../src/hooks/canvas-gestures';
 
@@ -142,7 +142,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
       expect(parsed.rule.conditions).toEqual([{ path: 'cpuPercent', op: 'gt', value: 85 }]);
       expect(parsed.rule.dedupKeyTemplate).toBe('{{host}}');
       expect(parsed.rule.dedupTtlSec).toBe(120);
-      expect(parsed.rule.actions.routeToAcpSession?.targetSessionId).toBe('acp-1');
+      expect(parsed.rule.actions?.routeToAcpSession?.targetSessionId).toBe('acp-1');
 
       const rehydrated = createDraftFromRule(parsed.rule, '', 'en-US');
       expect(rehydrated.name).toBe('High CPU');

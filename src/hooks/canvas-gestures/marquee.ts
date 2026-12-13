@@ -11,7 +11,8 @@ import {
   type WidgetBounds,
 } from '../../canvas-runtime/canvasInteraction';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
-import type { CanvasLayoutItem, WidgetBundleDto } from '../../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { MarqueePointerGesture } from './types';
 
 export function computeVisibleWidgetBounds(

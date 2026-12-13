@@ -12,11 +12,8 @@ import {
 } from '../src/canvas-runtime/artifactDeliverables';
 import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprovalModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
-import type {
-  ArtifactLiveProposal,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { ArtifactLiveProposal, CanvasLayoutItem } from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { DeveloperModeContext } from '../src/theme/developerMode';
 import { THEMES } from '../src/theme/tokens';
@@ -226,7 +223,7 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
           },
           React.createElement(WidgetCardFrame, {
             bundle,
-            widgetState: bundle.state?.state ?? {},
+            widgetState: toPlainRecord(bundle.state?.state),
             widgetConfig: null,
             secretKeySet: new Set<string>(),
             tokens: THEMES.obsidian,
@@ -298,15 +295,15 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
     // Promoting directly from pending_approval MUST NOT grant unapproved permissions
     const promotedUnapproved = applyPreviewArtifactPromote(pendingBundle.package);
     expect(promotedUnapproved.manifest.artifact).toBeNull();
-    expect(promotedUnapproved.manifest.permissions.commands).toEqual([]);
-    expect(promotedUnapproved.manifest.permissions.network).toEqual([]);
+    expect(promotedUnapproved.manifest.permissions?.commands).toEqual([]);
+    expect(promotedUnapproved.manifest.permissions?.network).toEqual([]);
     expect(promotedUnapproved.manifest.sources).toEqual([]);
 
     // Activating grants permissions, sources, topics, and actions
     const activated = applyPreviewArtifactLiveActivation(pendingBundle.package);
     expect(getArtifactLiveStatus(activated.manifest.artifact)).toBe('active');
-    expect(activated.manifest.permissions.commands).toEqual(['gh']);
-    expect(activated.manifest.permissions.network).toEqual(['api.github.com']);
+    expect(activated.manifest.permissions?.commands).toEqual(['gh']);
+    expect(activated.manifest.permissions?.network).toEqual(['api.github.com']);
     expect(activated.manifest.sources).toHaveLength(2);
     expect(activated.manifest.actions).toHaveLength(1);
 
@@ -314,15 +311,15 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
     const paused = applyPreviewArtifactLivePause(activated);
     expect(getArtifactLiveStatus(paused.manifest.artifact)).toBe('static');
     expect(hasArtifactLiveProposal(paused.manifest.artifact)).toBe(true);
-    expect(paused.manifest.permissions.commands).toEqual([]);
-    expect(paused.manifest.permissions.network).toEqual([]);
+    expect(paused.manifest.permissions?.commands).toEqual([]);
+    expect(paused.manifest.permissions?.network).toEqual([]);
     expect(paused.manifest.sources).toEqual([]);
 
     // Promoting from active preserves all authorized sources, permissions, and actions
     const promotedActive = applyPreviewArtifactPromote(activated);
     expect(promotedActive.manifest.artifact).toBeNull();
-    expect(promotedActive.manifest.permissions.commands).toEqual(['gh']);
-    expect(promotedActive.manifest.permissions.network).toEqual(['api.github.com']);
+    expect(promotedActive.manifest.permissions?.commands).toEqual(['gh']);
+    expect(promotedActive.manifest.permissions?.network).toEqual(['api.github.com']);
     expect(promotedActive.manifest.sources).toHaveLength(2);
     expect(promotedActive.manifest.actions).toHaveLength(1);
   });

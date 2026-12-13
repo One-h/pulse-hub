@@ -19,7 +19,8 @@ import {
   type WheelGestureLockState,
 } from '../../canvas-runtime/wheelGestureLock';
 import { createWheelInteractionClassTracker } from './wheelInteractionTracker';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
+import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { PanPointerGesture, WebKitGestureEvent, WebKitGestureState } from './types';
 import { createWheelFrameCoalescer } from './wheelZoom';
 

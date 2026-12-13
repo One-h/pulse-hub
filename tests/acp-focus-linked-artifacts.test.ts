@@ -18,7 +18,8 @@ import {
 } from '../src/canvas-runtime/acpFocusLinkedArtifacts';
 import type { AcpSessionRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { getDictionary, I18nProvider } from '../src/i18n';
 
 function makeArtifactBundle(opts: {

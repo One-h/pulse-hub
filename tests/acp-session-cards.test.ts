@@ -48,7 +48,8 @@ import {
   buildTargetedAgentPrompt,
   stripInjectedAcpPromptContext,
 } from '../src/theme/agentConfig';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
 function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): WidgetBundleDto {
   return {

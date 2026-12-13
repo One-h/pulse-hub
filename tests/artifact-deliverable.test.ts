@@ -15,12 +15,8 @@ import {
 import { resolveLineageEdgeStyle } from '../src/canvas-runtime/pulseTopology';
 import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
-import type {
-  AcpSessionCardRecord,
-  CanvasInfo,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { buildDefaultAcpContextPrompt } from '../src/theme/agentConfig';
 import { THEMES } from '../src/theme/tokens';
@@ -148,7 +144,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
 
   it('extracts clean copyable content across markdown, html, pr, and rich artifacts', () => {
     const mdBundle = makeArtifactBundle();
-    expect(extractArtifactCopyText(mdBundle, mdBundle.state!.state)).toBe('# RFC\n\nModular design.');
+    expect(extractArtifactCopyText(mdBundle, toPlainRecord(mdBundle.state!.state))).toBe('# RFC\n\nModular design.');
 
     const htmlBundle = makeArtifactBundle({
       id: 'com.pulsehub.artifact.proto',
@@ -157,7 +153,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
       artifact: { kind: 'html', artifactId: 'proto', version: 1 },
       stateData: { title: 'Demo' },
     });
-    expect(extractArtifactCopyText(htmlBundle, htmlBundle.state!.state)).toContain('<h1>Demo</h1>');
+    expect(extractArtifactCopyText(htmlBundle, toPlainRecord(htmlBundle.state!.state))).toContain('<h1>Demo</h1>');
 
     const prBundle = makeArtifactBundle({
       id: 'com.pulsehub.artifact.pr-174',
@@ -178,7 +174,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
         },
       },
     });
-    const prText = extractArtifactCopyText(prBundle, prBundle.state!.state);
+    const prText = extractArtifactCopyText(prBundle, toPlainRecord(prBundle.state!.state));
     expect(prText).toContain('#174 Deliverable Cards');
     expect(prText).toContain('https://github.com/One-h/pulse-hub/pull/174');
     expect(prText).toContain('Adds canvas_deliver support.');
@@ -319,7 +315,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
         },
         React.createElement(WidgetCardFrame, {
           bundle: artifactBundle,
-          widgetState: artifactBundle.state!.state,
+          widgetState: toPlainRecord(artifactBundle.state!.state),
           widgetConfig: null,
           secretKeySet: new Set<string>(),
           tokens,
@@ -378,7 +374,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
         },
         React.createElement(WidgetCardFrame, {
           bundle: plainBundle,
-          widgetState: plainBundle.state!.state,
+          widgetState: toPlainRecord(plainBundle.state!.state),
           widgetConfig: null,
           secretKeySet: new Set<string>(),
           tokens,
@@ -421,7 +417,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
         },
         React.createElement(ArtifactFocusModal, {
           bundle: artifactBundle,
-          widgetState: artifactBundle.state!.state,
+          widgetState: toPlainRecord(artifactBundle.state!.state),
           sourceInfo,
           tokens,
           windowHidden: false,
@@ -449,7 +445,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
         },
         React.createElement(ArtifactFocusModal, {
           bundle: artifactBundle,
-          widgetState: artifactBundle.state!.state,
+          widgetState: toPlainRecord(artifactBundle.state!.state),
           sourceInfo,
           tokens,
           windowHidden: false,

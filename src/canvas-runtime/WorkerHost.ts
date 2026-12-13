@@ -1,4 +1,4 @@
-import type { BusEvent, SandboxContextResult } from '../generated/protocol';
+import type { BusEvent, SandboxContextResult } from '@contracts';
 import { getCurrentLocale } from '../i18n';
 
 export interface LogicExecutionMeta {

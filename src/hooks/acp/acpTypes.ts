@@ -10,8 +10,8 @@ import type {
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
   RenderedBox,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type {
   AcpSessionRuntimeState,
   AcpStreamEventPayload,

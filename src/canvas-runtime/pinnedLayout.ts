@@ -1,4 +1,4 @@
-import type { CanvasLayoutItem } from '../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
 import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,

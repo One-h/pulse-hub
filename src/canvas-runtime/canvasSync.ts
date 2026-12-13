@@ -2,8 +2,29 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
-  WidgetBundleDto,
-} from '../generated/protocol';
+  WidgetConfigRecord,
+  WidgetPackage,
+  WidgetStateRecord,
+} from '@contracts';
+
+export interface WidgetBundleDto {
+  package: WidgetPackage;
+  state?: WidgetStateRecord | null;
+  layout?: CanvasLayoutItem | null;
+  config?: WidgetConfigRecord | null;
+  allowAiRead?: boolean;
+}
+
+/**
+ * Normalizes a dynamic JSON value (e.g. widget state or config record from Rust contracts)
+ * into a plain key-value object, returning `{}` for non-object payloads.
+ */
+export function toPlainRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
 
 /**
  * Returns true only when a widget layout belongs to `activeCanvasId` and is marked visible.
@@ -61,7 +82,7 @@ export function upsertCanvasLayoutMap(
   layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
   item: CanvasLayoutItem,
 ): Record<string, CanvasLayoutItem[]> {
-  const cid = item.canvasId;
+  const cid = item.canvasId ?? 'default';
   const existing = layoutsByCanvas[cid] ?? [];
   const replaced = existing.some((entry) => entry.widgetId === item.widgetId);
   return {
@@ -251,7 +272,7 @@ export class CanvasSyncCoordinator {
     if (this.pendingSwitch && incoming.activeCanvasId !== this.pendingSwitch.canvasId) {
       return { ...incoming, activeCanvasId: this.pendingSwitch.canvasId };
     }
-    this.activeCanvasId = incoming.activeCanvasId;
+    this.activeCanvasId = incoming.activeCanvasId ?? 'default';
     return incoming;
   }
 

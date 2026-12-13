@@ -15,12 +15,8 @@ import {
 } from '../src/canvas-runtime/commandPalette';
 import { ArchivedArtifactsSection } from '../src/components/ArchivedArtifactsSection';
 import { SessionCascadeModal } from '../src/components/SessionCascadeModal';
-import type {
-  AcpSessionCardRecord,
-  CanvasInfo,
-  WidgetArtifactKind,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 
 const CANVASES: CanvasInfo[] = [
@@ -177,7 +173,7 @@ describe('L1: Archived Deliverables & Session Cascade Policy (Issue #239)', () =
     expect(archivedPkg.manifest.artifact?.archivedAt).toBe(1700000200000);
     expect(archivedPkg.manifest.artifact?.archivedFromCanvasId).toBe('ops');
     expect(archivedPkg.manifest.artifact?.liveStatus).toBe('static');
-    expect(archivedPkg.manifest.permissions.network).toEqual([]);
+    expect(archivedPkg.manifest.permissions?.network).toEqual([]);
 
     const restoredPkg = applyPreviewArtifactRestore(archivedPkg);
     expect(restoredPkg.manifest.artifact?.archivedAt).toBeNull();

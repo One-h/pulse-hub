@@ -10,12 +10,8 @@ import {
   triggerBrowserArtifactDownload,
   type ArtifactSourceUiState,
 } from '../../canvas-runtime/artifactSourceFiles';
-import type {
-  ArtifactFileExportResult,
-  ArtifactSourceReloadResult,
-  DesktopSettings,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+import type { ArtifactFileExportResult, ArtifactSourceReloadResult, DesktopSettings } from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { isTauriRuntime } from '../useDesktopSettings';
@@ -67,7 +63,7 @@ export function useArtifactSourceFiles({
       const now = Date.now();
       if (res.status === 'updated') {
         if (res.state) {
-          widgetRuntimeStore.setState(wid, res.state);
+          widgetRuntimeStore.setState(wid, toPlainRecord(res.state));
         }
         if (res.package) {
           const updatedPkg = res.package;
@@ -264,7 +260,7 @@ export function useArtifactSourceFiles({
           showToast(sfCopy.exportedToast(res.filename), 'success');
           return;
         }
-        const liveState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
+        const liveState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(target.state?.state);
         const content = extractArtifactCopyText(target, liveState);
         if (!content) {
           throw new Error('empty artifact content');

@@ -98,7 +98,7 @@
 
 ## 4. 开发与校验规则
 
-- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）经 `crates/schema-export`（`cargo run -p schema-export -- schemas` / `pnpm schema:gen`）导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`，禁止手工维护双份定义或手改生成产物（详见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型)）。
+- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）经 `crates/schema-export` 导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`——修改任何契约类型后必须运行 `pnpm contracts:gen`（依次执行 `cargo run -p schema-export -- schemas` 与 `node scripts/generate-contracts.mjs`），禁止手写双份定义或手工编辑 `schemas/` / `src/contracts/` 自动生成产物，并通过 `pnpm schema:check` 与 CI 字段级防漂移门禁校验（详见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型)）。
 - **零警告静态检查**：
   - Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`；业务代码禁止随意 `.unwrap()` / `.expect()`。
   - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
@@ -118,7 +118,7 @@
 - **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层)）**：
   - **前端目标分层（`features/` 规范）**：`src/` 按 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）与 `features/<domain>/` 组织；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件。
   - **过渡期规则**：
-    - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出与为迁移所需的最小修改；新代码写到目标位置（`src/features/<domain>/`、`src/platform/`、`src/shared/`、`src/contracts/`）。
+    - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`）**冻结**，禁止新增文件，只允许迁出与为迁移所需的最小修改；新代码写到目标位置（`src/features/<domain>/`、`src/platform/`、`src/shared/`、`src/contracts/`，其中 `src/contracts/` 仅允许由 `pnpm contracts:gen` 自动生成）。
     - **若目标骨架尚未建好（`#372` 合入前）**：允许将新增代码暂时写在对应遗留位置（保持单文件按域拆分、禁止向 `src/styles.css` / `src/App.tsx` / `HybridCanvas.tsx` 堆叠非编排代码），但**必须在 PR 描述中说明**。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
   - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（过渡期 `pub use hub_contracts::*;` 兼容 shim 由 `#370` 删除）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。

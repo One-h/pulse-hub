@@ -22,7 +22,8 @@ import {
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,
 } from '../src/canvas-runtime/Viewport';
-import type { BusEvent, WidgetBundleDto } from '../src/generated/protocol';
+import type { BusEvent } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
 function runLogicFileInWorker(
   logicCode: string,

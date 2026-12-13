@@ -6,10 +6,10 @@ import type {
   CanvasLayoutItem,
   GraphProjection,
   WidgetArtifactKind,
-  WidgetBundleDto,
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from './acpSessionTimeline';
@@ -378,8 +378,8 @@ function stripHtmlPreview(rawHtml: string): string {
 }
 
 function extractGraphProjectionText(proj: GraphProjection, out: string[]): void {
-  for (const g of proj.groups) pushText(out, g.title);
-  for (const node of proj.nodes) {
+  for (const g of proj.groups ?? []) pushText(out, g.title);
+  for (const node of proj.nodes ?? []) {
     pushText(out, node.title);
     pushText(out, node.summary);
     pushText(out, node.evidence);
@@ -387,8 +387,8 @@ function extractGraphProjectionText(proj: GraphProjection, out: string[]): void 
     for (const tag of node.tags ?? []) pushText(out, tag);
     for (const block of node.blocks ?? []) extractRichBlockText(block, out);
   }
-  for (const edge of proj.edges) pushText(out, edge.label);
-  for (const ms of proj.milestones) {
+  for (const edge of proj.edges ?? []) pushText(out, edge.label);
+  for (const ms of proj.milestones ?? []) {
     pushText(out, ms.title);
     pushText(out, ms.summary);
   }
@@ -548,7 +548,7 @@ function resolvePreviewBundleCanvasId(
     for (const [cid, list] of Object.entries(layoutsByCanvas)) {
       for (const item of list) {
         if (item.widgetId === widgetId) {
-          placements.push({ canvasId: cid, visible: item.visible });
+          placements.push({ canvasId: cid, visible: item.visible ?? true });
         }
       }
     }
@@ -556,7 +556,7 @@ function resolvePreviewBundleCanvasId(
   if (bundle.layout) {
     const cid = bundle.layout.canvasId || 'default';
     if (!placements.some((p) => p.canvasId === cid)) {
-      placements.push({ canvasId: cid, visible: bundle.layout.visible });
+      placements.push({ canvasId: cid, visible: bundle.layout.visible ?? true });
     }
   }
 

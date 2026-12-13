@@ -8,7 +8,8 @@ import type {
   WebKitGestureEvent,
   WebKitGestureState,
 } from '../../canvas-runtime/Viewport';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
+import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 
 export type { WebKitGestureEvent, WebKitGestureState };
 

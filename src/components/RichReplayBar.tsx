@@ -1,6 +1,6 @@
 import React from 'react';
 import type { RichReplaySpeed } from '../canvas-runtime/richReplay';
-import type { RichStepMeta } from '../generated/protocol';
+import type { RichStepMeta } from '@contracts';
 import type { RichVideoExportState } from '../hooks/useRichVideoExport';
 import { useI18n } from '../i18n';
 import '../styles/rich-replay.css';

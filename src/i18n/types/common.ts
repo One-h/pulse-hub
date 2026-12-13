@@ -1,4 +1,4 @@
-import type { ResolvedLocale } from '../../generated/protocol';
+import type { ResolvedLocale } from '@contracts';
 
 export interface CommonLocaleMessages {
   meta: {

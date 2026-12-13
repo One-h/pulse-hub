@@ -3,10 +3,7 @@ import {
   DEFAULT_OS_NOTIFICATION_PERMISSION,
   normalizeNotificationSettings,
 } from '../../canvas-runtime/osNotifications';
-import type {
-  NotificationSettings,
-  OsNotificationPermissionInfo,
-} from '../../generated/protocol';
+import type { NotificationSettings, OsNotificationPermissionInfo } from '@contracts';
 import { useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { InfoTip } from '../ui/InfoTip';

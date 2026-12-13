@@ -1,8 +1,5 @@
 import React from 'react';
-import type {
-  NotificationSettings,
-  OsNotificationPermissionInfo,
-} from '../../../generated/protocol';
+import type { NotificationSettings, OsNotificationPermissionInfo } from '@contracts';
 import { useI18n } from '../../../i18n';
 import { InfoTip } from '../../ui/InfoTip';
 import { OsNotificationsSection } from '../OsNotificationsSection';

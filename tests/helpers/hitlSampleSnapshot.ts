@@ -1,4 +1,4 @@
-import type { HitlAskCard, HitlInboxSnapshot, HitlPresentCard } from '../../src/generated/protocol';
+import type { HitlAskCard, HitlInboxSnapshot, HitlPresentCard } from '@contracts';
 
 export function buildSampleHitlSnapshot(): HitlInboxSnapshot {
   const now = 1765000000000;

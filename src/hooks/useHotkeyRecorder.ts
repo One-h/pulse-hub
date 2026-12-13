@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { EdgeDirection } from '../generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import {
   formatHeldModifiers,
   keyboardEventToHotkey,

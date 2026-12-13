@@ -1,9 +1,5 @@
-import type {
-  CanvasInfo,
-  CanvasLayoutItem,
-  WidgetArtifactKind,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, WidgetArtifactKind } from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import {
   getCurrentLocale,
   getDictionary,
@@ -379,7 +375,7 @@ export function extractTimelineArtifactRef(step: ToolStepLike): TimelineArtifact
       if (parsedLayout) {
         fallbackLayout = parsedLayout;
         if (!canvasId) {
-          canvasId = parsedLayout.canvasId;
+          canvasId = parsedLayout.canvasId ?? null;
         }
         break;
       }
