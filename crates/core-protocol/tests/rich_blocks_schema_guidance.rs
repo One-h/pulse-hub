@@ -320,11 +320,12 @@ fn auto_deliver_guidance_covers_all_positive_scenarios_within_budget() {
         "build_auto_deliver_artifacts_guidance exceeded 1100-char budget (got {char_len} chars):\n{guidance}"
     );
 
-    // Ensure frontend preview mirror in src/theme/agentConfig.ts stays aligned with Rust guidance
+    // Ensure frontend preview mirror in src/features/agent/model/agentConfig.ts stays aligned with Rust guidance
     let frontend_agent_cfg = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/theme/agentConfig.ts"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/features/agent/model/agentConfig.ts"),
     )
-    .expect("read src/theme/agentConfig.ts");
+    .expect("read src/features/agent/model/agentConfig.ts");
     for token in [
         "timeline",
         "bar_chart",
@@ -335,7 +336,7 @@ fn auto_deliver_guidance_covers_all_positive_scenarios_within_budget() {
     ] {
         assert!(
             frontend_agent_cfg.contains(token),
-            "src/theme/agentConfig.ts guidance mirror missing '{token}'"
+            "src/features/agent/model/agentConfig.ts guidance mirror missing '{token}'"
         );
     }
 }

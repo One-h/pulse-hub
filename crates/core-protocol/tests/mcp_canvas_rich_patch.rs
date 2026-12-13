@@ -840,8 +840,9 @@ fn context_prompt_and_routing_guidance_include_canvas_rich_patch_within_budget()
     }
 
     let frontend_cfg = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/theme/agentConfig.ts"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/features/agent/model/agentConfig.ts"),
     )
-    .expect("read src/theme/agentConfig.ts");
+    .expect("read src/features/agent/model/agentConfig.ts");
     assert!(frontend_cfg.contains("canvas_rich_patch"));
 }
