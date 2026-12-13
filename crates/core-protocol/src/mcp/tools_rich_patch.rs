@@ -1,17 +1,14 @@
 use super::tools_deliver::{
     assign_missing_sketch_ids_recursive, collect_sketch_block_ids,
-    collect_used_block_ids_recursive, sanitize_artifact_slug, validate_block_faded,
-    validate_rich_ink_style_value, validate_rich_surface_value, ARTIFACT_WIDGET_ID_PREFIX,
-    RICH_BLOCK_TYPES,
+    collect_used_block_ids_recursive, validate_block_faded, validate_rich_ink_style_value,
+    validate_rich_surface_value, RICH_BLOCK_TYPES,
 };
 use super::{McpError, McpServer, ResolvedCallerSession};
-use core_bus::EventBus;
-use hub_app::{ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput};
+use crate::services::{RichPatchInput, RichPatchOutcome};
+use hub_app::Origin;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
-use widget_pkg::{
-    contains_control_chars, detect_system_locale, ResolvedLocale, WidgetArtifactKind, WidgetPackage,
-};
+use widget_pkg::{contains_control_chars, ResolvedLocale};
 
 pub const MAX_RICH_PATCH_OPS: usize = 64;
 const MAX_BLOCK_TRAVERSAL_DEPTH: usize = 8;
@@ -36,57 +33,6 @@ pub fn build_canvas_rich_patch_reply_hint(title: &str, locale: ResolvedLocale) -
             "Rich brief card updated on canvas (\"{clean_title}\"); keep your final chat reply concise (1-3 sentence outcome, pointer to this card, and any decisions/next steps)."
         ),
     }
-}
-
-/// Resolve a `kind: "rich"` artifact widget package by `artifactId` (deterministic widget ID or
-/// exact `manifest.artifact.artifact_id` match). Rejects non-artifact widgets and non-`rich` kinds
-/// with a clear error message.
-pub fn resolve_rich_artifact_widget(
-    bus: &EventBus,
-    raw_artifact_id: &str,
-) -> Result<(String, WidgetPackage), McpError> {
-    let trimmed = raw_artifact_id.trim();
-    if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
-        return Err(McpError::InvalidParams(
-            "missing or invalid 'artifactId' (must be 1..=128 chars with no control characters)"
-                .into(),
-        ));
-    }
-
-    let store = bus.store();
-    let slug = sanitize_artifact_slug(trimmed)?;
-    let candidate_widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{slug}");
-    let pkg = match store.get_widget(&candidate_widget_id)? {
-        Some(found) => found,
-        None => store
-            .list_widgets()?
-            .into_iter()
-            .find(|w| {
-                w.manifest
-                    .artifact
-                    .as_ref()
-                    .is_some_and(|a| a.artifact_id == trimmed)
-            })
-            .ok_or_else(|| {
-                McpError::InvalidParams(format!("rich artifact '{trimmed}' not found"))
-            })?,
-    };
-
-    let artifact_meta = pkg.manifest.artifact.as_ref().ok_or_else(|| {
-        McpError::InvalidParams(format!(
-            "widget '{}' is not an artifact card",
-            pkg.manifest.id
-        ))
-    })?;
-    if artifact_meta.kind != WidgetArtifactKind::Rich {
-        return Err(McpError::InvalidParams(format!(
-            "artifact '{}' has kind '{}', expected 'rich' (canvas_rich_patch only supports rich brief cards)",
-            artifact_meta.artifact_id,
-            artifact_meta.kind.as_str()
-        )));
-    }
-
-    Ok((artifact_meta.artifact_id.clone(), pkg))
 }
 
 fn read_optional_meta_string(
@@ -499,7 +445,7 @@ fn merge_sketch_shapes(
     Ok(())
 }
 
-fn apply_single_rich_op(
+pub(crate) fn apply_single_rich_op(
     blocks: &mut Vec<Value>,
     raw_op: &Value,
     op_idx: usize,
@@ -1098,25 +1044,8 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?;
-
-        let (canonical_artifact_id, mut pkg) =
-            resolve_rich_artifact_widget(&self.bus, raw_artifact_id)?;
-        if let Some(obs_caller) = caller.filter(|c| c.is_observer) {
-            if let Some(existing_owner) = pkg
-                .manifest
-                .artifact
-                .as_ref()
-                .and_then(|meta| meta.source_session_id.as_deref())
-            {
-                if existing_owner != obs_caller.session_id {
-                    return Err(McpError::ObserverToolForbidden(format!(
-                        "canvas_rich_patch: artifact '{canonical_artifact_id}' belongs to another session"
-                    )));
-                }
-            }
-        }
-        let widget_id = pkg.manifest.id.clone();
+            .ok_or_else(|| McpError::InvalidParams("missing 'artifactId'".into()))?
+            .to_string();
 
         let title = read_optional_meta_string(&args, "title", 200)?;
         let subtitle = read_optional_meta_string(&args, "subtitle", 400)?;
@@ -1164,130 +1093,42 @@ impl McpServer {
             ));
         }
 
-        let store = self.bus.store();
-        let existing_state = store
-            .get_widget_state(&widget_id)?
-            .map(|rec| rec.state)
-            .unwrap_or_else(|| {
-                json!({
-                    "title": pkg.manifest.name,
-                    "blocks": []
-                })
-            });
-
-        let mut next_state = existing_state.as_object().cloned().ok_or_else(|| {
-            McpError::InvalidParams(format!(
-                "stored state for rich artifact '{canonical_artifact_id}' is not a JSON object"
-            ))
-        })?;
-
-        if let Some(ref next_title) = title {
-            pkg.manifest.name = next_title.clone();
-            next_state.insert("title".into(), json!(next_title));
-        }
-        if let Some(sub) = subtitle {
-            next_state.insert("subtitle".into(), json!(sub));
-        }
-        if let Some(b) = badge {
-            next_state.insert("badge".into(), json!(b));
-        }
-        if let Some(bt) = badge_tone {
-            next_state.insert("badgeTone".into(), json!(bt));
-        }
-        if let Some(f) = footer {
-            next_state.insert("footer".into(), json!(f));
-        }
-        if let Some(s) = surface {
-            next_state.insert("surface".into(), json!(s));
-        }
-        if let Some(ink) = ink_style {
-            next_state.insert("inkStyle".into(), json!(ink));
-        }
-
-        let mut blocks = match next_state.get("blocks") {
-            Some(Value::Array(arr)) => arr.clone(),
-            None | Some(Value::Null) => Vec::new(),
-            Some(_) => {
-                return Err(McpError::InvalidParams(format!(
-                    "stored state.blocks for rich artifact '{canonical_artifact_id}' is not an array"
-                )));
-            }
-        };
-
-        let mut touched_sketch_ids: Vec<String> = Vec::new();
-        for (idx, op) in raw_ops.iter().enumerate() {
-            apply_single_rich_op(&mut blocks, op, idx, &mut touched_sketch_ids)?;
-        }
-
-        let block_count = blocks.len();
-        let layout_warnings = widget_pkg::collect_sketch_layout_warnings_in_blocks(&blocks);
-        next_state.insert("blocks".into(), Value::Array(blocks));
-        let next_state_val = Value::Object(next_state);
-
-        let now_ms = EventBus::now_ms();
-        let next_version = if let Some(ref mut meta) = pkg.manifest.artifact {
-            meta.version = meta.version.saturating_add(1);
-            meta.version
-        } else {
-            1
-        };
-        pkg.manifest.version = format!("0.{next_version}.0");
-        let title_for_reply = pkg.manifest.name.clone();
-        let applied_ops = raw_ops.len();
-
-        let outcome = self
-            .widget_service
-            .upsert_artifact_widget(UpsertArtifactWidgetInput {
-                package: pkg,
-                state: Some(next_state_val.clone()),
-                rich_step: Some(RichStepInput {
-                    artifact_id: canonical_artifact_id.clone(),
-                    note: note.clone(),
-                }),
-                layout: None,
-                source_sync: ArtifactSourceSync::Unchanged,
-                now_ms: Some(now_ms),
-                event_payload: json!({
-                    "widgetId": widget_id,
-                    "artifactId": canonical_artifact_id,
-                    "kind": WidgetArtifactKind::Rich.as_str(),
-                    "title": title_for_reply,
-                    "version": next_version,
-                    "updatedAt": now_ms,
-                    "updated": true,
-                    "patched": true,
-                    "appliedOps": applied_ops,
-                    "blockCount": block_count,
-                    "state": next_state_val,
-                }),
-                origin: Origin::McpCanvasRichPatch,
-            })?;
-        let step_seq = outcome.rich_step_seq.unwrap_or(1);
-
-        tracing::info!(
-            widget_id = %widget_id,
-            artifact_id = %canonical_artifact_id,
-            version = next_version,
+        let RichPatchOutcome {
+            widget_id,
+            artifact_id,
+            title,
+            version,
             step_seq,
+            updated_at,
             applied_ops,
             block_count,
-            "patched rich brief artifact via MCP"
-        );
-
-        let app_locale = store
-            .load_desktop_settings()?
-            .locale
-            .resolve_with(detect_system_locale);
-        let reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
+            reply_hint,
+            touched_sketch_ids,
+            layout_warnings,
+        } = self.rich_service.patch(RichPatchInput {
+            raw_artifact_id,
+            caller_is_observer: caller.is_some_and(|c| c.is_observer),
+            caller_session_id: caller.map(|c| c.session_id.clone()),
+            title,
+            subtitle,
+            badge,
+            badge_tone,
+            footer,
+            note,
+            surface,
+            ink_style,
+            raw_ops,
+            origin: Origin::McpCanvasRichPatch,
+        })?;
 
         let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
-            "artifactId": canonical_artifact_id,
-            "title": title_for_reply,
-            "version": next_version,
+            "artifactId": artifact_id,
+            "title": title,
+            "version": version,
             "stepSeq": step_seq,
-            "updatedAt": now_ms,
+            "updatedAt": updated_at,
             "appliedOps": applied_ops,
             "blockCount": block_count,
             "replyHint": reply_hint,

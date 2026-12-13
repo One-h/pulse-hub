@@ -49,7 +49,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let resolved_locale = settings.locale.resolve_with(detect_system_locale);
     let is_zh = resolved_locale.is_zh();
     let is_hidden = ctx.bus.is_window_hidden();
-    let canvases = ctx.bus.store().list_canvases().unwrap_or_default();
+    let canvases = ctx.canvas_service.list().unwrap_or_default();
 
     let toggle_label = match (is_zh, is_hidden) {
         (true, true) => "显示主窗口",
@@ -253,7 +253,7 @@ fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine:
             return trimmed.to_string();
         }
     }
-    if let Ok(Some(record)) = ctx.bus.store().get_acp_session(session_id) {
+    if let Ok(Some(record)) = ctx.acp_service.get_stored_session(session_id, 0) {
         let trimmed = record.title.trim();
         if !trimmed.is_empty() {
             return trimmed.to_string();
@@ -269,7 +269,7 @@ fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine:
 
 pub fn handle_hitl_event_os_notification(app: &AppHandle, event: HitlEvent) {
     let ctx = app.state::<AppContext>();
-    let notif_settings = match ctx.bus.notifications().get_settings() {
+    let notif_settings = match ctx.settings_service.get_notification_settings() {
         Ok(s) => s,
         Err(_) => return,
     };
@@ -316,7 +316,7 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
             ..
         } => {
             let ctx = app.state::<AppContext>();
-            let notif_settings = match ctx.bus.notifications().get_settings() {
+            let notif_settings = match ctx.settings_service.get_notification_settings() {
                 Ok(s) => s,
                 Err(_) => return,
             };
@@ -360,7 +360,7 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
         }
         AcpEvent::StatusChanged { status, message } => {
             let ctx = app.state::<AppContext>();
-            let notif_settings = match ctx.bus.notifications().get_settings() {
+            let notif_settings = match ctx.settings_service.get_notification_settings() {
                 Ok(s) => s,
                 Err(_) => return,
             };

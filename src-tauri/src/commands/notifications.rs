@@ -4,23 +4,21 @@ use crate::platform;
 use crate::state::AppContext;
 use tauri::{AppHandle, Emitter, State};
 use widget_pkg::{
-    detect_system_locale, AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule,
-    NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
-    OsNotificationTestResult, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
+    AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, TopicSummary,
 };
 
 #[tauri::command]
 pub fn list_bus_topics(ctx: State<'_, AppContext>) -> Vec<TopicSummary> {
-    ctx.bus.list_topics()
+    ctx.settings_service.list_bus_topics()
 }
 
 #[tauri::command]
 pub fn list_notification_rules(
     ctx: State<'_, AppContext>,
 ) -> Result<Vec<NotificationRule>, String> {
-    ctx.bus
-        .notifications()
-        .list_rules()
+    ctx.settings_service
+        .list_notification_rules()
         .map_err(|e| e.to_string())
 }
 
@@ -29,9 +27,8 @@ pub fn save_notification_rule(
     ctx: State<'_, AppContext>,
     rule: NotificationRule,
 ) -> Result<NotificationRule, String> {
-    ctx.bus
-        .notifications()
-        .save_rule(&rule)
+    ctx.settings_service
+        .save_notification_rule(&rule)
         .map_err(|e| e.to_string())
 }
 
@@ -41,17 +38,15 @@ pub fn set_notification_rule_enabled(
     id: String,
     enabled: bool,
 ) -> Result<bool, String> {
-    ctx.bus
-        .notifications()
-        .set_rule_enabled(&id, enabled)
+    ctx.settings_service
+        .set_notification_rule_enabled(&id, enabled)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_notification_rule(ctx: State<'_, AppContext>, id: String) -> Result<bool, String> {
-    ctx.bus
-        .notifications()
-        .delete_rule(&id)
+    ctx.settings_service
+        .delete_notification_rule(&id)
         .map_err(|e| e.to_string())
 }
 
@@ -61,21 +56,8 @@ pub fn test_fire_notification_rule(
     id: Option<String>,
     rule: Option<NotificationRule>,
 ) -> Result<NotificationTriggerEvent, String> {
-    let target = if let Some(rule_val) = rule {
-        rule_val
-    } else if let Some(rule_id) = id.as_deref() {
-        ctx.bus
-            .notifications()
-            .get_rule(rule_id)
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| format!("notification rule '{rule_id}' not found"))?
-    } else {
-        return Err("id or rule is required".into());
-    };
-    let sample = ctx.bus.latest_matching_topic_sample(&target.topic);
-    ctx.bus
-        .notifications()
-        .test_fire_rule(&target, sample)
+    ctx.settings_service
+        .test_fire_notification_rule(id.as_deref(), rule)
         .map_err(|e| e.to_string())
 }
 
@@ -83,9 +65,8 @@ pub fn test_fire_notification_rule(
 pub fn get_notification_settings(
     ctx: State<'_, AppContext>,
 ) -> Result<NotificationSettings, String> {
-    ctx.bus
-        .notifications()
-        .get_settings()
+    ctx.settings_service
+        .get_notification_settings()
         .map_err(|e| e.to_string())
 }
 
@@ -96,9 +77,8 @@ pub fn update_notification_settings(
     settings: NotificationSettings,
 ) -> Result<NotificationSettings, String> {
     let saved = ctx
-        .bus
-        .notifications()
-        .update_settings(&settings)
+        .settings_service
+        .update_notification_settings(&settings)
         .map_err(|e| e.to_string())?;
     let _ = app.emit("notification-settings-changed", &saved);
     Ok(saved)
@@ -109,9 +89,8 @@ pub fn list_notification_history(
     ctx: State<'_, AppContext>,
     limit: Option<usize>,
 ) -> Result<Vec<NotificationHistoryEntry>, String> {
-    ctx.bus
-        .notifications()
-        .list_history(limit.unwrap_or(MAX_NOTIFICATION_HISTORY))
+    ctx.settings_service
+        .list_notification_history(limit)
         .map_err(|e| e.to_string())
 }
 
@@ -120,17 +99,15 @@ pub fn mark_notification_history_read(
     ctx: State<'_, AppContext>,
     id: Option<String>,
 ) -> Result<usize, String> {
-    ctx.bus
-        .notifications()
-        .mark_history_read(id.as_deref())
+    ctx.settings_service
+        .mark_notification_history_read(id.as_deref())
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn clear_notification_history(ctx: State<'_, AppContext>) -> Result<usize, String> {
-    ctx.bus
-        .notifications()
-        .clear_history()
+    ctx.settings_service
+        .clear_notification_history()
         .map_err(|e| e.to_string())
 }
 
@@ -139,16 +116,14 @@ pub fn list_acp_routing_history(
     ctx: State<'_, AppContext>,
     limit: Option<usize>,
 ) -> Result<Vec<AcpRoutingHistoryEntry>, String> {
-    ctx.bus
-        .notifications()
-        .list_acp_routing_history(limit.unwrap_or(MAX_ACP_ROUTING_HISTORY))
+    ctx.settings_service
+        .list_acp_routing_history(limit)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn clear_acp_routing_history(ctx: State<'_, AppContext>) -> Result<usize, String> {
-    ctx.bus
-        .notifications()
+    ctx.settings_service
         .clear_acp_routing_history()
         .map_err(|e| e.to_string())
 }
@@ -170,9 +145,7 @@ pub async fn send_test_os_notification(
     title: Option<String>,
     body: Option<String>,
 ) -> Result<OsNotificationTestResult, String> {
-    let locale = desktop::load_or_default_settings(&ctx)
-        .locale
-        .resolve_with(detect_system_locale);
+    let locale = ctx.settings_service.resolve_locale();
     let (default_title, default_body) = default_test_notification_copy(locale);
     let final_title = title
         .as_deref()

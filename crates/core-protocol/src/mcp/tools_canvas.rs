@@ -10,9 +10,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinSet;
-use widget_pkg::{
-    detect_system_locale, BusEvent, CanvasInfo, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID,
-};
+use widget_pkg::{BusEvent, CanvasInfo, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
 
 const DEFAULT_CONTEXT_EVENT_LIMIT: usize = 5;
 const MAX_CONTEXT_EVENT_LIMIT: usize = 20;
@@ -168,14 +166,13 @@ impl McpServer {
         &self,
         requested_canvas_id: Option<&str>,
     ) -> Result<CanvasInfo, McpError> {
-        let store = self.bus.store();
         if let Some(raw_id) = requested_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
             return self
                 .canvas_service
                 .get(raw_id)?
                 .ok_or_else(|| McpError::InvalidParams(format!("unknown canvasId '{raw_id}'")));
         }
-        let settings = store.load_desktop_settings()?;
+        let settings = self.settings_service.load_desktop_settings()?;
         let preferred_id = settings.active_canvas_id.trim();
         if !preferred_id.is_empty() {
             if let Some(canvas) = self.canvas_service.get(preferred_id)? {
@@ -256,14 +253,13 @@ impl McpServer {
         pkg: &WidgetPackage,
         pkg_updated_at: i64,
     ) -> Result<PreparedWidgetSnapshot, McpError> {
-        let store = self.bus.store();
-        let state_record = store.get_widget_state(&pkg.manifest.id)?;
-        let config_record = store.get_widget_config(&pkg.manifest.id)?;
+        let state_record = self.widget_service.get_state(&pkg.manifest.id)?;
+        let config_record = self.widget_service.get_config(&pkg.manifest.id)?;
 
         let secret_plaintexts = self
-            .bus
-            .collect_widget_secret_plaintexts(pkg, config_record.as_ref().map(|r| &r.config));
-        let effective_config = self.bus.load_effective_config_map(pkg)?;
+            .widget_service
+            .collect_secret_plaintexts(pkg, config_record.as_ref().map(|r| &r.config));
+        let effective_config = self.widget_service.load_effective_config(pkg)?;
         let safe_config = sanitize_non_secret_config(
             &pkg.manifest.config_schema,
             &effective_config,
@@ -333,12 +329,7 @@ impl McpServer {
         caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
         let canvas = self.resolve_target_canvas_for_caller(requested_canvas_id, caller)?;
-        let store = self.bus.store();
-        let app_locale = store
-            .load_desktop_settings()?
-            .locale
-            .resolve_with(detect_system_locale)
-            .as_str();
+        let app_locale = self.settings_service.resolve_locale_strict()?.as_str();
         let layouts = self.canvas_service.list_layouts_for_canvas(&canvas.id)?;
 
         let mut seen_widget_ids = HashSet::new();
@@ -347,7 +338,8 @@ impl McpServer {
             if !item.visible || !seen_widget_ids.insert(item.widget_id.clone()) {
                 continue;
             }
-            let Some((pkg, pkg_updated_at)) = store.get_widget_with_updated_at(&item.widget_id)?
+            let Some((pkg, pkg_updated_at)) =
+                self.widget_service.get_with_updated_at(&item.widget_id)?
             else {
                 continue;
             };
@@ -359,7 +351,7 @@ impl McpServer {
             {
                 continue;
             }
-            if !self.bus.is_widget_ai_readable(&pkg)? {
+            if !self.widget_service.is_ai_readable(&pkg)? {
                 continue;
             }
             let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
@@ -459,12 +451,11 @@ impl McpServer {
             .transpose()?;
 
         let (pkg, pkg_updated_at) = self
-            .bus
-            .store()
-            .get_widget_with_updated_at(widget_id)?
+            .widget_service
+            .get_with_updated_at(widget_id)?
             .ok_or_else(|| McpError::InvalidParams(format!("unknown widgetId '{widget_id}'")))?;
 
-        if !self.bus.is_widget_ai_readable(&pkg)? {
+        if !self.widget_service.is_ai_readable(&pkg)? {
             return Err(McpError::InvalidParams(format!(
                 "widget '{widget_id}' has external AI reading disabled"
             )));
@@ -475,13 +466,7 @@ impl McpServer {
             None => self.resolve_canvas_for_widget(widget_id, caller)?,
         };
 
-        let app_locale = self
-            .bus
-            .store()
-            .load_desktop_settings()?
-            .locale
-            .resolve_with(detect_system_locale)
-            .as_str();
+        let app_locale = self.settings_service.resolve_locale_strict()?.as_str();
         let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
         let (context_val, has_custom_context) =
             self.resolve_widget_context_output(&pkg, &prepared).await;

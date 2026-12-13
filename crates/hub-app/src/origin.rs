@@ -11,6 +11,7 @@ pub enum Origin {
     UiCanvasDelete,
     UiCanvasRemoveWidget,
     UiAutoLayout,
+    UiContextSharing,
     UiCanvasZonesUpsert,
     UiCanvasZonesDelete,
     McpWidgetWrite,
@@ -20,6 +21,10 @@ pub enum Origin {
     McpCanvasAutoLayout,
     McpCanvasDeliver,
     McpCanvasRichPatch,
+    McpCanvasGraphPatch,
+    McpRuleUpsert,
+    McpRuleDelete,
+    AcpArtifactGraphFork,
     BootstrapSeed,
 }
 
@@ -35,6 +40,7 @@ impl Origin {
             Self::UiCanvasDelete => "ui:canvas.delete",
             Self::UiCanvasRemoveWidget => "ui:canvas.remove_widget",
             Self::UiAutoLayout => "ui:auto_layout",
+            Self::UiContextSharing => "ui:context_sharing",
             Self::UiCanvasZonesUpsert => "ui:canvas_zones.upsert",
             Self::UiCanvasZonesDelete => "ui:canvas_zones.delete",
             Self::McpWidgetWrite => "mcp:widget_write",
@@ -44,6 +50,10 @@ impl Origin {
             Self::McpCanvasAutoLayout => "mcp:canvas_auto_layout",
             Self::McpCanvasDeliver => "mcp:canvas_deliver",
             Self::McpCanvasRichPatch => "mcp:canvas_rich_patch",
+            Self::McpCanvasGraphPatch => "mcp:canvas_graph_patch",
+            Self::McpRuleUpsert => "mcp:rule_upsert",
+            Self::McpRuleDelete => "mcp:rule_delete",
+            Self::AcpArtifactGraphFork => "acp:artifact_graph_fork",
             Self::BootstrapSeed => "bootstrap:seed",
         }
     }
