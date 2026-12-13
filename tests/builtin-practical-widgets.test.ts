@@ -16,7 +16,7 @@ import {
   getBuiltinWidgetCatalog,
   groupCatalogByCategory,
 } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 const REMOVED_WIDGET_IDS = [
   'com.pulsehub.ops-cockpit',

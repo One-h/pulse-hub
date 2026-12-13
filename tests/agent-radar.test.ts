@@ -10,7 +10,7 @@ import type { SchemaBlock, TabsBlock } from '../src/components/schemaBlocks';
 import type { BusEvent, WidgetManifest } from '@contracts';
 import { THEME_LIST } from '../src/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runAgentRadarLogic(
   logicCode: string,

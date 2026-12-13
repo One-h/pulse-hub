@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import {
+  adoptWidgetAiAction,
+  cancelWidgetAiAction,
+  startWidgetAiAction,
+} from '@platform/api/widgets';
+import { listenWidgetAiEvent } from '@platform/events/hostEvents';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   type ActionExecutionOutcome,
   applyAiResultToWidgetState,
@@ -64,7 +69,6 @@ import { useCoordinatorHandler, type AppCoordinator } from '../state/appCoordina
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { ToastTone } from './useAgentSession';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
-import { isTauriRuntime } from './useDesktopSettings';
 
 export interface CardAiRunState {
   runId: string;
@@ -212,8 +216,7 @@ export function useCardAiActions({
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
-    void listen<WidgetAiStreamEvent>('widget-ai-event', (ev) => {
-      const payload = ev.payload;
+    void listenWidgetAiEvent<WidgetAiStreamEvent>((payload) => {
       if (!payload || typeof payload.widgetId !== 'string') return;
 
       setRunsByWidget((prev) => {
@@ -424,7 +427,7 @@ export function useCardAiActions({
 
       if (isTauriRuntime()) {
         try {
-          await invoke<boolean>('cancel_widget_ai_action', { runId: activeRun.runId });
+          await cancelWidgetAiAction(activeRun.runId);
         } catch {
           // Ignore already-finished run
         }
@@ -474,16 +477,14 @@ export function useCardAiActions({
       if (isTauriRuntime()) {
         const activeSpec = resolveActiveAgentSpec(agentsRef.current, agentPrefRef.current);
         try {
-          const resp = await invoke<StartWidgetAiActionResp>('start_widget_ai_action', {
-            args: {
-              widgetId,
-              actionId: action.id,
-              confirmed,
-              payload: payload ?? null,
-              currentState,
-              agentCommand: activeSpec?.command ?? null,
-              agentArgs: activeSpec?.args ?? [],
-            },
+          const resp = await startWidgetAiAction({
+            widgetId,
+            actionId: action.id,
+            confirmed,
+            payload: payload ?? null,
+            currentState,
+            agentCommand: activeSpec?.command ?? null,
+            agentArgs: activeSpec?.args ?? [],
           });
           setRunsByWidget((prev) => ({
             ...prev,
@@ -767,18 +768,13 @@ export function useCardAiActions({
 
       if (isTauriRuntime()) {
         try {
-          const outcome = await invoke<{
-            backfilledState?: Record<string, unknown> | null;
-            publishedEvent?: BusEvent | null;
-          }>('adopt_widget_ai_action', {
-            args: {
-              widgetId,
-              actionId: action.id,
-              cwd: run.cwd,
-              text: run.text,
-              structured: run.structured,
-              currentState: latestState,
-            },
+          const outcome = await adoptWidgetAiAction({
+            widgetId,
+            actionId: action.id,
+            cwd: run.cwd,
+            text: run.text,
+            structured: run.structured,
+            currentState: latestState,
           });
           if (outcome.backfilledState) {
             await refreshWidgetLogicAfterBackfill(

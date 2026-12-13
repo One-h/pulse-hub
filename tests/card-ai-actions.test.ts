@@ -19,7 +19,7 @@ import { scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import type { ActionSpec, BusEvent, WidgetManifest } from '@contracts';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runLogicInNodeWorker(
   code: string,

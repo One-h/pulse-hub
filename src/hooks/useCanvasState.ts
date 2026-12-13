@@ -10,12 +10,12 @@ import type { ViewportStore } from '../state/viewportStore';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DesktopStateDto } from '../theme/desktopConfig';
 import type { RequestConfirmFn } from './useConfirmDialog';
-import { isTauriRuntime } from './useDesktopSettings';
+import { isTauriRuntime } from '@platform/runtime';
 import type { ShowToastFn } from './useToast';
 import {
   loadInitialPreviewLayouts,
   persistPreviewLayouts,
-} from './canvas/canvasPreviewStorage';
+} from '@platform/preview/canvasPreviewStorage';
 import { useArtifactArchive } from './canvas/useArtifactArchive';
 import { useArtifactLive } from './canvas/useArtifactLive';
 import { useArtifactSourceFiles } from './canvas/useArtifactSourceFiles';

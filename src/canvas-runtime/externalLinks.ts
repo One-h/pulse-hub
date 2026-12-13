@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { openExternalUrlCommand } from '@platform/api/desktop';
+import { isTauriRuntime } from '@platform/runtime';
 
 const MAX_EXTERNAL_URL_LEN = 8192;
 
@@ -13,7 +14,7 @@ function hasControlChars(text: string): boolean {
 }
 
 export function isTauriDesktopRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  return isTauriRuntime();
 }
 
 /**
@@ -93,10 +94,12 @@ export async function openExternalUrl(
 
   const inTauri = deps?.isTauri ? deps.isTauri() : isTauriDesktopRuntime();
   if (inTauri) {
-    const invoker =
-      deps?.invokeCommand ?? ((cmd: string, args: { url: string }) => invoke(cmd, args));
     try {
-      await invoker('open_external_url', { url: safeUrl });
+      if (deps?.invokeCommand) {
+        await deps.invokeCommand('open_external_url', { url: safeUrl });
+      } else {
+        await openExternalUrlCommand(safeUrl);
+      }
       return true;
     } catch {
       return false;

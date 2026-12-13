@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  getRecentTopicEvents,
+  listWidgetsWithState,
+  saveWidgetState,
+} from '@platform/api/widgets';
+import {
+  buildPreviewSeedEvents,
+  buildPreviewSeedInitialStates,
+  extractBundleStatesAndConfigs,
+  persistPreviewWidgetState,
+  resolvePreviewBundlesForCanvas,
+} from '@platform/preview/canvasPreviewStorage';
+import { isTauriRuntime } from '@platform/runtime';
 import type { CanvasSyncCoordinator } from '../../canvas-runtime/canvasSync';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
 import type { BusEvent, CanvasLayoutItem, DesktopSettings } from '@contracts';
@@ -7,15 +19,7 @@ import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getCurrentLocale, getDictionary } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
-import {
-  buildPreviewSeedEvents,
-  buildPreviewSeedInitialStates,
-  extractBundleStatesAndConfigs,
-  persistPreviewWidgetState,
-  resolvePreviewBundlesForCanvas,
-} from './canvasPreviewStorage';
 
 export const DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS = 2500;
 export const DEFAULT_WIDGET_STATE_PERSIST_MAX_WAIT_MS = 10_000;
@@ -274,7 +278,7 @@ export function useWidgetStore({
   const writeWidgetStateNow = useCallback(
     (widgetId: string, nextState: Record<string, unknown>) => {
       if (isTauriRuntime()) {
-        void invoke('save_widget_state', { widgetId, state: nextState }).catch(() => {});
+        void saveWidgetState({ widgetId, state: nextState }).catch(() => {});
       } else {
         persistPreviewWidgetState(widgetId, nextState);
       }
@@ -444,9 +448,7 @@ export function useWidgetStore({
       }
 
       try {
-        const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
-          canvasId: targetCanvasId,
-        });
+        const list = await listWidgetsWithState(targetCanvasId);
         if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
           return;
         }
@@ -481,9 +483,7 @@ export function useWidgetStore({
           }
           if (missingTopics.size > 0) {
             try {
-              const fetched = await invoke<BusEvent[]>('get_recent_topic_events', {
-                topics: Array.from(missingTopics),
-              });
+              const fetched = await getRecentTopicEvents(Array.from(missingTopics));
               for (const evt of fetched) {
                 coordinator.setRecentTopicEvent(evt.topic, evt);
                 const prev = replayMap.get(evt.topic);

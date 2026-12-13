@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { shutdownAllAcpHosts } from '@platform/api/acp';
 import type { RuntimeInfo } from '../state/appCoordinator';
 import {
   loadAgentPreference,
@@ -61,7 +61,7 @@ export function useAgentSession({ runtime, coordinator, showToast }: UseAgentSes
   const handleDisconnectAgent = useCallback(async () => {
     const activeRuntime = runtime ?? coordinator?.getRuntimeInfo() ?? null;
     if (!activeRuntime) return;
-    await invoke<number>('acp_shutdown_all_hosts');
+    await shutdownAllAcpHosts();
     showToast(getDictionary().toasts.agentRecycled);
   }, [coordinator, runtime, showToast]);
 

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  pickAcpAttachments,
+  prepareAcpAttachmentPaths,
+  saveInlineAcpAttachment,
+} from '@platform/api/acp';
+import { listenWebviewDragDrop } from '@platform/events/hostEvents';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment } from '@contracts';
 import {
   ACP_MAX_ATTACHMENTS_PER_PROMPT,
@@ -14,7 +20,6 @@ import {
   validateAttachmentCandidate,
 } from '../../canvas-runtime/acpAttachments';
 import { getDictionary, type ResolvedLocale } from '../../i18n';
-import { isAcpTauriRuntime } from './acpPreviewRuntime';
 
 export interface UseAcpComposerAttachmentsParams {
   sessionId: string;
@@ -70,7 +75,7 @@ export function useAcpComposerAttachments({
       const existingCount = attachmentsRef.current.length;
       const added: AcpPromptAttachment[] = [];
       let firstError: string | null = null;
-      const tauri = isAcpTauriRuntime();
+      const tauri = isTauriRuntime();
 
       for (const file of files) {
         const validation = validateAttachmentCandidate({
@@ -101,14 +106,12 @@ export function useAcpComposerAttachments({
               : null;
 
           if (tauri) {
-            const saved = await invoke<AcpPromptAttachment>('acp_save_inline_attachment', {
-              args: {
-                sessionId,
-                name: displayName,
-                mimeType: validation.mimeType,
-                base64Data: extractBase64FromDataUrl(dataUrl),
-                kind: validation.kind,
-              },
+            const saved = await saveInlineAcpAttachment({
+              sessionId,
+              name: displayName,
+              mimeType: validation.mimeType,
+              base64Data: extractBase64FromDataUrl(dataUrl),
+              kind: validation.kind,
             });
             if (validation.kind === 'image' && isSafeImagePreviewUrl(dataUrl)) {
               cacheAttachmentPreviewUrl(saved, dataUrl, false);
@@ -161,14 +164,12 @@ export function useAcpComposerAttachments({
       return;
     }
 
-    if (isAcpTauriRuntime()) {
+    if (isTauriRuntime()) {
       try {
-        const picked = await invoke<AcpPromptAttachment[]>('acp_pick_attachments', {
-          args: {
-            sessionId,
-            defaultPath: cwd,
-            title: getDictionary(locale).acpSession.attachBtnTitle,
-          },
+        const picked = await pickAcpAttachments({
+          sessionId,
+          defaultPath: cwd,
+          title: getDictionary(locale).acpSession.attachBtnTitle,
         });
         if (picked && picked.length > 0) {
           setErrorMessage(null);
@@ -267,7 +268,7 @@ export function useAcpComposerAttachments({
 
   // Tauri native OS file drag-and-drop bridge (delivers real filesystem paths)
   useEffect(() => {
-    if (!isAcpTauriRuntime()) return;
+    if (!isTauriRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
@@ -285,35 +286,29 @@ export function useAcpComposerAttachments({
       );
     };
 
-    void import('@tauri-apps/api/webview')
-      .then(({ getCurrentWebview }) =>
-        getCurrentWebview().onDragDropEvent((event) => {
-          if (disposed) return;
-          const payload = event.payload;
-          if (payload.type === 'enter' || payload.type === 'over') {
-            setIsDragOver(isPointInsideContainer(payload.position));
-          } else if (payload.type === 'leave') {
-            setIsDragOver(false);
-          } else if (payload.type === 'drop') {
-            const inside = isPointInsideContainer(payload.position);
-            setIsDragOver(false);
-            if (!inside || !payload.paths || payload.paths.length === 0) return;
-            void invoke<AcpPromptAttachment[]>('acp_prepare_attachment_paths', {
-              args: { sessionId, paths: payload.paths },
-            })
-              .then((prepared) => {
-                if (disposed || !prepared || prepared.length === 0) return;
-                setErrorMessage(null);
-                appendPreparedAttachments(prepared);
-              })
-              .catch(() => {
-                if (!disposed) {
-                  setErrorMessage(getDictionary(locale).acpSession.attachErrPrepareFailed);
-                }
-              });
-          }
-        }),
-      )
+    void listenWebviewDragDrop((payload) => {
+      if (disposed) return;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        setIsDragOver(isPointInsideContainer(payload.position));
+      } else if (payload.type === 'leave') {
+        setIsDragOver(false);
+      } else if (payload.type === 'drop') {
+        const inside = isPointInsideContainer(payload.position);
+        setIsDragOver(false);
+        if (!inside || !payload.paths || payload.paths.length === 0) return;
+        void prepareAcpAttachmentPaths({ sessionId, paths: payload.paths })
+          .then((prepared) => {
+            if (disposed || !prepared || prepared.length === 0) return;
+            setErrorMessage(null);
+            appendPreparedAttachments(prepared);
+          })
+          .catch(() => {
+            if (!disposed) {
+              setErrorMessage(getDictionary(locale).acpSession.attachErrPrepareFailed);
+            }
+          });
+      }
+    })
       .then((fn) => {
         if (disposed) {
           fn();

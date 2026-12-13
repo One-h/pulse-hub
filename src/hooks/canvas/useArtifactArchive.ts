@@ -1,15 +1,21 @@
 import { useCallback, useMemo } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  archiveArtifact,
+  clearArchivedArtifacts,
+  restoreArtifact,
+} from '@platform/api/artifacts';
+import { deleteWidget } from '@platform/api/widgets';
+import {
+  removePreviewCustomPackage,
+  upsertPreviewCustomPackage,
+} from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   applyPreviewArtifactArchive,
   applyPreviewArtifactRestore,
   getLinkedArtifactsForSession,
   isArchivedArtifact,
 } from '../../canvas-runtime/artifactDeliverables';
-import {
-  removePreviewCustomPackage,
-  upsertPreviewCustomPackage,
-} from '../../canvas-runtime/browserPreview';
 import {
   isLayoutVisibleOnCanvas,
   removeWidgetFromAllCanvases,
@@ -27,7 +33,6 @@ import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { computeNextWidgetLayout } from '../../widgets/builtinCatalog';
 import type { RequestConfirmFn } from '../useConfirmDialog';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
 export interface RestoredArtifactResult {
@@ -107,7 +112,7 @@ export function useArtifactArchive({
 
       try {
         if (isTauriRuntime()) {
-          await invoke('widget_archive_artifact', { widgetId });
+          await archiveArtifact(widgetId);
           await loadWidgets();
         } else {
           const sourceCanvasId =
@@ -156,7 +161,7 @@ export function useArtifactArchive({
 
       try {
         if (isTauriRuntime()) {
-          const restored = await invoke<WidgetBundleDto>('widget_restore_artifact', {
+          const restored = await restoreArtifact({
             widgetId,
             fallbackCanvasId: activeCanvasId,
           });
@@ -250,7 +255,7 @@ export function useArtifactArchive({
 
       try {
         if (isTauriRuntime()) {
-          await invoke('delete_widget', { widgetId, confirmed: true });
+          await deleteWidget({ widgetId, confirmed: true });
           await loadWidgets();
         } else {
           removePreviewCustomPackage(widgetId);
@@ -290,10 +295,10 @@ export function useArtifactArchive({
       onConfirm: async () => {
         try {
           if (isTauriRuntime()) {
-            const deletedIds = await invoke<string[]>('widget_clear_archived_artifacts', {
-              confirmed: true,
-            });
-            deletedCount = deletedIds.length;
+            const cleared = await clearArchivedArtifacts(true);
+            deletedCount = Array.isArray(cleared)
+              ? cleared.length
+              : (cleared.widgetIds?.length ?? cleared.count ?? 0);
             await loadWidgets();
           } else {
             const idSet = new Set(currentArchived.map((b) => b.package.manifest.id));

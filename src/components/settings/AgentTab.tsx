@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { DefaultAcpPermissionMode } from '@contracts';
-import { isTauriRuntime } from '../../hooks/useDesktopSettings';
+import { isTauriRuntime } from '@platform/runtime';
 import { useI18n } from '../../i18n';
 import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,

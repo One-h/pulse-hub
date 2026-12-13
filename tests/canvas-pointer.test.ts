@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { executePreviewAction } from '../src/canvas-runtime/browserPreview';
+import { executePreviewAction } from '@platform/preview/browserPreview';
 import { transformCanvasViewSource } from '../src/canvas-runtime/canvasViewCompiler';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
 import {

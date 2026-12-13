@@ -6,7 +6,7 @@ import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import {
   executePreviewAction,
   validateActionUrlPermissions,
-} from '../src/canvas-runtime/browserPreview';
+} from '@platform/preview/browserPreview';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,

@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { detectAcpAgents } from '@platform/api/acp';
+import { listCanvasViewports } from '@platform/api/canvas';
+import { getRuntimeInfo } from '@platform/api/desktop';
+import { listHitlCards } from '@platform/api/hitl';
+import { connectBusSocket, type BusSocketConnection } from '@platform/events/busSocket';
+import {
+  HOST_EVENT_NAMES,
+  listenHostEvent,
+  type HostEventName,
+  type HostEventPayloadMap,
+} from '@platform/events/hostEvents';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import type { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
 import { resolveWidgetConfig } from '../canvas-runtime/configSchema';
 import {
@@ -20,8 +30,6 @@ import type {
   NotificationSettings,
   NotificationTriggerEvent,
   ResolvedLocale,
-  SandboxContextRequest,
-  SandboxVerifyRequest,
 } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { RuntimeInfo } from '../state/appCoordinator';
@@ -37,10 +45,9 @@ import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
 import type { DesignTokens } from '../theme/tokens';
-import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
 import type { ShowToastFn } from './useToast';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
-import { isTauriRuntime } from './useDesktopSettings';
+import { isTauriRuntime } from '@platform/runtime';
 
 export const DEFAULT_HUB_SYNC_COALESCE_MS = 120;
 
@@ -662,7 +669,7 @@ export function useBusEvents({
       };
     }
 
-    let ws: WebSocket | null = null;
+    let wsConn: BusSocketConnection | null = null;
     const unlisteners: Array<() => void> = [];
     const hubDispatcher = createHubSystemEventDispatcher({
       applyHitlSnapshot,
@@ -695,11 +702,11 @@ export function useBusEvents({
       refreshNotificationData,
     });
 
-    const registerListener = async <T,>(
-      eventName: string,
-      handler: (payload: T) => void,
+    const registerListener = async <K extends HostEventName, P = HostEventPayloadMap[K]>(
+      eventName: K,
+      handler: (payload: P) => void,
     ) => {
-      const fn = await listen<T>(eventName, (ev) => handler(ev.payload));
+      const fn = await listenHostEvent<K, P>(eventName, handler);
       if (disposed) {
         fn();
       } else {
@@ -709,7 +716,7 @@ export function useBusEvents({
 
     const bootstrap = async () => {
       try {
-        await registerListener<boolean>('window-focus-changed', (focused) => {
+        await registerListener(HOST_EVENT_NAMES.windowFocusChanged, (focused) => {
           setLowPower(!focused);
           if (focused) {
             if (typeof document !== 'undefined' && !document.hidden) {
@@ -718,14 +725,17 @@ export function useBusEvents({
             setNativeWindowHidden(false);
           }
         });
-        await registerListener<boolean>('window-visibility-changed', (hidden) => {
+        await registerListener(HOST_EVENT_NAMES.windowVisibilityChanged, (hidden) => {
           const nextHidden = Boolean(hidden);
           setNativeWindowHidden(nextHidden);
           if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
             setDocumentHidden(false);
           }
         });
-        await registerListener<DesktopStateDto>('desktop-state-changed', (dto) => {
+        await registerListener<
+          typeof HOST_EVENT_NAMES.desktopStateChanged,
+          DesktopStateDto
+        >(HOST_EVENT_NAMES.desktopStateChanged, (dto) => {
           setHotkeyRegistered(dto.hotkeyRegistered);
           setHotkeyError(dto.hotkeyError ?? null);
           setEdgeHotkeys(dto.edgeHotkeys ?? null);
@@ -736,7 +746,7 @@ export function useBusEvents({
             setDocumentHidden(false);
           }
         });
-        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
+        await registerListener(HOST_EVENT_NAMES.desktopSettingsChanged, (next) => {
           const sync = canvasSyncRef.current;
           const prevCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
           const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
@@ -744,13 +754,10 @@ export function useBusEvents({
           commitDesktopSettingsState(resolved, prevCanvasId);
           void refreshDesktopState();
         });
-        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
-          'edge-mode-changed',
-          (payload) => {
-            setActiveEdge(payload.edge ?? null);
-          },
-        );
-        await registerListener<string>('canvas-switched', (canvasId) => {
+        await registerListener(HOST_EVENT_NAMES.edgeModeChanged, (payload) => {
+          setActiveEdge(payload.edge ?? null);
+        });
+        await registerListener(HOST_EVENT_NAMES.canvasSwitched, (canvasId) => {
           const sync = canvasSyncRef.current;
           if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
             return;
@@ -769,31 +776,29 @@ export function useBusEvents({
             }
           });
         });
-        await registerListener<unknown>('canvas-list-changed', () => {
+        await registerListener(HOST_EVENT_NAMES.canvasListChanged, () => {
           void loadCanvases();
         });
-        await registerListener<boolean>('open-settings', () => {
+        await registerListener(HOST_EVENT_NAMES.openSettings, () => {
           setSettingsOpen(true);
         });
-        await registerListener<NotificationTriggerEvent>('notification-fired', (trigger) => {
+        await registerListener(HOST_EVENT_NAMES.notificationFired, (trigger) => {
           applyNotificationTrigger(trigger);
         });
-        await registerListener<NotificationSettings>('notification-settings-changed', (next) => {
+        await registerListener(HOST_EVENT_NAMES.notificationSettingsChanged, (next) => {
           applyNotificationSettings(next);
         });
-        await registerListener<AcpRoutingHistoryEntry>('acp-routing-updated', (entry) => {
+        await registerListener(HOST_EVENT_NAMES.acpRoutingUpdated, (entry) => {
           applyAcpRoutingHistoryUpdate?.(entry);
         });
 
-        const info = await invoke<RuntimeInfo>('get_runtime_info');
+        const info = await getRuntimeInfo();
         if (disposed) return;
         setRuntime(info);
         const [, , savedViewports] = await Promise.all([
           refreshSecretKeys(),
           loadCanvases(),
-          invoke<Record<string, CanvasViewport>>('list_canvas_viewports').catch(
-            () => ({} as Record<string, CanvasViewport>),
-          ),
+          listCanvasViewports().catch(() => ({}) as Record<string, CanvasViewport>),
         ]);
         if (disposed) return;
         // Hydrate saved viewports BEFORE refreshDesktopState() updates activeCanvasId so
@@ -818,7 +823,7 @@ export function useBusEvents({
         }
         await refreshNotificationData();
         try {
-          const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          const initialHitl = await listHitlCards();
           if (!disposed) {
             applyHitlSnapshot(initialHitl);
           }
@@ -826,114 +831,77 @@ export function useBusEvents({
           // Ignore if HITL store is unavailable during early startup
         }
 
-        const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
+        const detected = await detectAcpAgents();
         applyDetectedAgents(detected);
 
-        ws = new WebSocket(info.wsUrl);
-        ws.onmessage = async (msg) => {
-          const parsed = JSON.parse(String(msg.data)) as
-            | BusEvent
-            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
-            | ({ type: 'widget.context.request' } & SandboxContextRequest)
-            | { type: 'notification.fired'; notification: NotificationTriggerEvent }
-            | { type: 'acp.routing.updated'; entry: AcpRoutingHistoryEntry };
-          if ('type' in parsed && parsed.type === 'widget.verify.request') {
-            const verifyResult = await verifyWidgetInSandbox(
-              parsed,
+        wsConn = connectBusSocket(info.wsUrl, {
+          onWidgetVerifyRequest: (req) =>
+            verifyWidgetInSandbox(
+              req,
               activeThemeRef.current,
               undefined,
               resolvedLocaleRef.current,
-            );
-            if (ws && ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  type: 'widget.verify.result',
-                  requestId: parsed.requestId,
-                  result: verifyResult,
-                }),
-              );
+            ),
+          onWidgetContextRequest: (req) =>
+            runToContextInSandbox(req.logicJs, req.state ?? {}, req.config ?? {}),
+          onNotificationFired: (notification) => {
+            applyNotificationTrigger(notification);
+          },
+          onAcpRoutingUpdated: (entry) => {
+            applyAcpRoutingHistoryUpdate?.(entry);
+          },
+          onBusEvent: async (event) => {
+            if (!event.topic.startsWith('hub.')) {
+              coordinator.setRecentTopicEvent(event.topic, event);
             }
-            return;
-          }
-          if ('type' in parsed && parsed.type === 'widget.context.request') {
-            const targetWs = ws;
-            void runToContextInSandbox(
-              parsed.logicJs,
-              parsed.state ?? {},
-              parsed.config ?? {},
-            ).then((contextResult) => {
-              if (targetWs && targetWs.readyState === WebSocket.OPEN) {
-                targetWs.send(
-                  JSON.stringify({
-                    type: 'widget.context.result',
-                    requestId: parsed.requestId,
-                    result: contextResult,
-                  }),
-                );
-              }
-            });
-            return;
-          }
-          if ('type' in parsed && parsed.type === 'notification.fired') {
-            applyNotificationTrigger(parsed.notification);
-            return;
-          }
-          if ('type' in parsed && parsed.type === 'acp.routing.updated') {
-            applyAcpRoutingHistoryUpdate?.(parsed.entry);
-            return;
-          }
-
-          const event = parsed as BusEvent;
-          if (!event.topic.startsWith('hub.')) {
-            coordinator.setRecentTopicEvent(event.topic, event);
-          }
-          if (
-            event.topic === 'hub.widget.updated' ||
-            event.topic === 'hub.layout.updated' ||
-            event.topic === 'hub.widget.deleted'
-          ) {
-            coordinator.emit('busArtifactSignal', {
-              kind:
-                event.topic === 'hub.widget.updated'
-                  ? 'widget_updated'
-                  : event.topic === 'hub.layout.updated'
-                    ? 'layout_updated'
-                    : 'widget_deleted',
-              event,
-            });
-          }
-          if (await hubDispatcher.dispatch(event)) {
-            return;
-          }
-
-          emitPulseEvents([event]);
-
-          for (const b of bundlesRef.current) {
-            const id = b.package.manifest.id;
-            if (!(b.package.manifest.topics ?? []).includes(event.topic)) continue;
-            coordinator.setLastWidgetEvent(id, event);
-
-            const logicCode = b.package.logicJs;
-            if (!logicCode) continue;
-
-            const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
-            const resolvedConfig = resolveWidgetConfig(
-              b.package.manifest.configSchema,
-              configsRef.current[id],
-            );
-
-            void runLogicInSandbox(logicCode, event, prevState, resolvedConfig, {
-              locale: resolvedLocaleRef.current,
-            })
-              .then((nextState) => {
-                widgetRuntimeStore.setState(id, nextState);
-                persistWidgetState(id, nextState);
-              })
-              .catch(() => {
-                // Isolated logic failure does not affect other widgets
+            if (
+              event.topic === 'hub.widget.updated' ||
+              event.topic === 'hub.layout.updated' ||
+              event.topic === 'hub.widget.deleted'
+            ) {
+              coordinator.emit('busArtifactSignal', {
+                kind:
+                  event.topic === 'hub.widget.updated'
+                    ? 'widget_updated'
+                    : event.topic === 'hub.layout.updated'
+                      ? 'layout_updated'
+                      : 'widget_deleted',
+                event,
               });
-          }
-        };
+            }
+            if (await hubDispatcher.dispatch(event)) {
+              return;
+            }
+
+            emitPulseEvents([event]);
+
+            for (const b of bundlesRef.current) {
+              const id = b.package.manifest.id;
+              if (!(b.package.manifest.topics ?? []).includes(event.topic)) continue;
+              coordinator.setLastWidgetEvent(id, event);
+
+              const logicCode = b.package.logicJs;
+              if (!logicCode) continue;
+
+              const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
+              const resolvedConfig = resolveWidgetConfig(
+                b.package.manifest.configSchema,
+                configsRef.current[id],
+              );
+
+              void runLogicInSandbox(logicCode, event, prevState, resolvedConfig, {
+                locale: resolvedLocaleRef.current,
+              })
+                .then((nextState) => {
+                  widgetRuntimeStore.setState(id, nextState);
+                  persistWidgetState(id, nextState);
+                })
+                .catch(() => {
+                  // Isolated logic failure does not affect other widgets
+                });
+            }
+          },
+        });
       } catch (err) {
         showToast(getDictionary(resolvedLocaleRef.current).toasts.initBusFailed, 'error', {
           details: err,
@@ -945,7 +913,7 @@ export function useBusEvents({
     return () => {
       disposed = true;
       hubDispatcher.dispose();
-      ws?.close();
+      wsConn?.close();
       for (const fn of unlisteners) {
         fn();
       }

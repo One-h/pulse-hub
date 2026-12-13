@@ -1,17 +1,16 @@
 import { useCallback, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { forkArtifactGraph } from '@platform/api/graph';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   createPreviewForkBranchInSnapshot,
   extractGraphSnapshotFromState,
   type GraphForkRequestPayload,
 } from '../canvas-runtime/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
-import type { GraphForkResult } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { getDictionary } from '../i18n';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
-import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
 export interface UseArtifactGraphForkParams {
@@ -58,16 +57,14 @@ export function useArtifactGraphFork({
       setSubmitting(true);
       try {
         if (isTauriRuntime()) {
-          const result = await invoke<GraphForkResult>('artifact_graph_fork', {
-            args: {
-              artifactId: request.artifactId,
-              fromBranch: request.fromBranch,
-              fromSeq: request.fromSeq,
-              focusNodeId: request.focusNodeId ?? null,
-              title: input.title,
-              engine: input.engine ?? null,
-              prompt: input.prompt,
-            },
+          const result = await forkArtifactGraph({
+            artifactId: request.artifactId,
+            fromBranch: request.fromBranch,
+            fromSeq: request.fromSeq,
+            focusNodeId: request.focusNodeId ?? null,
+            title: input.title,
+            engine: input.engine ?? null,
+            prompt: input.prompt,
           });
           await Promise.all([onReloadWidgets(), onReloadAcpSessions()]);
           setForkRequest(null);

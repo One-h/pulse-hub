@@ -1,5 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  clearAcpRoutingHistory,
+  clearNotificationHistory,
+  deleteNotificationRule,
+  getNotificationSettings,
+  listAcpRoutingHistory,
+  listBusTopics,
+  listNotificationHistory,
+  listNotificationRules,
+  markNotificationHistoryRead,
+  saveNotificationRule,
+  setNotificationRuleEnabled,
+  testFireNotificationRule,
+  updateNotificationSettings,
+} from '@platform/api/notifications';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   buildPreviewManagedFeedbackRules,
   isArtifactFeedbackRuleForWidget,
@@ -56,7 +71,6 @@ import {
   type PreviewAcpRouteDeliveryResult,
 } from '../state/appCoordinator';
 import type { ShowToastFn } from './useToast';
-import { isTauriRuntime } from './useDesktopSettings';
 
 export type { PreviewAcpRouteDeliveryResult };
 
@@ -156,13 +170,11 @@ export function useNotifications({
 
     try {
       const [rules, nSettings, history, routingHistory, topics] = await Promise.all([
-        invoke<NotificationRule[]>('list_notification_rules'),
-        invoke<NotificationSettings>('get_notification_settings'),
-        invoke<NotificationHistoryEntry[]>('list_notification_history', { limit: 100 }),
-        invoke<AcpRoutingHistoryEntry[]>('list_acp_routing_history', { limit: 100 }).catch(
-          () => [],
-        ),
-        invoke<TopicSummary[]>('list_bus_topics'),
+        listNotificationRules(),
+        getNotificationSettings(),
+        listNotificationHistory(100),
+        listAcpRoutingHistory(100).catch(() => []),
+        listBusTopics(),
       ]);
       const normalizedSettings = normalizeNotificationSettings(nSettings);
       notificationRulesRef.current = rules;
@@ -353,7 +365,7 @@ export function useNotifications({
         return;
       }
 
-      void invoke<NotificationHistoryEntry[]>('list_notification_history', { limit: 100 })
+      void listNotificationHistory(100)
         .then((history) => {
           notificationHistoryRef.current = history;
           setNotificationHistory(history);
@@ -415,7 +427,7 @@ export function useNotifications({
       }
 
       try {
-        const saved = await invoke<NotificationRule>('save_notification_rule', { rule });
+        const saved = await saveNotificationRule(rule);
         await refreshNotificationData();
         showToast(getDictionary().toasts.notifSavedRule(saved.name), 'success');
         return saved;
@@ -440,7 +452,7 @@ export function useNotifications({
       }
 
       try {
-        await invoke('set_notification_rule_enabled', { id, enabled });
+        await setNotificationRuleEnabled({ id, enabled });
         await refreshNotificationData();
       } catch (err) {
         showToast(getDictionary().toasts.notifToggleFailed, 'error', { details: err });
@@ -462,7 +474,7 @@ export function useNotifications({
       }
 
       try {
-        await invoke('delete_notification_rule', { id });
+        await deleteNotificationRule(id);
         await refreshNotificationData();
         showToast(getDictionary().toasts.notifDeletedRule);
       } catch (err) {
@@ -524,7 +536,7 @@ export function useNotifications({
       }
 
       try {
-        const trigger = await invoke<NotificationTriggerEvent>('test_fire_notification_rule', {
+        const trigger = await testFireNotificationRule({
           id: target.id ?? null,
           rule: target.rule ?? null,
         });
@@ -568,9 +580,7 @@ export function useNotifications({
 
       try {
         const saved = normalizeNotificationSettings(
-          await invoke<NotificationSettings>('update_notification_settings', {
-            settings: normalizedNext,
-          }),
+          await updateNotificationSettings(normalizedNext),
         );
         notificationSettingsRef.current = saved;
         setNotificationSettings(saved);
@@ -654,7 +664,7 @@ export function useNotifications({
     }
 
     try {
-      await invoke<number>('clear_acp_routing_history');
+      await clearAcpRoutingHistory();
       acpRoutingHistoryRef.current = [];
       setAcpRoutingHistory([]);
       showToast(getDictionary().toasts.notifClearedRoutingHistory);
@@ -689,7 +699,7 @@ export function useNotifications({
       }
 
       try {
-        await invoke('mark_notification_history_read', { id: id ?? null });
+        await markNotificationHistoryRead(id ?? null);
         await refreshNotificationData();
         if (!id) {
           setHighlightedWidgets({});
@@ -722,7 +732,7 @@ export function useNotifications({
     }
 
     try {
-      await invoke('clear_notification_history');
+      await clearNotificationHistory();
       notificationHistoryRef.current = [];
       setNotificationHistory([]);
       setHighlightedWidgets({});

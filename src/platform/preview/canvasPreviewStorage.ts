@@ -15,7 +15,7 @@ import {
   savePreviewState,
   savePreviewViewport,
   savePreviewWidgetAiRead,
-} from '../../canvas-runtime/browserPreview';
+} from './browserPreview';
 import { projectBundlesForCanvas, toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { resolveWidgetConfig } from '../../canvas-runtime/configSchema';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
@@ -25,9 +25,9 @@ import type {
   CanvasLayoutItem,
   DesktopSettings,
 } from '@contracts';
-import { buildSampleEventsForWidget } from '../../widgets/previewRuntime';
+import { buildSampleEventsForWidget } from './previewRuntime';
 import { getCurrentLocale } from '../../i18n';
-import { isTauriRuntime } from '../useDesktopSettings';
+import { isTauriRuntime } from '../runtime';
 
 export function formatActionResponseSummary(response: unknown): string {
   if (response == null || response === '') return '';

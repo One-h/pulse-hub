@@ -13,7 +13,7 @@ import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { getSourceAgentMeta } from '../src/components/hitlHelpers';
 import type { BusEvent, WidgetManifest } from '@contracts';
 import { extractConfigDefaults } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runWidgetLogic(
   logicCode: string,

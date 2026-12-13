@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  exportArtifactFile,
+  reloadArtifactFromSource,
+  revealArtifactSourceFile,
+  syncArtifactSources,
+} from '@platform/api/artifacts';
+import { isTauriRuntime } from '@platform/runtime';
 import { extractArtifactCopyText } from '../../canvas-runtime/artifactDeliverables';
 import {
   collectVisibleFileBackedWidgetIds,
@@ -10,11 +16,10 @@ import {
   triggerBrowserArtifactDownload,
   type ArtifactSourceUiState,
 } from '../../canvas-runtime/artifactSourceFiles';
-import type { ArtifactFileExportResult, ArtifactSourceReloadResult, DesktopSettings } from '@contracts';
+import type { ArtifactSourceReloadResult, DesktopSettings } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
 export interface UseArtifactSourceFilesParams {
@@ -145,9 +150,7 @@ export function useArtifactSourceFiles({
         extractSourceFilename(artifact.sourcePath) ?? resolveWidgetName(target.package.manifest);
 
       try {
-        const res = await invoke<ArtifactSourceReloadResult>('reload_artifact_from_source', {
-          widgetId,
-        });
+        const res = await reloadArtifactFromSource(widgetId);
         applyReloadResultToStore(res);
         if (explicit) {
           if (res.status === 'updated') {
@@ -195,9 +198,7 @@ export function useArtifactSourceFiles({
 
     inFlightFocusSyncRef.current = true;
     try {
-      const results = await invoke<ArtifactSourceReloadResult[]>('sync_artifact_sources', {
-        widgetIds: visibleIds,
-      });
+      const results = await syncArtifactSources(visibleIds);
       for (const res of results) {
         applyReloadResultToStore(res);
       }
@@ -217,7 +218,7 @@ export function useArtifactSourceFiles({
       }
       const sfCopy = getDictionary().artifactCard.sourceFile;
       try {
-        await invoke('reveal_artifact_source_file', { widgetId });
+        await revealArtifactSourceFile(widgetId);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.toLowerCase().includes('not exist') || msg.toLowerCase().includes('missing')) {
@@ -251,7 +252,7 @@ export function useArtifactSourceFiles({
       const sfCopy = getDictionary().artifactCard.sourceFile;
       try {
         if (isTauriRuntime()) {
-          const res = await invoke<ArtifactFileExportResult>('export_artifact_file', {
+          const res = await exportArtifactFile({
             widgetId,
           });
           if (res.cancelled || !res.saved) {

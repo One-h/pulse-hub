@@ -5,7 +5,7 @@ import {
   loadPreviewLayoutsByCanvas,
   savePreviewCanvases,
   savePreviewLayout,
-} from '../src/canvas-runtime/browserPreview';
+} from '@platform/preview/browserPreview';
 import {
   CanvasSyncCoordinator,
   clearStaleCanvasLayouts,
@@ -16,7 +16,7 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from '../src/canvas-runtime/canvasSync';
-import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '../src/demo/previewData';
+import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '@platform/preview/previewData';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';

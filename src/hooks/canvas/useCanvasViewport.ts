@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { saveCanvasViewport } from '@platform/api/canvas';
+import {
+  loadInitialPreviewViewports,
+  persistPreviewViewport,
+  removePreviewCanvasViewport,
+} from '@platform/preview/canvasPreviewStorage';
+import { isTauriRuntime } from '@platform/runtime';
 import { isEligibleAcpAutoLayoutCard } from '../../canvas-runtime/AutoLayout';
 import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from '../../canvas-runtime/cardGeometry';
@@ -19,12 +25,6 @@ import type { CanvasViewport, DesktopSettings, RenderedBox } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import { createViewportStore, type ViewportStore } from '../../state/viewportStore';
-import { isTauriRuntime } from '../useDesktopSettings';
-import {
-  loadInitialPreviewViewports,
-  persistPreviewViewport,
-  removePreviewCanvasViewport,
-} from './canvasPreviewStorage';
 
 export interface ViewportContainerMetricsInput {
   width?: number;
@@ -143,7 +143,7 @@ export function useCanvasViewport({
     const pending = pendingTauriViewportRef.current;
     if (pending && isTauriRuntime()) {
       pendingTauriViewportRef.current = null;
-      void invoke<CanvasViewport>('save_canvas_viewport', {
+      void saveCanvasViewport({
         canvasId: pending.canvasId,
         viewport: pending.viewport,
       }).catch(() => undefined);
@@ -185,7 +185,7 @@ export function useCanvasViewport({
       }
       if (immediate || typeof window === 'undefined') {
         pendingTauriViewportRef.current = null;
-        void invoke<CanvasViewport>('save_canvas_viewport', {
+        void saveCanvasViewport({
           canvasId: cid,
           viewport: sanitized,
         }).catch(() => undefined);
