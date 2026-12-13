@@ -24,6 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use core_bus::EventBus;
+use hub_app::{AppError, AppPaths, WidgetService};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -183,6 +184,18 @@ pub enum McpError {
     Io(#[from] std::io::Error),
 }
 
+impl From<AppError> for McpError {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::Bus(err) => Self::Bus(err),
+            AppError::Widget(err) => Self::Widget(err),
+            AppError::Io(err) => Self::Io(err),
+            AppError::Json(err) => Self::Json(err),
+            AppError::InvalidInput(msg) => Self::InvalidParams(msg),
+        }
+    }
+}
+
 impl From<AcpError> for McpError {
     fn from(err: AcpError) -> Self {
         match err {
@@ -319,9 +332,47 @@ impl ContextEvaluator for WsContextEvaluator {
     }
 }
 
+fn default_app_paths(
+    export_dir: &Path,
+    artifacts_dir: Option<&Path>,
+    acp_attachments_dir: Option<&Path>,
+) -> AppPaths {
+    let base_parent = if export_dir.file_name().and_then(|s| s.to_str()) == Some("exports") {
+        export_dir.parent().map(Path::to_path_buf)
+    } else {
+        None
+    };
+    let resolved_widgets_dir = match &base_parent {
+        Some(parent) => parent.join("widgets"),
+        None => export_dir.join("pulse-hub-widgets"),
+    };
+    let resolved_artifacts_dir =
+        artifacts_dir
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| match &base_parent {
+                Some(parent) => parent.join("artifacts"),
+                None => export_dir.join("pulse-hub-artifacts"),
+            });
+    let resolved_acp_attachments_dir =
+        acp_attachments_dir
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| match &base_parent {
+                Some(parent) => parent.join("acp-attachments"),
+                None => export_dir.join("pulse-hub-acp-attachments"),
+            });
+    AppPaths {
+        widgets_dir: resolved_widgets_dir,
+        artifacts_dir: resolved_artifacts_dir,
+        export_dir: export_dir.to_path_buf(),
+        acp_attachments_dir: resolved_acp_attachments_dir,
+    }
+}
+
 #[derive(Clone)]
 pub struct McpServer {
     bus: EventBus,
+    widget_service: Arc<WidgetService>,
+    has_custom_widget_service: bool,
     export_dir: PathBuf,
     bearer_token: String,
     verifier: Arc<dyn SandboxVerifier>,
@@ -393,9 +444,13 @@ impl McpServer {
             String::new(),
             bearer_token.clone(),
         ));
+        let paths = default_app_paths(&export_dir, None, None);
+        let widget_service = Arc::new(WidgetService::new(bus.clone(), paths));
         let acp_service = Arc::new(AcpSessionService::new(bus.clone(), acp_pool.clone()));
         Self {
             bus,
+            widget_service,
+            has_custom_widget_service: false,
             export_dir,
             bearer_token,
             verifier,
@@ -431,14 +486,41 @@ impl McpServer {
         self
     }
 
+    pub fn with_widget_service(mut self, widget_service: Arc<WidgetService>) -> Self {
+        self.widget_service = widget_service;
+        self.has_custom_widget_service = true;
+        self
+    }
+
+    pub fn widget_service(&self) -> &Arc<WidgetService> {
+        &self.widget_service
+    }
+
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.acp_attachments_dir = Some(dir.into());
         self.rebuild_acp_service();
+        if !self.has_custom_widget_service {
+            let paths = default_app_paths(
+                &self.export_dir,
+                self.artifacts_dir.as_deref(),
+                self.acp_attachments_dir.as_deref(),
+            );
+            self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
+        }
         self
     }
 
     pub fn with_artifacts_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.artifacts_dir = Some(dir.into());
+        let dir = dir.into();
+        self.artifacts_dir = Some(dir);
+        if !self.has_custom_widget_service {
+            let paths = default_app_paths(
+                &self.export_dir,
+                self.artifacts_dir.as_deref(),
+                self.acp_attachments_dir.as_deref(),
+            );
+            self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
+        }
         self
     }
 
@@ -446,12 +528,7 @@ impl McpServer {
         if let Some(ref dir) = self.artifacts_dir {
             return dir.clone();
         }
-        if self.export_dir.file_name().and_then(|s| s.to_str()) == Some("exports") {
-            if let Some(parent) = self.export_dir.parent() {
-                return parent.join("artifacts");
-            }
-        }
-        self.export_dir.join("pulse-hub-artifacts")
+        self.widget_service.paths().artifacts_dir.clone()
     }
 
     pub fn acp_attachments_dir(&self) -> Option<&Path> {

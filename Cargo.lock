@@ -754,6 +754,7 @@ dependencies = [
  "axum",
  "core-bus",
  "futures-util",
+ "hub-app",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1843,6 +1844,20 @@ name = "httpdate"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
+name = "hub-app"
+version = "0.1.20"
+dependencies = [
+ "core-bus",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "widget-pkg",
+]
 
 [[package]]
 name = "hybrid-array"
@@ -3242,6 +3257,7 @@ dependencies = [
  "block2",
  "core-bus",
  "core-protocol",
+ "hub-app",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

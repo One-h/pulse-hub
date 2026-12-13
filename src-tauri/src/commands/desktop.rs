@@ -127,7 +127,7 @@ pub async fn delete_canvas(
             core_protocol::remove_managed_session_attachments(&ctx.acp_attachments_dir, session_id);
         }
         for widget_id in &outcome.deleted_artifact_widget_ids {
-            crate::state::remove_widget_from_disk(&ctx.widgets_dir, widget_id);
+            hub_app::remove_widget_from_disk(&ctx.widgets_dir, widget_id);
             ctx.bus.publish(
                 "hub.widget.deleted",
                 json!({ "widgetId": widget_id }),

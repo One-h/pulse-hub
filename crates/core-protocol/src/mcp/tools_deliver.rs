@@ -14,6 +14,7 @@ use core_bus::{
     managed_extension_for_kind, read_validated_artifact_source, sanitize_managed_path_segment,
     sha256_hex, write_managed_artifact_source, BusError, EventBus,
 };
+use hub_app::{ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{
@@ -1728,37 +1729,6 @@ impl McpServer {
             (initial_state, rich_warnings)
         };
 
-        store.upsert_widget(&pkg, now_ms)?;
-        store.save_widget_state(&widget_id, &final_state, now_ms)?;
-        let rich_step_meta = if kind == WidgetArtifactKind::Rich {
-            Some(store.append_rich_step(
-                &effective_artifact_id,
-                rich_step_note.as_deref(),
-                &final_state,
-                now_ms,
-            )?)
-        } else {
-            None
-        };
-        store.upsert_layout(&layout_item)?;
-
-        if should_schedule_sources {
-            if pkg.manifest.sources.is_empty() {
-                self.bus.stop_widget_sources(&widget_id);
-            } else {
-                self.bus.schedule_widget_sources(&pkg)?;
-            }
-            self.bus
-                .sync_active_artifact_feedback_rules(&pkg, "mcp:canvas_deliver")?;
-        } else {
-            self.bus.stop_widget_sources(&widget_id);
-            if permission_reset {
-                let _ = self
-                    .bus
-                    .disable_artifact_feedback_rules(&widget_id, "mcp:canvas_deliver")?;
-            }
-        }
-
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));
         let has_live_proposal = artifact_meta.live_proposal.is_some();
 
@@ -1788,24 +1758,34 @@ impl McpServer {
                 }
             }
         }
-        if let (Some(obj), Some(ref step)) =
-            (widget_updated_payload.as_object_mut(), &rich_step_meta)
-        {
-            obj.insert("stepSeq".into(), json!(step.seq));
-        }
-        self.bus.publish(
-            "hub.widget.updated",
-            widget_updated_payload,
-            "mcp:canvas_deliver",
-        );
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({
-                "canvasId": target_canvas.id,
-                "items": [&layout_item],
-            }),
-            "mcp:canvas_deliver",
-        );
+
+        let source_sync = if should_schedule_sources {
+            ArtifactSourceSync::ActivateAndSyncRules
+        } else {
+            ArtifactSourceSync::Stop {
+                disable_feedback_rules: permission_reset,
+            }
+        };
+        let rich_step = if kind == WidgetArtifactKind::Rich {
+            Some(RichStepInput {
+                artifact_id: effective_artifact_id.clone(),
+                note: rich_step_note.clone(),
+            })
+        } else {
+            None
+        };
+        let outcome = self
+            .widget_service
+            .upsert_artifact_widget(UpsertArtifactWidgetInput {
+                package: pkg,
+                state: Some(final_state.clone()),
+                rich_step,
+                layout: Some(layout_item.clone()),
+                source_sync,
+                now_ms: Some(now_ms),
+                event_payload: widget_updated_payload,
+                origin: Origin::McpCanvasDeliver,
+            })?;
 
         tracing::info!(
             widget_id = %widget_id,
@@ -1863,8 +1843,8 @@ impl McpServer {
                 }
             }
         }
-        if let (Some(obj), Some(ref step)) = (response.as_object_mut(), &rich_step_meta) {
-            obj.insert("stepSeq".into(), json!(step.seq));
+        if let (Some(obj), Some(seq)) = (response.as_object_mut(), outcome.rich_step_seq) {
+            obj.insert("stepSeq".into(), json!(seq));
         }
         if kind == WidgetArtifactKind::Rich {
             if let Some(blocks) = final_state.get("blocks").and_then(Value::as_array) {

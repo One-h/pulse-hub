@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/widget-pkg",
     "crates/core-bus",
+    "crates/hub-app",
     "crates/core-protocol",
     "src-tauri",
 ]

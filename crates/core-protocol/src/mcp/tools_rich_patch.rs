@@ -6,6 +6,7 @@ use super::tools_deliver::{
 };
 use super::{McpError, McpServer, ResolvedCallerSession};
 use core_bus::EventBus;
+use hub_app::{ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{contains_control_chars, ResolvedLocale, WidgetArtifactKind, WidgetPackage};
@@ -1229,56 +1230,58 @@ impl McpServer {
             1
         };
         pkg.manifest.version = format!("0.{next_version}.0");
-
-        store.upsert_widget(&pkg, now_ms)?;
-        store.save_widget_state(&widget_id, &next_state_val, now_ms)?;
-        let step_meta = store.append_rich_step(
-            &canonical_artifact_id,
-            note.as_deref(),
-            &next_state_val,
-            now_ms,
-        )?;
-
+        let title_for_reply = pkg.manifest.name.clone();
         let applied_ops = raw_ops.len();
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": canonical_artifact_id,
-                "kind": WidgetArtifactKind::Rich.as_str(),
-                "title": pkg.manifest.name,
-                "version": next_version,
-                "stepSeq": step_meta.seq,
-                "updatedAt": now_ms,
-                "updated": true,
-                "patched": true,
-                "appliedOps": applied_ops,
-                "blockCount": block_count,
-                "state": next_state_val,
-            }),
-            "mcp:canvas_rich_patch",
-        );
+
+        let outcome = self
+            .widget_service
+            .upsert_artifact_widget(UpsertArtifactWidgetInput {
+                package: pkg,
+                state: Some(next_state_val.clone()),
+                rich_step: Some(RichStepInput {
+                    artifact_id: canonical_artifact_id.clone(),
+                    note: note.clone(),
+                }),
+                layout: None,
+                source_sync: ArtifactSourceSync::Unchanged,
+                now_ms: Some(now_ms),
+                event_payload: json!({
+                    "widgetId": widget_id,
+                    "artifactId": canonical_artifact_id,
+                    "kind": WidgetArtifactKind::Rich.as_str(),
+                    "title": title_for_reply,
+                    "version": next_version,
+                    "updatedAt": now_ms,
+                    "updated": true,
+                    "patched": true,
+                    "appliedOps": applied_ops,
+                    "blockCount": block_count,
+                    "state": next_state_val,
+                }),
+                origin: Origin::McpCanvasRichPatch,
+            })?;
+        let step_seq = outcome.rich_step_seq.unwrap_or(1);
 
         tracing::info!(
             widget_id = %widget_id,
             artifact_id = %canonical_artifact_id,
             version = next_version,
-            step_seq = step_meta.seq,
+            step_seq,
             applied_ops,
             block_count,
             "patched rich brief artifact via MCP"
         );
 
         let app_locale = store.load_desktop_settings()?.locale.resolve();
-        let reply_hint = build_canvas_rich_patch_reply_hint(&pkg.manifest.name, app_locale);
+        let reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
 
         let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": canonical_artifact_id,
-            "title": pkg.manifest.name,
+            "title": title_for_reply,
             "version": next_version,
-            "stepSeq": step_meta.seq,
+            "stepSeq": step_seq,
             "updatedAt": now_ms,
             "appliedOps": applied_ops,
             "blockCount": block_count,

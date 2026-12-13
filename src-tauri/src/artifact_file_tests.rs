@@ -1,5 +1,6 @@
-use crate::commands::{default_artifact_export_filename, remove_managed_artifact_file_if_owned};
+use crate::commands::default_artifact_export_filename;
 use core_bus::extract_artifact_export_content;
+use hub_app::remove_managed_artifact_file_if_owned;
 use serde_json::json;
 use std::path::PathBuf;
 use uuid::Uuid;
