@@ -57,6 +57,12 @@ pub enum AcpSessionError {
     Validation(#[from] widget_pkg::WidgetPkgError),
 }
 
+impl From<widget_pkg::ContractError> for AcpSessionError {
+    fn from(err: widget_pkg::ContractError) -> Self {
+        Self::Validation(err.into())
+    }
+}
+
 impl From<AcpError> for AcpSessionError {
     fn from(err: AcpError) -> Self {
         match err {
