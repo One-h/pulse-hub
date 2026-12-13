@@ -1,11 +1,9 @@
 import React, { useEffect, useId, useState } from 'react';
-import { getArtifactKindBadgeLabel } from '../canvas-runtime/artifactDeliverables';
+import { getArtifactKindBadgeLabel } from '@features/artifacts';
 import type { CascadeArtifactsPolicy } from '@contracts';
 import type { SessionCascadeDialogState } from '../hooks/useSessionCascadeDialog';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import '@shared/ui/confirm-modal.css';
-import '../styles/artifact-card.css';
-import '../styles/archived-artifacts.css';
 
 export interface SessionCascadeModalProps {
   dialog: SessionCascadeDialogState | null;

@@ -11,9 +11,9 @@ import {
   formatArtifactSourceCopy,
   isSafeArtifactUrl,
   resolveArtifactSourceInfo,
-} from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import { resolveLineageEdgeStyle } from '../src/canvas-runtime/pulseTopology';
-import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
+import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

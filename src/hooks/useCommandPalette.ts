@@ -32,8 +32,8 @@ import type {
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { getDictionary } from '@shared/i18n';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
-import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
-import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
+import type { RestoredArtifactResult } from '@features/artifacts';
+import type { ArtifactLocateTarget } from '@features/artifacts';
 import type { LocateAcpSessionOptions } from './acp/useAcpFocusNavigation';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
 import type { ShowToastFn } from '@shared/hooks/useToast';

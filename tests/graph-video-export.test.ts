@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeGraphFitTransform } from '../src/canvas-runtime/artifactGraph';
+import { computeGraphFitTransform } from '@features/artifacts';
 import {
   buildGraphVideoFilename,
   pickSupportedVideoMimeType,
   planGraphVideoKeyframes,
   resolveGraphVideoPalette,
-} from '../src/canvas-runtime/graphVideoExport';
+} from '@features/artifacts';
 import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';

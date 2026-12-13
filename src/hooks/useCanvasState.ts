@@ -16,9 +16,9 @@ import {
   loadInitialPreviewLayouts,
   persistPreviewLayouts,
 } from '@platform/preview/canvasPreviewStorage';
-import { useArtifactArchive } from './canvas/useArtifactArchive';
-import { useArtifactLive } from './canvas/useArtifactLive';
-import { useArtifactSourceFiles } from './canvas/useArtifactSourceFiles';
+import { useArtifactArchive } from '@features/artifacts';
+import { useArtifactLive } from '@features/artifacts';
+import { useArtifactSourceFiles } from '@features/artifacts';
 import { useCanvasCrud } from './canvas/useCanvasCrud';
 import { useCanvasViewport } from './canvas/useCanvasViewport';
 import { useWidgetActions } from './canvas/useWidgetActions';

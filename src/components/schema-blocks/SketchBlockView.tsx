@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { resolveGraphVideoPalette, triggerBrowserBlobDownload } from '../../canvas-runtime/graphVideoExport';
+import { resolveGraphVideoPalette, triggerBrowserBlobDownload } from '@features/artifacts';
 import {
   exportRichReplayVideo,
   planRichVideoKeyframes,
   synthesizeSketchVideoSnapshots,
-} from '../../canvas-runtime/richVideoExport';
+} from '@features/artifacts';
 import { useI18n } from '@shared/i18n';
 import type { RichReplayMotionSignal, RichSurfaceMode, SketchBlock, SketchStyle } from '../schemaBlocks';
 import {

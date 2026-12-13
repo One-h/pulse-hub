@@ -7,10 +7,10 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import { acpRecordToCanvasLayoutItem } from './acpSessionTimeline';
-import { isArchivedArtifact } from './artifactDeliverables';
+import { isArchivedArtifact } from '@features/artifacts';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
-import { computeArtifactCardRenderedBox, isArtifactWidgetId } from './offscreenArtifactLocate';
+import { computeArtifactCardRenderedBox, isArtifactWidgetId } from '@features/artifacts';
 import {
   computeCardsUnionBounds,
   GRID_SIZE,

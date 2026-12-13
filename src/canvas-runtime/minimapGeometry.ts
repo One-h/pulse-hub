@@ -1,5 +1,5 @@
 import type { AcpSessionRuntimeState } from './acpSessionTimeline';
-import { getArtifactLiveStatus } from './artifactDeliverables';
+import { getArtifactLiveStatus } from '@features/artifacts';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { ZONE_COLLAPSED_HEIGHT } from './canvasZones';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
@@ -8,7 +8,7 @@ import {
   computeArtifactCardRenderedBox,
   isArtifactWidgetId,
   resolveArtifactDisplayTitle,
-} from './offscreenArtifactLocate';
+} from '@features/artifacts';
 import {
   computeCardsUnionBounds,
   sanitizeViewportState,

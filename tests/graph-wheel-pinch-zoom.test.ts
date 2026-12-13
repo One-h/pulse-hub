@@ -12,7 +12,7 @@ import {
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   zoomGraphViewportAt,
   type GraphViewportTransform,
-} from '../src/canvas-runtime/artifactGraph';
+} from '@features/artifacts';
 import { WHEEL_DEFAULT_PAGE_SIZE_PX, WHEEL_LINE_HEIGHT_PX } from '../src/canvas-runtime/Viewport';
 
 describe('L1: Living Graph Wheel Pan, Cursor-Anchored Pinch Zoom & WebKit Gesture Math (Issue #281)', () => {
@@ -161,11 +161,11 @@ describe('L1: Living Graph Wheel Pan, Cursor-Anchored Pinch Zoom & WebKit Gestur
 
   it('binds native non-passive wheel and WebKit gesture listeners with 0-FPS idle compliance and overscroll CSS guards', () => {
     const hookSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/useGraphStageGestures.ts'),
+      path.join(process.cwd(), 'src/features/artifacts/graph/hooks/useGraphStageGestures.ts'),
       'utf8',
     );
     const graphCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/artifact-graph.css'),
+      path.join(process.cwd(), 'src/features/artifacts/graph/components/artifact-graph.css'),
       'utf8',
     );
 

@@ -16,7 +16,7 @@ import {
   stepRichReplayPrev,
   tickRichReplayPlayback,
   toggleRichReplayPlay,
-} from '../src/canvas-runtime/richReplay';
+} from '@features/artifacts';
 import {
   buildRichVideoFilename,
   buildRichVideoFrameSchedule,
@@ -29,7 +29,7 @@ import {
   sliceSketchSubpaths,
   splitAndSampleSketchSvgPath,
   synthesizeSketchVideoSnapshots,
-} from '../src/canvas-runtime/richVideoExport';
+} from '@features/artifacts';
 import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 
 function makeMeta(stepCount = 4): RichArtifactHistoryMeta {

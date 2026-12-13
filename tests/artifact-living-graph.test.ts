@@ -7,8 +7,8 @@ import {
   formatGraphStepCaption,
   projectGraphAtStep,
   resolveBranchOps,
-} from '../src/canvas-runtime/artifactGraph';
-import { extractArtifactCopyText } from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
+import { extractArtifactCopyText } from '@features/artifacts';
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';

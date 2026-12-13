@@ -4,7 +4,7 @@ import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   deriveSessionArtifactsCollapseState,
-} from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import { computeUnifiedAutoLayout } from '../src/canvas-runtime/AutoLayout';
 import {
   buildCommandPaletteItems,

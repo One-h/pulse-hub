@@ -191,7 +191,7 @@ describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', ()
       'utf8',
     );
     const graphCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/artifact-graph.css'),
+      path.join(process.cwd(), 'src/features/artifacts/graph/components/artifact-graph.css'),
       'utf8',
     );
     const aiActionCss = fs.readFileSync(

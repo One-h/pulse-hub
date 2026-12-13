@@ -9,8 +9,8 @@ import {
   getAcpStatusMeta,
   getPendingPermissions,
 } from './acpSessionTimeline';
-import { getArtifactKindBadgeLabel, getArtifactLiveStatus } from './artifactDeliverables';
-import { extractGraphSnapshotFromState } from './artifactGraph';
+import { getArtifactKindBadgeLabel, getArtifactLiveStatus } from '@features/artifacts';
+import { extractGraphSnapshotFromState } from '@features/artifacts';
 import type { ConfigReadinessResult } from './configSchema';
 import {
   computeCenterOnBoxViewport,
