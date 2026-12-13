@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { isBlockedUiOverlayTarget } from '../src/canvas-runtime/canvasInteraction';
+import { isBlockedUiOverlayTarget } from '../src/features/canvas/engine/canvasInteraction';
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationCenterDrawer } from '@features/notifications';
 import { AppHudHeader } from '@app/AppHudHeader';
 import type {

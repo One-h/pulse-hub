@@ -19,10 +19,10 @@ import {
   sendTestOsNotification,
   topicMatchesPattern,
 } from '@features/notifications';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { SettingsModal } from '@features/settings';
 import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { I18nProvider } from '@shared/i18n';
 import type {
   AcpRoutingHistoryEntry,
@@ -31,7 +31,7 @@ import type {
   NotificationRule,
   TopicSummary,
 } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';

@@ -8,9 +8,9 @@ import {
 import {
   computeAutoLayout,
   computeEdgeAdaptedLayout,
-} from '../src/canvas-runtime/AutoLayout';
-import { computeGroupDragLayouts } from '../src/canvas-runtime/canvasInteraction';
-import { computeRenderedLayoutEntry } from '../src/canvas-runtime/cardGeometry';
+} from '../src/features/canvas/engine/AutoLayout';
+import { computeGroupDragLayouts } from '../src/features/canvas/engine/canvasInteraction';
+import { computeRenderedLayoutEntry } from '../src/features/canvas/engine/cardGeometry';
 import {
   canvasToViewportPoint,
   clampPinnedPosition,
@@ -19,18 +19,18 @@ import {
   PINNED_SAFE_INSETS,
   toggleLayoutPinned,
   viewportToCanvasPoint,
-} from '../src/canvas-runtime/pinnedLayout';
+} from '../src/features/canvas/engine/pinnedLayout';
 import {
   collectVisibleWidgetNodes,
   renderPulseTopologyCanvas,
   type ActivePulseAnimation,
-} from '../src/canvas-runtime/pulseTopology';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+} from '../src/features/canvas/effects/pulseTopology';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 
 function makeBundle(
   id: string,

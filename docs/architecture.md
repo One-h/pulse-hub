@@ -110,9 +110,9 @@ flowchart LR
 
 ---
 
-## 5. 目标仓库目录结构
+## 5. 仓库目录结构
 
-> 完整分层规则、依赖约束与迁移进度见 [docs/layering.md](./layering.md)（当前处于 Epic `#360` 演进过渡期，部分新 crate 与前端目录将按子 issue 顺序落地）。
+> 完整分层规则、依赖约束与迁移进度见 [docs/layering.md](./layering.md)（前端 `src/` `features/` 分层已全量落地；Rust Workspace `#369` / `#370` 仍在按计划演进）。
 
 ```text
 pulse-hub/
@@ -134,14 +134,14 @@ pulse-hub/
 │   ├── agent-workspace/             # [目标态，现 core-protocol] ACP / Artifact / HITL / 检索 / MCP
 │   └── schema-export/               # [目标态 bin] 导出 schemas/*.json
 ├── src-tauri/                       # desktop-shell（Tauri IPC 适配、窗口、托盘、组合根）
-├── src/                             # 前端目标分层（React + TypeScript）
-│   ├── app/                         # 组合根：App.tsx、providers、appCoordinator、HUD 外壳
+├── src/                             # 前端分层（React + TypeScript；顶层由 boundaries:check 强制白名单）
+│   ├── app/                         # 组合根：App.tsx、providers、appCoordinator、useBusEvents、HUD 外壳
 │   ├── platform/                    # 宿主交互唯一出口（api/、events/、runtime.ts、preview/）
-│   ├── contracts/                   # 从 schemas/*.json 自动生成的 TS 类型（取代 generated/）
+│   ├── contracts/                   # 从 schemas/*.json 自动生成的 TS 类型
 │   ├── shared/                      # ui/、hooks/、lib/、i18n/、theme/（仅 tokens 与主题）
 │   ├── features/                    # 按业务域聚合（components/ + 同名 .css、hooks/、model/、index.ts）
-│   │   ├── canvas/                  # 混合画布、视口引擎、分区框、迷你地图
-│   │   ├── widgets/                 # 卡片渲染宿主、Worker/HTML 沙箱与内置目录
+│   │   ├── canvas/                  # 混合画布、视口引擎、手势、脉冲光束、分区框、迷你地图
+│   │   ├── widgets/                 # 卡片渲染宿主、Worker/HTML 沙箱（含 workers/）与内置目录
 │   │   ├── agent/                   # ACP 会话卡、抽屉、血缘连线与伴随 observer UI
 │   │   ├── artifacts/               # rich / graph (Living Graph) / pr / html / markdown 交付卡
 │   │   ├── notifications/           # 通知中心与规则路由设置
@@ -149,6 +149,7 @@ pulse-hub/
 │   │   ├── search/                  # 全局命令面板（⌘K）与工作区检索
 │   │   ├── settings/                # 设置弹窗与页签注册
 │   │   └── desktop/                 # 贴边呼出、窗口/托盘状态与快捷键交互
-│   └── workers/                     # logic-sandbox.worker.ts & canvas-sandbox.worker.ts
+│   ├── main.tsx                     # 前端挂载入口
+│   └── vite-env.d.ts                # Vite 类型声明
 └── tests/                           # L1 单测、L2 安全沙箱、L3 协议集成与 Tier 2 浏览器测试
 ```

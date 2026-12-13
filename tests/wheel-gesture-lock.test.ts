@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canElementConsumeWheel } from '../src/canvas-runtime/canvasInteraction';
+import { canElementConsumeWheel } from '../src/features/canvas/engine/canvasInteraction';
 import {
   CANVAS_ZOOM_PASS_THROUGH_SCALE,
   createWheelGestureLockState,
@@ -9,7 +9,7 @@ import {
   resolveWheelGestureLock,
   WHEEL_GESTURE_IDLE_MS,
   WHEEL_GESTURE_MOVE_THRESHOLD_PX,
-} from '../src/canvas-runtime/wheelGestureLock';
+} from '../src/features/canvas/engine/wheelGestureLock';
 
 describe('L1: Wheel Gesture Ownership Lock & Two-Stage Boundary Release (Issue #309)', () => {
   it('starts a new gesture round only after > 220ms idle or > 12px pointer displacement', () => {
@@ -324,11 +324,11 @@ describe('L1: Wheel Gesture Ownership Lock & Two-Stage Boundary Release (Issue #
 
   it('maintains strict 0-FPS idle compliance with zero timers or rAF loops in lock & panZoom modules', () => {
     const lockSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/canvas-runtime/wheelGestureLock.ts'),
+      path.join(process.cwd(), 'src/features/canvas/engine/wheelGestureLock.ts'),
       'utf8',
     );
     const panZoomSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/canvas-gestures/panZoom.ts'),
+      path.join(process.cwd(), 'src/features/canvas/gestures/panZoom.ts'),
       'utf8',
     );
 

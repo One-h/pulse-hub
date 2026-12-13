@@ -11,9 +11,9 @@ import {
   resolveArtifactDisplayTitle,
 } from '@features/artifacts';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
-import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/canvas-runtime/cardGeometry';
+import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/features/canvas/engine/cardGeometry';
 import type { BusEvent, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   DEFAULT_ACTION_TOAST_DURATION_MS,
   DEFAULT_ERROR_TOAST_DURATION_MS,

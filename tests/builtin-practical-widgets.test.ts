@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { scanHtmlSandboxStatic } from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
-import { BottomDock } from '../src/components/BottomDock';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import { sanitizeSvgMarkup } from '../src/features/widgets/renderers/SvgCard';
 import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import type { BusEvent } from '@contracts';

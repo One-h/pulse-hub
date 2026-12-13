@@ -19,7 +19,7 @@ import {
   type AcpSessionRuntimeState,
 } from '@features/agent';
 import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { getDictionary, I18nProvider } from '@shared/i18n';
 
 function makeArtifactBundle(opts: {

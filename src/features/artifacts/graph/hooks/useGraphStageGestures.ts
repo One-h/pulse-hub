@@ -11,8 +11,11 @@ import {
   zoomGraphViewportAt,
   type GraphViewportTransform,
 } from '../model/artifactGraph';
-import { canElementConsumeWheel } from '../../../../canvas-runtime/canvasInteraction'; // TODO(#378)
-import type { WebKitGestureEvent, WebKitGestureState } from '../../../../canvas-runtime/Viewport'; // TODO(#378)
+import {
+  canElementConsumeWheel,
+  type WebKitGestureEvent,
+  type WebKitGestureState,
+} from '@features/canvas';
 
 const GRAPH_INSPECTOR_OVERLAY_SELECTOR = '.artifact-graph-detail-panel, .artifact-graph-inspector';
 

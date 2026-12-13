@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeUnifiedAutoLayout,
   type AutoLayoutStrategy,
-} from '../src/canvas-runtime/AutoLayout';
+} from '../src/features/canvas/engine/AutoLayout';
 import {
   computeNextAcpCardLayout,
   DEFAULT_ACP_CARD_HEIGHT,
@@ -18,10 +18,10 @@ import {
   computeRenderedBox,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../src/canvas-runtime/cardGeometry';
-import { computeFitToViewViewport } from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/engine/cardGeometry';
+import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { buildDefaultPreviewDrawerRecord } from '@platform/preview/acpPreviewRuntime';
 
 function makeAcpCard(

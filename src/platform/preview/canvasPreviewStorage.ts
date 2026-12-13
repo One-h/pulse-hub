@@ -16,9 +16,13 @@ import {
   savePreviewViewport,
   savePreviewWidgetAiRead,
 } from './browserPreview';
-import { projectBundlesForCanvas, toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
+import {
+  projectBundlesForCanvas,
+  toPlainRecord,
+  type ViewportState,
+  type WidgetBundleDto,
+} from '@shared/lib/canvasPrimitives';
 import { resolveWidgetConfig } from '@shared/lib/widgetConfig';
-import type { ViewportState } from '../../canvas-runtime/Viewport';
 import type {
   BusEvent,
   CanvasInfo,

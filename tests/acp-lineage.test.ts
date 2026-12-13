@@ -12,16 +12,16 @@ import {
   createInitialAcpRuntimeState,
   AcpSessionCard,
 } from '@features/agent';
-import { computeAcpCardRenderedBox } from '../src/canvas-runtime/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/canvas/engine/cardGeometry';
 import {
   collectVisibleAcpNodes,
   derivePulseEdges,
   renderPulseTopologyCanvas,
   resolvePulseColor,
-} from '../src/canvas-runtime/pulseTopology';
-import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/effects/pulseTopology';
+import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/features/canvas/engine/Viewport';
 import type { AcpSessionCardRecord, BusEvent, CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

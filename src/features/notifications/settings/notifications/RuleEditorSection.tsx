@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AcpSessionCardRecord, ConditionOperator, TopicSummary } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { useI18n } from '@shared/i18n';
 import { RuleActionsEditor } from './RuleActionsEditor';
 import { RuleConditionsEditor } from './RuleConditionsEditor';

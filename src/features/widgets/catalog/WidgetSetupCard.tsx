@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ConfigReadinessResult } from './configSchema';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 

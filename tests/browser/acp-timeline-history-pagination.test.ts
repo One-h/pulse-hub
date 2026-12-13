@@ -24,7 +24,7 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
     <link rel="stylesheet" href="/src/app/styles.css" />
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
-    <link rel="stylesheet" href="/src/styles/modals.css" />
+    <link rel="stylesheet" href="/src/features/canvas/components/modals.css" />
     <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
     <style>
       html, body, #root {
@@ -50,7 +50,7 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
         prependEarlierTimelinePage,
         useAcpSessionRuntime,
       } from '/src/features/agent/index.ts';
-      import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
+      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 
@@ -228,7 +228,7 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
     <meta charset="utf-8" />
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
-    <link rel="stylesheet" href="/src/styles/modals.css" />
+    <link rel="stylesheet" href="/src/features/canvas/components/modals.css" />
     <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
   </head>
   <body>

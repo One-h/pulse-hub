@@ -13,7 +13,7 @@ import {
   zoomGraphViewportAt,
   type GraphViewportTransform,
 } from '@features/artifacts';
-import { WHEEL_DEFAULT_PAGE_SIZE_PX, WHEEL_LINE_HEIGHT_PX } from '../src/canvas-runtime/Viewport';
+import { WHEEL_DEFAULT_PAGE_SIZE_PX, WHEEL_LINE_HEIGHT_PX } from '../src/features/canvas/engine/Viewport';
 
 describe('L1: Living Graph Wheel Pan, Cursor-Anchored Pinch Zoom & WebKit Gesture Math (Issue #281)', () => {
   it('pans graph viewport accurately and preserves identity on zero or non-finite deltas', () => {

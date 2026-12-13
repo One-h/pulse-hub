@@ -6,7 +6,7 @@ import type {
   AcpSessionCardRecord,
 } from '@contracts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import {
   deriveDefaultAcpCardTitle,
   getAcpEngineMeta,

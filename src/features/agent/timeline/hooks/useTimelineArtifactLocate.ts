@@ -7,9 +7,8 @@ import {
   type ResolveTimelineArtifactFn,
   type TimelineArtifactRef,
 } from '../model/acpTimelineArtifactLink';
-import { isLayoutVisibleOnCanvas } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
 import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import type { ArtifactLocateTarget } from '@features/artifacts';
 import type { ShowToastFn } from '@shared/hooks/useToast';

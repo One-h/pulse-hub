@@ -14,17 +14,17 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '@features/agent';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   CoalescedAsyncLoader,
   DEFAULT_HUB_SYNC_COALESCE_MS,
   createHubSystemEventDispatcher,
   dispatchHubSystemEvent,
-} from '../src/hooks/useBusEvents';
+} from '../src/app/useBusEvents';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -335,7 +335,7 @@ describe('Issue #192: React.memo isolation & callback stabilization on canvas ca
 
   it('eliminates inline anonymous arrow callbacks in CanvasWorkspace -> HybridCanvas and HybridCanvas -> AcpSessionCard', () => {
     const workspaceSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/CanvasWorkspace.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/CanvasWorkspace.tsx'),
       'utf8',
     );
     const hybridCanvasJsx = workspaceSrc.slice(
@@ -345,7 +345,7 @@ describe('Issue #192: React.memo isolation & callback stabilization on canvas ca
     expect(hybridCanvasJsx).not.toMatch(/\son[A-Z]\w*=\{\s*\(/);
 
     const hybridSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/HybridCanvas.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/HybridCanvas.tsx'),
       'utf8',
     );
     const acpCardJsx = hybridSrc.slice(

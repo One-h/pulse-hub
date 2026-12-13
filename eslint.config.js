@@ -13,20 +13,6 @@ const FEATURE_DOMAINS = [
   'desktop',
 ];
 
-/**
- * Legacy directories temporarily exempted from layering import boundaries;
- * scheduled to be removed in #378 after full migration to src/features/.
- * (src/demo/ was removed in #371; src/theme/ and src/i18n/ were removed in #372.)
- */
-const LEGACY_ALLOWLIST = [
-  'src/canvas-runtime/**',
-  'src/components/**',
-  'src/hooks/**',
-  'src/state/**',
-  'src/styles/**',
-  'src/widgets/**',
-];
-
 const TAURI_API_PATTERNS = [
   {
     group: ['@tauri-apps/api', '@tauri-apps/api/*'],
@@ -140,7 +126,7 @@ export default tseslint.config(
       ],
     },
   })),
-  // Boundary rule: nothing outside src/main.tsx, src/app/**, and temporary legacy allowlist (#378) may import app/
+  // Boundary rule: nothing outside src/main.tsx and src/app/** may import app/
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
@@ -149,7 +135,6 @@ export default tseslint.config(
       'src/platform/**',
       'src/shared/**',
       'src/features/**',
-      ...LEGACY_ALLOWLIST,
     ],
     rules: {
       'no-restricted-imports': [

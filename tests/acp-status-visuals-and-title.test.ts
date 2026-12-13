@@ -10,7 +10,7 @@ import {
   createAcpRuntimeStore,
   sanitizeAcpTitleInput,
 } from '@features/agent';
-import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
+import { collectMinimapCards } from '../src/features/canvas/engine/minimapGeometry';
 import type { AcpSessionCardRecord } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { resolveActionKind } from '../ai-actions/aiActionRuntime';
 import type { ActionSpec } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails } from '@shared/ui/InfoTip';

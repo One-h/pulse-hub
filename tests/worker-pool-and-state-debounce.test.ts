@@ -21,7 +21,7 @@ import {
   DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS,
   WidgetStatePersistenceQueue,
 } from '../src/features/widgets/hooks/useWidgetStore';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 
 interface MockWorkerMessage {
   requestId: string;

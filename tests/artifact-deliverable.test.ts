@@ -13,11 +13,11 @@ import {
   isSafeArtifactUrl,
   resolveArtifactSourceInfo,
 } from '@features/artifacts';
-import { resolveLineageEdgeStyle } from '../src/canvas-runtime/pulseTopology';
+import { resolveLineageEdgeStyle } from '../src/features/canvas/effects/pulseTopology';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import { toPlainRecord, type WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

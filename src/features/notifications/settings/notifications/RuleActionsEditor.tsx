@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AcpSessionCardRecord, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@features/settings';
 import type { RuleEditorDraft } from './ruleDraft';

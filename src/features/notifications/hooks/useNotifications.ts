@@ -46,7 +46,8 @@ import {
   requestOsNotificationPermission,
   sendTestOsNotification,
 } from '../model/osNotifications';
-import type { PulseSignal, WidgetAlertHighlight } from '../../../components/HybridCanvas'; // TODO(#378)
+import type { PulseSignal, WidgetBundleDto } from '@features/canvas';
+import type { WidgetAlertHighlight } from '@features/widgets';
 import type { SettingsTab } from '@features/settings';
 import type {
   AcpRouteDispatchEvent,
@@ -62,7 +63,6 @@ import type {
   TopicSummary,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import type { DesignTokens } from '@shared/theme/tokens';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '@shared/i18n';
 import type { ShowToastFn } from '@shared/hooks/useToast';

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isLayoutVisibleOnCanvas } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
-import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
+import {
+  computeRenderedBox,
+  isBoxFullyInViewport,
+  isLayoutVisibleOnCanvas,
+  measureViewportSafeMetrics,
+  type ViewportState,
+  type WidgetBundleDto,
+} from '@features/canvas';
 import {
   ARTIFACT_LOCATE_HIGHLIGHT_MS,
   computeArtifactCardRenderedBox,
@@ -15,8 +21,6 @@ import {
   resolveArtifactDisplayTitle,
   type ParsedNewArtifactDeliveryEvent,
 } from '../model/offscreenArtifactLocate';
-import type { ViewportState } from '../../../canvas-runtime/Viewport'; // TODO(#378)
-import { isBoxFullyInViewport } from '../../../canvas-runtime/viewportVisibilityGuard'; // TODO(#378)
 import type {
   BusEvent,
   CanvasInfo,
@@ -25,9 +29,7 @@ import type {
   RenderedBox,
   ResolvedLocale,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import { measureViewportSafeMetrics } from '../../../hooks/canvas/useCanvasViewport'; // TODO(#378)
 import '../components/artifact-locate-highlight.css';
 
 const useIsomorphicLayoutEffect =

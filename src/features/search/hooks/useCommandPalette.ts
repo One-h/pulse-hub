@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
 import { isTauriRuntime } from '@platform/runtime';
-import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
+import {
+  computeRenderedBox,
+  type AutoLayoutStrategy,
+  type WidgetBundleDto,
+} from '@features/canvas';
 import {
   ACP_DRAWER_SESSION_ID,
   loadAcpCreateDefaults,
@@ -18,7 +22,6 @@ import {
   buildContentMatchItems,
   searchWorkspaceContent,
 } from '../model/workspaceContentSearch';
-import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
 import type { SettingsTab } from '@features/settings';
 import type {
   AcpSessionCardRecord,
@@ -29,7 +32,6 @@ import type {
   ResolvedLocale,
   WorkspaceSearchHit,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
 import type { ArtifactLocateTarget, RestoredArtifactResult } from '@features/artifacts';

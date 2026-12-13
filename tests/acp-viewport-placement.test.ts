@@ -11,11 +11,11 @@ import {
   CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,
   computeRenderedBox,
-} from '../src/canvas-runtime/cardGeometry';
-import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/canvas-runtime/Viewport';
-import { isBoxFullyInViewport } from '../src/canvas-runtime/viewportVisibilityGuard';
+} from '../src/features/canvas/engine/cardGeometry';
+import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/features/canvas/engine/Viewport';
+import { isBoxFullyInViewport } from '../src/features/canvas/engine/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeAcpCard(

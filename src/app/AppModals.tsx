@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { toggleWindowVisibility } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
 import { resolveArtifactSourceInfo } from '@features/artifacts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
 import { AcpDrawer, AcpFocusModal, SessionCascadeModal } from '@features/agent';

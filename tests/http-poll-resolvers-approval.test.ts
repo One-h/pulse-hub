@@ -9,7 +9,7 @@ import {
 } from '@features/artifacts';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import type { ArtifactLiveProposal } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 

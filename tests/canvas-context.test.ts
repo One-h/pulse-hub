@@ -8,7 +8,7 @@ import { compileLogicModule, transformLogicSource } from '../src/features/widget
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
 import type { WidgetManifest } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEME_LIST } from '@shared/theme/tokens';
 

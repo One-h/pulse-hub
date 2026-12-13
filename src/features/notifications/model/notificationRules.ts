@@ -13,7 +13,7 @@ import type {
   RouteToAcpSessionAction,
   TopicSummary,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '@shared/i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;

@@ -6,12 +6,12 @@ import {
 } from '../canvasViewCompiler';
 import { FrameBudgetController } from '../FrameBudgetController';
 import {
+  computeCanvasBackingSize,
   normalizePointerEvent,
   sanitizePointerEffect,
   type CanvasPointerMessage,
   type CanvasViewMeta,
-} from '../../../../canvas-runtime/PointerInteraction';
-import { computeCanvasBackingSize } from '../../../../canvas-runtime/Viewport';
+} from '@shared/lib/canvasPrimitives';
 import { THEMES, type DesignTokens } from '@shared/theme/tokens';
 
 interface InitMsg {

@@ -1,7 +1,7 @@
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationsSettingsTab } from '@features/notifications';
 import { UpdatesTab } from '@features/desktop';
 import type { AcpSessionCardRecord, NotificationRule, TopicSummary } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import {
   getDictionary,
   type LocaleDictionary,

@@ -9,7 +9,7 @@ import {
   type ActionAdoptSignal,
   type ActionExecutionOutcome,
 } from '@features/widgets';
-import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';

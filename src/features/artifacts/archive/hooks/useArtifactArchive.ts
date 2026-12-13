@@ -17,18 +17,18 @@ import {
   isArchivedArtifact,
 } from '../../model/artifactDeliverables';
 import {
+  getVisibleBarActions,
   isLayoutVisibleOnCanvas,
   removeWidgetFromAllCanvases,
   upsertCanvasLayoutMap,
-} from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
-import { getVisibleBarActions } from '../../../../canvas-runtime/cardGeometry'; // TODO(#378)
+  type WidgetBundleDto,
+} from '@features/canvas';
 import type {
   CanvasInfo,
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DesktopSettings,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { computeNextWidgetLayout, type WidgetRuntimeStore } from '@features/widgets';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';

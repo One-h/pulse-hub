@@ -1,6 +1,6 @@
 import type { AcpSessionStatus, RenderedBox } from '@contracts';
 import type { LineageEdgeKind } from './acpLineage';
-import { clamp01 } from '../../../../canvas-runtime/pulseBeam'; // TODO(#378)
+import { clamp01 } from '@features/canvas';
 
 export interface GeometryPoint2D {
   x: number;

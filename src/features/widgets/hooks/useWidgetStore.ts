@@ -12,10 +12,9 @@ import {
   resolvePreviewBundlesForCanvas,
 } from '@platform/preview/canvasPreviewStorage';
 import { isTauriRuntime } from '@platform/runtime';
-import type { CanvasSyncCoordinator } from '../../../canvas-runtime/canvasSync';
+import type { CanvasSyncCoordinator, WidgetBundleDto } from '@features/canvas';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type { BusEvent, CanvasLayoutItem, DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
 import type { ShowToastFn } from '@shared/hooks/useToast';
