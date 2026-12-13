@@ -2,10 +2,15 @@ use crate::canvas_service::CanvasService;
 use crate::error::AppError;
 use crate::origin::Origin;
 use crate::paths::AppPaths;
-use core_bus::EventBus;
-use serde_json::{json, Value};
-use std::path::{Component, Path};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+use core_bus::{ActionExecutionResult, BusError, EventBus};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::collections::HashSet;
+use std::path::{Component, Path, PathBuf};
+use widget_pkg::{
+    BusEvent, CanvasLayoutItem, TopicSummary, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    DEFAULT_CANVAS_ID,
+};
 
 /// Optional layout placement policy applied during widget installation.
 #[derive(Debug, Clone)]
@@ -59,6 +64,17 @@ pub struct UpsertArtifactWidgetInput {
 pub struct UpsertArtifactWidgetOutcome {
     pub now_ms: i64,
     pub rich_step_seq: Option<u64>,
+}
+
+/// Complete widget bundle combining package, runtime state, canvas layout, config, and AI readability.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetBundle {
+    pub package: WidgetPackage,
+    pub state: Option<WidgetStateRecord>,
+    pub layout: Option<CanvasLayoutItem>,
+    pub config: Option<WidgetConfigRecord>,
+    pub allow_ai_read: bool,
 }
 
 /// Unified application service governing widget installation, artifact persistence, and deletion.
@@ -240,6 +256,170 @@ impl WidgetService {
             }
         }
         Ok(count)
+    }
+
+    pub fn list(&self) -> Result<Vec<WidgetPackage>, AppError> {
+        Ok(self.bus.store().list_widgets()?)
+    }
+
+    pub fn get(&self, widget_id: &str) -> Result<Option<WidgetPackage>, AppError> {
+        Ok(self.bus.store().get_widget(widget_id)?)
+    }
+
+    pub fn get_with_updated_at(
+        &self,
+        widget_id: &str,
+    ) -> Result<Option<(WidgetPackage, i64)>, AppError> {
+        Ok(self.bus.store().get_widget_with_updated_at(widget_id)?)
+    }
+
+    pub fn get_state(&self, widget_id: &str) -> Result<Option<WidgetStateRecord>, AppError> {
+        Ok(self.bus.store().get_widget_state(widget_id)?)
+    }
+
+    pub fn save_state(&self, widget_id: &str, state: &Value) -> Result<(), AppError> {
+        self.save_state_at(widget_id, state, EventBus::now_ms())
+    }
+
+    pub fn save_state_at(
+        &self,
+        widget_id: &str,
+        state: &Value,
+        now_ms: i64,
+    ) -> Result<(), AppError> {
+        self.bus
+            .store()
+            .save_widget_state(widget_id, state, now_ms)?;
+        Ok(())
+    }
+
+    pub fn get_config(&self, widget_id: &str) -> Result<Option<WidgetConfigRecord>, AppError> {
+        Ok(self.bus.store().get_widget_config(widget_id)?)
+    }
+
+    pub fn save_config(
+        &self,
+        widget_id: &str,
+        config: Value,
+    ) -> Result<WidgetConfigRecord, AppError> {
+        Ok(self.bus.update_widget_config(widget_id, config)?)
+    }
+
+    pub fn load_effective_config(
+        &self,
+        pkg: &WidgetPackage,
+    ) -> Result<Map<String, Value>, AppError> {
+        Ok(self.bus.load_effective_config(pkg)?)
+    }
+
+    pub fn collect_secret_plaintexts(
+        &self,
+        pkg: &WidgetPackage,
+        raw_config: Option<&Value>,
+    ) -> Vec<String> {
+        self.bus.collect_widget_secret_plaintexts(pkg, raw_config)
+    }
+
+    pub fn is_ai_readable(&self, pkg: &WidgetPackage) -> Result<bool, AppError> {
+        Ok(self.bus.is_widget_ai_readable(pkg)?)
+    }
+
+    pub fn set_ai_readable(
+        &self,
+        widget_id: &str,
+        allow_ai_read: bool,
+        origin: Origin,
+    ) -> Result<bool, AppError> {
+        let updated = self.bus.set_widget_ai_readable(widget_id, allow_ai_read)?;
+        self.bus.publish(
+            "hub.widget.updated",
+            json!({ "widgetId": widget_id, "allowAiRead": updated }),
+            origin.as_str(),
+        );
+        Ok(updated)
+    }
+
+    pub fn list_with_state(&self, canvas_id: Option<&str>) -> Result<Vec<WidgetBundle>, AppError> {
+        let cid = canvas_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(DEFAULT_CANVAS_ID);
+        let widgets = self.bus.store().list_widgets()?;
+        let layouts = self.bus.store().list_layouts_for_canvas(cid)?;
+        let mut out = Vec::with_capacity(widgets.len());
+        for pkg in widgets {
+            let state = self.bus.store().get_widget_state(&pkg.manifest.id)?;
+            let layout = layouts
+                .iter()
+                .find(|l| l.widget_id == pkg.manifest.id)
+                .cloned();
+            let config = self.bus.store().get_widget_config(&pkg.manifest.id)?;
+            let allow_ai_read = self.bus.is_widget_ai_readable(&pkg)?;
+            out.push(WidgetBundle {
+                package: pkg,
+                state,
+                layout,
+                config,
+                allow_ai_read,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn export_package(&self, widget_id: &str) -> Result<PathBuf, AppError> {
+        self.export_package_to_dir(widget_id, &self.paths.export_dir)
+    }
+
+    pub fn export_package_to_dir(
+        &self,
+        widget_id: &str,
+        export_dir: &Path,
+    ) -> Result<PathBuf, AppError> {
+        let pkg = self
+            .bus
+            .store()
+            .get_widget(widget_id)?
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
+        let bytes = pkg.export_zip_bytes()?;
+        std::fs::create_dir_all(export_dir)?;
+        let path = export_dir.join(format!("{widget_id}.pulsewidget"));
+        std::fs::write(&path, bytes)?;
+        Ok(path)
+    }
+
+    pub async fn execute_action(
+        &self,
+        widget_id: &str,
+        action_id: &str,
+        confirmed: bool,
+        payload: Option<Value>,
+    ) -> Result<ActionExecutionResult, AppError> {
+        Ok(self
+            .bus
+            .execute_widget_action_with_payload(widget_id, action_id, confirmed, payload)
+            .await?)
+    }
+
+    pub fn list_topics(&self) -> Vec<TopicSummary> {
+        self.bus.list_topics()
+    }
+
+    pub fn inspect_topic(&self, topic: &str, limit: usize) -> Vec<BusEvent> {
+        self.bus.inspect_topic(topic, limit)
+    }
+
+    pub fn get_recent_topic_events(&self, topics: &[String]) -> Vec<BusEvent> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for topic in topics {
+            if !seen.insert(topic.clone()) {
+                continue;
+            }
+            if let Some(evt) = self.bus.inspect_topic(topic, 1).into_iter().next() {
+                out.push(evt);
+            }
+        }
+        out
     }
 }
 

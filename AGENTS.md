@@ -48,6 +48,7 @@
 - **只做三件事**：解析和校验入参 → 调用 `<Domain>Service` → 映射错误并序列化结果。
 - **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件 `publish` 或文件系统副作用。
 - **读操作同样走服务**，不得以「只是查询」绕过服务层；事件来源 `Origin` 字符串（如 `"ui:install"`、`"mcp:widget_write"`）由入口构造并透传，保持不变。
+- **CI 门禁强制**：`src-tauri/src/commands/**`、`crates/core-protocol/src/mcp/**`、`crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验，严禁回退直连。
 
 ### 前端运行时与沙箱红线（`features/` & `canvas-runtime`）
 
@@ -109,7 +110,7 @@
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。
   - **本机快速门禁（Fast Local Gate）与云端 CI 全量兜底**：
     - **前端改动**：本机运行 `pnpm typecheck`、`pnpm lint`、`pnpm schema:check`（仅契约变更时）、`pnpm test`（全量 L1 快速单测）及 `pnpm build`。
-    - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
+    - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`pnpm adapter:check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
     - **真实浏览器测试**（仅改动涉及前端/UI/画布/沙箱时运行）：本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**（如 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）并完成真实 UI 验收截图，无需在本机串行重跑全量 62+ 浏览器测试。
     - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。

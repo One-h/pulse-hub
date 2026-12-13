@@ -7,9 +7,13 @@ use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
-use core_protocol::{build_mcp_router, AcpSessionPool, AcpSessionService, McpServer};
+use core_protocol::{
+    build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService, ArtifactService,
+    GraphService, McpServer, RichService, SearchService, WidgetAiActionService,
+};
 use hub_app::{
-    AppPaths, CanvasService, CreateCanvasInput, InstallOptions, Origin, Placement, WidgetService,
+    AppPaths, CanvasService, CreateCanvasInput, InstallOptions, Origin, Placement, SecretService,
+    SettingsService, SharedResolverService, WidgetService,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -105,8 +109,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
 }
 
 fn seed_or_schedule_widgets(widget_service: &WidgetService, canvas_service: &CanvasService) {
-    let bus = widget_service.bus();
-    let existing = bus.store().list_widgets().unwrap_or_default();
+    let existing = widget_service.list().unwrap_or_default();
     if !existing.is_empty() {
         let _ = widget_service.schedule_installed_widgets();
         return;
@@ -183,6 +186,13 @@ pub fn init_app_context() -> AppContext {
     };
     let widget_service = Arc::new(WidgetService::new(bus.clone(), app_paths.clone()));
     let seed_canvas_service = CanvasService::new(bus.clone(), app_paths.clone());
+    let secret_service = Arc::new(SecretService::new(bus.clone(), secrets));
+    let settings_service = Arc::new(SettingsService::new(bus.clone()));
+    let shared_resolver_service =
+        Arc::new(SharedResolverService::new(bus.clone(), app_paths.clone()));
+    let artifact_service = Arc::new(ArtifactService::new(bus.clone(), app_paths.clone()));
+    let search_service = Arc::new(SearchService::new(bus.clone()));
+    let analytics_service = Arc::new(AnalyticsService::new(bus.clone()));
 
     let token = Uuid::new_v4().to_string();
     let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
@@ -220,6 +230,14 @@ pub fn init_app_context() -> AppContext {
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_widgets_dir(widgets_dir.clone()),
     );
+    let graph_service = Arc::new(GraphService::new(bus.clone(), acp_pool.clone()));
+    let rich_service = Arc::new(RichService::new(bus.clone(), widget_service.clone()));
+    let widget_ai_action_service = Arc::new(WidgetAiActionService::new(
+        bus.clone(),
+        ai_action_runs,
+        mcp_url.clone(),
+        token.clone(),
+    ));
 
     let bus_router = build_bus_router(BusServerState {
         bus: bus.clone(),
@@ -231,7 +249,11 @@ pub fn init_app_context() -> AppContext {
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_artifacts_dir(artifacts_dir.clone())
             .with_widget_service(widget_service.clone())
-            .with_canvas_service(canvas_service.clone()),
+            .with_canvas_service(canvas_service.clone())
+            .with_settings_service(settings_service.clone())
+            .with_artifact_service(artifact_service.clone())
+            .with_graph_service(graph_service.clone())
+            .with_rich_service(rich_service.clone()),
     );
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -262,7 +284,7 @@ pub fn init_app_context() -> AppContext {
         });
     });
 
-    let initial_settings = bus.store().load_desktop_settings().unwrap_or_default();
+    let initial_settings = settings_service.load_desktop_settings().unwrap_or_default();
     let hotkey_status = Arc::new(StdMutex::new(HotkeyRuntimeStatus {
         registered: false,
         shortcut: initial_settings.global_hotkey.clone(),
@@ -296,19 +318,24 @@ pub fn init_app_context() -> AppContext {
         bus,
         widget_service,
         canvas_service,
-        secrets,
+        secret_service,
+        settings_service,
+        shared_resolver_service,
+        artifact_service,
+        graph_service,
+        rich_service,
+        search_service,
+        analytics_service,
+        widget_ai_action_service,
         acp_pool,
         acp_service,
-        ai_action_runs,
         runtime: RuntimeInfo {
             base_url,
             ws_url,
             mcp_url,
             token,
         },
-        widgets_dir,
         export_dir,
-        artifacts_dir,
         acp_attachments_dir,
         quitting: Arc::new(AtomicBool::new(false)),
         window_focused: Arc::new(AtomicBool::new(true)),

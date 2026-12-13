@@ -9,6 +9,7 @@
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
+    "adapter:check": "node scripts/check-adapter-purity.mjs",
     "schema:gen": "cargo run -p schema-export -- schemas",
     "contracts:gen": "cargo run -p schema-export -- schemas && node scripts/generate-contracts.mjs",
     "schema:check": "node scripts/check-schema-sync.mjs",

@@ -74,6 +74,10 @@ jobs:
         if: steps.has-rust.outputs.exists == 'true'
         run: cargo fmt --all -- --check
 
+      - name: Adapter purity check
+        if: steps.has-rust.outputs.exists == 'true'
+        run: node scripts/check-adapter-purity.mjs
+
       - name: Rust cache
         if: steps.has-rust.outputs.exists == 'true'
         uses: swatinem/rust-cache@v2
@@ -147,6 +151,10 @@ jobs:
       - name: ESLint check
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm lint
+
+      - name: Adapter purity check
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm adapter:check
 
       - name: Schema & contracts drift check (Rust -> JSON Schema -> TS)
         if: steps.has-web.outputs.exists == 'true'

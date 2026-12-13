@@ -4,7 +4,6 @@ use super::window_state::{
 use crate::edge_geometry::{decide_edge_summon_action, EdgeSummonAction, WindowPresentationMode};
 use crate::platform;
 use crate::state::AppContext;
-use core_bus::EventBus;
 use serde::Serialize;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
@@ -230,9 +229,8 @@ pub fn resize_active_edge_drawer(
     if persist && settings.edge_summon.slot(edge).size_percent != result.size_percent {
         settings.edge_summon.slot_mut(edge).size_percent = result.size_percent;
         let saved = ctx
-            .bus
-            .store()
-            .save_desktop_settings(&settings, EventBus::now_ms())
+            .settings_service
+            .save_desktop_settings(&settings)
             .map_err(|e| e.to_string())?;
         let _ = app.emit("desktop-settings-changed", &saved);
     }

@@ -119,7 +119,7 @@ impl McpServer {
         if let Some(state) = args.get("sampleState") {
             return Ok(state.clone());
         }
-        if let Some(record) = self.bus.store().get_widget_state(&pkg.manifest.id)? {
+        if let Some(record) = self.widget_service.get_state(&pkg.manifest.id)? {
             return Ok(record.state);
         }
         Ok(json!({}))
@@ -146,7 +146,7 @@ impl McpServer {
     }
 
     pub(super) fn tool_topic_list(&self) -> Result<Value, McpError> {
-        Ok(json!({ "topics": self.bus.list_topics() }))
+        Ok(json!({ "topics": self.widget_service.list_topics() }))
     }
 
     pub(super) fn tool_topic_inspect(&self, args: Value) -> Result<Value, McpError> {
@@ -155,14 +155,14 @@ impl McpServer {
             .and_then(Value::as_str)
             .ok_or_else(|| McpError::InvalidParams("missing 'topic'".into()))?;
         let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
-        Ok(json!({ "samples": self.bus.inspect_topic(topic, limit) }))
+        Ok(json!({ "samples": self.widget_service.inspect_topic(topic, limit) }))
     }
 
     pub(super) fn tool_widget_list(&self, args: Value) -> Result<Value, McpError> {
-        let widgets = self.bus.store().list_widgets()?;
+        let widgets = self.widget_service.list()?;
         let layouts = match args.get("canvasId").and_then(Value::as_str) {
-            Some(cid) => self.bus.store().list_layouts_for_canvas(cid)?,
-            None => self.bus.store().list_layouts()?,
+            Some(cid) => self.canvas_service.list_layouts_for_canvas(cid)?,
+            None => self.canvas_service.list_layouts()?,
         };
         let widget_map: HashMap<&str, &WidgetPackage> = widgets
             .iter()
@@ -188,8 +188,8 @@ impl McpServer {
             .get("id")
             .and_then(Value::as_str)
             .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
-        let widget = self.bus.store().get_widget(id)?;
-        let state = self.bus.store().get_widget_state(id)?;
+        let widget = self.widget_service.get(id)?;
+        let state = self.widget_service.get_state(id)?;
         let chrome = widget.as_ref().map(|pkg| compute_card_chrome(Some(pkg)));
         Ok(json!({ "widget": widget, "state": state, "chrome": chrome }))
     }
@@ -251,15 +251,9 @@ impl McpServer {
             .get("id")
             .and_then(Value::as_str)
             .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
-        let pkg = self
-            .bus
-            .store()
-            .get_widget(id)?
-            .ok_or_else(|| McpError::InvalidParams(format!("widget '{id}' not found")))?;
-        let bytes = pkg.export_zip_bytes()?;
-        std::fs::create_dir_all(&self.export_dir)?;
-        let out_path = self.export_dir.join(format!("{id}.pulsewidget"));
-        std::fs::write(&out_path, bytes)?;
+        let out_path = self
+            .widget_service
+            .export_package_to_dir(id, &self.export_dir)?;
         Ok(json!({ "ok": true, "path": out_path.to_string_lossy() }))
     }
 

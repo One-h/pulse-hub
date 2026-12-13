@@ -4,13 +4,12 @@ use super::refresh_tray_menu;
 use crate::edge_geometry::{should_auto_hide_on_blur, WindowPresentationMode};
 use crate::platform;
 use crate::state::{AppContext, DesktopStateDto};
-use core_bus::EventBus;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tracing::warn;
-use widget_pkg::{detect_system_locale, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+use widget_pkg::{detect_system_locale, DesktopSettings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowToggleAction {
@@ -36,31 +35,7 @@ pub fn decide_toggle_action(
 }
 
 pub fn load_or_default_settings(ctx: &AppContext) -> DesktopSettings {
-    let mut settings = ctx.bus.store().load_desktop_settings().unwrap_or_default();
-    if ctx
-        .bus
-        .store()
-        .get_canvas(&settings.active_canvas_id)
-        .ok()
-        .flatten()
-        .is_none()
-    {
-        settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
-    }
-    for dir in EdgeDirection::ALL {
-        let slot = settings.edge_summon.slot_mut(dir);
-        if ctx
-            .bus
-            .store()
-            .get_canvas(&slot.canvas_id)
-            .ok()
-            .flatten()
-            .is_none()
-        {
-            slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
-        }
-    }
-    settings
+    ctx.settings_service.load_or_default_desktop_settings()
 }
 
 pub fn apply_window_settings(window: &WebviewWindow, settings: &DesktopSettings) {
@@ -268,9 +243,8 @@ pub fn persist_and_apply_settings(
     }
 
     let saved = ctx
-        .bus
-        .store()
-        .save_desktop_settings(&normalized, EventBus::now_ms())
+        .settings_service
+        .save_desktop_settings(&normalized)
         .map_err(|e| e.to_string())?;
 
     let active_edge = ctx
@@ -322,9 +296,8 @@ pub fn switch_active_canvas(app: &AppHandle, canvas_id: &str) -> Result<DesktopS
     settings.active_canvas_id = canvas_id.trim().to_string();
 
     let saved = ctx
-        .bus
-        .store()
-        .save_desktop_settings(&settings, EventBus::now_ms())
+        .settings_service
+        .save_desktop_settings(&settings)
         .map_err(|e| e.to_string())?;
 
     ctx.acp_pool

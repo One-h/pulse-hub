@@ -1,5 +1,6 @@
 use super::{McpError, McpServer};
-use core_bus::{notifications::topic_matches, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use core_bus::notifications::topic_matches;
+use hub_app::Origin;
 use serde_json::{json, Value};
 use widget_pkg::NotificationRule;
 
@@ -318,9 +319,8 @@ impl McpServer {
             None => None,
         };
 
-        let engine = self.bus.notifications();
-        let all_rules = engine.list_rules()?;
-        let settings = engine.get_settings()?;
+        let all_rules = self.settings_service.list_notification_rules()?;
+        let settings = self.settings_service.get_notification_settings()?;
 
         let filtered: Vec<NotificationRule> = all_rules
             .into_iter()
@@ -361,32 +361,17 @@ impl McpServer {
 
     pub(super) fn tool_rule_upsert(&self, args: Value) -> Result<Value, McpError> {
         let normalized = validate_and_prepare_rule_upsert_payload(args)?;
-        let engine = self.bus.notifications();
-        let existed_before =
-            !normalized.id.is_empty() && engine.get_rule(&normalized.id)?.is_some();
-        let saved = engine.save_rule(&normalized)?;
-        let settings = engine.get_settings()?;
-
-        self.bus.publish(
-            HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-            json!({
-                "action": "upsert",
-                "created": !existed_before,
-                "ruleId": saved.id,
-                "topic": saved.topic,
-                "enabled": saved.enabled,
-                "updatedAt": saved.updated_at,
-            }),
-            "mcp:rule_upsert",
-        );
+        let outcome = self
+            .settings_service
+            .upsert_notification_rule_with_event(&normalized, Origin::McpRuleUpsert)?;
 
         Ok(json!({
             "ok": true,
-            "created": !existed_before,
-            "id": saved.id,
-            "rule": saved,
-            "notificationsMuted": settings.notifications_muted,
-            "autoRoutingPaused": settings.auto_routing_paused,
+            "created": outcome.created,
+            "id": outcome.rule.id,
+            "rule": outcome.rule,
+            "notificationsMuted": outcome.settings.notifications_muted,
+            "autoRoutingPaused": outcome.settings.auto_routing_paused,
         }))
     }
 
@@ -415,17 +400,9 @@ impl McpServer {
             )));
         }
 
-        let deleted = self.bus.notifications().delete_rule(id)?;
-        if deleted {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "delete",
-                    "ruleId": id,
-                }),
-                "mcp:rule_delete",
-            );
-        }
+        let deleted = self
+            .settings_service
+            .delete_notification_rule_with_event(id, Origin::McpRuleDelete)?;
 
         Ok(json!({
             "ok": true,

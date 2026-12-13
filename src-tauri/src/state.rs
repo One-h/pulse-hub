@@ -1,21 +1,23 @@
 use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
 use crate::os_notifications::OsNotificationPolicyState;
 use crate::updater::AppUpdaterManager;
-use core_bus::{EncryptedSqliteSecretResolver, EventBus};
-use core_protocol::{AcpSessionPool, AcpSessionService};
-use hub_app::{CanvasService, WidgetService};
+use core_bus::EventBus;
+use core_protocol::{
+    AcpSessionPool, AcpSessionService, AnalyticsService, ArtifactService, GraphService,
+    RichService, SearchService, WidgetAiActionService,
+};
+use hub_app::{
+    CanvasService, SecretService, SettingsService, SharedResolverService, WidgetService,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
-use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use widget_pkg::{
-    AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, BusEvent,
-    CanvasLayoutItem, CascadeArtifactsPolicy, DesktopSettings, EdgeDirection, WidgetConfigRecord,
-    WidgetPackage, WidgetStateRecord,
+    AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, CanvasLayoutItem,
+    CascadeArtifactsPolicy, DesktopSettings, EdgeDirection,
 };
 
 #[derive(Clone, Serialize)]
@@ -27,15 +29,7 @@ pub struct RuntimeInfo {
     pub token: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WidgetBundleDto {
-    pub package: WidgetPackage,
-    pub state: Option<WidgetStateRecord>,
-    pub layout: Option<CanvasLayoutItem>,
-    pub config: Option<WidgetConfigRecord>,
-    pub allow_ai_read: bool,
-}
+pub type WidgetBundleDto = hub_app::WidgetBundle;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,15 +73,7 @@ pub struct StartWidgetAiActionArgs {
     pub agent_args: Vec<String>,
 }
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StartWidgetAiActionResp {
-    pub run_id: String,
-    pub widget_id: String,
-    pub action_id: String,
-    pub label: String,
-    pub cwd: String,
-}
+pub type StartWidgetAiActionResp = core_protocol::StartWidgetAiActionOutcome;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,37 +84,6 @@ pub struct AdoptWidgetAiActionArgs {
     pub text: String,
     pub structured: Option<Value>,
     pub current_state: Option<Value>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WidgetAiStreamEvent {
-    pub run_id: String,
-    pub widget_id: String,
-    pub action_id: String,
-    pub label: String,
-    pub cwd: String,
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub structured: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result_topic: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result_target: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub backfilled_state: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub published_event: Option<BusEvent>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -368,14 +323,20 @@ pub struct AppContext {
     pub bus: EventBus,
     pub widget_service: Arc<WidgetService>,
     pub canvas_service: Arc<CanvasService>,
-    pub secrets: Arc<EncryptedSqliteSecretResolver>,
+    pub secret_service: Arc<SecretService>,
+    pub settings_service: Arc<SettingsService>,
+    pub shared_resolver_service: Arc<SharedResolverService>,
+    pub artifact_service: Arc<ArtifactService>,
+    pub graph_service: Arc<GraphService>,
+    pub rich_service: Arc<RichService>,
+    pub search_service: Arc<SearchService>,
+    #[allow(dead_code)]
+    pub analytics_service: Arc<AnalyticsService>,
+    pub widget_ai_action_service: Arc<WidgetAiActionService>,
     pub acp_pool: Arc<AcpSessionPool>,
     pub acp_service: Arc<AcpSessionService>,
-    pub ai_action_runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
     pub runtime: RuntimeInfo,
-    pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
-    pub artifacts_dir: PathBuf,
     pub acp_attachments_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
     pub window_focused: Arc<AtomicBool>,
