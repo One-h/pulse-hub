@@ -6,7 +6,7 @@ import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
 import { AcpDrawer, AcpFocusModal, SessionCascadeModal } from '@features/agent';
-import { ActionConfirmModal } from '../components/ActionConfirmModal';
+import { ActionConfirmModal, WidgetConfigModal } from '@features/widgets';
 import { AppUpdateModal } from '@features/desktop';
 import {
   ArtifactFocusModal,
@@ -18,7 +18,6 @@ import { ConfirmModal } from '@shared/ui/ConfirmModal';
 import { HitlTray } from '@features/hitl';
 import { NotificationCenterDrawer } from '@features/notifications';
 import { SettingsModal } from '@features/settings';
-import { WidgetConfigModal } from '../components/WidgetConfigModal';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 

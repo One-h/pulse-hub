@@ -18,7 +18,7 @@ import {
   MAX_SKETCH_SHAPES,
   MIN_READABLE_SKETCH_SCALE,
   normalizeSketchBlock,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import type { GraphOpRecord } from '@contracts';
 
 function buildDense12NodeOps(): GraphOpRecord[] {

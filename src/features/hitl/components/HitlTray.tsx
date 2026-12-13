@@ -10,7 +10,7 @@ import { useOutsideDismiss } from '@shared/hooks/useOutsideDismiss';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { InfoTip } from '@shared/ui/InfoTip';
-import { SchemaCard } from '../../../components/SchemaCard'; // TODO(#378)
+import { SchemaCard } from '@features/widgets';
 import {
   buildAskSubmissionPayload,
   buildInitialFormDraft,

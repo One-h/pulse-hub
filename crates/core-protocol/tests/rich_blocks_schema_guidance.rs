@@ -62,8 +62,8 @@ fn find_tool<'a>(tools: &'a [Value], name: &str) -> &'a Value {
 }
 
 fn parse_frontend_schema_block_types() -> BTreeSet<String> {
-    let schema_blocks_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/components/schemaBlocks.ts");
+    let schema_blocks_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../src/features/widgets/renderers/schemaBlocks.ts");
     let source = std::fs::read_to_string(&schema_blocks_path).unwrap_or_else(|err| {
         panic!(
             "failed to read frontend schemaBlocks.ts at {}: {err}",
@@ -74,7 +74,7 @@ fn parse_frontend_schema_block_types() -> BTreeSet<String> {
     // Extract every interface named in `export type SchemaBlock = ...;`
     let union_start = source
         .find("export type SchemaBlock =")
-        .expect("SchemaBlock union must exist in src/components/schemaBlocks.ts");
+        .expect("SchemaBlock union must exist in src/features/widgets/renderers/schemaBlocks.ts");
     let union_tail = &source[union_start..];
     let union_end = union_tail
         .find(';')
@@ -128,7 +128,7 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
         .collect();
     assert_eq!(
         frontend_types, expected_set,
-        "frontend src/components/schemaBlocks.ts block types diverged from expected 17 Rich Blocks"
+        "frontend src/features/widgets/renderers/schemaBlocks.ts block types diverged from expected 17 Rich Blocks"
     );
 
     let (mcp, _bus) = test_mcp_server();
@@ -178,7 +178,7 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
     let schema_set: BTreeSet<String> = schema_block_enum.into_iter().collect();
     assert_eq!(
         schema_set, frontend_types,
-        "canvas_deliver structured blocks[].type enum must match src/components/schemaBlocks.ts 100%"
+        "canvas_deliver structured blocks[].type enum must match src/features/widgets/renderers/schemaBlocks.ts 100%"
     );
 
     // End-to-end smoke check: canvas_deliver(kind: "rich") accepts new Rich Blocks (#231, #258)

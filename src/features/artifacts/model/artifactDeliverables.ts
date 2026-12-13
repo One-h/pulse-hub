@@ -15,11 +15,10 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
-import { actionRequiresConfirm, resolveActionKind } from '../../../canvas-runtime/aiActionRuntime'; // TODO(#378)
+import { actionRequiresConfirm, resolveActionKind, resolvePackageHtml } from '@features/widgets';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from '@features/agent';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from '../graph/model/artifactGraph';
-import { resolvePackageHtml } from '../../../canvas-runtime/HtmlSandboxProtocol'; // TODO(#378)
 
 export const ARTIFACT_SOURCE_BAR_HEIGHT = 26;
 

@@ -50,7 +50,7 @@ import type {
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
+import { usePulseFeedStore, type PulseFeedItem } from '@features/widgets';
 import { useOptionalViewportStore } from '../state/ViewportContext';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;

@@ -21,7 +21,7 @@ import {
 } from '@features/notifications';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { SettingsModal } from '@features/settings';
-import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
+import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { I18nProvider } from '@shared/i18n';
 import type {
@@ -34,7 +34,7 @@ import type {
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
-import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
 
 describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => {
   it('evaluates nested paths, wildcard topics, sustained forSec, cooldownSec, mute, and presets', () => {

@@ -9,9 +9,8 @@ import {
   type ArtifactSourceUiState,
 } from '@features/artifacts';
 import type { GraphForkRequestPayload } from '@features/artifacts';
-import type { ActionExecutionOutcome } from '../../../../canvas-runtime/aiActionRuntime'; // TODO(#378)
+import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
-import type { ActionAdoptSignal } from '../../../../hooks/useCardAiActions'; // TODO(#378)
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';

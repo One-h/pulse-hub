@@ -6,10 +6,10 @@ import { RichReplayBar } from './RichReplayBar';
 import {
   resolveRichInkStyle,
   resolveRichSurfaceMode,
+  SchemaCard,
   type SketchBlock,
   type SketchStyle,
-} from '../../../../components/schemaBlocks'; // TODO(#378)
-import { SchemaCard } from '../../../../components/SchemaCard'; // TODO(#378)
+} from '@features/widgets';
 import './rich-replay.css';
 
 export interface RichArtifactViewProps {

@@ -7,15 +7,15 @@ import {
   transitionFreezeOnPoolEvict,
   transitionFreezeOnStateChange,
   transitionFreezeOnWindowVisibility,
-} from '../src/canvas-runtime/canvasWorkerLifecycle';
+} from '../src/features/widgets/sandbox/canvasWorkerLifecycle';
 import {
   CanvasWorkerPool,
   MAX_ACTIVE_CANVAS_WORKERS,
-} from '../src/canvas-runtime/CanvasWorkerPool';
-import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
-import { CanvasCard } from '../src/components/CanvasCard';
+} from '../src/features/widgets/sandbox/CanvasWorkerPool';
+import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
+import { CanvasCard } from '../src/features/widgets/renderers/CanvasCard';
 import { THEMES } from '@shared/theme/tokens';
-import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
 
 describe('L1: CanvasCard Freeze/Unfreeze & Teardown Snapshot State Machine', () => {
   it('restores hidden-frozen cards on visibility restore while keeping LRU-frozen cards dormant', () => {

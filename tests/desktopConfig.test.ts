@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { computeEdgeAdaptedLayout } from '../src/canvas-runtime/AutoLayout';
-import { CanvasWorkerPool } from '../src/canvas-runtime/CanvasWorkerPool';
-import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
+import { CanvasWorkerPool } from '../src/features/widgets/sandbox/CanvasWorkerPool';
+import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import { DEMO_WIDGETS } from '@platform/preview/previewData';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {

@@ -1,12 +1,12 @@
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import type { BusEvent } from '@contracts';
 import {
   BUILTIN_WIDGET_CATALOG,
   extractConfigDefaults,
   getBuiltinWidgetCatalog,
-} from '../src/widgets/builtinCatalog';
+} from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 interface NormalizedIssue {

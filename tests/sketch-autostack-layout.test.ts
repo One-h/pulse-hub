@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { estimateGraphNodeSize } from '@features/artifacts';
 import { drawRichNodeBlocksPreview } from '@features/artifacts';
 import type { GraphVideoThemePalette } from '@features/artifacts';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
   normalizeSketchBlock,
@@ -12,7 +12,7 @@ import {
   SKETCH_LAYOUTS,
   type NormalizedSketchShape,
   type SketchBlock,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider } from '@shared/i18n';
 
 function shapesOverlap(a: NormalizedSketchShape, b: NormalizedSketchShape): boolean {

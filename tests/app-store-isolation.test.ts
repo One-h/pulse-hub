@@ -18,8 +18,8 @@ import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { createAppCoordinator } from '@app/appCoordinator';
 import { AppRuntimeProvider } from '@app/AppRuntimeProvider';
-import { createPulseFeedStore } from '../src/state/pulseFeedStore';
-import { createWidgetRuntimeStore } from '../src/state/widgetRuntimeStore';
+import { createPulseFeedStore } from '../src/features/widgets/model/pulseFeedStore';
+import { createWidgetRuntimeStore } from '../src/features/widgets/model/widgetRuntimeStore';
 import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(

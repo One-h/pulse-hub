@@ -7,7 +7,7 @@ import {
   resolveArtifactExportFilename,
 } from '@features/artifacts';
 import { ArtifactFocusModal } from '@features/artifacts';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';

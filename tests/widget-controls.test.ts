@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import {
   executePreviewAction,
   validateActionUrlPermissions,
@@ -15,7 +15,7 @@ import {
   partitionConfigFields,
   resolveWidgetConfig,
   validateAndNormalizeConfigValues,
-} from '../src/canvas-runtime/configSchema';
+} from '../src/features/widgets/catalog/configSchema';
 import {
   computeCanvasBackingSize,
   computeResizedSize,

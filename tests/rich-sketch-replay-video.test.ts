@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toPlainRecord } from '../src/canvas-runtime/canvasSync';
-import type { SketchBlock } from '../src/components/schemaBlocks';
+import type { SketchBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import {
   createRichReplayControllerState,
   cycleRichReplaySpeed,

@@ -1,12 +1,12 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
   normalizeCalloutBlock,
   normalizeSketchBlock,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import { estimateGraphNodeSize } from '@features/artifacts';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 

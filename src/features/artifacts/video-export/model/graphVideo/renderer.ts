@@ -1,5 +1,5 @@
 import type { GraphEdgeKind, GraphMilestone, GraphNodeStatus } from '@contracts';
-import type { SchemaBlock } from '../../../../../components/schemaBlocks'; // TODO(#378)
+import type { SchemaBlock } from '@features/widgets';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { formatCompactFileRef } from '../../../graph/model/artifactGraph';
 import {

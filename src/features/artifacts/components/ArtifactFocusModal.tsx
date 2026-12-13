@@ -14,13 +14,13 @@ import {
   type ArtifactSourceUiState,
 } from '../source-files/model/artifactSourceFiles';
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
-import type { ActionExecutionOutcome } from '../../../canvas-runtime/aiActionRuntime'; // TODO(#378)
+import type { ActionExecutionOutcome } from '@features/widgets';
 import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
-import type { ActionAdoptSignal } from '../../../hooks/useCardAiActions'; // TODO(#378)
+import type { ActionAdoptSignal } from '@features/widgets';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { EMPTY_WIDGET_STATE, useWidgetState } from '../../../state/widgetRuntimeStore'; // TODO(#378)
+import { EMPTY_WIDGET_STATE, useWidgetState } from '@features/widgets';
 import { ArtifactLiveControls } from '../live/components/ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
 import {

@@ -1,9 +1,11 @@
-import type { SketchBlock, SketchColor, SketchStyle } from '../../../../../components/schemaBlocks'; // TODO(#378)
 import {
   buildSketchRenderScene,
   normalizeSketchBlock,
   type RenderedSketchShape,
-} from '../../../../../components/schema-blocks/sketchLayout'; // TODO(#378)
+  type SketchBlock,
+  type SketchColor,
+  type SketchStyle,
+} from '@features/widgets';
 import {
   clamp01,
   lerp,

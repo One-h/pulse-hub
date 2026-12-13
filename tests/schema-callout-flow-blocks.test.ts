@@ -3,13 +3,13 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SchemaCard } from '../src/components/SchemaCard';
-import { computeFlowLayout, type FlowLayoutNode } from '../src/components/schema-blocks';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
+import { computeFlowLayout, type FlowLayoutNode } from '../src/features/widgets/renderers/schema-blocks';
 import {
   normalizeCalloutBlock,
   normalizeFlowBlock,
   toggleChecklistItemInState,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderLocalizedCard(
@@ -480,8 +480,8 @@ describe('L1: SchemaCard Nesting, Tab Linking & 0 FPS Token Compliance', () => {
 
   it('enforces 0 FPS static rendering and --ph-* CSS token usage across new modules', () => {
     const files = [
-      'src/components/schema-blocks/FlowBlockView.tsx',
-      'src/components/schema-blocks/flowLayout.ts',
+      'src/features/widgets/renderers/schema-blocks/FlowBlockView.tsx',
+      'src/features/widgets/renderers/schema-blocks/flowLayout.ts',
     ];
     for (const rel of files) {
       const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
@@ -493,7 +493,7 @@ describe('L1: SchemaCard Nesting, Tab Linking & 0 FPS Token Compliance', () => {
     }
 
     const vizCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/schema-rich-blocks-viz.css'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schema-rich-blocks-viz.css'),
       'utf8',
     );
     expect(vizCss).not.toContain('@keyframes');

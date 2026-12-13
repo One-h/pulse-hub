@@ -10,7 +10,7 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import { ACP_DRAWER_SESSION_ID } from '@shared/lib/acpPrimitives';
-import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
+import { actionRequiresConfirm, resolveActionKind } from '@features/widgets';
 
 export { ACP_DRAWER_SESSION_ID };
 export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;

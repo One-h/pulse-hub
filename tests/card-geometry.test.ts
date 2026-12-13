@@ -13,7 +13,7 @@ import {
   WIDGET_HEADER_HEIGHT,
 } from '../src/canvas-runtime/cardGeometry';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundleDto {
   return {
