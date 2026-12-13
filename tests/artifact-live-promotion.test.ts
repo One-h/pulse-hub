@@ -9,8 +9,8 @@ import {
   formatArtifactLiveStatusLabel,
   getArtifactLiveStatus,
   hasArtifactLiveProposal,
-} from '../src/canvas-runtime/artifactDeliverables';
-import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprovalModal';
+} from '@features/artifacts';
+import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { ArtifactLiveProposal, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

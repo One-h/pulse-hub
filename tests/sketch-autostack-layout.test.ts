@@ -1,9 +1,9 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { estimateGraphNodeSize } from '../src/canvas-runtime/artifactGraph';
-import { drawRichNodeBlocksPreview } from '../src/canvas-runtime/graphVideo/richNodeRenderer';
-import type { GraphVideoThemePalette } from '../src/canvas-runtime/graphVideo/types';
+import { estimateGraphNodeSize } from '@features/artifacts';
+import { drawRichNodeBlocksPreview } from '@features/artifacts';
+import type { GraphVideoThemePalette } from '@features/artifacts';
 import { SchemaCard } from '../src/components/SchemaCard';
 import {
   buildSketchRenderScene,

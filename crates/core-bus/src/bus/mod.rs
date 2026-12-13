@@ -19,7 +19,7 @@ use crate::hitl::HitlCoordinator;
 use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::resolvers::ResolverEngine;
-use crate::store::StateStore;
+use hub_store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -292,7 +292,7 @@ impl EventBus {
         query: &WorkspaceSearchQuery,
     ) -> Result<Vec<WorkspaceSearchHit>, BusError> {
         let secrets = self.collect_all_secret_plaintexts();
-        self.store.search_workspace_content(query, &secrets)
+        Ok(self.store.search_workspace_content(query, &secrets)?)
     }
 }
 

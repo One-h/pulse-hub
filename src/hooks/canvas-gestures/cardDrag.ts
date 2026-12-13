@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback } from 'react';
-import { ARTIFACT_SOURCE_BAR_HEIGHT } from '../../canvas-runtime/artifactDeliverables';
+import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
 import {
   blurStaleEditableFocus,
   computeGroupDragLayouts,

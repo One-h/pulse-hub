@@ -8,13 +8,13 @@ import {
   computeGraphStepMotionMeta,
   deriveGraphEdgeId,
   projectGraphAtStep,
-} from '../src/canvas-runtime/artifactGraph';
-import { ArtifactGraphCard } from '../src/components/ArtifactGraphCard';
+} from '@features/artifacts';
+import { ArtifactGraphCard } from '@features/artifacts';
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
 import {
   advanceGraphMotionTracker,
   createInitialGraphMotionTracker,
-} from '../src/hooks/useGraphLiveMotion';
+} from '@features/artifacts';
 import { I18nProvider } from '@shared/i18n';
 
 function makeMotionSnapshot(): GraphArtifactSnapshot {
@@ -359,13 +359,16 @@ describe('Living Graph Live & Replay Motion Metadata, Tracker & 0-FPS Gating (Is
 
   it('enforces strict 0-FPS one-shot CSS rules, reduced-motion media query, and zero rAF loops', () => {
     const rootDir = process.cwd();
-    const cssText = fs.readFileSync(path.join(rootDir, 'src/styles/artifact-graph.css'), 'utf8');
+    const cssText = fs.readFileSync(
+      path.join(rootDir, 'src/features/artifacts/graph/components/artifact-graph.css'),
+      'utf8',
+    );
     const cardText = fs.readFileSync(
-      path.join(rootDir, 'src/components/ArtifactGraphCard.tsx'),
+      path.join(rootDir, 'src/features/artifacts/graph/components/ArtifactGraphCard.tsx'),
       'utf8',
     );
     const hookText = fs.readFileSync(
-      path.join(rootDir, 'src/hooks/useGraphLiveMotion.ts'),
+      path.join(rootDir, 'src/features/artifacts/graph/hooks/useGraphLiveMotion.ts'),
       'utf8',
     );
 

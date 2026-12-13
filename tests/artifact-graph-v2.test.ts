@@ -10,7 +10,7 @@ import {
   GRAPH_MIN_ZOOM,
   projectGraphAtStep,
   resolveGraphLayoutDirection,
-} from '../src/canvas-runtime/artifactGraph';
+} from '@features/artifacts';
 import type {
   GraphBranchMeta,
   GraphEdge,

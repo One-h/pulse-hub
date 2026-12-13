@@ -176,6 +176,8 @@ pub enum McpError {
     ConcurrencyLimitReached(String),
     #[error("bus error: {0}")]
     Bus(#[from] core_bus::BusError),
+    #[error("store error: {0}")]
+    Store(#[from] core_bus::StoreError),
     #[error("widget error: {0}")]
     Widget(#[from] widget_pkg::WidgetPkgError),
     #[error("acp error: {0}")]
@@ -196,6 +198,7 @@ impl From<AppError> for McpError {
     fn from(err: AppError) -> Self {
         match err {
             AppError::Bus(err) => Self::Bus(err),
+            AppError::Store(err) => Self::Store(err),
             AppError::Widget(err) => Self::Widget(err),
             AppError::Io(err) => Self::Io(err),
             AppError::Json(err) => Self::Json(err),
@@ -251,6 +254,7 @@ impl From<AcpSessionError> for McpError {
                 ))
             }
             AcpSessionError::Bus(err) => Self::Bus(err),
+            AcpSessionError::Store(err) => Self::Store(err),
             AcpSessionError::Acp(err) => Self::from(err),
             AcpSessionError::Validation(err) => Self::Widget(err),
         }

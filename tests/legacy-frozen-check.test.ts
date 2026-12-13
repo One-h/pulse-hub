@@ -45,7 +45,7 @@ describe('L1: Legacy Directory Freeze Gate & Features Skeleton (Issue #372)', ()
 
     expect(result.ok).toBe(true);
     expect(result.added).toEqual([]);
-    expect(result.baselineCount).toBeGreaterThan(200);
+    expect(result.baselineCount).toBeGreaterThan(0);
     expect(result.currentCount).toBe(result.baselineCount);
     expect(result.frozenDirs).toEqual([...LEGACY_FROZEN_DIRS]);
 

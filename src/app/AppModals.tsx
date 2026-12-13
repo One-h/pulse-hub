@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { toggleWindowVisibility } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
-import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
+import { resolveArtifactSourceInfo } from '@features/artifacts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
@@ -9,9 +9,11 @@ import { AcpDrawer } from '../components/AcpDrawer';
 import { AcpFocusModal } from '../components/AcpFocusModal';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import { AppUpdateModal } from '../components/AppUpdateModal';
-import { ArtifactFocusModal } from '../components/ArtifactFocusModal';
-import { ArtifactGraphForkModal } from '../components/ArtifactGraphForkModal';
-import { ArtifactLiveApprovalModal } from '../components/ArtifactLiveApprovalModal';
+import {
+  ArtifactFocusModal,
+  ArtifactGraphForkModal,
+  ArtifactLiveApprovalModal,
+} from '@features/artifacts';
 import { CommandPaletteModal } from '@features/search';
 import { ConfirmModal } from '@shared/ui/ConfirmModal';
 import { HitlTray } from '@features/hitl';

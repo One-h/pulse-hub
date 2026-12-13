@@ -1,5 +1,5 @@
 use crate::error::BusError;
-use crate::store::{AcpTimelineSummary, StateStore};
+use hub_store::{AcpTimelineSummary, StateStore};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::RwLock;
@@ -876,7 +876,7 @@ impl AcpLiveStore {
 
     pub fn get_timeline(&self, session_id: &str) -> Result<Vec<AcpTimelineEntry>, BusError> {
         self.flush_session(session_id);
-        self.store.list_acp_timeline_entries(session_id)
+        Ok(self.store.list_acp_timeline_entries(session_id)?)
     }
 
     /// Return timeline entries with `seq >= min_seq` from the live in-memory tail when cached
@@ -911,20 +911,23 @@ impl AcpLiveStore {
         limit: usize,
     ) -> Result<AcpTimelinePage, BusError> {
         self.flush_session(session_id);
-        self.store
-            .list_acp_timeline_page(session_id, before_seq, limit)
+        Ok(self
+            .store
+            .list_acp_timeline_page(session_id, before_seq, limit)?)
     }
 
     pub fn get_pending_permissions(
         &self,
         session_id: &str,
     ) -> Result<Vec<AcpTimelineEntry>, BusError> {
-        self.store.list_acp_timeline_pending_permissions(session_id)
+        Ok(self
+            .store
+            .list_acp_timeline_pending_permissions(session_id)?)
     }
 
     pub fn get_timeline_summary(&self, session_id: &str) -> Result<AcpTimelineSummary, BusError> {
         self.flush_session(session_id);
-        self.store.get_acp_timeline_summary(session_id)
+        Ok(self.store.get_acp_timeline_summary(session_id)?)
     }
 
     pub fn list_live_sessions(&self) -> Vec<AcpLiveSessionMeta> {

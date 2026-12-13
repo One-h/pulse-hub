@@ -30,7 +30,7 @@ import type {
   RenderedBox,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getLinkedArtifactsForSession } from '../../canvas-runtime/artifactDeliverables';
+import { getLinkedArtifactsForSession } from '@features/artifacts';
 import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,

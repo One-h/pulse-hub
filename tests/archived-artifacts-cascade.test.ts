@@ -8,12 +8,12 @@ import {
   formatArtifactSourceCopy,
   getLinkedArtifactsForSession,
   isArchivedArtifact,
-} from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
 } from '@features/search';
-import { ArchivedArtifactsSection } from '../src/components/ArchivedArtifactsSection';
+import { ArchivedArtifactsSection } from '@features/artifacts';
 import { SessionCascadeModal } from '../src/components/SessionCascadeModal';
 import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

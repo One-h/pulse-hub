@@ -11,6 +11,7 @@ axum.workspace = true
 chrono = "0.4"
 futures-util.workspace = true
 hub-contracts = { path = "../hub-contracts" }
+hub-store = { path = "../hub-store" }
 reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

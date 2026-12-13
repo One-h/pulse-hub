@@ -21,14 +21,14 @@ import { extractCwdName, getAcpEngineMeta } from '../../../canvas-runtime/acpSes
 import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,
-} from '../../../canvas-runtime/artifactDeliverables'; // TODO(#378)
+} from '@features/artifacts';
 import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import {
   getNewAcpSessionShortcutHint,
   isEditableTarget,
   type ShortcutKeyLike,
 } from '../../../canvas-runtime/canvasShortcuts'; // TODO(#378)
-import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '../../../canvas-runtime/offscreenArtifactLocate'; // TODO(#378)
+import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
 import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
 import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import { isArchivedArtifact } from '../canvas-runtime/artifactDeliverables';
+import { isArchivedArtifact } from '@features/artifacts';
 import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { isMacPlatform } from '@features/search';
@@ -26,7 +26,7 @@ import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
 import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
-import { ArchivedArtifactsSection } from './ArchivedArtifactsSection';
+import { ArchivedArtifactsSection } from '@features/artifacts';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
 import '../styles/widget-catalog-groups.css';

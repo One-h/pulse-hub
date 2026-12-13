@@ -13,14 +13,17 @@ import type {
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
-import { getArtifactKindBadgeLabel, isArchivedArtifact } from '../../../canvas-runtime/artifactDeliverables'; // TODO(#378)
-import { extractGraphSnapshotFromState } from '../../../canvas-runtime/artifactGraph'; // TODO(#378)
+import {
+  extractGraphSnapshotFromState,
+  getArtifactKindBadgeLabel,
+  isArchivedArtifact,
+  resolveArtifactDisplayTitle,
+} from '@features/artifacts';
 import type {
   CommandPaletteItem,
   CommandPaletteSearchResult,
   CommandPaletteSection,
 } from './commandPalette';
-import { resolveArtifactDisplayTitle } from '../../../canvas-runtime/offscreenArtifactLocate'; // TODO(#378)
 
 export const WORKSPACE_CONTENT_SEARCH_DEBOUNCE_MS = 180;
 export const WORKSPACE_CONTENT_SEARCH_MIN_QUERY_CHARS = 2;
