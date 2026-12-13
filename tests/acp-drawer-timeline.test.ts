@@ -3,7 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { AcpSessionCardRecord } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
   createInitialAcpRuntimeState,

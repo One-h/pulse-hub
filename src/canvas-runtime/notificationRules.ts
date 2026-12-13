@@ -12,8 +12,8 @@ import type {
   NotificationTriggerEvent,
   RouteToAcpSessionAction,
   TopicSummary,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '../i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
@@ -128,25 +128,26 @@ export function presetToNotificationRule(
   widgetId: string,
   preset: NotificationPreset,
 ): NotificationRule {
+  const presetActions = preset.actions ?? {};
   return {
     id: `preset-${widgetId}-${preset.id}`,
     name: preset.name,
     enabled: true,
     topic: preset.topic,
     matchMode: preset.matchMode ?? 'all',
-    conditions: preset.conditions.map((c) => ({ ...c })),
+    conditions: (preset.conditions ?? []).map((c) => ({ ...c })),
     forSec: preset.forSec ?? 0,
     cooldownSec: preset.cooldownSec ?? 300,
     dedupKeyTemplate: preset.dedupKeyTemplate ?? null,
     dedupTtlSec: preset.dedupTtlSec ?? 0,
     actions: {
-      osNotification: preset.actions.osNotification
-        ? { ...preset.actions.osNotification }
+      osNotification: presetActions.osNotification
+        ? { ...presetActions.osNotification }
         : undefined,
-      highlightWidgetId: preset.actions.highlightWidgetId ?? widgetId,
-      summonEdge: preset.actions.summonEdge ?? undefined,
-      routeToAcpSession: preset.actions.routeToAcpSession
-        ? { ...preset.actions.routeToAcpSession }
+      highlightWidgetId: presetActions.highlightWidgetId ?? widgetId,
+      summonEdge: presetActions.summonEdge ?? undefined,
+      routeToAcpSession: presetActions.routeToAcpSession
+        ? { ...presetActions.routeToAcpSession }
         : undefined,
     },
     sourceWidgetId: widgetId,
@@ -178,12 +179,12 @@ export function collectDiscoveredTopics(
     map.set(t.topic, { ...t });
   }
   for (const b of bundles) {
-    for (const t of b.package.manifest.topics) {
+    for (const t of b.package.manifest.topics ?? []) {
       if (t && !t.startsWith('hub.') && !map.has(t)) {
         map.set(t, { topic: t, sampleCount: 0, lastTs: 0 });
       }
     }
-    for (const s of b.package.manifest.sources) {
+    for (const s of b.package.manifest.sources ?? []) {
       if (s.topic && !s.topic.startsWith('hub.') && !map.has(s.topic)) {
         map.set(s.topic, { topic: s.topic, sampleCount: 0, lastTs: 0 });
       }
@@ -393,8 +394,8 @@ function parseHhmmMinutes(raw: string): number | null {
 function isInPreviewQuietHours(settings: NotificationSettings, nowMs: number): boolean {
   const qh = settings.quietHours;
   if (!qh?.enabled) return false;
-  const start = parseHhmmMinutes(qh.startHhmm);
-  const end = parseHhmmMinutes(qh.endHhmm);
+  const start = parseHhmmMinutes(qh.startHhmm ?? '23:00');
+  const end = parseHhmmMinutes(qh.endHhmm ?? '08:00');
   if (start === null || end === null || start === end) return false;
   const d = new Date(nowMs);
   const minuteOfDay = d.getHours() * 60 + d.getMinutes();
@@ -425,7 +426,7 @@ export function renderPreviewAcpPrompt(
   action: RouteToAcpSessionAction,
   event: BusEvent,
 ): string {
-  const tmpl = action.promptTemplate.trim() || DEFAULT_ACP_PROMPT_TEMPLATE;
+  const tmpl = (action.promptTemplate ?? '').trim() || DEFAULT_ACP_PROMPT_TEMPLATE;
   const rendered = interpolatePreviewTemplate(tmpl, event);
   return rendered.trim() ? rendered : interpolatePreviewTemplate(DEFAULT_ACP_PROMPT_TEMPLATE, event);
 }
@@ -446,10 +447,11 @@ export function buildPreviewAcpDispatchAndHistory(
   const historyId = `rte-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const renderedPrompt = renderPreviewAcpPrompt(acp, event);
   const sourceWidgetId = resolvePreviewSourceWidgetId(rule, event);
-  const targetSessionId = acp.targetSessionId.trim();
+  const ruleId = rule.id ?? '';
+  const targetSessionId = (acp.targetSessionId ?? '').trim();
   const dispatch: AcpRouteDispatchEvent = {
     historyId,
-    ruleId: rule.id,
+    ruleId,
     ruleName: rule.name,
     topic: event.topic,
     sourceWidgetId,
@@ -461,7 +463,7 @@ export function buildPreviewAcpDispatchAndHistory(
   };
   const history: AcpRoutingHistoryEntry = {
     id: historyId,
-    ruleId: rule.id,
+    ruleId,
     ruleName: rule.name,
     topic: event.topic,
     sourceWidgetId,
@@ -525,44 +527,48 @@ export function evaluatePreviewEventAgainstRules(
   const routingPaused = Boolean(settings.autoRoutingPaused);
 
   for (const rule of rules) {
+    const ruleId = rule.id ?? '';
     if (!rule.enabled) {
-      delete runtime.pendingSince[rule.id];
+      delete runtime.pendingSince[ruleId];
       continue;
     }
     if (!topicMatchesPattern(rule.topic, event.topic)) continue;
 
+    const conditions = rule.conditions ?? [];
     const matched =
-      rule.conditions.length === 0
+      conditions.length === 0
         ? true
         : rule.matchMode === 'any'
-          ? rule.conditions.some((c) => evaluatePreviewCondition(event, c))
-          : rule.conditions.every((c) => evaluatePreviewCondition(event, c));
+          ? conditions.some((c) => evaluatePreviewCondition(event, c))
+          : conditions.every((c) => evaluatePreviewCondition(event, c));
 
     if (!matched) {
-      delete runtime.pendingSince[rule.id];
+      delete runtime.pendingSince[ruleId];
       continue;
     }
 
-    if (rule.forSec > 0) {
-      const start = runtime.pendingSince[rule.id] ?? nowMs;
-      runtime.pendingSince[rule.id] = start;
-      if (nowMs - start < rule.forSec * 1000) {
+    const forSec = rule.forSec ?? 0;
+    if (forSec > 0) {
+      const start = runtime.pendingSince[ruleId] ?? nowMs;
+      runtime.pendingSince[ruleId] = start;
+      if (nowMs - start < forSec * 1000) {
         continue;
       }
     }
 
-    const rawAcp = rule.actions.routeToAcpSession;
+    const actions = rule.actions ?? {};
+    const rawAcp = actions.routeToAcpSession;
     const acpAction =
-      rawAcp && rawAcp.enabled && rawAcp.targetSessionId.trim() ? rawAcp : null;
+      rawAcp && rawAcp.enabled && (rawAcp.targetSessionId ?? '').trim() ? rawAcp : null;
     const hasExplicitAlert =
-      Boolean(rule.actions.osNotification?.enabled) ||
-      Boolean(rule.actions.highlightWidgetId) ||
-      Boolean(rule.actions.summonEdge);
+      Boolean(actions.osNotification?.enabled) ||
+      Boolean(actions.highlightWidgetId) ||
+      Boolean(actions.summonEdge);
     const isLegacyAlertRule =
       !acpAction &&
-      !rule.actions.osNotification &&
-      !rule.actions.highlightWidgetId &&
-      !rule.actions.summonEdge;
+      !actions.osNotification &&
+      !actions.highlightWidgetId &&
+      !actions.summonEdge;
 
     const willFireAlert = !alertSuppressed && (hasExplicitAlert || isLegacyAlertRule);
     const willFireAcp = !routingPaused && Boolean(acpAction);
@@ -577,17 +583,17 @@ export function evaluatePreviewEventAgainstRules(
       dedupTmpl && dedupTtlSec > 0 ? interpolatePreviewTemplate(dedupTmpl, event).trim() : '';
 
     if (renderedDedup) {
-      const composite = dedupEntryKey(rule.id, renderedDedup);
+      const composite = dedupEntryKey(ruleId, renderedDedup);
       const existingExpiry = runtime.dedupExpiresAt[composite];
       if (existingExpiry !== undefined && existingExpiry > nowMs) {
         if (willFireAcp && acpAction) {
           skippedRoutingEntries.push({
             id: `rte-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            ruleId: rule.id,
+            ruleId,
             ruleName: rule.name,
             topic: event.topic,
             sourceWidgetId: resolvePreviewSourceWidgetId(rule, event),
-            targetSessionId: acpAction.targetSessionId.trim(),
+            targetSessionId: (acpAction.targetSessionId ?? '').trim(),
             targetSessionLabel: null,
             dedupKey: renderedDedup,
             renderedPromptPreview: truncatePreviewPrompt(renderPreviewAcpPrompt(acpAction, event)),
@@ -603,16 +609,17 @@ export function evaluatePreviewEventAgainstRules(
       }
     }
 
-    if (rule.cooldownSec > 0) {
-      const prev = runtime.lastFiredAt[rule.id];
-      if (prev !== undefined && nowMs - prev < rule.cooldownSec * 1000) {
+    const cooldownSec = rule.cooldownSec ?? 0;
+    if (cooldownSec > 0) {
+      const prev = runtime.lastFiredAt[ruleId];
+      if (prev !== undefined && nowMs - prev < cooldownSec * 1000) {
         continue;
       }
     }
 
-    runtime.lastFiredAt[rule.id] = nowMs;
+    runtime.lastFiredAt[ruleId] = nowMs;
     if (renderedDedup) {
-      runtime.dedupExpiresAt[dedupEntryKey(rule.id, renderedDedup)] =
+      runtime.dedupExpiresAt[dedupEntryKey(ruleId, renderedDedup)] =
         nowMs + dedupTtlSec * 1000;
       if (persistDedup) {
         savePreviewDedupMap(runtime.dedupExpiresAt, nowMs);
@@ -656,36 +663,38 @@ export function buildPreviewTriggerAndHistory(
   locale?: ResolvedLocale,
 ): { trigger: NotificationTriggerEvent; history: NotificationHistoryEntry } {
   const historyId = `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const os = rule.actions.osNotification;
+  const actions = rule.actions ?? {};
+  const os = actions.osNotification;
   const title = os ? interpolatePreviewTemplate(os.title, event) || rule.name : rule.name;
   const body = os
     ? interpolatePreviewTemplate(os.body, event)
     : getDictionary(locale).notificationRules.topicMatchedFallback(event.topic);
   const payloadPreview = JSON.stringify(event.payload ?? {}).slice(0, 200);
+  const ruleId = rule.id ?? '';
 
   const trigger: NotificationTriggerEvent = {
     historyId,
-    ruleId: rule.id,
+    ruleId,
     ruleName: rule.name,
     topic: event.topic,
     title,
     body,
     osNotification: os ? { enabled: os.enabled, title, body } : null,
-    highlightWidgetId: rule.actions.highlightWidgetId ?? null,
-    summonEdge: rule.actions.summonEdge ?? null,
+    highlightWidgetId: actions.highlightWidgetId ?? null,
+    summonEdge: actions.summonEdge ?? null,
     payloadPreview,
     isTest,
     firedAt,
   };
   const history: NotificationHistoryEntry = {
     id: historyId,
-    ruleId: rule.id,
+    ruleId,
     ruleName: rule.name,
     topic: event.topic,
     title,
     body,
-    highlightWidgetId: rule.actions.highlightWidgetId ?? null,
-    summonEdge: rule.actions.summonEdge ?? null,
+    highlightWidgetId: actions.highlightWidgetId ?? null,
+    summonEdge: actions.summonEdge ?? null,
     payloadPreview,
     read: false,
     isTest,
@@ -875,7 +884,8 @@ export function localizePreviewSeedRule(
 
   if (rule.id === 'preview-rule-cpu-high') {
     const isSeedName = rule.name === zh.defaultCpuRuleName || rule.name === en.defaultCpuRuleName;
-    const os = rule.actions.osNotification;
+    const actions = rule.actions ?? {};
+    const os = actions.osNotification;
     const nextOs = os
       ? {
           ...os,
@@ -892,14 +902,15 @@ export function localizePreviewSeedRule(
     return {
       ...rule,
       name: isSeedName ? target.defaultCpuRuleName : rule.name,
-      actions: { ...rule.actions, osNotification: nextOs },
+      actions: { ...actions, osNotification: nextOs },
     };
   }
 
   if (rule.id === 'preview-rule-alerts-wildcard') {
     const isSeedName =
       rule.name === zh.defaultWebhookRuleName || rule.name === en.defaultWebhookRuleName;
-    const os = rule.actions.osNotification;
+    const actions = rule.actions ?? {};
+    const os = actions.osNotification;
     const nextOs = os
       ? {
           ...os,
@@ -912,7 +923,7 @@ export function localizePreviewSeedRule(
     return {
       ...rule,
       name: isSeedName ? target.defaultWebhookRuleName : rule.name,
-      actions: { ...rule.actions, osNotification: nextOs },
+      actions: { ...actions, osNotification: nextOs },
     };
   }
 

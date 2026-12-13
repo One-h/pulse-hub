@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { DefaultAcpPermissionMode } from '../../generated/protocol';
+import type { DefaultAcpPermissionMode } from '@contracts';
 import { isTauriRuntime } from '../../hooks/useDesktopSettings';
 import { useI18n } from '../../i18n';
 import {

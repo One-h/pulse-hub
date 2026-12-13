@@ -7,7 +7,7 @@ import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { BottomDock } from '../src/components/BottomDock';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
 import { WidgetGallery } from '../src/components/WidgetGallery';
-import type { BusEvent } from '../src/generated/protocol';
+import type { BusEvent } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import {
   BUILTIN_WIDGET_CATALOG,
@@ -226,20 +226,20 @@ describe('Issue #162: Refined Practical Built-in Widget Library & Scenario Group
       const entry = byId.get(id)!;
       const manifest = entry.package.manifest;
 
-      for (const host of manifest.permissions.network) {
+      for (const host of manifest.permissions?.network ?? []) {
         expect(host).not.toContain('*');
         expect(host).not.toContain('{{');
         expect(host).not.toContain('169.254.169.254');
       }
-      for (const cmd of manifest.permissions.commands ?? []) {
+      for (const cmd of manifest.permissions?.commands ?? []) {
         expect(FORBIDDEN_SHELLS.has(cmd.toLowerCase())).toBe(false);
         expect(cmd).not.toMatch(/[\s;|&$`><]/);
       }
-      for (const src of manifest.sources) {
+      for (const src of manifest.sources ?? []) {
         if (src.type === 'local_command') {
           expect(src.command).toBeTruthy();
           expect(FORBIDDEN_SHELLS.has(String(src.command).toLowerCase())).toBe(false);
-          expect(manifest.permissions.commands).toContain(src.command);
+          expect(manifest.permissions?.commands).toContain(src.command);
         }
       }
       if (manifest.renderer === 'html-sandbox') {
@@ -250,7 +250,7 @@ describe('Issue #162: Refined Practical Built-in Widget Library & Scenario Group
     // disk-power specifically splits df and pmset into 2 separate local_command sources (never sh -c)
     const diskPower = byId.get('com.pulsehub.disk-power')!.package.manifest;
     expect(diskPower.renderer).toBe('svg');
-    const cmdSources = diskPower.sources.filter((s) => s.type === 'local_command');
+    const cmdSources = (diskPower.sources ?? []).filter((s) => s.type === 'local_command');
     expect(cmdSources.map((s) => s.command)).toEqual(['df', 'pmset']);
     expect(diskPower.notificationPresets?.length).toBeGreaterThanOrEqual(1);
   });

@@ -87,10 +87,20 @@ function isSharedFrontendConfigPath(p) {
   );
 }
 
+function isContractSourcePath(p) {
+  return (
+    p.startsWith('crates/hub-contracts/') ||
+    p.startsWith('crates/schema-export/') ||
+    p === 'crates/widget-pkg/Cargo.toml' ||
+    p.startsWith('crates/widget-pkg/src/')
+  );
+}
+
 function isWebPath(p) {
   return (
     isCiWorkflowInfraPath(p) ||
     isSharedFrontendConfigPath(p) ||
+    isContractSourcePath(p) ||
     /^eslint\.config\.[^/]+$/.test(p) ||
     /^vitest(\.[^/]+)?\.config\.[^/]+$/.test(p) ||
     p.startsWith('src/') ||

@@ -1,4 +1,4 @@
-import type { CanvasInfo, CanvasLayoutItem, WidgetPackage } from '../generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem, WidgetPackage } from '@contracts';
 
 export const DEMO_CANVASES: CanvasInfo[] = [
   { id: 'default', name: '默认画布', sortOrder: 0 },

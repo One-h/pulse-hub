@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { BusEvent } from '../generated/protocol';
+import type { BusEvent } from '@contracts';
 
 export interface PulseFeedItem {
   seq: number;

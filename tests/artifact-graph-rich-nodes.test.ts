@@ -11,7 +11,7 @@ import { planGraphVideoKeyframes } from '../src/canvas-runtime/graphVideo/planne
 import { renderGraphVideoFrame } from '../src/canvas-runtime/graphVideo/renderer';
 import type { GraphVideoThemePalette } from '../src/canvas-runtime/graphVideo/types';
 import type { SchemaBlock } from '../src/components/schemaBlocks';
-import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord } from '../src/generated/protocol';
+import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord } from '@contracts';
 
 const SAMPLE_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8b0AAAAASUVORK5CYII=';
@@ -405,12 +405,12 @@ describe('L1: Living Graph Rich Nodes — Dynamic Sizing, Zero-Overlap Layout, R
     };
 
     const at1 = projectGraphAtStep(snap, 'main', 1);
-    expect(at1.nodes[0].blocks).toHaveLength(1);
-    expect((at1.nodes[0].blocks?.[0] as { value?: string })?.value).toBe('20%');
+    expect(at1.nodes?.[0].blocks).toHaveLength(1);
+    expect((at1.nodes?.[0].blocks?.[0] as { value?: string })?.value).toBe('20%');
 
     const at2 = projectGraphAtStep(snap, 'main', 2);
-    expect(at2.nodes[0].blocks).toHaveLength(2);
-    expect((at2.nodes[0].blocks?.[0] as { value?: string })?.value).toBe('15%');
+    expect(at2.nodes?.[0].blocks).toHaveLength(2);
+    expect((at2.nodes?.[0].blocks?.[0] as { value?: string })?.value).toBe('15%');
 
     const forkCtx = buildPreviewTruncatedForkContext(
       at1,

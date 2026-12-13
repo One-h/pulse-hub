@@ -1,8 +1,5 @@
-import type {
-  GraphEdgeKind,
-  GraphMilestone,
-  GraphNodeStatus,
-} from '../../generated/protocol';
+import type { GraphEdgeKind, GraphMilestone, GraphNodeStatus } from '@contracts';
+import type { SchemaBlock } from '../../components/schemaBlocks';
 import { getCurrentLocale, getDictionary } from '../../i18n';
 import { formatCompactFileRef } from '../artifactGraph';
 import {
@@ -572,7 +569,15 @@ function drawNodeCard(
     const footerReserve = node.fileRef?.trim() ? 30 : 8;
     const blocksMaxH = y + h - footerReserve - nextContentY;
     if (blocksMaxH >= 20) {
-      drawRichNodeBlocksPreview(ctx, nodeBlocks, x + padL, nextContentY, contentW, blocksMaxH, palette);
+      drawRichNodeBlocksPreview(
+        ctx,
+        nodeBlocks as SchemaBlock[],
+        x + padL,
+        nextContentY,
+        contentW,
+        blocksMaxH,
+        palette,
+      );
     }
   }
 

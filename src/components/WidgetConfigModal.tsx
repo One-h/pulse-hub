@@ -11,11 +11,8 @@ import {
   type ConfigFieldSpec,
 } from '../canvas-runtime/configSchema';
 import { isPresetInstalled } from '../canvas-runtime/notificationRules';
-import type {
-  NotificationPreset,
-  NotificationRule,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { NotificationPreset, NotificationRule } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import {
   resolveWidgetConfigSchema,
   resolveWidgetName,
@@ -541,7 +538,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   <div className="config-field-title">{wc.rulesSectionTitle}</div>
                   <div className="config-field-desc">
                     {isDevMode
-                      ? `${wc.subscribedTopicsPrefix}${bundle.package.manifest.topics.length > 0 ? bundle.package.manifest.topics.join(', ') : wc.noDeclaredTopics}`
+                      ? `${wc.subscribedTopicsPrefix}${(bundle.package.manifest.topics?.length ?? 0) > 0 ? (bundle.package.manifest.topics ?? []).join(', ') : wc.noDeclaredTopics}`
                       : wc.rulesSectionDesc}
                   </div>
                 </div>

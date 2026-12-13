@@ -16,11 +16,11 @@ import type {
   AcpSessionCardRecord,
   CanvasLayoutItem,
   RenderedBox,
-  WidgetBundleDto,
   WidgetManifest,
   WidgetPackage,
   WidgetSize,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import {
   getCurrentLocale,
   getDictionary,
@@ -105,7 +105,7 @@ const catalogMetaModules = import.meta.glob('../../widgets/*/catalog.json', {
 }) as Record<string, string>;
 
 function deriveSourceSummary(manifest: WidgetManifest): string {
-  const types = Array.from(new Set(manifest.sources.map((s) => s.type)));
+  const types = Array.from(new Set((manifest.sources ?? []).map((s) => s.type)));
   return types.length > 0 ? types.join(' + ') : 'Push';
 }
 
@@ -298,7 +298,7 @@ export function computeNextWidgetLayout(
     })
     .filter((box): box is NonNullable<typeof box> => box !== null);
 
-  let maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
+  let maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex ?? 0), 0);
   const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
   const candidateH = defaultSize.h + candidateChromeH;
 
@@ -322,7 +322,7 @@ export function computeNextWidgetLayout(
           continue;
         }
         occupiedBoxes.push(computeAcpCardRenderedBox(card));
-        maxZ = Math.max(maxZ, card.zIndex);
+        maxZ = Math.max(maxZ, card.zIndex ?? 0);
       }
     }
     const vpSlot = findViewportFirstSlot(

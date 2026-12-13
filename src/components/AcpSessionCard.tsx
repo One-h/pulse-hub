@@ -5,7 +5,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   RenderedBox,
-} from '../generated/protocol';
+} from '@contracts';
 import type { ResizeCorner } from '../canvas-runtime/Viewport';
 import {
   extractAcpSemanticModel,
@@ -404,7 +404,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           width: intrinsicOuterW,
           '--ph-card-intrinsic-w': `${intrinsicOuterW}px`,
           '--ph-card-intrinsic-h': `${intrinsicOuterH}px`,
-          zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
+          zIndex: (session.zIndex ?? 0) + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
       }

@@ -56,13 +56,27 @@ describe('L1: Modular i18n & Protocol Split Contracts (Issue #140)', () => {
     }
   });
 
-  it('re-exports every domain file in src/generated/protocol/ from src/generated/protocol.ts', () => {
-    const protocolDomains = listTsStems(path.join(root, 'src', 'generated', 'protocol'));
-    expect(protocolDomains).toEqual(['acp', 'canvas', 'desktop', 'hitl', 'notifications', 'widget']);
+  it('re-exports every domain file in src/contracts/ from src/contracts/index.ts', () => {
+    const contractDomains = listTsStems(path.join(root, 'src', 'contracts')).filter(
+      (stem) => stem !== 'index',
+    );
+    expect(contractDomains).toEqual([
+      'acp',
+      'bus',
+      'canvas',
+      'desktop',
+      'graph',
+      'hitl',
+      'notifications',
+      'rich',
+      'search',
+      'sketch',
+      'widget',
+    ]);
 
-    const barrel = fs.readFileSync(path.join(root, 'src', 'generated', 'protocol.ts'), 'utf8');
-    for (const domain of protocolDomains) {
-      expect(barrel).toMatch(new RegExp(`export\\s+\\*\\s+from\\s+['"]\\.\\/protocol\\/${domain}['"]`));
+    const barrel = fs.readFileSync(path.join(root, 'src', 'contracts', 'index.ts'), 'utf8');
+    for (const domain of contractDomains) {
+      expect(barrel).toMatch(new RegExp(`export\\s+\\*\\s+from\\s+['"]\\.\\/${domain}['"]`));
     }
   });
 });

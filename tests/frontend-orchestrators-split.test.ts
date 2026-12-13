@@ -4,11 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { App, getHudDragRegion } from '../src/App';
 import type { AcpStreamEventPayload } from '../src/canvas-runtime/acpSessionTimeline';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import type {
-  AcpSessionCardRecord,
-  DesktopSettings,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, DesktopSettings } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   applyPreviewConfigPatch,
   buildDefaultPreviewDrawerRecord,
@@ -147,8 +144,8 @@ describe('L1: Frontend Orchestrator Submodules & Contract Preservation (Issue #1
       activeCanvasId: 'ops',
       edgeSummon: {
         ...DEFAULT_DESKTOP_SETTINGS.edgeSummon,
-        left: { ...DEFAULT_DESKTOP_SETTINGS.edgeSummon.left, canvasId: 'ops' },
-        right: { ...DEFAULT_DESKTOP_SETTINGS.edgeSummon.right, canvasId: 'work' },
+        left: { ...DEFAULT_DESKTOP_SETTINGS.edgeSummon?.left, canvasId: 'ops' },
+        right: { ...DEFAULT_DESKTOP_SETTINGS.edgeSummon?.right, canvasId: 'work' },
       },
     };
 
@@ -157,8 +154,8 @@ describe('L1: Frontend Orchestrator Submodules & Contract Preservation (Issue #1
 
     const cleaned = cleanupDeletedCanvasSettings(settings, 'ops');
     expect(cleaned.activeCanvasId).toBe('default');
-    expect(cleaned.edgeSummon.left.canvasId).toBe('default');
-    expect(cleaned.edgeSummon.right.canvasId).toBe('work');
+    expect(cleaned.edgeSummon?.left?.canvasId).toBe('default');
+    expect(cleaned.edgeSummon?.right?.canvasId).toBe('work');
   });
 
   it('measures viewport safe metrics with explicit overrides and fallback defaults', () => {

@@ -1,4 +1,4 @@
-import type { GraphEdgeKind, GraphNodeStatus } from '../../generated/protocol';
+import type { GraphEdgeKind, GraphNodeStatus } from '@contracts';
 
 export interface GraphLocaleMessages {
   artifactGraph: {

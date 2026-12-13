@@ -20,8 +20,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   DesktopSettings,
-  WidgetBundleDto,
-} from '../../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary } from '../../i18n';
 import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
 import { isTauriRuntime } from '../useDesktopSettings';
@@ -112,7 +112,7 @@ export function useCanvasZones({
 
   const loadZones = useCallback(
     async (canvasId?: string) => {
-      const cid = (canvasId ?? desktopSettingsRef.current.activeCanvasId).trim() || 'default';
+      const cid = (canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default').trim() || 'default';
       if (!isTauriRuntime()) {
         const next = normalizeCanvasZoneList(previewZonesByCanvasRef.current[cid], cid);
         zonesRef.current = next;
@@ -176,12 +176,13 @@ export function useCanvasZones({
       }
       try {
         const rawSaved = await invoke<unknown>('upsert_canvas_zone', { zone: normalized });
-        const saved = normalizeCanvasZone(rawSaved, normalized.canvasId);
+        const saved = normalizeCanvasZone(rawSaved, normalized.canvasId ?? 'default');
         if (!saved) {
           return normalized;
         }
-        if (desktopSettingsRef.current.activeCanvasId === saved.canvasId) {
-          commitZonesState(saved.canvasId, (prev) =>
+        const savedCanvasId = saved.canvasId ?? 'default';
+        if ((desktopSettingsRef.current.activeCanvasId ?? 'default') === savedCanvasId) {
+          commitZonesState(savedCanvasId, (prev) =>
             prev.map((z) => (z.id === saved.id ? saved : z)),
           );
         }
@@ -280,7 +281,7 @@ export function useCanvasZones({
     async (zoneId: string, color?: CanvasZoneColor) => {
       const target = zonesRef.current.find((z) => z.id === zoneId);
       if (!target) return;
-      const nextColor = color ?? nextCanvasZoneColor(target.color);
+      const nextColor = color ?? nextCanvasZoneColor(target.color ?? 'blue');
       if (target.color === nextColor) return;
       await upsertZone({ ...target, color: nextColor });
     },

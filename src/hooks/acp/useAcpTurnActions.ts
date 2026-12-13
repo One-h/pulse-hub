@@ -1,10 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type {
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpSessionCardRecord,
-} from '../../generated/protocol';
+import type { AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord } from '@contracts';
 import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,

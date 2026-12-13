@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isArtifactFeedbackRuleId } from '../canvas-runtime/monitorFeedback';
-import type { AcpSessionCardRecord, BusEvent } from '../generated/protocol';
+import type { AcpSessionCardRecord, BusEvent } from '@contracts';
 import { getDictionary, resolveWidgetName } from '../i18n';
 import { createAcpRuntimeStore } from '../state/acpRuntimeStore';
 import {
@@ -406,7 +406,7 @@ export function useAcpSessions({
           (s) =>
             (!s.visible || s.archivedAt != null) && !isAcpObserverSessionId(s.sessionId),
         )
-        .sort((a, b) => (b.archivedAt ?? b.updatedAt) - (a.archivedAt ?? a.updatedAt)),
+        .sort((a, b) => (b.archivedAt ?? b.updatedAt ?? 0) - (a.archivedAt ?? a.updatedAt ?? 0)),
     [sessions],
   );
 

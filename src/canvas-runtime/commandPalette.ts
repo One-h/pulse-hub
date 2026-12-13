@@ -4,10 +4,10 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   WidgetArtifactKind,
-  WidgetBundleDto,
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import {
   getCurrentLocale,
   getDictionary,
@@ -610,7 +610,8 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
     const canvasLabel = canvasNameMap.get(targetCanvasId) ?? targetCanvasId;
     const cwdName = extractCwdName(session.cwd);
     const engineMeta = getAcpEngineMeta(session.engine);
-    const statusMeta = resolveSessionStatusMeta(session.status, archived, locale);
+    const status = session.status ?? 'idle';
+    const statusMeta = resolveSessionStatusMeta(status, archived, locale);
     const isCurrentCanvas = targetCanvasId === input.activeCanvasId;
 
     const subtitleParts = [cwdName, !isCurrentCanvas ? canvasLabel : cp.onCurrentCanvasLabel].filter(
@@ -656,7 +657,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         session.sessionId,
         session.engine,
         engineMeta.label,
-        session.status,
+        status,
         session.model ?? '',
         'acp',
       ].filter(Boolean),
@@ -665,7 +666,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         sessionId: session.sessionId,
         canvasId: targetCanvasId,
         archived,
-        status: session.status,
+        status,
       },
     });
   });
@@ -722,7 +723,11 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         },
         locale,
       );
-      const rawStateSummary = bundle.state?.state?.summary;
+      const rawStateObj =
+        bundle.state?.state && typeof bundle.state.state === 'object' && !Array.isArray(bundle.state.state)
+          ? (bundle.state.state as Record<string, unknown>)
+          : null;
+      const rawStateSummary = rawStateObj?.summary;
       const summary =
         typeof rawStateSummary === 'string' && rawStateSummary.trim().length > 0
           ? rawStateSummary.trim()
@@ -919,7 +924,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
             'kapian',
             '卡片',
           ].filter(Boolean),
-          techKeywords: [widgetId, manifest.renderer, 'widget', ...manifest.topics].filter(Boolean),
+          techKeywords: [widgetId, manifest.renderer, 'widget', ...(manifest.topics ?? [])].filter(Boolean),
           payload: {
             kind: 'widget',
             widgetId,
@@ -944,7 +949,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         keywords: [widgetName, manifest.name, categoryLabel, 'card', 'kapian', '卡片'].filter(
           Boolean,
         ),
-        techKeywords: [widgetId, manifest.renderer, 'widget', ...manifest.topics].filter(Boolean),
+        techKeywords: [widgetId, manifest.renderer, 'widget', ...(manifest.topics ?? [])].filter(Boolean),
         payload: {
           kind: 'widget',
           widgetId,

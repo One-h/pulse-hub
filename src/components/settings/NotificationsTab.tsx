@@ -11,7 +11,7 @@ import {
   localizePreviewSeedRule,
   presetToNotificationRule,
 } from '../../canvas-runtime/notificationRules';
-import type { NotificationRule } from '../../generated/protocol';
+import type { NotificationRule } from '@contracts';
 import {
   resolveWidgetName,
   resolveWidgetNotificationPreset,

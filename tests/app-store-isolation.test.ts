@@ -12,12 +12,8 @@ import {
 import { AppModals } from '../src/components/AppModals';
 import { CanvasWorkspace } from '../src/components/CanvasWorkspace';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import type {
-  AcpSessionCardRecord,
-  BusEvent,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 import { createAppCoordinator } from '../src/state/appCoordinator';

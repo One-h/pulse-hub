@@ -7,17 +7,21 @@ import {
   removeWidgetFromAllCanvases,
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
+  type WidgetBundleDto,
 } from '../../canvas-runtime/canvasSync';
 import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
 import { evaluateWidgetConfigReadiness } from '../../canvas-runtime/configSchema';
 import type {
-  AutoLayoutCanvasResult,
   CanvasLayoutItem,
   DesktopSettings,
   RenderedBox,
-  WidgetBundleDto,
   WidgetPackage,
-} from '../../generated/protocol';
+} from '@contracts';
+
+interface AutoLayoutCanvasResult {
+  widgets: CanvasLayoutItem[];
+  acpSessions: CanvasLayoutItem[];
+}
 import { getCurrentLocale, getDictionary, resolveWidgetName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
@@ -89,7 +93,7 @@ export function useWidgetLayouts({
 
   const handleAddWidgetToCanvas = useCallback(
     async (widgetId: string): Promise<CanvasLayoutItem | null> => {
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       if (!bundle) return null;
       const placedOnCanvas = bundlesRef.current.filter((b) =>
@@ -137,7 +141,7 @@ export function useWidgetLayouts({
 
   const handleRemoveFromCanvas = useCallback(
     async (widgetId: string) => {
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       if (!isTauriRuntime()) {
         applyLayoutsByCanvas((prev) => removeWidgetFromCanvasLayoutMap(prev, cid, widgetId));
         applyBundles((prev) =>
@@ -270,7 +274,7 @@ export function useWidgetLayouts({
   const handleInstallBuiltinWidget = useCallback(
     async (pkg: WidgetPackage): Promise<CanvasLayoutItem | null> => {
       const id = pkg.manifest.id;
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       setGalleryBusyId(id);
       try {
         const placedOnCanvas = bundlesRef.current.filter((b) =>
@@ -331,7 +335,7 @@ export function useWidgetLayouts({
   const handleInstallAllBuiltinWidgets = useCallback(
     async (pkgs: WidgetPackage[]) => {
       if (pkgs.length === 0) return;
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       setGalleryBusyId('__all__');
       try {
         let workingBundles = [...bundlesRef.current];
@@ -428,7 +432,7 @@ export function useWidgetLayouts({
 
   const handleAutoLayout = useCallback(
     async (strategy: AutoLayoutStrategy) => {
-      const cid = desktopSettingsRef.current.activeCanvasId;
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
       if (isTauriRuntime()) {
         try {
           const result = await invoke<AutoLayoutCanvasResult>('auto_layout_canvas', {

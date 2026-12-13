@@ -9,7 +9,7 @@ import type {
   AppUpdateState,
   DesktopSettings,
   ResolvedLocale,
-} from '../generated/protocol';
+} from '@contracts';
 import { getDictionary } from '../i18n';
 import { useAcpStatusVersion, type AcpRuntimeStore } from '../state/acpRuntimeStore';
 import { isTauriRuntime } from './useDesktopSettings';

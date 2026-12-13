@@ -1,8 +1,4 @@
-import type {
-  AcpModelOption,
-  AcpSessionStatus,
-  AcpThoughtLevelOption,
-} from '../../generated/protocol';
+import type { AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
 import {
   MAX_RECENT_ACP_CWDS,

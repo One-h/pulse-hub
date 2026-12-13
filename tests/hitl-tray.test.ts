@@ -13,7 +13,7 @@ import {
   resolveEffectiveAskOptions,
   validateAndNormalizeFormDraft,
 } from '../src/components/hitlHelpers';
-import type { HitlAskCard } from '../src/generated/protocol';
+import type { HitlAskCard } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';
 
@@ -39,8 +39,8 @@ describe('L1: HITL Helpers, Validation & Multi-Agent State Transitions', () => {
 
   it('validates and normalizes form fields across text, select, boolean, and number', () => {
     const snap = buildSampleHitlSnapshot();
-    const formCard = snap.pendingAsks[1];
-    const draft = buildInitialFormDraft(formCard.response.fields);
+    const formCard = snap.pendingAsks![1];
+    const draft = buildInitialFormDraft(formCard.response.fields ?? []);
     expect(draft).toEqual({
       env: 'staging',
       trafficPct: 20,
@@ -48,7 +48,7 @@ describe('L1: HITL Helpers, Validation & Multi-Agent State Transitions', () => {
       tag: 'v2.14.0-rc1',
     });
 
-    const invalid = validateAndNormalizeFormDraft(formCard.response.fields, {
+    const invalid = validateAndNormalizeFormDraft(formCard.response.fields ?? [], {
       ...draft,
       trafficPct: '2',
       tag: '   ',
@@ -59,7 +59,7 @@ describe('L1: HITL Helpers, Validation & Multi-Agent State Transitions', () => {
       expect(invalid.errors.tag).toBeDefined();
     }
 
-    const valid = validateAndNormalizeFormDraft(formCard.response.fields, {
+    const valid = validateAndNormalizeFormDraft(formCard.response.fields ?? [], {
       env: 'prod',
       trafficPct: '35',
       notifySlack: false,

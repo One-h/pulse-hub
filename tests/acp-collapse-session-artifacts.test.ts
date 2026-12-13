@@ -11,11 +11,8 @@ import {
   searchCommandPalette,
 } from '../src/canvas-runtime/commandPalette';
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { getDictionary } from '../src/i18n';
 
 function makeSession(

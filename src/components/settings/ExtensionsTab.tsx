@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { WidgetPackage } from '../../generated/protocol';
+import type { WidgetPackage } from '@contracts';
 import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
 import { resolveWidgetName, useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
@@ -215,11 +215,11 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
               </div>
             )}
             {isDevMode &&
-              previewPkg.manifest.permissions.commands &&
+              previewPkg.manifest.permissions?.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (
                 <div style={{ color: 'var(--ph-warning)' }}>
                   <strong>{ext.commandPermissionWarning}</strong>
-                  {previewPkg.manifest.sources
+                  {(previewPkg.manifest.sources ?? [])
                     .filter((s) => s.type === 'local_command' && s.command)
                     .map((s) => `${s.command} ${(s.args ?? []).join(' ')}`.trim())
                     .join(' | ') || previewPkg.manifest.permissions.commands.join(', ')}

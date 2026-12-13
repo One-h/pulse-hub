@@ -14,11 +14,8 @@ import {
 } from '../src/canvas-runtime/cardGeometry';
 import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/canvas-runtime/Viewport';
 import { isBoxFullyInViewport } from '../src/canvas-runtime/viewportVisibilityGuard';
-import type {
-  AcpSessionCardRecord,
-  RenderedBox,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
 
 function makeAcpCard(

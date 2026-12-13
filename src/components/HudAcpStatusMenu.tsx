@@ -6,7 +6,7 @@ import {
   type HudAcpScope,
   type HudAcpSessionItem,
 } from '../canvas-runtime/hudAcpStatus';
-import type { AcpSessionCardRecord, CanvasInfo } from '../generated/protocol';
+import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import type { LocateAcpSessionOptions } from '../hooks/acp/useAcpFocusNavigation';
 import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';

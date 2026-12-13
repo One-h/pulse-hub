@@ -9,7 +9,7 @@ import type {
   AcpTimelineEntry,
   AcpTimelinePage,
   CanvasInfo,
-} from '../../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale, resolveCanvasDisplayName, type ResolvedLocale } from '../../i18n';
 import { stripInjectedAcpPromptContext } from '../../theme/agentConfig';
 import {
@@ -98,7 +98,7 @@ export function hydrateRuntimeFromSnapshot(
           ...(item.rawInput !== undefined
             ? { rawInputSummary: summarizeRawInput(item.rawInput) }
             : {}),
-          options: item.options,
+          options: item.options ?? [],
           ...(item.resolution ? { resolution: item.resolution } : {}),
           ts: item.ts,
         };
@@ -221,7 +221,7 @@ export function prependEarlierTimelinePage(
 ): AcpSessionRuntimeState {
   const existingIds = new Set(prev.items.map((item) => item.id));
   const prepended: AcpTimelineItem[] = [];
-  for (const entry of page.entries) {
+  for (const entry of page.entries ?? []) {
     const uiItem = timelineEntryToUiItem(entry, locale);
     if (!existingIds.has(uiItem.id)) {
       existingIds.add(uiItem.id);
@@ -262,7 +262,9 @@ export function sortAcpSessionsByCanvasPriority(
       const aCur = a.canvasId === activeCanvasId ? 1 : 0;
       const bCur = b.canvasId === activeCanvasId ? 1 : 0;
       if (bCur !== aCur) return bCur - aCur;
-      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+      const bUpdatedAt = b.updatedAt ?? 0;
+      const aUpdatedAt = a.updatedAt ?? 0;
+      if (bUpdatedAt !== aUpdatedAt) return bUpdatedAt - aUpdatedAt;
       return a.sessionId.localeCompare(b.sessionId);
     });
 }
@@ -292,20 +294,21 @@ export function buildAcpListSnapshot(params: BuildAcpListSnapshotParams): AcpLis
       .reverse()
       .find((i) => i.kind === 'assistant' || i.kind === 'error');
     const lastItemTs = items.length > 0 ? items[items.length - 1].ts : 0;
-    const cInfo = canvasMap.get(rec.canvasId);
-    const canvasName = cInfo ? resolveCanvasDisplayName(cInfo, locale) : rec.canvasId;
+    const recCanvasId = rec.canvasId ?? 'default';
+    const cInfo = canvasMap.get(recCanvasId);
+    const canvasName = cInfo ? resolveCanvasDisplayName(cInfo, locale) : recCanvasId;
 
     return {
       sessionId: rec.sessionId,
-      canvasId: rec.canvasId,
+      canvasId: recCanvasId,
       canvasName,
-      isCurrentCanvas: rec.canvasId === params.activeCanvasId,
+      isCurrentCanvas: recCanvasId === params.activeCanvasId,
       title: rec.title,
       engine: rec.engine,
       model: rec.modelId ?? rec.model ?? null,
       cwd: rec.cwd,
       remoteSessionId: rec.remoteSessionId ?? null,
-      status: rt?.status ?? rec.status,
+      status: rt?.status ?? rec.status ?? 'idle',
       archived: Boolean(rec.archived || rec.archivedAt != null),
       autoDeliverArtifacts: Boolean(rec.autoDeliverArtifacts),
       lastUserPrompt: lastUser
@@ -318,7 +321,7 @@ export function buildAcpListSnapshot(params: BuildAcpListSnapshotParams): AcpLis
           )
         : null,
       messageCount: items.length,
-      updatedAt: Math.max(rec.updatedAt, lastItemTs),
+      updatedAt: Math.max(rec.updatedAt ?? 0, lastItemTs),
     };
   });
 
@@ -345,10 +348,11 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
   const locale = params.locale ?? getCurrentLocale();
   const limit = Math.min(200, Math.max(1, Math.floor(params.limit ?? 30)));
   const includeToolCalls = Boolean(params.includeToolCalls);
-  const canvasInfo = params.canvases.find((c) => c.id === session.canvasId);
+  const resolvedCanvasId = session.canvasId ?? 'default';
+  const canvasInfo = params.canvases.find((c) => c.id === resolvedCanvasId);
   const canvasName = canvasInfo
     ? resolveCanvasDisplayName(canvasInfo, locale)
-    : session.canvasId;
+    : resolvedCanvasId;
 
   const items = runtime?.items ?? [];
   const totalMessages = items.length;
@@ -366,7 +370,7 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
       title: item.title,
       toolKind: item.toolKind ?? null,
       rawInput: item.rawInput,
-      options: item.options,
+      options: item.options ?? [],
       ts: item.ts,
     }));
 
@@ -446,7 +450,7 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
           status,
           summary,
           decision: item.resolution ?? null,
-          options: !item.resolution || includeToolCalls ? item.options : [],
+          options: !item.resolution || includeToolCalls ? (item.options ?? []) : [],
           ...(includeToolCalls ? { input: item.rawInput } : {}),
           ts: item.ts,
         };
@@ -467,17 +471,18 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
   });
 
   const lastItemTs = items.length > 0 ? items[items.length - 1].ts : 0;
+  const sessionCanvasId = session.canvasId ?? 'default';
   return {
     sessionId: session.sessionId,
-    canvasId: session.canvasId,
+    canvasId: sessionCanvasId,
     canvasName,
-    isCurrentCanvas: session.canvasId === params.activeCanvasId,
+    isCurrentCanvas: sessionCanvasId === params.activeCanvasId,
     title: session.title,
     engine: session.engine,
     model: session.modelId ?? session.model ?? null,
     cwd: session.cwd,
     remoteSessionId: session.remoteSessionId ?? null,
-    status: runtime?.status ?? session.status,
+    status: runtime?.status ?? session.status ?? 'idle',
     lastError: runtime?.lastError ?? session.lastError ?? null,
     archived: Boolean(session.archived || session.archivedAt != null),
     autoDeliverArtifacts: Boolean(session.autoDeliverArtifacts),
@@ -486,7 +491,7 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
     truncated,
     pendingPermissions,
     messages,
-    createdAt: session.createdAt,
-    updatedAt: Math.max(session.updatedAt, lastItemTs),
+    createdAt: session.createdAt ?? 0,
+    updatedAt: Math.max(session.updatedAt ?? 0, lastItemTs),
   };
 }

@@ -12,7 +12,8 @@ import {
 } from '../src/canvas-runtime/offscreenArtifactLocate';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '../src/canvas-runtime/artifactDeliverables';
 import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/canvas-runtime/cardGeometry';
-import type { BusEvent, CanvasInfo, CanvasLayoutItem, WidgetBundleDto } from '../src/generated/protocol';
+import type { BusEvent, CanvasInfo, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
   DEFAULT_ACTION_TOAST_DURATION_MS,
   DEFAULT_ERROR_TOAST_DURATION_MS,

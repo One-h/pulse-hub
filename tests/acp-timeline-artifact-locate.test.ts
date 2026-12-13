@@ -14,7 +14,8 @@ import {
   type ResolvedTimelineArtifact,
 } from '../src/canvas-runtime/acpTimelineArtifactLink';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import type { CanvasInfo, CanvasLayoutItem, WidgetBundleDto } from '../src/generated/protocol';
+import type { CanvasInfo, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '../src/i18n';
 import { buildAutoDeliverArtifactsGuidance } from '../src/theme/agentConfig';
 

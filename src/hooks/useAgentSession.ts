@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { RuntimeInfo } from '../generated/protocol';
+import type { RuntimeInfo } from '../state/appCoordinator';
 import {
   loadAgentPreference,
   saveAgentPreference,

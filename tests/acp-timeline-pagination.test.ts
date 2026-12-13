@@ -5,7 +5,7 @@ import {
   prependEarlierTimelinePage,
   timelineEntryToUiItem,
 } from '../src/canvas-runtime/acpSessionTimeline';
-import type { AcpTimelineEntry, AcpTimelinePage } from '../src/generated/protocol';
+import type { AcpTimelineEntry, AcpTimelinePage } from '@contracts';
 
 function makeEntry(seq: number, kind: AcpTimelineEntry['kind'], text: string): AcpTimelineEntry {
   return {

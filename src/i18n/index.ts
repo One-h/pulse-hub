@@ -15,7 +15,7 @@ import type {
   ResolvedLocale,
   WidgetLocaleBundle,
   WidgetManifest,
-} from '../generated/protocol';
+} from '@contracts';
 import { enUS } from './en-US';
 import type { LocaleDictionary } from './types';
 import { zhCN } from './zh-CN';
@@ -284,13 +284,13 @@ export function resolveWidgetNotificationPreset(
   const bundle = resolveLocaleBundle<WidgetLocaleBundle>(manifest.i18n, locale);
   const override = bundle?.notificationPresets?.[preset.id];
   if (!override) return preset;
-  const nextOs = preset.actions.osNotification
+  const nextOs = preset.actions?.osNotification
     ? {
         ...preset.actions.osNotification,
         title: override.title?.trim() || preset.actions.osNotification.title,
         body: override.body?.trim() || preset.actions.osNotification.body,
       }
-    : preset.actions.osNotification;
+    : preset.actions?.osNotification;
   return {
     ...preset,
     name: override.name?.trim() || preset.name,

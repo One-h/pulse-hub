@@ -13,7 +13,7 @@ import {
   toggleChecklistItemInState,
   validateImageSource,
 } from '../src/components/schemaBlocks';
-import type { WidgetPermissions } from '../src/generated/protocol';
+import type { WidgetPermissions } from '@contracts';
 import { I18nProvider, type ResolvedLocale } from '../src/i18n';
 
 const VALID_PNG_DATA_URL =

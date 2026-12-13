@@ -8,7 +8,7 @@ import {
   type AcpCreateDefaults,
   type StorageLike,
 } from '../canvas-runtime/acpCreateDefaults';
-import type { AcpModelOption, AcpThoughtLevelOption } from '../generated/protocol';
+import type { AcpModelOption, AcpThoughtLevelOption } from '@contracts';
 import { isAcpTauriRuntime } from './acp/acpPreviewRuntime';
 
 export const ACP_ENGINE_CAPABILITIES_PROBE_DEBOUNCE_MS = 60;

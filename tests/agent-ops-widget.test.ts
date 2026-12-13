@@ -1,7 +1,7 @@
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import type { BusEvent } from '../src/generated/protocol';
+import type { BusEvent } from '@contracts';
 import {
   BUILTIN_WIDGET_CATALOG,
   extractConfigDefaults,
@@ -91,15 +91,15 @@ describe('Issue #295: Agent Ops Review Built-in Widget (com.pulsehub.agent-ops)'
     expect(entry.category).toBe('dev');
     expect(entry.starter).toBe(false);
     expect(manifest.renderer).toBe('schema');
-    expect(manifest.permissions.network).toEqual([]);
-    expect(manifest.permissions.commands ?? []).toEqual([]);
+    expect(manifest.permissions?.network).toEqual([]);
+    expect(manifest.permissions?.commands ?? []).toEqual([]);
     expect(manifest.topics).toContain('hub.analytics.summary');
     expect(manifest.sources).toHaveLength(1);
-    expect(manifest.sources[0]!.type).toBe('hub_analytics');
-    expect(manifest.sources[0]!.intervalSec).toBe(30);
-    expect(manifest.sources[0]!.topic).toBe('hub.analytics.summary');
-    expect(manifest.sources[0]!.windowDays).toBe('{{config:windowRange}}');
-    expect(manifest.sources[0]!.canvasId).toBe('{{config:canvasId}}');
+    expect(manifest.sources?.[0]!.type).toBe('hub_analytics');
+    expect(manifest.sources?.[0]!.intervalSec).toBe(30);
+    expect(manifest.sources?.[0]!.topic).toBe('hub.analytics.summary');
+    expect(manifest.sources?.[0]!.windowDays).toBe('{{config:windowRange}}');
+    expect(manifest.sources?.[0]!.canvasId).toBe('{{config:canvasId}}');
 
     const zhEntry = getBuiltinWidgetCatalog('zh-CN').find((w) => w.id === 'com.pulsehub.agent-ops')!;
     const enEntry = getBuiltinWidgetCatalog('en-US').find((w) => w.id === 'com.pulsehub.agent-ops')!;

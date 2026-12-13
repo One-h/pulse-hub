@@ -1,4 +1,4 @@
-import type { GraphNodeStatus } from '../../generated/protocol';
+import type { GraphNodeStatus } from '@contracts';
 import {
   computeGraphFitTransform,
   type GraphEdgeLayout,
@@ -495,7 +495,7 @@ export function interpolateGraphSceneLayout(
 
   const prevStatusByNodeId = new Map<string, GraphNodeStatus>();
   if (keyframe.prevProjection) {
-    for (const n of keyframe.prevProjection.nodes) {
+    for (const n of keyframe.prevProjection.nodes ?? []) {
       prevStatusByNodeId.set(n.id, n.status);
     }
   }

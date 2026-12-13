@@ -12,7 +12,8 @@ import {
   triggerArtifactPillDelete,
 } from '../src/components/AcpFocusLinkedArtifactsBar';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { getDictionary, I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 

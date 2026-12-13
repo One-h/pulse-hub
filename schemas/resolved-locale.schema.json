@@ -1,0 +1,9 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ResolvedLocale",
+  "type": "string",
+  "enum": [
+    "zh-CN",
+    "en-US"
+  ]
+}

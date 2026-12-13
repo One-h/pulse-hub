@@ -4,11 +4,8 @@ import {
   getArtifactKindBadgeLabel,
 } from '../canvas-runtime/artifactDeliverables';
 import { describeArtifactFeedbackProposal } from '../canvas-runtime/monitorFeedback';
-import type {
-  AcpSessionCardRecord,
-  SharedResolverSummary,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { AcpSessionCardRecord, SharedResolverSummary } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';

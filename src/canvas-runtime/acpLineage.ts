@@ -4,8 +4,8 @@ import type {
   CanvasLayoutItem,
   RenderedBox,
   WidgetArtifactKind,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { deriveDefaultAcpCardTitle } from './acpSessionTimeline';
 import { isLayoutVisibleOnCanvas } from './canvasSync';

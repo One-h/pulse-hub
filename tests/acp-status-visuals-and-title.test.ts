@@ -10,7 +10,7 @@ import {
   sanitizeAcpTitleInput,
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
-import type { AcpSessionCardRecord } from '../src/generated/protocol';
+import type { AcpSessionCardRecord } from '@contracts';
 import { getDictionary } from '../src/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 

@@ -3,7 +3,7 @@ import {
   formatConditionSummary,
   isPresetInstalled,
 } from '../../../canvas-runtime/notificationRules';
-import type { NotificationRule } from '../../../generated/protocol';
+import type { NotificationRule } from '@contracts';
 import { useI18n } from '../../../i18n';
 import type {
   WidgetNotificationPreset,
@@ -50,9 +50,13 @@ export const WidgetPresetsSection: React.FC<WidgetPresetsSectionProps> = ({
                 </div>
                 <div className="notif-rule-meta">
                   {preset.description ||
-                    formatConditionSummary(preset.conditions, preset.matchMode, resolvedLocale)}
-                  {preset.forSec > 0 ? nt.durationSuffix(preset.forSec) : ''}
-                  {preset.cooldownSec > 0 ? nt.cooldownSuffix(preset.cooldownSec) : ''}
+                    formatConditionSummary(
+                      preset.conditions ?? [],
+                      preset.matchMode ?? 'all',
+                      resolvedLocale,
+                    )}
+                  {(preset.forSec ?? 0) > 0 ? nt.durationSuffix(preset.forSec ?? 0) : ''}
+                  {(preset.cooldownSec ?? 0) > 0 ? nt.cooldownSuffix(preset.cooldownSec ?? 0) : ''}
                 </div>
               </div>
               <button

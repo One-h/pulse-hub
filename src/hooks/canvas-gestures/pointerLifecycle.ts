@@ -1,7 +1,7 @@
 import type React from 'react';
 import type { PinnedSafeInsets } from '../../canvas-runtime/pinnedLayout';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
-import type { CanvasLayoutItem } from '../../generated/protocol';
+import type { CanvasLayoutItem } from '@contracts';
 import { finishCardDragGesture, finishCardResizeGesture } from './cardDrag';
 import { finishMarqueePointerGesture } from './marquee';
 import { finishPanPointerGesture, flushPanPointerFrame } from './panZoom';

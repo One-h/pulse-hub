@@ -11,7 +11,7 @@ import type {
   AcpThoughtLevelOption,
   AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasInfo,
-} from '../../generated/protocol';
+} from '@contracts';
 import type { ResolvedLocale } from '../../i18n';
 import { ACP_DRAWER_SESSION_ID } from '../cardGeometry';
 
@@ -234,7 +234,7 @@ export type AcpTimelineItem =
       toolKind?: string | null;
       rawInput?: unknown;
       rawInputSummary?: string | null;
-      options: AcpPermissionOption[];
+      options?: AcpPermissionOption[];
       resolution?: AcpPermissionDecision | null;
       ts: number;
     }

@@ -10,7 +10,7 @@ import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';
 import { HudToast } from '../src/components/HudToast';
 import { InfoTip } from '../src/components/ui/InfoTip';
-import type { BusEvent, WidgetManifest } from '../src/generated/protocol';
+import type { BusEvent, WidgetManifest } from '@contracts';
 import {
   getDictionary,
   I18nProvider,
@@ -346,8 +346,8 @@ describe('L1/L2: All 19 Built-in Widgets Full Bilingual Completeness & Live Loca
         const presetEn = resolveWidgetNotificationPreset(manifest, rawPreset, 'en-US');
         expect(presetEn.name).not.toMatch(CJK_RE);
         expect(presetEn.description ?? '').not.toMatch(CJK_RE);
-        expect(presetEn.actions.osNotification?.title ?? '').not.toMatch(CJK_RE);
-        expect(presetEn.actions.osNotification?.body ?? '').not.toMatch(CJK_RE);
+        expect(presetEn.actions?.osNotification?.title ?? '').not.toMatch(CJK_RE);
+        expect(presetEn.actions?.osNotification?.body ?? '').not.toMatch(CJK_RE);
       }
 
       expect(zhEntry.title).toBeTruthy();
@@ -369,7 +369,7 @@ describe('L1/L2: All 19 Built-in Widgets Full Bilingual Completeness & Live Loca
         const defaults = extractConfigDefaults(entry.package.manifest.configSchema);
         const eventsZh = buildSampleEventsForWidget(entry.id, baseTs, 'zh-CN');
         const eventsEn = buildSampleEventsForWidget(entry.id, baseTs, 'en-US');
-        const topic = entry.package.manifest.topics[0] ?? 'system.pulse';
+        const topic = entry.package.manifest.topics?.[0] ?? 'system.pulse';
 
         const steps = [
           ...eventsZh.map((ev, idx) => ({

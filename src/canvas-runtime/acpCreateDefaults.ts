@@ -4,7 +4,7 @@ import type {
   AcpSessionCardRecord,
   AcpThoughtLevelOption,
   DefaultAcpPermissionMode,
-} from '../generated/protocol';
+} from '@contracts';
 import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import {
   ACP_ENGINE_IDS,

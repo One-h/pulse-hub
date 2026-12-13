@@ -1,4 +1,4 @@
-import type { RendererKind, WidgetManifest } from '../generated/protocol';
+import type { RendererKind, WidgetManifest } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 
 export interface PermissionNotice {

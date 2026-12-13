@@ -3,7 +3,7 @@ import {
   computeGraphStepMotionMeta,
   type GraphStepMotionMeta,
 } from '../canvas-runtime/artifactGraph';
-import type { GraphProjection } from '../generated/protocol';
+import type { GraphProjection } from '@contracts';
 
 export interface GraphMotionTrackerState {
   branchId: string | null;

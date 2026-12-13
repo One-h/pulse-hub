@@ -3,7 +3,8 @@ import {
   formatArchivedRelativeTime,
   getArtifactKindBadgeLabel,
 } from '../canvas-runtime/artifactDeliverables';
-import type { CanvasInfo, WidgetBundleDto } from '../generated/protocol';
+import type { CanvasInfo } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { resolveCanvasDisplayName, resolveWidgetName, useI18n } from '../i18n';
 import '../styles/artifact-card.css';
 import '../styles/archived-artifacts.css';

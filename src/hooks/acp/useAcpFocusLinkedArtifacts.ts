@@ -16,7 +16,7 @@ import {
   type AcpFocusLayoutMode,
   type AcpFocusNarrowTab,
 } from '../../canvas-runtime/acpFocusLinkedArtifacts';
-import type { WidgetBundleDto } from '../../generated/protocol';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 
 const NEW_ARRIVAL_BADGE_TTL_MS = 6000;
 const KEYBOARD_RATIO_STEP = 0.04;

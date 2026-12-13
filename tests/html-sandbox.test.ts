@@ -22,7 +22,7 @@ import {
   type SandboxRuntimeAdapter,
 } from '../src/canvas-runtime/SandboxVerifier';
 import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
-import type { SandboxVerifyRequest } from '../src/generated/protocol';
+import type { SandboxVerifyRequest } from '@contracts';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
@@ -278,10 +278,10 @@ describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () 
 
       expect(scanHtmlSandboxStatic(html)).toEqual({ ok: true });
       expect(html).not.toMatch(/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=\s*["']https?:\/\//i);
-      expect(manifest.permissions.network).toEqual([]);
-      expect(manifest.permissions.commands ?? []).toEqual([]);
+      expect(manifest.permissions?.network).toEqual([]);
+      expect(manifest.permissions?.commands ?? []).toEqual([]);
 
-      const firstAction = manifest.actions[0];
+      const firstAction = manifest.actions![0];
       const res = await executePreviewAction(
         {
           package: { manifest, logicJs: null, viewJs: '', viewHtml: html },

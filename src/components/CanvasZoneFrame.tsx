@@ -15,7 +15,7 @@ import {
   type ResizeCorner,
   type ViewportState,
 } from '../canvas-runtime/Viewport';
-import type { CanvasZone, CanvasZoneColor, RenderedBox } from '../generated/protocol';
+import type { CanvasZone, CanvasZoneColor, RenderedBox } from '@contracts';
 import { useI18n } from '../i18n';
 import '../styles/canvas-zones.css';
 
@@ -533,7 +533,7 @@ export const CanvasZoneFrame: React.FC<CanvasZoneFrameProps> = React.memo(functi
               className="canvas-zone-color-dot-btn"
               data-testid="zone-color-btn"
               title={zCopy.colorBtnTitle}
-              aria-label={zCopy.colorBtnAria(zCopy.colors[zone.color])}
+              aria-label={zCopy.colorBtnAria(zCopy.colors[zone.color ?? 'blue'])}
               aria-expanded={colorPickerOpen}
               onClick={() => setColorPickerOpen((prev) => !prev)}
             >

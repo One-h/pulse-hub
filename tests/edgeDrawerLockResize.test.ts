@@ -11,7 +11,7 @@ import {
   EdgeDrawerResizeHandle,
   getInwardResizeHandleSpec,
 } from '../src/components/EdgeDrawerResizeHandle';
-import type { EdgeDirection } from '../src/generated/protocol';
+import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '../src/i18n';
 import { EDGE_DIRECTIONS } from '../src/theme/desktopConfig';
 

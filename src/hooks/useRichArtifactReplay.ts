@@ -21,11 +21,7 @@ import {
   type RichReplaySpeed,
 } from '../canvas-runtime/richReplay';
 import type { RichReplayMotionSignal } from '../components/schemaBlocks';
-import type {
-  RichArtifactHistoryMeta,
-  RichArtifactStepSnapshot,
-  RichStepMeta,
-} from '../generated/protocol';
+import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta } from '@contracts';
 import { queryPrefersReducedMotion } from './useGraphLiveMotion';
 
 export interface UseRichArtifactReplayParams {
@@ -119,8 +115,9 @@ export function useRichArtifactReplay({
     let cancelled = false;
     void fetchRichArtifactHistoryMeta(artifactId).then((meta: RichArtifactHistoryMeta | null) => {
       if (cancelled || !mountedRef.current) return;
-      if (meta && meta.steps.length > 0) {
-        const latest = meta.steps[meta.steps.length - 1];
+      const steps = meta?.steps ?? [];
+      if (meta && steps.length > 0) {
+        const latest = steps[steps.length - 1];
         // Cache latest step using live widgetState if we don't have it yet
         if (!snapshotCacheRef.current.has(latest.seq)) {
           snapshotCacheRef.current.set(latest.seq, {
@@ -212,10 +209,13 @@ export function useRichArtifactReplay({
       ? snapshotCacheRef.current.get(activeSeq) ?? null
       : null;
 
+  const rawCachedState = cachedSnap?.state;
+  const cachedStateObj =
+    rawCachedState && typeof rawCachedState === 'object' && !Array.isArray(rawCachedState)
+      ? (rawCachedState as Record<string, unknown>)
+      : null;
   const displayedState =
-    !isHistorical || controller.pinnedToLatest
-      ? widgetState
-      : cachedSnap?.state ?? widgetState;
+    !isHistorical || controller.pinnedToLatest ? widgetState : cachedStateObj ?? widgetState;
 
   const snapshotMatchesActiveStep =
     !isHistorical || controller.pinnedToLatest || cachedSnap?.seq === activeSeq;

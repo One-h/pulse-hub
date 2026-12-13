@@ -1,8 +1,4 @@
-import type {
-  AcpAttachmentKind,
-  AcpPromptAttachment,
-  AcpPromptCapabilities,
-} from '../generated/protocol';
+import type { AcpAttachmentKind, AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import { normalizeAcpEngineId } from './acpSessionTimeline';
 

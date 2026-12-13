@@ -1,4 +1,4 @@
-import type { AcpSessionStatus } from '../../generated/protocol';
+import type { AcpSessionStatus } from '@contracts';
 import {
   formatFriendlyAcpError,
   isToolRunningStatus,

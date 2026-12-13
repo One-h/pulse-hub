@@ -26,9 +26,9 @@ import type {
   DefaultAcpPermissionMode,
   RenderedBox,
   ResolvedLocale,
-  WidgetBundleDto,
   WorkspaceSearchHit,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { getDictionary } from '../i18n';
 import { THEMES, type ThemeId } from '../theme/tokens';
 import type { RestoredArtifactResult } from './canvas/useArtifactArchive';

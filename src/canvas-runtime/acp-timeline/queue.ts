@@ -1,4 +1,4 @@
-import type { AcpDispatchSource, AcpPromptAttachment } from '../../generated/protocol';
+import type { AcpDispatchSource, AcpPromptAttachment } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
 import type { AcpQueuedPromptItem, AcpSessionRuntimeState } from './types';
 

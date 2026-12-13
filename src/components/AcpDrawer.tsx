@@ -5,8 +5,8 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   DefaultAcpPermissionMode,
-  RuntimeInfo,
-} from '../generated/protocol';
+} from '@contracts';
+import type { RuntimeInfo } from '../state/appCoordinator';
 import {
   ACP_DRAWER_SESSION_ID,
   ACP_ENGINE_IDS,

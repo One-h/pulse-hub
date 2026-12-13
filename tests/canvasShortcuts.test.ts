@@ -4,7 +4,8 @@ import {
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
 } from '../src/canvas-runtime/canvasShortcuts';
-import type { CanvasInfo, WidgetBundleDto } from '../src/generated/protocol';
+import type { CanvasInfo } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
 
 const SAMPLE_CANVASES: CanvasInfo[] = Array.from({ length: 10 }, (_, idx) => ({

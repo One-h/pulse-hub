@@ -1,4 +1,5 @@
-import type { AcpSessionCardRecord, RenderedBox, WidgetBundleDto } from '../generated/protocol';
+import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';

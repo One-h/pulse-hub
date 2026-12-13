@@ -20,11 +20,11 @@ import type {
   NotificationSettings,
   NotificationTriggerEvent,
   ResolvedLocale,
-  RuntimeInfo,
   SandboxContextRequest,
   SandboxVerifyRequest,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { RuntimeInfo } from '../state/appCoordinator';
 import { getDictionary } from '../i18n';
 import {
   useCoordinatorEvent,
@@ -611,12 +611,12 @@ export function useBusEvents({
           );
 
           for (const event of events) {
-            if (!b.package.manifest.topics.includes(event.topic)) continue;
+            if (!(b.package.manifest.topics ?? []).includes(event.topic)) continue;
             coordinator.setLastWidgetEvent(id, event);
 
             if (!logicCode) continue;
 
-            const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
+            const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
             try {
               const nextState = await runLogicInSandbox(
                 logicCode,
@@ -652,7 +652,7 @@ export function useBusEvents({
       ]).then(() => {
         if (!disposed) {
           coordinator.emit('canvasHydrated', {
-            canvasId: desktopSettingsRef.current.activeCanvasId,
+            canvasId: desktopSettingsRef.current.activeCanvasId ?? 'default',
             reason: 'bootstrap',
           });
         }
@@ -738,7 +738,7 @@ export function useBusEvents({
         });
         await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
           const sync = canvasSyncRef.current;
-          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+          const prevCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
           const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
           sync?.nextSettingsSeq();
           commitDesktopSettingsState(resolved, prevCanvasId);
@@ -910,13 +910,13 @@ export function useBusEvents({
 
           for (const b of bundlesRef.current) {
             const id = b.package.manifest.id;
-            if (!b.package.manifest.topics.includes(event.topic)) continue;
+            if (!(b.package.manifest.topics ?? []).includes(event.topic)) continue;
             coordinator.setLastWidgetEvent(id, event);
 
             const logicCode = b.package.logicJs;
             if (!logicCode) continue;
 
-            const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
+            const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
             const resolvedConfig = resolveWidgetConfig(
               b.package.manifest.configSchema,
               configsRef.current[id],
@@ -1130,7 +1130,7 @@ export function useBusEvents({
         const id = b.package.manifest.id;
         const logicCode = b.package.logicJs;
         if (!logicCode) return;
-        const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
+        const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
         const resolvedConfig = resolveWidgetConfig(
           b.package.manifest.configSchema,
           configsRef.current[id] ?? b.config?.config ?? null,
@@ -1144,7 +1144,7 @@ export function useBusEvents({
           : previewFallback
             ? { ...previewFallback, ts: now, source: 'ui:locale' }
             : {
-                topic: b.package.manifest.topics[0] ?? 'hub.locale.changed',
+                topic: (b.package.manifest.topics ?? [])[0] ?? 'hub.locale.changed',
                 payload: prevState,
                 ts: now,
                 source: 'ui:locale',

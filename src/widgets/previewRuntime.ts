@@ -1,5 +1,6 @@
 import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
-import type { BusEvent, ResolvedLocale, WidgetBundleDto } from '../generated/protocol';
+import type { BusEvent, ResolvedLocale } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { getCurrentLocale } from '../i18n';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from './builtinCatalog';
 

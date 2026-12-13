@@ -5,7 +5,7 @@ import type {
   HitlAskSubmission,
   HitlInboxSnapshot,
   HitlPresentCard,
-} from '../generated/protocol';
+} from '@contracts';
 import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -60,8 +60,9 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
     buildSchemaStateForAskCard(card),
   );
   const [comment, setComment] = useState('');
+  const fields = card.response.fields ?? [];
   const [formDraft, setFormDraft] = useState<Record<string, unknown>>(() =>
-    buildInitialFormDraft(card.response.fields),
+    buildInitialFormDraft(fields),
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -70,14 +71,18 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
   }, [card]);
 
   useEffect(() => {
-    setFormDraft(buildInitialFormDraft(card.response.fields));
+    setFormDraft(buildInitialFormDraft(card.response.fields ?? []));
     setFieldErrors({});
     setComment('');
   }, [card.requestId, card.response.fields]);
 
   const options = useMemo(() => resolveEffectiveAskOptions(card.response), [card.response]);
-  const subtitle = typeof card.body?.subtitle === 'string' ? card.body.subtitle : null;
-  const footer = typeof card.body?.footer === 'string' ? card.body.footer : null;
+  const bodyRec =
+    card.body && typeof card.body === 'object' && !Array.isArray(card.body)
+      ? (card.body as Record<string, unknown>)
+      : null;
+  const subtitle = typeof bodyRec?.subtitle === 'string' ? bodyRec.subtitle : null;
+  const footer = typeof bodyRec?.footer === 'string' ? bodyRec.footer : null;
 
   const handleChoiceClick = (optionId: string) => {
     if (busy) return;
@@ -101,7 +106,11 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const res = validateAndNormalizeFormDraft(card.response.fields, formDraft, resolvedLocale);
+    const res = validateAndNormalizeFormDraft(
+      card.response.fields ?? [],
+      formDraft,
+      resolvedLocale,
+    );
     if (!res.ok) {
       setFieldErrors(res.errors);
       return;
@@ -125,7 +134,7 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
         <div className="hitl-card-meta-left">
           <span className={`hitl-agent-badge hitl-agent-${agentMeta.key}`}>{agentMeta.label}</span>
           <span className="hitl-kind-pill">
-            {formatAskKindLabel(card.response.kind, resolvedLocale)}
+            {formatAskKindLabel(card.response.kind ?? 'confirm', resolvedLocale)}
           </span>
           {card.urgency === 'attention' && (
             <span className="hitl-attention-pill">
@@ -172,7 +181,7 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
       {card.response.kind === 'form' ? (
         <form className="hitl-card-footer hitl-form" onSubmit={handleFormSubmit}>
           <div className="hitl-form-fields">
-            {card.response.fields.map((field) => {
+            {(card.response.fields ?? []).map((field) => {
               const val = formDraft[field.id];
               const err = fieldErrors[field.id];
 
@@ -240,8 +249,8 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
                       className="config-input hitl-input"
                       type="number"
                       disabled={busy}
-                      min={field.min}
-                      max={field.max}
+                      min={field.min ?? undefined}
+                      max={field.max ?? undefined}
                       step={field.step ?? 'any'}
                       placeholder={field.placeholder ?? ''}
                       value={val == null ? '' : String(val)}
@@ -350,8 +359,12 @@ const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, o
     setSchemaState(buildSchemaStateForPresentCard(card));
   }, [card]);
 
-  const subtitle = typeof card.body?.subtitle === 'string' ? card.body.subtitle : null;
-  const footer = typeof card.body?.footer === 'string' ? card.body.footer : null;
+  const bodyRec =
+    card.body && typeof card.body === 'object' && !Array.isArray(card.body)
+      ? (card.body as Record<string, unknown>)
+      : null;
+  const subtitle = typeof bodyRec?.subtitle === 'string' ? bodyRec.subtitle : null;
+  const footer = typeof bodyRec?.footer === 'string' ? bodyRec.footer : null;
 
   return (
     <article
@@ -445,7 +458,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
 
   const agentCounts = useMemo(() => {
     const map = new Map<string, { raw: string; label: string; count: number }>();
-    for (const ask of snapshot.pendingAsks) {
+    for (const ask of snapshot.pendingAsks ?? []) {
       const meta = getSourceAgentMeta(ask.sourceAgent);
       const cur = map.get(meta.label);
       map.set(meta.label, {
@@ -454,7 +467,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
         count: (cur?.count ?? 0) + 1,
       });
     }
-    for (const card of snapshot.ephemeralCards) {
+    for (const card of snapshot.ephemeralCards ?? []) {
       const meta = getSourceAgentMeta(card.sourceAgent);
       const cur = map.get(meta.label);
       map.set(meta.label, {
@@ -477,22 +490,23 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
 
   if (!open) return null;
 
+  const pendingAsks = snapshot.pendingAsks ?? [];
+  const ephemeralCards = snapshot.ephemeralCards ?? [];
+
   const visibleAsks =
     agentFilter === 'all'
-      ? snapshot.pendingAsks
-      : snapshot.pendingAsks.filter((a) => getSourceAgentMeta(a.sourceAgent).label === agentFilter);
+      ? pendingAsks
+      : pendingAsks.filter((a) => getSourceAgentMeta(a.sourceAgent).label === agentFilter);
 
   const visiblePresents =
     agentFilter === 'all'
-      ? snapshot.ephemeralCards
-      : snapshot.ephemeralCards.filter(
-          (c) => getSourceAgentMeta(c.sourceAgent).label === agentFilter,
-        );
+      ? ephemeralCards
+      : ephemeralCards.filter((c) => getSourceAgentMeta(c.sourceAgent).label === agentFilter);
 
-  const completedPresentCount = snapshot.ephemeralCards.filter(
+  const completedPresentCount = ephemeralCards.filter(
     (card) => card.status !== 'running',
   ).length;
-  const ephemeralCount = snapshot.ephemeralCards.length;
+  const ephemeralCount = ephemeralCards.length;
   const isBulkBusy = busyId === HITL_BULK_BUSY_ID;
 
   return (
@@ -519,7 +533,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
           <div className="hitl-tray-title-copy">
             <strong>{h.title}</strong>
             <div className="modal-subtitle">
-              {h.summaryCounts(snapshot.pendingAskCount, snapshot.ephemeralCards.length)}
+              {h.summaryCounts(snapshot.pendingAskCount, ephemeralCount)}
             </div>
           </div>
         </div>

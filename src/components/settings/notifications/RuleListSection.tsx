@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatConditionSummary } from '../../../canvas-runtime/notificationRules';
-import type { NotificationRule, NotificationSettings } from '../../../generated/protocol';
+import type { NotificationRule, NotificationSettings } from '@contracts';
 import { useI18n } from '../../../i18n';
 import { getEdgeDirectionMeta } from '../../../theme/desktopConfig';
 import type { NotificationTopicFilter } from './ruleDraft';
@@ -50,14 +50,16 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
   return (
     <div className="notif-rule-list">
       {visibleRules.map((rule) => {
-        const targetWidgetName = rule.actions.highlightWidgetId
-          ? widgetNameById.get(rule.actions.highlightWidgetId) ?? rule.actions.highlightWidgetId
+        const ruleId = rule.id ?? '';
+        const actions = rule.actions ?? {};
+        const targetWidgetName = actions.highlightWidgetId
+          ? widgetNameById.get(actions.highlightWidgetId) ?? actions.highlightWidgetId
           : null;
         return (
           <div
-            key={rule.id}
+            key={ruleId || rule.name}
             className={`notif-rule-card ${rule.enabled ? 'enabled' : 'disabled'}`}
-            data-rule-id={rule.id}
+            data-rule-id={ruleId}
           >
             <div className="notif-rule-header">
               <div className="notif-rule-title-row">
@@ -65,8 +67,8 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
                   type="checkbox"
                   className="setting-switch"
                   aria-label={nt.enableRuleAria(rule.name)}
-                  checked={rule.enabled}
-                  onChange={(e) => void onToggleRule(rule.id, e.target.checked)}
+                  checked={Boolean(rule.enabled)}
+                  onChange={(e) => void onToggleRule(ruleId, e.target.checked)}
                 />
                 <strong>{rule.name}</strong>
                 {isDevMode && <code className="canvas-row-id">{rule.topic}</code>}
@@ -78,12 +80,12 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
                   className="ghost-btn"
                   disabled={busy}
                   onClick={() => {
-                    if (settings.autoRoutingPaused && rule.actions.routeToAcpSession?.enabled) {
+                    if (settings.autoRoutingPaused && actions.routeToAcpSession?.enabled) {
                       onNotify(nt.pausedTestWarnToast);
                     } else if (settings.notificationsMuted) {
                       onNotify(nt.mutedTestWarnToast);
                     }
-                    void onTestFireRule({ id: rule.id });
+                    void onTestFireRule({ id: ruleId });
                   }}
                 >
                   {nt.testTriggerBtn}
@@ -95,7 +97,7 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
                   type="button"
                   className="danger-btn"
                   disabled={busy}
-                  onClick={() => void onDeleteRule(rule.id)}
+                  onClick={() => void onDeleteRule(ruleId)}
                 >
                   {t.common.delete}
                 </button>
@@ -103,31 +105,37 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
             </div>
 
             <div className="notif-rule-meta">
-              <span>{formatConditionSummary(rule.conditions, rule.matchMode, resolvedLocale)}</span>
-              <span>{nt.durationSuffix(rule.forSec)}</span>
-              <span>{nt.cooldownSuffix(rule.cooldownSec)}</span>
+              <span>
+                {formatConditionSummary(
+                  rule.conditions ?? [],
+                  rule.matchMode ?? 'all',
+                  resolvedLocale,
+                )}
+              </span>
+              <span>{nt.durationSuffix(rule.forSec ?? 0)}</span>
+              <span>{nt.cooldownSuffix(rule.cooldownSec ?? 0)}</span>
               {rule.dedupKeyTemplate && <span>{nt.dedupSuffix(rule.dedupTtlSec ?? 0)}</span>}
             </div>
 
             <div className="notif-action-tags">
-              {rule.actions.osNotification?.enabled && (
+              {actions.osNotification?.enabled && (
                 <span className="gallery-meta-chip">{nt.osNotifyChip}</span>
               )}
-              {rule.actions.routeToAcpSession?.enabled && (
+              {actions.routeToAcpSession?.enabled && (
                 <span className="gallery-meta-chip">
                   {nt.acpRouteChip(
-                    acpSessionLabelById.get(rule.actions.routeToAcpSession.targetSessionId) ??
-                      nt.routeTargetMissingLabel(rule.actions.routeToAcpSession.targetSessionId),
+                    acpSessionLabelById.get(actions.routeToAcpSession.targetSessionId ?? '') ??
+                      nt.routeTargetMissingLabel(actions.routeToAcpSession.targetSessionId ?? ''),
                   )}
                 </span>
               )}
               {targetWidgetName && (
                 <span className="gallery-meta-chip">{nt.highlightChip(targetWidgetName)}</span>
               )}
-              {rule.actions.summonEdge && (
+              {actions.summonEdge && (
                 <span className="gallery-meta-chip">
-                  {getEdgeDirectionMeta(rule.actions.summonEdge, resolvedLocale).glyph}{' '}
-                  {getEdgeDirectionMeta(rule.actions.summonEdge, resolvedLocale).label}
+                  {getEdgeDirectionMeta(actions.summonEdge, resolvedLocale).glyph}{' '}
+                  {getEdgeDirectionMeta(actions.summonEdge, resolvedLocale).label}
                 </span>
               )}
             </div>

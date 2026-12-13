@@ -5,8 +5,8 @@ import type {
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export const PREVIEW_SHARED_RESOLVERS_KEY = 'pulse-hub:preview:shared-resolvers';
@@ -279,7 +279,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
       if (!bundle || !priv) return null;
       const hosts = input.allowedTargetHosts?.length
         ? input.allowedTargetHosts
-        : [...(bundle.package.manifest.permissions.network ?? [])];
+        : [...(bundle.package.manifest.permissions?.network ?? [])];
       const spec: SharedResolverSpec = {
         id: input.sharedId,
         name: input.name?.trim() || priv.label?.trim() || input.sharedId,
@@ -291,8 +291,8 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
         failureThreshold: priv.failureThreshold ?? null,
         allowedTargetHosts: hosts,
         permissions: {
-          network: [...(bundle.package.manifest.permissions.network ?? [])],
-          commands: [...(bundle.package.manifest.permissions.commands ?? [])],
+          network: [...(bundle.package.manifest.permissions?.network ?? [])],
+          commands: [...(bundle.package.manifest.permissions?.commands ?? [])],
           resolvers: [],
         },
       };

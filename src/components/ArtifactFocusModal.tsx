@@ -15,10 +15,8 @@ import {
 } from '../canvas-runtime/artifactSourceFiles';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import type {
-  ActionExecutionOutcome,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -106,7 +104,9 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
     widgetStateProp === undefined ? bundle?.package.manifest.id ?? null : null,
   );
   const widgetState =
-    widgetStateProp ?? subscribedWidgetState ?? bundle?.state?.state ?? EMPTY_WIDGET_STATE;
+    widgetStateProp ??
+    subscribedWidgetState ??
+    (bundle?.state?.state !== undefined ? toPlainRecord(bundle.state.state) : EMPTY_WIDGET_STATE);
 
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -162,7 +162,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const widgetId = manifest.id;
   const title = resolveWidgetName(manifest, resolvedLocale);
   const kindLabel = getArtifactKindBadgeLabel(artifact.kind, resolvedLocale);
-  const versionLabel = ac.versionBadge(artifact.version);
+  const versionLabel = ac.versionBadge(artifact.version ?? 1);
   const safeSourceUrl = isSafeArtifactUrl(artifact.sourceUrl);
   const sourceCopy = sourceInfo ? formatArtifactSourceCopy(sourceInfo, resolvedLocale) : null;
   const liveStatus = getArtifactLiveStatus(artifact);

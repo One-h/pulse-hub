@@ -27,7 +27,8 @@ import {
   DEFAULT_FIT_TOP_INSET_PX,
   type ViewportState,
 } from '../canvas-runtime/Viewport';
-import type { AcpSessionCardRecord, CanvasZone, WidgetBundleDto } from '../generated/protocol';
+import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { useI18n } from '../i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';

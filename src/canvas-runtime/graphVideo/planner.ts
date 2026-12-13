@@ -4,7 +4,7 @@ import type {
   GraphNodeStatus,
   GraphOpRecord,
   GraphProjection,
-} from '../../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
 import { THEMES, type DesignTokens, type ThemeId } from '../../theme/tokens';
 import {
@@ -301,7 +301,8 @@ export function planGraphVideoKeyframes(
     options.stageHeight ??
     DEFAULT_VIDEO_LOGICAL_HEIGHT - DEFAULT_VIDEO_HEADER_HEIGHT - DEFAULT_VIDEO_FOOTER_HEIGHT;
 
-  const branchMeta = snapshot.branches.find((b) => b.branchId === branchId);
+  const branches = snapshot.branches ?? [];
+  const branchMeta = branches.find((b) => b.branchId === branchId);
   const branchLabel =
     options.branchLabel?.trim() ||
     (branchId === DEFAULT_GRAPH_BRANCH_ID
@@ -311,7 +312,7 @@ export function planGraphVideoKeyframes(
         : branchId);
   const title = options.title?.trim() || snapshot.artifactId;
 
-  const allOps = resolveBranchOps(snapshot.branches, snapshot.opsByBranch, branchId);
+  const allOps = resolveBranchOps(branches, snapshot.opsByBranch ?? {}, branchId);
   const totalSteps = allOps.length > 0 ? allOps[allOps.length - 1].seq : 0;
 
   if (allOps.length === 0 || totalSteps === 0) {
@@ -382,21 +383,24 @@ export function planGraphVideoKeyframes(
     const prevEdgeIdSet = new Set<string>();
     const prevGroupIdSet = new Set<string>();
     if (prevProjection) {
-      for (const n of prevProjection.nodes) prevNodeStatusMap.set(n.id, n.status);
-      for (const e of prevProjection.edges) prevEdgeIdSet.add(e.id);
-      for (const g of prevProjection.groups) prevGroupIdSet.add(g.id);
+      for (const n of prevProjection.nodes ?? []) prevNodeStatusMap.set(n.id, n.status);
+      for (const e of prevProjection.edges ?? []) prevEdgeIdSet.add(e.id);
+      for (const g of prevProjection.groups ?? []) prevGroupIdSet.add(g.id);
     }
 
-    const newNodeIds = projection.nodes
+    const projNodes = projection.nodes ?? [];
+    const projEdges = projection.edges ?? [];
+    const projGroups = projection.groups ?? [];
+    const newNodeIds = projNodes
       .filter((n) => !prevNodeStatusMap.has(n.id))
       .map((n) => n.id);
-    const newEdgeIds = projection.edges
+    const newEdgeIds = projEdges
       .filter((e) => !prevEdgeIdSet.has(e.id))
       .map((e) => e.id);
-    const newGroupIds = projection.groups
+    const newGroupIds = projGroups
       .filter((g) => !prevGroupIdSet.has(g.id))
       .map((g) => g.id);
-    const statusChangedNodeIds = projection.nodes
+    const statusChangedNodeIds = projNodes
       .filter((n) => {
         const prevStatus = prevNodeStatusMap.get(n.id);
         return prevStatus !== undefined && prevStatus !== n.status;

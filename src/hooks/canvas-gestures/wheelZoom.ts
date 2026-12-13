@@ -8,7 +8,8 @@ import {
 import { resolveSemanticZoomLod, type SemanticZoomLod } from '../../canvas-runtime/semanticZoom';
 import { panViewport, type ViewportState, zoomViewportAt } from '../../canvas-runtime/Viewport';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../../canvas-runtime/wheelGestureLock';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
+import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 
 export const WHEEL_IDLE_COMMIT_MS = 105;
 

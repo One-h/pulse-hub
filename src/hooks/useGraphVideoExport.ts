@@ -15,7 +15,7 @@ import {
   type GraphVideoExtension,
   type GraphVideoSpeed,
 } from '../canvas-runtime/graphVideoExport';
-import type { GraphArtifactSnapshot } from '../generated/protocol';
+import type { GraphArtifactSnapshot } from '@contracts';
 import { useI18n } from '../i18n';
 import { isTauriRuntime } from './useDesktopSettings';
 

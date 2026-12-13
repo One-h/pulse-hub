@@ -20,7 +20,8 @@ import {
   WIDGET_HEADER_HEIGHT,
 } from '../src/canvas-runtime/cardGeometry';
 import { computeFitToViewViewport } from '../src/canvas-runtime/Viewport';
-import type { AcpSessionCardRecord, RenderedBox, WidgetBundleDto } from '../src/generated/protocol';
+import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { buildDefaultPreviewDrawerRecord } from '../src/hooks/acp/acpPreviewRuntime';
 
 function makeAcpCard(

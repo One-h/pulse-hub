@@ -57,7 +57,6 @@ import type {
   AcpPermissionMode,
   AcpPromptAttachment,
   AcpSessionCardRecord,
-  ActionExecutionOutcome,
   ActionSpec,
   CanvasInfo,
   CanvasLayoutItem,
@@ -65,8 +64,9 @@ import type {
   CanvasZoneColor,
   EdgeDirection,
   RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import type { AcpComposerFocusRequest } from '../hooks/acp/useAcpFocusNavigation';
 import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
@@ -761,11 +761,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
   const computeMaxPinnedZIndex = useCallback(() => {
     const widgetMax = rawVisibleBundlesRef.current.reduce(
-      (max, b) => (b.layout.pinned ? Math.max(max, b.layout.zIndex) : max),
+      (max, b) => (b.layout.pinned ? Math.max(max, b.layout.zIndex ?? 0) : max),
       0,
     );
     return rawVisibleAcpSessionsRef.current.reduce(
-      (max, s) => (s.pinned ? Math.max(max, s.zIndex) : max),
+      (max, s) => (s.pinned ? Math.max(max, s.zIndex ?? 0) : max),
       widgetMax,
     );
   }, []);
@@ -794,7 +794,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         safePinnedInsetsRef.current,
       );
       const nextLayout: CanvasLayoutItem = targetPinned
-        ? { ...converted, zIndex: Math.max(converted.zIndex, computeMaxPinnedZIndex() + 1) }
+        ? { ...converted, zIndex: Math.max(converted.zIndex ?? 0, computeMaxPinnedZIndex() + 1) }
         : converted;
       onLayoutChange(nextLayout, { persist: true });
     },
@@ -819,7 +819,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         safePinnedInsetsRef.current,
       );
       const nextLayout: CanvasLayoutItem = targetPinned
-        ? { ...converted, zIndex: Math.max(converted.zIndex, computeMaxPinnedZIndex() + 1) }
+        ? { ...converted, zIndex: Math.max(converted.zIndex ?? 0, computeMaxPinnedZIndex() + 1) }
         : converted;
       onAcpLayoutChange?.(nextLayout, { persist: true });
     },

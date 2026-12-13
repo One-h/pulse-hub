@@ -4,8 +4,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
-  WidgetBundleDto,
-} from '../generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { acpRecordToCanvasLayoutItem } from './acpSessionTimeline';
 import { isArchivedArtifact } from './artifactDeliverables';
 import { isLayoutVisibleOnCanvas } from './canvasSync';

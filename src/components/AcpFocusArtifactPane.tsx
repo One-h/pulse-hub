@@ -9,10 +9,8 @@ import {
   type ArtifactSourceUiState,
 } from '../canvas-runtime/artifactSourceFiles';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import type {
-  ActionExecutionOutcome,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -98,7 +96,7 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   const widgetId = manifest.id;
   const title = resolveWidgetName(manifest, resolvedLocale);
   const kindLabel = fa.kindLabels[artifact.kind];
-  const versionLabel = ac.versionBadge(artifact.version);
+  const versionLabel = ac.versionBadge(artifact.version ?? 1);
   const liveStatus = getArtifactLiveStatus(artifact);
   const hasLiveProposal = hasArtifactLiveProposal(artifact);
   const archived = isArchivedArtifact(bundle);

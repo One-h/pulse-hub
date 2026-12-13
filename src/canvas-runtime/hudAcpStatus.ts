@@ -3,7 +3,7 @@ import type {
   AcpSessionStatus,
   AcpTimelineItem,
   CanvasInfo,
-} from '../generated/protocol';
+} from '@contracts';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import { isActiveVisibleAcpSession } from './acpLineage';

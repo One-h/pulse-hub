@@ -8,7 +8,7 @@ import {
   normalizeSketchBlock,
   resolveShapeBox,
 } from '../../components/schema-blocks/sketchLayout';
-import type { RichArtifactStepSnapshot } from '../../generated/protocol';
+import type { RichArtifactStepSnapshot } from '@contracts';
 import { getCurrentLocale, getDictionary } from '../../i18n';
 import {
   DEFAULT_VIDEO_FPS,
@@ -526,7 +526,11 @@ export function planRichVideoKeyframes(
 
   const ordered = snapshots.slice().sort((a, b) => a.seq - b.seq);
   const artifactId = options.artifactId?.trim() || ordered[0].artifactId || 'rich-artifact';
-  const latestState = ordered[ordered.length - 1].state;
+  const rawLatestState = ordered[ordered.length - 1].state;
+  const latestState =
+    rawLatestState && typeof rawLatestState === 'object' && !Array.isArray(rawLatestState)
+      ? (rawLatestState as Record<string, unknown>)
+      : {};
   const fallbackTitle =
     typeof latestState.title === 'string' && latestState.title.trim()
       ? latestState.title.trim()
@@ -540,13 +544,15 @@ export function planRichVideoKeyframes(
   for (let idx = 0; idx < ordered.length; idx += 1) {
     const snap = ordered[idx];
     const isFinal = idx === ordered.length - 1;
-    const layout = layoutRichDocument(snap.state, docWidth);
-    const focusBounds = computeRichFocusBounds(
-      layout,
-      snap.addedBlockIds,
-      snap.addedShapeIds,
-    );
-    const hasSketchAnimation = snap.addedShapeIds.length > 0;
+    const snapState =
+      snap.state && typeof snap.state === 'object' && !Array.isArray(snap.state)
+        ? (snap.state as Record<string, unknown>)
+        : {};
+    const addedBlockIds = snap.addedBlockIds ?? [];
+    const addedShapeIds = snap.addedShapeIds ?? [];
+    const layout = layoutRichDocument(snapState, docWidth);
+    const focusBounds = computeRichFocusBounds(layout, addedBlockIds, addedShapeIds);
+    const hasSketchAnimation = addedShapeIds.length > 0;
     const rawTransitionMs = hasSketchAnimation ? SKETCH_TRANSITION_MS : BASE_TRANSITION_MS;
     const rawHoldMs = hasSketchAnimation ? SKETCH_HOLD_MS : BASE_HOLD_MS;
 
@@ -565,9 +571,9 @@ export function planRichVideoKeyframes(
       totalSteps,
       ts: snap.ts,
       caption,
-      state: snap.state,
-      addedBlockIds: snap.addedBlockIds,
-      addedShapeIds: snap.addedShapeIds,
+      state: snapState,
+      addedBlockIds,
+      addedShapeIds,
       layout,
       focusBounds,
       holdMs,

@@ -18,7 +18,7 @@ import {
   synthesizeSketchVideoSnapshots,
 } from '../canvas-runtime/richVideoExport';
 import type { SketchBlock, SketchStyle } from '../components/schemaBlocks';
-import type { RichArtifactStepSnapshot } from '../generated/protocol';
+import type { RichArtifactStepSnapshot } from '@contracts';
 import { useI18n } from '../i18n';
 import { isTauriRuntime } from './useDesktopSettings';
 

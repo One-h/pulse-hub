@@ -6,11 +6,8 @@ import {
   isBoxVisibleInViewport,
   projectBoxToViewportRect,
 } from '../src/canvas-runtime/viewportVisibilityGuard';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { applyAcpLayoutUpdates } from '../src/hooks/acp/useAcpSessionActions';
 import { createAppCoordinator } from '../src/state/appCoordinator';
 

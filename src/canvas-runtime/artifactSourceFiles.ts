@@ -1,8 +1,5 @@
-import type {
-  WidgetArtifactKind,
-  WidgetArtifactMeta,
-  WidgetBundleDto,
-} from '../generated/protocol';
+import type { WidgetArtifactKind, WidgetArtifactMeta } from '@contracts';
+import type { WidgetBundleDto } from './canvasSync';
 import { isArchivedArtifact } from './artifactDeliverables';
 
 export type ArtifactSourceSyncStatus = 'synced' | 'missing' | 'invalid';

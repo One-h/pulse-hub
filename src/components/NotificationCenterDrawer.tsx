@@ -10,7 +10,7 @@ import type {
   AcpSessionCardRecord,
   NotificationHistoryEntry,
   NotificationSettings,
-} from '../generated/protocol';
+} from '@contracts';
 import { useI18n, type ResolvedLocale } from '../i18n';
 import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { useDeveloperMode } from '../theme/developerMode';

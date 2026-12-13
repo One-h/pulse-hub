@@ -32,8 +32,8 @@ import type {
   NotificationHistoryEntry,
   NotificationRule,
   TopicSummary,
-  WidgetBundleDto,
-} from '../src/generated/protocol';
+} from '@contracts';
+import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
 import { THEMES } from '../src/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
@@ -61,7 +61,7 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
     const ruleFromPreset = presetToNotificationRule(radarPkg.manifest.id, preset);
     expect(ruleFromPreset.topic).toBe('system.pulse');
     expect(ruleFromPreset.forSec).toBe(60);
-    expect(ruleFromPreset.actions.highlightWidgetId).toBe('com.pulsehub.pulse-radar');
+    expect(ruleFromPreset.actions?.highlightWidgetId).toBe('com.pulsehub.pulse-radar');
     expect(isPresetInstalled([ruleFromPreset], radarPkg.manifest.id, preset)).toBe(true);
 
     const runtime = createEmptyPreviewRuleRuntime();
@@ -216,7 +216,7 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
           notificationTopicFilter: {
             widgetId: radarEntry.id,
             widgetName: radarEntry.package.manifest.name,
-            topics: radarEntry.package.manifest.topics,
+            topics: radarEntry.package.manifest.topics ?? [],
           },
           onOpenNotificationCenter: vi.fn(),
           onSelectTab: vi.fn(),
@@ -474,7 +474,7 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
       const routingLog: AcpRoutingHistoryEntry[] = [
         {
           id: 'rte-1',
-          ruleId: rule.id,
+          ruleId: rule.id ?? 'rule-1',
           ruleName: rule.name,
           topic: rule.topic,
           sourceWidgetId: 'com.example.tracker',

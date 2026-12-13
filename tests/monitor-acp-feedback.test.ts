@@ -9,11 +9,7 @@ import {
   isArtifactFeedbackRuleId,
   normalizeAcpFeedbackList,
 } from '../src/canvas-runtime/monitorFeedback';
-import type {
-  AcpRoutingHistoryEntry,
-  AcpSessionCardRecord,
-  WidgetPackage,
-} from '../src/generated/protocol';
+import type { AcpRoutingHistoryEntry, AcpSessionCardRecord, WidgetPackage } from '@contracts';
 import { getDictionary } from '../src/i18n';
 
 const SAMPLE_SESSION: AcpSessionCardRecord = {
@@ -121,12 +117,12 @@ describe('monitorFeedback domain helpers (Issue #293)', () => {
     expect(rules).toHaveLength(1);
     expect(rules[0].id).toBe('artifact-fb:com.pulsehub.artifact.ci-monitor:0');
     expect(rules[0].sourceWidgetId).toBe('com.pulsehub.artifact.ci-monitor');
-    expect(rules[0].actions.routeToAcpSession?.targetSessionId).toBe('acp-release-1');
+    expect(rules[0].actions?.routeToAcpSession?.targetSessionId).toBe('acp-release-1');
 
     const history: AcpRoutingHistoryEntry[] = [
       {
         id: 'hist-1',
-        ruleId: rules[0].id,
+        ruleId: rules[0].id ?? 'artifact-fb:com.pulsehub.artifact.ci-monitor:0',
         ruleName: rules[0].name,
         topic: 'ci.pipeline',
         sourceWidgetId: pkg.manifest.id,
