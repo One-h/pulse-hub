@@ -21,24 +21,25 @@ import {
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import './widget-frame.css';
 import '../ai-actions/context-sharing.css';
-import '../../../styles/pinned-cards.css';
-import '../../../styles/canvas-offscreen-perf.css';
-import { getVisibleBarActions } from '../../../canvas-runtime/AutoLayout';
 import {
+  CardResizeHandles,
+  clampPinnedPosition,
+  extractArtifactSemanticModel,
+  extractWidgetSemanticModel,
+  getVisibleBarActions,
+  PinToggleButton,
+  SemanticCardShell,
+  toPlainRecord,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../../../canvas-runtime/canvasInteraction';
-import {
-  extractArtifactSemanticModel,
-  extractWidgetSemanticModel,
-  type SemanticZoomLod,
-} from '../../../canvas-runtime/semanticZoom';
-import {
-  clampPinnedPosition,
   type PinnedSafeInsets,
+  type ResizeCorner,
+  type ResizingPreviewState,
+  type SemanticZoomLod,
   type ViewportDimensions,
-} from '../../../canvas-runtime/pinnedLayout';
+  type WidgetBundleDto,
+} from '@features/canvas';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,
@@ -46,9 +47,6 @@ import {
 import { resolvePackageHtml } from '../sandbox/HtmlSandboxProtocol';
 import type { AcpSessionCardRecord, ActionSpec, CanvasLayoutItem, RenderedBox } from '@contracts';
 import type { ActionExecutionOutcome } from '../ai-actions/aiActionRuntime';
-import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
-import type { ResizeCorner } from '../../../canvas-runtime/Viewport';
-import type { ResizingPreviewState } from '../../../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../ai-actions/useCardAiActions';
 import {
   resolveWidgetActionLabel,
@@ -69,12 +67,9 @@ import {
 } from '@features/artifacts';
 import { CanvasCard } from '../renderers/CanvasCard';
 import { CardAiResultPanel } from '../ai-actions/CardAiResultPanel';
-import { CardResizeHandles } from '../../../components/CardResizeHandles';
 import { HtmlSandboxCard } from '../renderers/HtmlSandboxCard';
-import { PinToggleButton } from '../../../components/PinToggleButton';
 import { RichArtifactView } from '@features/artifacts';
 import { SchemaCard } from '../renderers/SchemaCard';
-import { SemanticCardShell } from '../../../components/SemanticCardShell';
 import { SvgCard } from '../renderers/SvgCard';
 import { WidgetSetupCard } from '../catalog/WidgetSetupCard';
 

@@ -1,7 +1,14 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { loadPreviewCanvases } from '@platform/preview/browserPreview';
 import { isTauriRuntime } from '@platform/runtime';
-import { zoomViewportAt } from '../canvas-runtime/Viewport';
+import {
+  CanvasWorkspaceContext,
+  useCanvasMinimap,
+  useCanvasState,
+  useCanvasZones,
+  useViewportVisibilityGuard,
+  zoomViewportAt,
+} from '@features/canvas';
 import {
   useDesktopSettings,
   type SettingsTab,
@@ -17,12 +24,8 @@ import {
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater, useEdgeSummon } from '@features/desktop';
 import { useArtifactGraphFork } from '@features/artifacts';
-import { useBusEvents } from '../hooks/useBusEvents';
-import { useCanvasMinimap } from '../hooks/useCanvasMinimap';
-import { useCanvasState } from '../hooks/useCanvasState';
-import { useCanvasZones } from '../hooks/canvas/useCanvasZones';
+import { useBusEvents } from './useBusEvents';
 import { useOffscreenArtifactLocate } from '@features/artifacts';
-import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions, useSharedResolvers } from '@features/widgets';
 import { useCommandPalette } from '@features/search';
 import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
@@ -673,5 +676,9 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     ],
   );
 
-  return <AppWorkspaceContext.Provider value={value}>{children}</AppWorkspaceContext.Provider>;
+  return (
+    <AppWorkspaceContext.Provider value={value}>
+      <CanvasWorkspaceContext.Provider value={value}>{children}</CanvasWorkspaceContext.Provider>
+    </AppWorkspaceContext.Provider>
+  );
 };

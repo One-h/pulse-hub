@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AcpSessionCard, createInitialAcpRuntimeState } from '@features/agent';
-import { parseViewportZoomShortcut } from '../src/canvas-runtime/canvasShortcuts';
+import { parseViewportZoomShortcut } from '../src/features/canvas/engine/canvasShortcuts';
 import {
   computeDiveInViewport,
   computeSemanticZoomCompensation,
@@ -10,17 +10,17 @@ import {
   extractArtifactSemanticModel,
   extractWidgetSemanticModel,
   resolveSemanticZoomLod,
-} from '../src/canvas-runtime/semanticZoom';
+} from '../src/features/canvas/engine/semanticZoom';
 import {
   applyCanvasWheelToViewport,
   clampScale,
   MIN_SCALE,
   zoomViewportAt,
   type ViewportState,
-} from '../src/canvas-runtime/Viewport';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+} from '../src/features/canvas/engine/Viewport';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import type { AcpSessionCardRecord } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import { toPlainRecord, type WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

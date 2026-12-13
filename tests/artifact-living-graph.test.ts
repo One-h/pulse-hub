@@ -10,8 +10,8 @@ import {
 } from '@features/artifacts';
 import { extractArtifactCopyText } from '@features/artifacts';
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';
 

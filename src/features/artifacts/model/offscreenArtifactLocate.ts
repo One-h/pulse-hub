@@ -5,7 +5,13 @@ import type {
   RenderedBox,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import {
+  computeRenderedBox,
+  isBoxVisibleInViewport,
+  type ViewportState,
+  type ViewportVisibilityOptions,
+  type WidgetBundleDto,
+} from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -14,12 +20,6 @@ import {
   type ResolvedLocale,
 } from '@shared/i18n';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from './artifactDeliverables';
-import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import type { ViewportState } from '../../../canvas-runtime/Viewport'; // TODO(#378)
-import {
-  isBoxVisibleInViewport,
-  type ViewportVisibilityOptions,
-} from '../../../canvas-runtime/viewportVisibilityGuard'; // TODO(#378)
 
 export const ARTIFACT_WIDGET_ID_PREFIX = 'com.pulsehub.artifact.';
 export const OFFSCREEN_ARTIFACT_TOAST_KEY = 'offscreen-artifact-delivered';

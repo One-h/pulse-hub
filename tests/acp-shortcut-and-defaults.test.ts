@@ -18,7 +18,7 @@ import {
 import {
   getNewAcpSessionShortcutHint,
   isNewAcpSessionShortcut,
-} from '../src/canvas-runtime/canvasShortcuts';
+} from '../src/features/canvas/engine/canvasShortcuts';
 import { buildCommandPaletteItems } from '@features/search';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';

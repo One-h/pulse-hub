@@ -14,14 +14,14 @@ import {
   detectNewlySpawnedLineageEdges,
   type LineageEdgeInput,
 } from '@features/agent';
-import { parseColorToRgb } from '../src/canvas-runtime/pulseBeam';
+import { parseColorToRgb } from '../src/features/canvas/effects/pulseBeam';
 import {
   collectVisibleAcpNodes,
   renderPulseTopologyCanvas,
   resolveLineageEdgeStyle,
   type StaticLineageEdge,
-} from '../src/canvas-runtime/pulseTopology';
-import { DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/effects/pulseTopology';
+import { DEFAULT_VIEWPORT } from '../src/features/canvas/engine/Viewport';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type {
   AcpSessionCardRecord,
@@ -29,7 +29,7 @@ import type {
   CanvasLayoutItem,
   RenderedBox,
 } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

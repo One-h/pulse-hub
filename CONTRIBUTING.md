@@ -127,8 +127,7 @@
 
 1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
 2. **模块放置与分层规范（详见 [docs/layering.md](./docs/layering.md)）**：
-   - **前端 `features/` 分层**：新代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 `src/features/<domain>/{components,hooks,model,index.ts}` 组织；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/styles.css`、`src/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
-   - **过渡期规则**：遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出和为迁移所需的最小修改；若目标骨架尚未建好（`#372` 合入前），允许暂时写在对应遗留位置（保持按域拆分），但**必须在 PR 中说明**。
+   - **前端 `features/` 分层**：代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 `src/features/<domain>/{components,hooks,model,index.ts}` 组织（`src/` 顶层仅允许上述目录与 `main.tsx`、`vite-env.d.ts`，由 `pnpm boundaries:check` 强制校验）；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/app/styles.css`、`src/app/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
    - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于所属 `settings` 组件目录并在 `tabRegistry.tsx` 注册。
    - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
    - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（禁止向 `widget-pkg` 新增其他领域 DTO）。

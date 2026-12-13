@@ -6,13 +6,24 @@ import type {
   AcpSessionCardRecord,
   RenderedBox,
 } from '@contracts';
-import type { ResizeCorner } from '../../../../canvas-runtime/Viewport'; // TODO(#378)
 import {
+  ACP_CARD_MIN_CONTENT_HEIGHT,
+  CardResizeHandles,
+  clampPinnedPosition,
+  computeAcpCardRenderedBox,
   extractAcpSemanticModel,
+  PinToggleButton,
+  SemanticCardShell,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type DragPreviewState,
+  type PinnedSafeInsets,
+  type ResizeCorner,
+  type ResizingPreviewState,
   type SemanticZoomLod,
-} from '../../../../canvas-runtime/semanticZoom'; // TODO(#378)
+  type ViewportDimensions,
+} from '@features/canvas';
 import type { RunQueuedPromptOptions } from '../model/acpTypes';
-import type { DragPreviewState, ResizingPreviewState } from '../../../../hooks/useCanvasGestures'; // TODO(#378)
 import {
   createInitialAcpRuntimeState,
   deriveDefaultAcpCardTitle,
@@ -30,31 +41,15 @@ import type {
   ResolvedTimelineArtifact,
   ResolveTimelineArtifactFn,
 } from '../../timeline/model/acpTimelineArtifactLink';
-import {
-  ACP_CARD_MIN_CONTENT_HEIGHT,
-  computeAcpCardRenderedBox,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-} from '../../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import {
-  clampPinnedPosition,
-  type PinnedSafeInsets,
-  type ViewportDimensions,
-} from '../../../../canvas-runtime/pinnedLayout'; // TODO(#378)
 import { useI18n } from '@shared/i18n';
 import { useAcpSessionRuntime } from '../model/acpRuntimeStore';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from '../../timeline/components/AcpTimelineView';
-import { CardResizeHandles } from '../../../../components/CardResizeHandles'; // TODO(#378)
-import { PinToggleButton } from '../../../../components/PinToggleButton'; // TODO(#378)
-import { SemanticCardShell } from '../../../../components/SemanticCardShell'; // TODO(#378)
 import './acp-session-card.css';
 import '../../lineage/components/acp-lineage.css';
-import '../../../../styles/pinned-cards.css'; // TODO(#378)
 import '@features/artifacts';
-import '../../../../styles/canvas-offscreen-perf.css'; // TODO(#378)
 
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;

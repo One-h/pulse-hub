@@ -9,7 +9,7 @@ import {
   type AcpStreamEventPayload,
 } from '@features/agent';
 import type { AcpSessionCardRecord, DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   applyPreviewConfigPatch,
   buildDefaultPreviewDrawerRecord,
@@ -25,8 +25,8 @@ import {
   extractBundleStatesAndConfigs,
   formatActionResponseSummary,
 } from '@platform/preview/canvasPreviewStorage';
-import { measureViewportSafeMetrics } from '../src/hooks/canvas/useCanvasViewport';
-import { useCanvasState } from '../src/hooks/useCanvasState';
+import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanvasViewport';
+import { useCanvasState } from '../src/features/canvas/hooks/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 
 function makeMinimalBundle(overrides?: Partial<WidgetBundleDto>): WidgetBundleDto {

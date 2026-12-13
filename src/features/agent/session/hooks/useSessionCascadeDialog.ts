@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { getLinkedArtifactsForSession } from '@features/artifacts';
 import type { AcpSessionCardRecord, CascadeArtifactsPolicy } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { isTauriRuntime } from '@platform/runtime';
 
 export interface SessionCascadeDialogState {

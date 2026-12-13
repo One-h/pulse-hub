@@ -1,5 +1,5 @@
 import { describe, expect } from 'vitest';
-import { PULSE_TOPOLOGY_PREF_KEY } from '../../src/canvas-runtime/pulseTopology';
+import { PULSE_TOPOLOGY_PREF_KEY } from '../../src/features/canvas/effects/pulseTopology';
 import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 

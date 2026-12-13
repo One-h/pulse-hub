@@ -4,27 +4,27 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   clampPinnedResizedRect,
   PINNED_SAFE_INSETS,
-} from '../src/canvas-runtime/pinnedLayout';
+} from '../src/features/canvas/engine/pinnedLayout';
 import {
   collectVisibleAcpNodes,
   collectVisibleWidgetNodes,
-} from '../src/canvas-runtime/pulseTopology';
+} from '../src/features/canvas/effects/pulseTopology';
 import {
   computeCornerResizedRect,
   computeResizedSize,
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,
   type ResizeCorner,
-} from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/engine/Viewport';
 import { AcpSessionCard } from '@features/agent';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   applyCardResizeMove,
   buildCardResizeGesture,
   finishCardResizeGesture,
-} from '../src/hooks/canvas-gestures/cardDrag';
+} from '../src/features/canvas/gestures/cardDrag';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

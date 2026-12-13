@@ -6,13 +6,15 @@ import {
   resolveParentCardInfo,
   type ParentCardResolution,
 } from '../../lineage/model/acpLineage';
-import { computeAcpCardRenderedBox } from '../../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import type { ViewportState } from '../../../../canvas-runtime/Viewport'; // TODO(#378)
-import { isBoxFullyInViewport } from '../../../../canvas-runtime/viewportVisibilityGuard'; // TODO(#378)
+import {
+  computeAcpCardRenderedBox,
+  isBoxFullyInViewport,
+  measureViewportSafeMetrics,
+  type FocusSelectRequest,
+  type ViewportState,
+} from '@features/canvas';
 import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
-import { measureViewportSafeMetrics } from '../../../../hooks/canvas/useCanvasViewport'; // TODO(#378)
-import type { FocusSelectRequest } from '../../../../hooks/useCanvasGestures'; // TODO(#378)
 
 export interface AcpComposerFocusRequest {
   sessionId: string;

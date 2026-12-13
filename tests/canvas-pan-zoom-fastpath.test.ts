@@ -3,21 +3,21 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StaticLineageEdge, VisibleWidgetNode } from '../src/canvas-runtime/pulseTopology';
-import { renderPulseTopologyCanvas } from '../src/canvas-runtime/pulseTopology';
-import { toCssTransform, type ViewportState } from '../src/canvas-runtime/Viewport';
-import { BottomDock } from '../src/components/BottomDock';
-import { HybridCanvas } from '../src/components/HybridCanvas';
-import { PulseOverlayCanvas } from '../src/components/PulseOverlayCanvas';
-import { SemanticCardShell } from '../src/components/SemanticCardShell';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { StaticLineageEdge, VisibleWidgetNode } from '../src/features/canvas/effects/pulseTopology';
+import { renderPulseTopologyCanvas } from '../src/features/canvas/effects/pulseTopology';
+import { toCssTransform, type ViewportState } from '../src/features/canvas/engine/Viewport';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { PulseOverlayCanvas } from '../src/features/canvas/effects/PulseOverlayCanvas';
+import { SemanticCardShell } from '../src/features/canvas/components/SemanticCardShell';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   createWheelFrameCoalescer,
   shouldCommitFastPathZoom,
   WHEEL_IDLE_COMMIT_MS,
-} from '../src/hooks/canvas-gestures/wheelZoom';
+} from '../src/features/canvas/gestures/wheelZoom';
 import { I18nProvider } from '@shared/i18n';
-import { createViewportStore } from '../src/state/viewportStore';
+import { createViewportStore } from '../src/features/canvas/model/viewportStore';
 import { THEMES } from '@shared/theme/tokens';
 
 function makeSampleBundle(id = 'com.pulsehub.fastpath-sample'): WidgetBundleDto {
@@ -202,7 +202,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
 
   it('drives SemanticCardShell inverse scaling via --ph-stage-scale CSS variables without zoomScale prop', () => {
     const css = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/canvas-semantic-zoom.css'),
+      path.join(process.cwd(), 'src/features/canvas/components/canvas-semantic-zoom.css'),
       'utf8',
     );
     expect(css).toContain('--ph-stage-scale');
@@ -289,11 +289,11 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       'utf8',
     );
     const canvasViewportSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/canvas/useCanvasViewport.ts'),
+      path.join(process.cwd(), 'src/features/canvas/hooks/useCanvasViewport.ts'),
       'utf8',
     );
     const bottomDockSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/BottomDock.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/BottomDock.tsx'),
       'utf8',
     );
 
@@ -307,11 +307,11 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
 
   it('eliminates DOM wildcard selectors and keeps will-change scoped to active stage interaction', () => {
     const canvasCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/canvas.css'),
+      path.join(process.cwd(), 'src/features/canvas/components/canvas.css'),
       'utf8',
     );
     const pinnedCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/pinned-cards.css'),
+      path.join(process.cwd(), 'src/features/canvas/components/pinned-cards.css'),
       'utf8',
     );
     const baseCss = fs.readFileSync(
@@ -333,7 +333,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
 
   it('projects PulseOverlayCanvas topology with pure math and 0 getBoundingClientRect/querySelector calls during pan/zoom', () => {
     const pulseSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/PulseOverlayCanvas.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/effects/PulseOverlayCanvas.tsx'),
       'utf8',
     );
     expect(pulseSrc).toContain('chromeGeometryRef');

@@ -10,9 +10,9 @@ import {
 import { globalCanvasWorkerPool } from '../sandbox/CanvasWorkerPool';
 import {
   createThrottledPointerDispatcher,
+  mapClientPointToCardLocal,
   sanitizePointerCursor,
-} from '../../../canvas-runtime/PointerInteraction';
-import { mapClientPointToCardLocal } from '../../../canvas-runtime/Viewport';
+} from '@features/canvas';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../sandbox/WorkerHost';
 import { useI18n, type ResolvedLocale } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

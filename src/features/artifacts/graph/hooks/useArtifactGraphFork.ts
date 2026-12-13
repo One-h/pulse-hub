@@ -7,7 +7,7 @@ import {
   type GraphForkRequestPayload,
 } from '../model/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { CreateAcpSessionCardInput } from '@features/agent';

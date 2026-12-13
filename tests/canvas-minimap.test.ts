@@ -26,10 +26,10 @@ import {
   projectWorldRectToMinimap,
   saveMinimapCollapsed,
   saveMinimapVisible,
-} from '../src/canvas-runtime/minimapGeometry';
-import { CanvasMinimap } from '../src/components/CanvasMinimap';
+} from '../src/features/canvas/engine/minimapGeometry';
+import { CanvasMinimap } from '../src/features/canvas/components/CanvasMinimap';
 import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 
 function makeWidgetBundle(overrides: {
@@ -461,7 +461,7 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
 
   it('renders clean bilingual markup with zero internal jargon, hides in edge-adapted mode, and avoids infinite CSS animations', () => {
     const css = fs.readFileSync(
-      path.join(process.cwd(), 'src', 'styles', 'canvas-minimap.css'),
+      path.join(process.cwd(), 'src', 'features', 'canvas', 'components', 'canvas-minimap.css'),
       'utf8',
     );
     const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -555,7 +555,7 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
 
   it('separates static artifact tone from transient unread-done green and prioritizes pending approval & alerts (Issue #297)', () => {
     const css = fs.readFileSync(
-      path.join(process.cwd(), 'src', 'styles', 'canvas-minimap.css'),
+      path.join(process.cwd(), 'src', 'features', 'canvas', 'components', 'canvas-minimap.css'),
       'utf8',
     );
     expect(css).toContain('.canvas-minimap-card.tone-artifact');

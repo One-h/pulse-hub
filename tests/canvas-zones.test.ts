@@ -16,14 +16,14 @@ import {
   ZONE_PADDING_BOTTOM,
   ZONE_PADDING_TOP,
   ZONE_PADDING_X,
-} from '../src/canvas-runtime/canvasZones';
+} from '../src/features/canvas/engine/canvasZones';
 import {
   collectMinimapCards,
   collectMinimapZones,
   computeMinimapProjection,
-} from '../src/canvas-runtime/minimapGeometry';
+} from '../src/features/canvas/engine/minimapGeometry';
 import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 
 function makeWidgetBundle(params: {
   id: string;

@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
-import { BottomDock } from '../src/components/BottomDock';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import {
   clampEdgeSizePercent,
   computePreviewSizePercent,

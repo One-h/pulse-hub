@@ -15,7 +15,7 @@ import {
   buildPreviewArtifactLiveEvent,
 } from '../../model/artifactDeliverables';
 import type { BusEvent, WidgetPackage } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { ShowToastFn } from '@shared/hooks/useToast';

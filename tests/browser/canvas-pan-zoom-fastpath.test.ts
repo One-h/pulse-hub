@@ -292,16 +292,16 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
       import ReactDOM from 'react-dom/client';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { AppModals } from '/src/app/AppModals.tsx';
-      import { BottomDock } from '/src/components/BottomDock.tsx';
-      import { CanvasMinimap } from '/src/components/CanvasMinimap.tsx';
-      import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
+      import { BottomDock } from '/src/features/canvas/components/BottomDock.tsx';
+      import { CanvasMinimap } from '/src/features/canvas/components/CanvasMinimap.tsx';
+      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAcpRuntimeStore } from '/src/features/agent/index.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
       import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
       import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';
       import { createPulseFeedStore } from '/src/features/widgets/model/pulseFeedStore.ts';
-      import { createViewportStore } from '/src/state/viewportStore.ts';
+      import { createViewportStore } from '/src/features/canvas/model/viewportStore.ts';
       import { createWidgetRuntimeStore } from '/src/features/widgets/model/widgetRuntimeStore.ts';
 
       window.__probeCounts = {

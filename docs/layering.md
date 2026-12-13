@@ -86,16 +86,18 @@ flowchart BT
 
 ```text
 src/
-├── app/          # 组合根：App.tsx、providers、appCoordinator、全局快捷键、AppModals、HUD 外壳
+├── app/          # 组合根：App.tsx、providers、appCoordinator、useBusEvents、全局快捷键、AppModals、HUD 外壳
 ├── platform/     # 宿主交互唯一出口：api/<domain>.ts（类型化 invoke）、events/（Bus WS + Tauri listen）、runtime.ts、preview/（mock 运行时）
 ├── contracts/    # 生成的协议类型（取代 generated/）
 ├── shared/       # ui/、hooks/、lib/、i18n/、theme/（仅 tokens 与主题）
-└── features/
-    ├── canvas/  widgets/  agent/  artifacts/
-    ├── notifications/  hitl/  search/  settings/  desktop/
+├── features/
+│   ├── canvas/  widgets/  agent/  artifacts/
+│   ├── notifications/  hitl/  search/  settings/  desktop/
+├── main.tsx
+└── vite-env.d.ts
 ```
 
-**依赖规则**（由 eslint 强制，`#372` 引入）：
+**依赖规则与顶层门禁**（前端分层已完成：由 `eslint` 与 `pnpm boundaries:check` 强制校验）：
 
 | 层 | 可以 import | 不可以 import |
 |---|---|---|
@@ -113,15 +115,9 @@ src/
 
 **路径别名**：`@app/*`、`@features/*`、`@shared/*`、`@platform/*`、`@contracts/*`，需同时配置在 `tsconfig`、`vite` 和 `vitest` 中。
 
-**过渡期规则**：
-- **`#372` 合入前**：`features/` 骨架与路径别名尚未建立时，如业务需求必须新增前端文件，允许暂时写入对应遗留位置（遵循按域/按文件拆分的防冲突约定），但**必须在 PR 中明确说明**并在对应前端迁移 issue 中一并迁出。
-- **从 `#372` 到 `#378`**：
-  - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`）**冻结**：禁止新增文件，只允许迁出和为迁移所需的最小修改，新代码必须写到目标位置（原 `src/generated/` 已随 `#366` 删除并迁至自动生成的 `src/contracts/`）。
-  - eslint 对遗留目录使用 allowlist 放宽规则，`#378` 完成全量迁移后删除遗留目录与 allowlist。
-
-迁移文件时需要同步：
-- `tests/` 中的 import 路径（测试文件位置不强制跟随迁移）；
-- Vite Worker 的 `new URL(..., import.meta.url)` 引用（`WorkerHost.ts`、`SandboxVerifier.ts`、`CanvasCard.tsx` 等）。
+**顶层结构约束**：
+- `src/` 顶层仅允许 `app/`、`platform/`、`contracts/`、`shared/`、`features/`、`main.tsx`、`vite-env.d.ts`（由 `pnpm boundaries:check` 在本地与 CI `web-check` 强制校验；原遗留目录与 `LEGACY_ALLOWLIST` 已随 `#378` 全量清理）。
+- 新增 Vite Worker 的 `new URL(..., import.meta.url)` 引用（如 `WorkerHost.ts`、`SandboxVerifier.ts`、`CanvasCard.tsx`）须指向各自 feature 内的最终路径。
 
 ---
 
@@ -166,4 +162,4 @@ src/
 | 前端 | `#375` | 迁移 `artifacts` | `#372` | 已完成 |
 | 前端 | `#376` | 迁移 `widgets` | `#372` | 已完成 |
 | 前端 | `#377` | 迁移 `agent` | `#375` | 已完成 |
-| 前端 | `#378` | 迁移 `canvas` + 删除遗留目录 + 收紧规则 | `#373`, `#374`, `#376`, `#377` | 待开工 |
+| 前端 | `#378` | 迁移 `canvas` + 删除遗留目录 + 收紧规则 | `#373`, `#374`, `#376`, `#377` | 已完成 |

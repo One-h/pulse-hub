@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
-import { computeAutoLayout } from '../src/canvas-runtime/AutoLayout';
+import { computeAutoLayout } from '../src/features/canvas/engine/AutoLayout';
 import {
   CanvasWorkerPool,
   MAX_ACTIVE_CANVAS_WORKERS,
@@ -21,7 +21,7 @@ import {
   snapToGrid,
   toCssTransform,
   zoomViewportAt,
-} from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/engine/Viewport';
 import { sanitizeSvgMarkup } from '../src/features/widgets/renderers/SvgCard';
 import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import { I18nProvider } from '@shared/i18n';

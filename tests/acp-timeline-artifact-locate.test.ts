@@ -14,7 +14,7 @@ import {
   type ResolvedTimelineArtifact,
 } from '@features/agent';
 import type { CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 
 function makeArtifactBundle(opts: {

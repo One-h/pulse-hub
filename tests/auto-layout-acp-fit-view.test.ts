@@ -5,18 +5,18 @@ import {
   computeAutoLayout,
   computeUnifiedAutoLayout,
   type AutoLayoutStrategy,
-} from '../src/canvas-runtime/AutoLayout';
+} from '../src/features/canvas/engine/AutoLayout';
 import {
   loadPreviewViewport,
   loadPreviewViewportsByCanvas,
   removePreviewViewport,
   savePreviewViewport,
 } from '@platform/preview/browserPreview';
-import { isFitToViewShortcut } from '../src/canvas-runtime/canvasShortcuts';
+import { isFitToViewShortcut } from '../src/features/canvas/engine/canvasShortcuts';
 import {
   computeAcpCardRenderedBox,
   computeRenderedBox,
-} from '../src/canvas-runtime/cardGeometry';
+} from '../src/features/canvas/engine/cardGeometry';
 import {
   computeCardsUnionBounds,
   computeFitToViewViewport,
@@ -24,11 +24,11 @@ import {
   FIT_MIN_SCALE,
   sanitizeViewportState,
   toCssTransform,
-} from '../src/canvas-runtime/Viewport';
-import { BottomDock } from '../src/components/BottomDock';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+} from '../src/features/canvas/engine/Viewport';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

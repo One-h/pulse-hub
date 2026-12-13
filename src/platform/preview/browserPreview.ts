@@ -22,9 +22,12 @@ import {
   resolveActionKind,
   type ActionExecutionResult,
 } from '@shared/lib/widgetAction';
-import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { upsertCanvasLayoutMap } from '../../canvas-runtime/canvasSync';
-import { sanitizeViewportState, type ViewportState } from '../../canvas-runtime/Viewport';
+import {
+  sanitizeViewportState,
+  upsertCanvasLayoutMap,
+  type ViewportState,
+  type WidgetBundleDto,
+} from '@shared/lib/canvasPrimitives';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
 const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';

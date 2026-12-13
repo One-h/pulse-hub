@@ -5,14 +5,14 @@ import {
   deriveSessionArtifactsCollapseMap,
   deriveSessionArtifactsCollapseState,
 } from '@features/artifacts';
-import { computeUnifiedAutoLayout } from '../src/canvas-runtime/AutoLayout';
+import { computeUnifiedAutoLayout } from '../src/features/canvas/engine/AutoLayout';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
 } from '@features/search';
-import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
+import { collectMinimapCards } from '../src/features/canvas/engine/minimapGeometry';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { getDictionary } from '@shared/i18n';
 
 function makeSession(

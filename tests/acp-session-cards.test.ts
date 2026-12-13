@@ -42,11 +42,11 @@ import {
 } from '@features/agent';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 
 function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): WidgetBundleDto {
   return {

@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AcpSessionCard, createInitialAcpRuntimeState } from '@features/agent';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
@@ -33,13 +33,13 @@ function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionC
 describe('Issue #318: AcpSessionCard onLoadEarlierHistory passthrough & memo stability', () => {
   it('wires onLoadEarlierAcpHistory through CanvasWorkspace -> HybridCanvas -> AcpSessionCard -> AcpTimelineView without inline arrow closures', () => {
     const workspaceSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/CanvasWorkspace.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/CanvasWorkspace.tsx'),
       'utf8',
     );
     expect(workspaceSrc).toContain('onLoadEarlierAcpHistory={handleLoadEarlierAcpHistory}');
 
     const hybridSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/HybridCanvas.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/HybridCanvas.tsx'),
       'utf8',
     );
     expect(hybridSrc).toContain('onLoadEarlierHistory={onLoadEarlierAcpHistory}');

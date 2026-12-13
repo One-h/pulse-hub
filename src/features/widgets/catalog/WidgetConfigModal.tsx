@@ -11,7 +11,7 @@ import {
 } from './configSchema';
 import { isPresetInstalled } from '@features/notifications';
 import type { NotificationPreset, NotificationRule } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 import {
   resolveWidgetConfigSchema,
   resolveWidgetName,

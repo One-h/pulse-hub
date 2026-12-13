@@ -12,7 +12,7 @@ import type {
   DefaultAcpPermissionMode,
   RenderedBox,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import type {
   AcpSessionRuntimeState,
   AcpStreamEventPayload,

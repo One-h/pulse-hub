@@ -1,6 +1,4 @@
 import type { AcpSessionCardRecord, CanvasLayoutItem, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../../../../../canvas-runtime/canvasSync'; // TODO(#378)
-import { isLayoutVisibleOnCanvas } from '../../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import {
   ACP_DRAWER_SESSION_ID,
   CANVAS_GRID_SNAP,
@@ -9,9 +7,12 @@ import {
   CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,
   computeRenderedBox,
-} from '../../../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import { snapToGrid } from '../../../../../canvas-runtime/Viewport'; // TODO(#378)
-import { findViewportFirstSlot, isValidViewportWorldRect } from '../../../../../canvas-runtime/viewportPlacement'; // TODO(#378)
+  findViewportFirstSlot,
+  isLayoutVisibleOnCanvas,
+  isValidViewportWorldRect,
+  snapToGrid,
+  type WidgetBundleDto,
+} from '@features/canvas';
 import { DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH } from './types';
 
 function snapAfter(target: number, minExclusiveOrEqual: number): number {

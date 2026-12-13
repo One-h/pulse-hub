@@ -10,7 +10,7 @@ import {
 } from '@features/artifacts';
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';

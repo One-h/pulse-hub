@@ -7,7 +7,15 @@ import type {
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type {
+  AutoLayoutStrategy,
+  ShortcutKeyLike,
+  WidgetBundleDto,
+} from '@features/canvas';
+import {
+  getNewAcpSessionShortcutHint,
+  isEditableTarget,
+} from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -22,12 +30,6 @@ import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,
 } from '@features/artifacts';
-import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
-import {
-  getNewAcpSessionShortcutHint,
-  isEditableTarget,
-  type ShortcutKeyLike,
-} from '../../../canvas-runtime/canvasShortcuts'; // TODO(#378)
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
 import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
 import type { SettingsTab } from '@features/settings';

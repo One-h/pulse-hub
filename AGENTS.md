@@ -109,16 +109,14 @@
   - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：仅运行确定性单元测试与 Node Worker 沙箱测试，严禁直接拉起 Chrome 进程。
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。
   - **本机快速门禁（Fast Local Gate）与云端 CI 全量兜底**：
-    - **前端改动**：本机运行 `pnpm typecheck`、`pnpm lint`、`pnpm schema:check`（仅契约变更时）、`pnpm test`（全量 L1 快速单测）及 `pnpm build`。
+    - **前端改动**：本机运行 `pnpm boundaries:check`、`pnpm typecheck`、`pnpm lint`、`pnpm schema:check`（仅契约变更时）、`pnpm test`（全量 L1 快速单测）及 `pnpm build`。
     - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`pnpm adapter:check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
     - **真实浏览器测试**（仅改动涉及前端/UI/画布/沙箱时运行）：本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**（如 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）并完成真实 UI 验收截图，无需在本机串行重跑全量 62+ 浏览器测试。
     - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
   - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/agent-workspace/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
 - **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层)）**：
-  - **前端目标分层（`features/` 规范）**：`src/` 按 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）与 `features/<domain>/` 组织；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件。
-  - **过渡期规则**：
-    - 骨架已建好（`#372` 已落地），**新代码必须写入 `src/features/<domain>/`、`src/shared/`、`src/platform/` 或 `src/contracts/`**（其中 `src/contracts/` 仅允许由 `pnpm contracts:gen` 自动生成）；遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`widgets/`，以及已迁空的 `theme/`、`demo/`、`i18n/`）由 `pnpm legacy:check` 与 CI **冻结**，禁止新增任何文件，只允许迁出与为迁移所需的最小修改（同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码）。
+  - **前端最终分层（`features/` 规范）**：`src/` 顶层仅允许 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（由 `pnpm contracts:gen` 自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）、`features/<domain>/`、`main.tsx` 与 `vite-env.d.ts`，由 `pnpm boundaries:check` 与 ESLint 边界规则在本地及 CI 强制校验；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件，同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
   - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与显式 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（严禁 `pub use ...::*;` 拍平或重导出其他领域 DTO）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
   - **SQLite 表结构变更铁律**：以后所有 SQLite 表结构变更只能以在 `crates/hub-store/src/migrations.rs` 中新增 `PRAGMA user_version` 版本化迁移的形式提交，禁止再写按列探测式迁移（`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 迁移函数中）。
@@ -156,7 +154,7 @@
    - 纯后端 / 协议 / 规则 PR 需附带关键测试或运行输出证据。
 4. **交接与合入边界**：
    - **提 PR 前二次同步最新 `origin/main` 并执行本机快速门禁（Fast Local Gate）**：执行 `gh pr create` 前必须先运行 `git fetch origin && git merge origin/main`，解决可能的新增冲突并按改动范围复跑本机快速门禁，避免 PR 一提交即冲突：
-     - 前端改动：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（涉及协议/Schema 变更时加跑 `pnpm schema:check`；涉及前端/UI/画布/沙箱时加跑本次新增及直接受影响的 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）。
+     - 前端改动：`pnpm boundaries:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build`（涉及协议/Schema 变更时加跑 `pnpm schema:check`；涉及前端/UI/画布/沙箱时加跑本次新增及直接受影响的 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）。
      - Rust 改动（仅涉及 `crates/` 或 `src-tauri/` 时）：`cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时跑 `cargo test --workspace`）。
      - 全量 62+ 浏览器测试 4 分片并行、全 workspace Rust 测试与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底，无需本地串行重跑全量 `pnpm test:browser`。
    - 验证通过后推送分支并提交 PR，等待人工 Review 合并；未获明确授权不得自行 merge `main`。

@@ -7,7 +7,7 @@ import {
   resolveParentCardInfo,
 } from '@features/agent';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord>): AcpSessionCardRecord {
   return {
