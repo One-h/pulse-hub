@@ -16,7 +16,7 @@ import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/canva
 import { isBoxFullyInViewport } from '../src/canvas-runtime/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
+import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeAcpCard(
   sessionId: string,

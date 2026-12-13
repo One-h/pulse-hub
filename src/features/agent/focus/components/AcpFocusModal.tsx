@@ -5,7 +5,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
 } from '@contracts';
-import type { ActionExecutionOutcome } from '../../../../canvas-runtime/aiActionRuntime'; // TODO(#378)
+import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import {
   deriveDefaultAcpCardTitle,
@@ -19,7 +19,6 @@ import type { ArtifactSourceUiState } from '@features/artifacts';
 import { useI18n } from '@shared/i18n';
 import type { RunQueuedPromptOptions } from '../../session/model/acpTypes';
 import { useAcpFocusLinkedArtifacts } from '../hooks/useAcpFocusLinkedArtifacts';
-import type { ActionAdoptSignal } from '../../../../hooks/useCardAiActions'; // TODO(#378)
 import { useAcpSessionRuntime } from '../../session/model/acpRuntimeStore';
 import {
   formatParentLineageBadgeCopy,

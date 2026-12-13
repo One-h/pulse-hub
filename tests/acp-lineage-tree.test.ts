@@ -22,7 +22,7 @@ import {
   type StaticLineageEdge,
 } from '../src/canvas-runtime/pulseTopology';
 import { DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type {
   AcpSessionCardRecord,
   AcpSessionStatus,

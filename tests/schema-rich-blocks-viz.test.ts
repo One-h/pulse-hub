@@ -3,7 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   formatBarChartDeltaPercent,
   normalizeBarChartBlock,
@@ -12,7 +12,7 @@ import {
   normalizeTimelineStatus,
   toggleChecklistItemInState,
   validateImageSource,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import type { WidgetPermissions } from '@contracts';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
@@ -448,9 +448,9 @@ describe('L1: SchemaCard timeline Normalization, 5 Statuses & Nesting Compatibil
 
   it('enforces 0 FPS static rendering and --ph-* CSS token isolation across new viz modules', () => {
     const files = [
-      'src/components/schema-blocks/BarChartBlockView.tsx',
-      'src/components/schema-blocks/MediaCompareBlockView.tsx',
-      'src/components/schema-blocks/TimelineBlockView.tsx',
+      'src/features/widgets/renderers/schema-blocks/BarChartBlockView.tsx',
+      'src/features/widgets/renderers/schema-blocks/MediaCompareBlockView.tsx',
+      'src/features/widgets/renderers/schema-blocks/TimelineBlockView.tsx',
     ];
     for (const rel of files) {
       const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
@@ -462,7 +462,7 @@ describe('L1: SchemaCard timeline Normalization, 5 Statuses & Nesting Compatibil
     }
 
     const vizCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/schema-rich-blocks-viz.css'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schema-rich-blocks-viz.css'),
       'utf8',
     );
     // Strict 0 FPS: no infinite CSS animations or keyframes

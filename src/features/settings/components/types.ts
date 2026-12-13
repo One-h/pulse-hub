@@ -18,7 +18,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import type { RuntimeInfoDto } from '@platform/api/types';
-import type { PromoteWidgetResolverInput } from '../../../hooks/useSharedResolvers'; // TODO(#378)
+import type { PromoteWidgetResolverInput } from '@features/widgets';
 import { getDictionary } from '@shared/i18n';
 import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
 import type { EdgeHotkeysStatus } from '../model/desktopConfig';

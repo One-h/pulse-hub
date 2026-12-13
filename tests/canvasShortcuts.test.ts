@@ -6,7 +6,7 @@ import {
 } from '../src/canvas-runtime/canvasShortcuts';
 import type { CanvasInfo } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 const SAMPLE_CANVASES: CanvasInfo[] = Array.from({ length: 10 }, (_, idx) => ({
   id: idx === 0 ? 'default' : `canvas-${idx + 1}`,

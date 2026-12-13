@@ -285,8 +285,9 @@ function build16CardTopologySeed() {
 const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
 <html>
   <body>
-    <div id="probe-root"></div>
+    <div id="probe-root" style="width:100vw;height:100vh"></div>
     <script type="module">
+      import '/src/app/styles.css';
       import React, { Profiler } from 'react';
       import ReactDOM from 'react-dom/client';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
@@ -299,9 +300,9 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
       import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
       import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';
-      import { createPulseFeedStore } from '/src/state/pulseFeedStore.ts';
+      import { createPulseFeedStore } from '/src/features/widgets/model/pulseFeedStore.ts';
       import { createViewportStore } from '/src/state/viewportStore.ts';
-      import { createWidgetRuntimeStore } from '/src/state/widgetRuntimeStore.ts';
+      import { createWidgetRuntimeStore } from '/src/features/widgets/model/widgetRuntimeStore.ts';
 
       window.__probeCounts = {
         workspaceShell: 0,

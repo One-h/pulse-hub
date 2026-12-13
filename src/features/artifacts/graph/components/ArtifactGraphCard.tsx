@@ -30,7 +30,7 @@ import {
 } from '../model/artifactGraph';
 import type { GraphVideoSpeed } from '../../video-export/model/graphVideoExport';
 import type { GraphNodeStatus, WidgetPermissions } from '@contracts';
-import type { SchemaBlock } from '../../../../components/schemaBlocks'; // TODO(#378)
+import type { SchemaBlock } from '@features/widgets';
 import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../../video-export/hooks/useGraphVideoExport';
@@ -39,7 +39,7 @@ import {
   isInteractiveSchemaBlockTarget,
   SchemaBlockList,
   type SchemaCompactOverflowLabels,
-} from '../../../../components/SchemaBlockList'; // TODO(#378)
+} from '@features/widgets';
 import './artifact-graph.css';
 import './artifact-graph-rich-nodes.css';
 import './vertical-scroll-reading.css';

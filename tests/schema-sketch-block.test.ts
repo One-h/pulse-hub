@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { estimateGraphNodeSize } from '@features/artifacts';
 import { drawRichNodeBlocksPreview } from '@features/artifacts';
 import type { GraphVideoThemePalette } from '@features/artifacts';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
   hashSketchSeed,
@@ -18,12 +18,12 @@ import {
   SKETCH_COLORS,
   wrapSketchText,
   type SketchBlock,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import {
   resolveConnectorPoints,
   resolveShapeBox,
   type ShapeBox,
-} from '../src/components/schema-blocks/sketchLayout';
+} from '../src/features/widgets/renderers/schema-blocks/sketchLayout';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderLocalizedCard(
@@ -262,7 +262,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
 
   it('escapes XSS payloads as pure React SVG text with zero dangerouslySetInnerHTML', () => {
     const sketchSource = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/schema-blocks/SketchBlockView.tsx'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schema-blocks/SketchBlockView.tsx'),
       'utf8',
     );
     expect(sketchSource).not.toContain('dangerouslySetInnerHTML');

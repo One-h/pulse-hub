@@ -28,7 +28,7 @@ import {
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
-import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
+import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 

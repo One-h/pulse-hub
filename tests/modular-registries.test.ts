@@ -5,7 +5,7 @@ import {
   getSettingsTabGroups,
   SETTINGS_TAB_REGISTRY,
 } from '@features/settings';
-import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
 
 describe('L1: Modular Auto-Discovery & Registry Contracts', () => {
   it('auto-discovers every bundled widget directory under widgets/ in deterministic order', () => {

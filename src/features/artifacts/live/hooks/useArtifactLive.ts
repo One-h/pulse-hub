@@ -17,7 +17,7 @@ import {
 import type { BusEvent, WidgetPackage } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
-import type { WidgetRuntimeStore } from '../../../../state/widgetRuntimeStore'; // TODO(#378)
+import type { WidgetRuntimeStore } from '@features/widgets';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 const LIVE_PULSE_DURATION_MS = 700;

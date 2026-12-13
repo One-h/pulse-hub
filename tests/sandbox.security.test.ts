@@ -2,19 +2,19 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { computeAutoLayout } from '../src/canvas-runtime/AutoLayout';
 import {
   CanvasWorkerPool,
   MAX_ACTIVE_CANVAS_WORKERS,
-} from '../src/canvas-runtime/CanvasWorkerPool';
-import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
+} from '../src/features/widgets/sandbox/CanvasWorkerPool';
+import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import {
   verifyWidgetInSandbox,
   type LogicTrialOutcome,
   type SandboxRuntimeAdapter,
   type ViewTrialOutcome,
-} from '../src/canvas-runtime/SandboxVerifier';
+} from '../src/features/widgets/sandbox/SandboxVerifier';
 import {
   clampScale,
   panViewport,
@@ -22,8 +22,8 @@ import {
   toCssTransform,
   zoomViewportAt,
 } from '../src/canvas-runtime/Viewport';
-import { sanitizeSvgMarkup } from '../src/components/SvgCard';
-import { WidgetGallery } from '../src/components/WidgetGallery';
+import { sanitizeSvgMarkup } from '../src/features/widgets/renderers/SvgCard';
+import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import { I18nProvider } from '@shared/i18n';
 import type { SandboxVerifyRequest } from '@contracts';
 import { buildTargetedAgentPrompt } from '@features/agent';
@@ -32,7 +32,7 @@ import {
   BUILTIN_WIDGET_CATALOG,
   computeNextWidgetLayout,
   extractConfigDefaults,
-} from '../src/widgets/builtinCatalog';
+} from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runIsolatedWorker(code: string, timeoutMs: number): Promise<{ ok: boolean; value?: unknown; error?: string }> {

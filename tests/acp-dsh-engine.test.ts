@@ -9,10 +9,10 @@ import {
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
 } from '@features/agent';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { getSourceAgentMeta } from '@features/hitl';
 import type { BusEvent, WidgetManifest } from '@contracts';
-import { extractConfigDefaults } from '../src/widgets/builtinCatalog';
+import { extractConfigDefaults } from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runWidgetLogic(

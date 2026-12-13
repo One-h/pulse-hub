@@ -17,7 +17,7 @@ import {
   savePreviewWidgetAiRead,
 } from './browserPreview';
 import { projectBundlesForCanvas, toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { resolveWidgetConfig } from '../../canvas-runtime/configSchema';
+import { resolveWidgetConfig } from '@shared/lib/widgetConfig';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
 import type {
   BusEvent,

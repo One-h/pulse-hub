@@ -1,11 +1,15 @@
-import type { SchemaBlock, SchemaTone, SketchColor } from '../../../../../components/schemaBlocks'; // TODO(#378)
-import { normalizeBarChartBlock, normalizeCalloutBlock, normalizeTone } from '../../../../../components/schemaBlocks'; // TODO(#378)
 import {
+  normalizeBarChartBlock,
+  normalizeCalloutBlock,
   normalizeSketchBlock,
+  normalizeTone,
   resolveConnectorPoints,
   resolveShapeBox,
+  type SchemaBlock,
+  type SchemaTone,
   type ShapeBox,
-} from '../../../../../components/schema-blocks/sketchLayout'; // TODO(#378)
+  type SketchColor,
+} from '@features/widgets';
 import type { GraphVideoThemePalette } from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {

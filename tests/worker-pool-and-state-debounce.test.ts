@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CompiledLogicCache,
   compileLogicFactory,
-} from '../src/canvas-runtime/logicCompiler';
+} from '../src/features/widgets/sandbox/logicCompiler';
 import {
   DEFAULT_LOGIC_WORKER_POOL_SIZE,
   disposeLogicWorkerPool,
@@ -14,13 +14,13 @@ import {
   runToContextInSandbox,
   type LogicWorkerLike,
   type LogicWorkerResponse,
-} from '../src/canvas-runtime/WorkerHost';
+} from '../src/features/widgets/sandbox/WorkerHost';
 import type { BusEvent } from '@contracts';
 import {
   bindWidgetStateFlushLifecycle,
   DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS,
   WidgetStatePersistenceQueue,
-} from '../src/hooks/canvas/useWidgetStore';
+} from '../src/features/widgets/hooks/useWidgetStore';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 
 interface MockWorkerMessage {

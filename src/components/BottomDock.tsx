@@ -27,11 +27,10 @@ import {
 import { useViewportZoomPercent } from '../state/ViewportContext';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
-import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
+import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '@features/widgets';
 import { ArchivedArtifactsSection } from '@features/artifacts';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
-import '../styles/widget-catalog-groups.css';
 import '../styles/canvas-offscreen-perf.css';
 import '../styles/canvas-zones.css';
 

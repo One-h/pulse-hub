@@ -13,12 +13,12 @@ import {
   resolveActionKind,
   validateAiActionSpec,
   validateAiResultTarget,
-} from '../src/canvas-runtime/aiActionRuntime';
+} from '../src/features/widgets/ai-actions/aiActionRuntime';
 import { computeCardChrome, getVisibleBarActions } from '../src/canvas-runtime/cardGeometry';
-import { scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { scanHtmlSandboxStatic } from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import type { ActionSpec, BusEvent, WidgetManifest } from '@contracts';
-import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runLogicInNodeWorker(

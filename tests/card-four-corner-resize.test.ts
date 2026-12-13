@@ -17,7 +17,7 @@ import {
   type ResizeCorner,
 } from '../src/canvas-runtime/Viewport';
 import { AcpSessionCard } from '@features/agent';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {

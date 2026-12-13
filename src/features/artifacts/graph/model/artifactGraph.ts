@@ -1,4 +1,4 @@
-import { normalizeCalloutBlock, normalizeSketchBlock, type SchemaBlock } from '../../../../components/schemaBlocks'; // TODO(#378)
+import { normalizeCalloutBlock, normalizeSketchBlock, type SchemaBlock } from '@features/widgets';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,

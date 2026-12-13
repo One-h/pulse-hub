@@ -10,7 +10,7 @@ import {
 import { planGraphVideoKeyframes } from '@features/artifacts';
 import { renderGraphVideoFrame } from '@features/artifacts';
 import type { GraphVideoThemePalette } from '@features/artifacts';
-import type { SchemaBlock } from '../src/components/schemaBlocks';
+import type { SchemaBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord } from '@contracts';
 
 const SAMPLE_PNG =

@@ -4,8 +4,8 @@ import {
   normalizeSketchBlock,
   normalizeSketchColor,
   SKETCH_COLORS,
-} from '../src/components/schema-blocks/sketchLayout';
-import type { SketchColor } from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schema-blocks/sketchLayout';
+import type { SketchColor } from '../src/features/widgets/renderers/schemaBlocks';
 
 describe('L1: Issue #346 Sketch Color Aliases, Hex Mapping, Micro-Tint & Label+Text Alignment', () => {
   it('maps all semantic aliases and 3/6-digit hex codes consistently with Rust widget-pkg', () => {

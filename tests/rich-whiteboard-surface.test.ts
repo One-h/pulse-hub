@@ -4,8 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RichArtifactView } from '@features/artifacts';
-import { SchemaCard } from '../src/components/SchemaCard';
-import { resolveRichInkStyle, resolveRichSurfaceMode } from '../src/components/schemaBlocks';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
+import { resolveRichInkStyle, resolveRichSurfaceMode } from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderSchemaCardMarkup(
@@ -167,7 +167,7 @@ describe('L1: Rich Whiteboard Surface Mode & De-nesting (#338)', () => {
 
   it('keeps whiteboard styles isolated in src/styles/schema-whiteboard.css with zero backdrop-filter and zero src/styles.css edits', () => {
     const whiteboardCss = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/styles/schema-whiteboard.css'),
+      path.resolve(process.cwd(), 'src/features/widgets/renderers/schema-whiteboard.css'),
       'utf8',
     );
     expect(whiteboardCss).toContain('.schema-surface-whiteboard');

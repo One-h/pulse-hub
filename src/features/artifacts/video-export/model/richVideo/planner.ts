@@ -1,13 +1,11 @@
 import {
   normalizeCalloutBlock,
+  normalizeSketchBlock,
+  resolveShapeBox,
   type SchemaBlock,
   type SketchBlock,
   type SketchStyle,
-} from '../../../../../components/schemaBlocks'; // TODO(#378)
-import {
-  normalizeSketchBlock,
-  resolveShapeBox,
-} from '../../../../../components/schema-blocks/sketchLayout'; // TODO(#378)
+} from '@features/widgets';
 import type { RichArtifactStepSnapshot } from '@contracts';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import {

@@ -18,7 +18,7 @@ import {
   planRichVideoKeyframes,
   synthesizeSketchVideoSnapshots,
 } from '../model/richVideoExport';
-import type { SketchBlock, SketchStyle } from '../../../../components/schemaBlocks'; // TODO(#378)
+import type { SketchBlock, SketchStyle } from '@features/widgets';
 import type { RichArtifactStepSnapshot } from '@contracts';
 import { useI18n } from '@shared/i18n';
 

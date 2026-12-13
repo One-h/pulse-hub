@@ -15,8 +15,8 @@ import {
   type AcpStreamEventPayload,
 } from '@features/agent';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import { SchemaCard } from '../src/components/SchemaCard';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {

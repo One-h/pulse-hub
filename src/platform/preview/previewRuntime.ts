@@ -1,51 +1,5 @@
-import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
 import type { BusEvent, ResolvedLocale } from '@contracts';
-import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getCurrentLocale } from '@shared/i18n';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../../widgets/builtinCatalog';
-
-export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDto[] {
-  const starters = BUILTIN_WIDGET_CATALOG.filter((entry) => entry.starter);
-  const bundles: WidgetBundleDto[] = [];
-  for (const entry of starters) {
-    const layout =
-      entry.id === 'com.pulsehub.pulse-radar'
-        ? {
-            canvasId,
-            widgetId: entry.id,
-            x: 60,
-            y: 80,
-            w: entry.package.manifest.defaultSize.w,
-            h: entry.package.manifest.defaultSize.h,
-            visible: true,
-            zIndex: 1,
-          }
-        : entry.id === 'com.pulsehub.service-metrics'
-          ? {
-              canvasId,
-              widgetId: entry.id,
-              x: 440,
-              y: 80,
-              w: entry.package.manifest.defaultSize.w,
-              h: entry.package.manifest.defaultSize.h,
-              visible: true,
-              zIndex: 2,
-            }
-          : computeNextWidgetLayout(
-              bundles,
-              entry.id,
-              entry.package.manifest.defaultSize,
-              canvasId,
-              getVisibleBarActions(entry.package.manifest).length > 0,
-            );
-    bundles.push({
-      package: entry.package,
-      state: null,
-      layout,
-    });
-  }
-  return bundles;
-}
 
 export function buildSampleEventsForWidget(
   widgetId: string,

@@ -70,10 +70,15 @@ import type {
   EdgeDirection,
   RenderedBox,
 } from '@contracts';
-import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
+import {
+  WidgetCardFrame,
+  type ActionAdoptSignal,
+  type ActionExecutionOutcome,
+  type CardAiRunState,
+  type WidgetAlertHighlight,
+} from '@features/widgets';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
-import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '@features/desktop';
 import { useI18n } from '@shared/i18n';
 import {
@@ -89,14 +94,13 @@ import {
   type PulseOverlayCanvasHandle,
   type PulseSignal,
 } from './PulseOverlayCanvas';
-import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
+export type { WidgetAlertHighlight };
 import '../styles/pinned-cards.css';
 import '../styles/viewport-fit.css';
 import '../styles/canvas-offscreen-perf.css';
 
 export { isCanvasPanTarget } from '../hooks/useCanvasGestures';
 export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
-export type { WidgetAlertHighlight } from './WidgetCardFrame';
 
 const EMPTY_STATE: Record<string, unknown> = {};
 const EMPTY_CONFIGS: Record<string, Record<string, unknown>> = {};
