@@ -13,7 +13,10 @@ pub use tools_graph::{
 };
 pub use tools_rich_patch::{build_canvas_rich_patch_reply_hint, resolve_rich_artifact_widget};
 
-use crate::acp::{build_mcp_generic_instructions, AcpError, AcpSessionPool, ACP_DRAWER_SESSION_ID};
+use crate::acp::{
+    build_mcp_generic_instructions, AcpError, AcpSessionError, AcpSessionPool, AcpSessionService,
+    ACP_DRAWER_SESSION_ID,
+};
 use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -203,6 +206,42 @@ impl From<AcpError> for McpError {
     }
 }
 
+impl From<AcpSessionError> for McpError {
+    fn from(err: AcpSessionError) -> Self {
+        match err {
+            AcpSessionError::InvalidParams(msg) => Self::InvalidParams(msg),
+            AcpSessionError::EmptyEngine => {
+                Self::InvalidParams("missing or invalid 'engine'".into())
+            }
+            AcpSessionError::InvalidCwd(cwd) => {
+                Self::InvalidParams(format!("invalid working directory '{cwd}'"))
+            }
+            AcpSessionError::SessionNotFound(sid) => {
+                Self::InvalidParams(format!("unknown sessionId '{sid}'"))
+            }
+            AcpSessionError::CanvasNotFound(cid) => {
+                Self::InvalidParams(format!("unknown canvasId '{cid}'"))
+            }
+            AcpSessionError::ConfirmationRequired(msg) => Self::ConfirmationRequired(msg),
+            AcpSessionError::ActiveSessionRequiresForce {
+                action,
+                session_id,
+                status,
+            } => Self::InvalidParams(format!(
+                "cannot {action} active ACP session '{session_id}' while status is '{status}'; call acp_cancel first or pass force: true"
+            )),
+            AcpSessionError::ConcurrencyLimitReached { running, limit } => {
+                Self::ConcurrencyLimitReached(format!(
+                    "active running ACP sessions ({running}) reached maxConcurrentAcpSessions limit ({limit})"
+                ))
+            }
+            AcpSessionError::Bus(err) => Self::Bus(err),
+            AcpSessionError::Acp(err) => Self::from(err),
+            AcpSessionError::Validation(err) => Self::Widget(err),
+        }
+    }
+}
+
 #[async_trait]
 pub trait SandboxVerifier: Send + Sync {
     async fn verify(&self, req: SandboxVerifyRequest) -> WidgetVerifyResult;
@@ -294,6 +333,7 @@ pub struct McpServer {
     verifier: Arc<dyn SandboxVerifier>,
     context_evaluator: Arc<dyn ContextEvaluator>,
     acp_pool: Arc<AcpSessionPool>,
+    acp_service: Arc<AcpSessionService>,
     acp_attachments_dir: Option<PathBuf>,
     artifacts_dir: Option<PathBuf>,
 }
@@ -359,6 +399,7 @@ impl McpServer {
             String::new(),
             bearer_token.clone(),
         ));
+        let acp_service = Arc::new(AcpSessionService::new(bus.clone(), acp_pool.clone()));
         Self {
             bus,
             export_dir,
@@ -366,18 +407,39 @@ impl McpServer {
             verifier,
             context_evaluator,
             acp_pool,
+            acp_service,
             acp_attachments_dir: None,
             artifacts_dir: None,
         }
     }
 
+    fn rebuild_acp_service(&mut self) {
+        let mut svc = AcpSessionService::new(self.bus.clone(), self.acp_pool.clone());
+        if let Some(dir) = self
+            .acp_attachments_dir
+            .clone()
+            .or_else(|| self.acp_pool.acp_attachments_dir().map(Path::to_path_buf))
+        {
+            svc = svc.with_acp_attachments_dir(dir);
+        }
+        self.acp_service = Arc::new(svc);
+    }
+
     pub fn with_acp_pool(mut self, acp_pool: Arc<AcpSessionPool>) -> Self {
         self.acp_pool = acp_pool;
+        self.rebuild_acp_service();
+        self
+    }
+
+    pub fn with_acp_session_service(mut self, acp_service: Arc<AcpSessionService>) -> Self {
+        self.acp_pool = acp_service.acp_pool().clone();
+        self.acp_service = acp_service;
         self
     }
 
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.acp_attachments_dir = Some(dir.into());
+        self.rebuild_acp_service();
         self
     }
 
@@ -406,6 +468,10 @@ impl McpServer {
 
     pub fn acp_pool(&self) -> &Arc<AcpSessionPool> {
         &self.acp_pool
+    }
+
+    pub fn acp_service(&self) -> &Arc<AcpSessionService> {
+        &self.acp_service
     }
 
     pub fn tool_definitions() -> Value {
@@ -561,7 +627,7 @@ impl McpServer {
                 ));
             };
             let store = self.bus.store();
-            let stored = store.get_acp_session_with_timeline_limit(&target_sid, 0)?;
+            let stored = self.acp_service.get_stored_session(&target_sid, 0)?;
             let live = self.bus.acp_state().get_live_session(&target_sid);
             if stored.is_none() && live.is_none() {
                 return Err(McpError::InvalidParams(format!(
@@ -604,7 +670,7 @@ impl McpServer {
         };
 
         let store = self.bus.store();
-        let stored = store.get_acp_session_with_timeline_limit(&sid, 0)?;
+        let stored = self.acp_service.get_stored_session(&sid, 0)?;
         let live = self.bus.acp_state().get_live_session(&sid);
 
         if stored.is_none() && live.is_none() {
