@@ -12,9 +12,9 @@ import {
   sanitizePointerCursor,
   sanitizePointerEffect,
   type CanvasPointerMessage,
-} from '../src/canvas-runtime/PointerInteraction';
-import { mapClientPointToCardLocal } from '../src/canvas-runtime/Viewport';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+} from '../src/features/canvas/engine/PointerInteraction';
+import { mapClientPointToCardLocal } from '../src/features/canvas/engine/Viewport';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { THEMES } from '@shared/theme/tokens';
 
 interface WorkerPointerStep {

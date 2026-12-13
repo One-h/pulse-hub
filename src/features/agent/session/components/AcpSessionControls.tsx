@@ -5,7 +5,7 @@ import {
   isDblClickInteractiveTarget,
   type AcpObserverRuntimeStatus,
 } from '../../timeline/model/acpSessionTimeline';
-import { blurStaleEditableFocus } from '../../../../canvas-runtime/canvasInteraction'; // TODO(#378)
+import { blurStaleEditableFocus } from '@features/canvas';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';

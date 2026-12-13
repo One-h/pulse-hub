@@ -144,9 +144,9 @@ jobs:
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Legacy directory freeze check
+      - name: Frontend top-level boundary check
         if: steps.has-web.outputs.exists == 'true'
-        run: pnpm legacy:check
+        run: pnpm boundaries:check
 
       - name: TypeScript strict typecheck
         if: steps.has-web.outputs.exists == 'true'

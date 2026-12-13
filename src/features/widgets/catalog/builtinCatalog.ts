@@ -3,16 +3,19 @@ import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,
+  computeNextPinnedViewportSlot,
   computeRenderedBox,
+  findViewportFirstSlot,
   getVisibleBarActions,
+  isValidViewportWorldRect,
+  snapToGrid,
   totalChromeHeight,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../../../canvas-runtime/cardGeometry';
-import { computeNextPinnedViewportSlot, type ViewportDimensions } from '../../../canvas-runtime/pinnedLayout';
-import { snapToGrid } from '../../../canvas-runtime/Viewport';
-import { findViewportFirstSlot, isValidViewportWorldRect } from '../../../canvas-runtime/viewportPlacement';
+  type ViewportDimensions,
+  type WidgetBundleDto,
+} from '@features/canvas';
 import type {
   AcpSessionCardRecord,
   CanvasLayoutItem,
@@ -21,7 +24,6 @@ import type {
   WidgetPackage,
   WidgetSize,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
 import {
   getCurrentLocale,
   getDictionary,

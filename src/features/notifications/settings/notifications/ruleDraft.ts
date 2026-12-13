@@ -15,7 +15,7 @@ import type {
   OsNotificationPermissionInfo,
   TopicSummary,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export type { NotificationTopicFilter };

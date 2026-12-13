@@ -14,7 +14,7 @@ import type {
   SharedResolverSummary,
   SharedResolverTestResult,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 
 export const PREVIEW_SHARED_RESOLVERS_KEY = 'pulse-hub:preview:shared-resolvers';
 

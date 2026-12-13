@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeAcpCardRenderedBox, computeRenderedBox } from '../src/canvas-runtime/cardGeometry';
-import { DEFAULT_VIEWPORT, type ViewportState } from '../src/canvas-runtime/Viewport';
+import { computeAcpCardRenderedBox, computeRenderedBox } from '../src/features/canvas/engine/cardGeometry';
+import { DEFAULT_VIEWPORT, type ViewportState } from '../src/features/canvas/engine/Viewport';
 import {
   evaluateViewportVisibilityGuard,
   isBoxVisibleInViewport,
   projectBoxToViewportRect,
-} from '../src/canvas-runtime/viewportVisibilityGuard';
+} from '../src/features/canvas/engine/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { applyAcpLayoutUpdates } from '@features/agent';
 import { createAppCoordinator } from '@app/appCoordinator';
 

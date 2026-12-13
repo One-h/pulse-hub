@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeEdgeAdaptedLayout } from '../src/canvas-runtime/AutoLayout';
+import { computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
 import { CanvasWorkerPool } from '../src/features/widgets/sandbox/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import { DEMO_WIDGETS } from '@platform/preview/previewData';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   acpToDefaultPermissionMode,
   createDefaultEdgeSummonConfig,

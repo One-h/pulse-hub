@@ -6,7 +6,7 @@ import {
   extractTimelineArtifactRef,
 } from '@features/agent';
 import { parseNewArtifactDeliveryEvent } from '@features/artifacts';
-import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
+import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { getDictionary } from '@shared/i18n';
 
 describe('Issue #259: canvas_rich_patch, Routing Guidance & Artifacts Toggle Copy (Tier 1)', () => {

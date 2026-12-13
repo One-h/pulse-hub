@@ -3,10 +3,10 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { panViewport, toCssTransform, zoomViewportAt } from '../src/canvas-runtime/Viewport';
-import { BottomDock } from '../src/components/BottomDock';
-import { HybridCanvas, isCanvasPanTarget } from '../src/components/HybridCanvas';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import { panViewport, toCssTransform, zoomViewportAt } from '../src/features/canvas/engine/Viewport';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
+import { HybridCanvas, isCanvasPanTarget } from '../src/features/canvas/components/HybridCanvas';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -59,7 +59,7 @@ function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundleDto {
 describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Contract', () => {
   it('sets grab cursor on .hybrid-canvas-root, crosshair on marquee, and pointer pass-through on stage in CSS', () => {
     const css = [
-      fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'src/features/canvas/components/canvas.css'), 'utf8'),
       fs.readFileSync(path.join(process.cwd(), 'src/features/widgets/frame/widget-frame.css'), 'utf8'),
     ].join('\n');
 

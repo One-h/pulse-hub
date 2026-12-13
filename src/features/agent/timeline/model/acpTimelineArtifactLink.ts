@@ -1,5 +1,5 @@
 import type { CanvasInfo, CanvasLayoutItem, WidgetArtifactKind } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -10,7 +10,6 @@ import {
 import { isToolFailedStatus, isToolRunningStatus } from './acp-timeline/metadata';
 import type { AcpTimelineItem } from './acp-timeline/types';
 import { isArchivedArtifact } from '@features/artifacts';
-import { isLayoutVisibleOnCanvas } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from '@features/artifacts';
 
 export type TimelineArtifactToolKind =

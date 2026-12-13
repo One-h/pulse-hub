@@ -10,7 +10,7 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
     <meta charset="utf-8" />
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
-    <link rel="stylesheet" href="/src/styles/modals.css" />
+    <link rel="stylesheet" href="/src/features/canvas/components/modals.css" />
     <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
     <link rel="stylesheet" href="/src/features/agent/timeline/components/acp-drawer-timeline.css" />
     <style>

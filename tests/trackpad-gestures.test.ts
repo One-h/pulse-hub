@@ -17,7 +17,7 @@ import {
   WHEEL_ZOOM_SENSITIVITY,
   zoomViewportAt,
   type ViewportState,
-} from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/engine/Viewport';
 
 describe('L1: macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & WebKit Gesture Math (Issue #142)', () => {
   it('normalizes wheel deltas across pixel, line, and page deltaMode units and sanitizes non-finite / -0 values', () => {
@@ -192,15 +192,15 @@ describe('L1: macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & WebKit Gesture 
 
   it('registers native non-passive wheel & WebKit gesture listeners without JSX onWheel duplication and blocks overscroll in CSS', () => {
     const gesturesSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/canvas-gestures/panZoom.ts'),
+      path.join(process.cwd(), 'src/features/canvas/gestures/panZoom.ts'),
       'utf8',
     );
     const hybridCanvasSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/HybridCanvas.tsx'),
+      path.join(process.cwd(), 'src/features/canvas/components/HybridCanvas.tsx'),
       'utf8',
     );
     const canvasCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/canvas.css'),
+      path.join(process.cwd(), 'src/features/canvas/components/canvas.css'),
       'utf8',
     );
 

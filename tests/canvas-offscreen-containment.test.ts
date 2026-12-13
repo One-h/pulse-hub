@@ -8,7 +8,7 @@ import {
   DEFAULT_VIEWPORT_CULL_BUFFER_RATIO,
   shouldCullOffscreenCard,
   type ViewportCullingTarget,
-} from '../src/canvas-runtime/viewportCulling';
+} from '../src/features/canvas/engine/viewportCulling';
 
 describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', () => {
   const viewportSize = { width: 1280, height: 800 };
@@ -162,7 +162,7 @@ describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', ()
     expect(rootCss).not.toContain('canvas-offscreen-perf');
 
     const perfCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/canvas-offscreen-perf.css'),
+      path.join(process.cwd(), 'src/features/canvas/components/canvas-offscreen-perf.css'),
       'utf8',
     );
     // Outer frame uses layout + style only (never paint, so shadows/handles/overlays aren't clipped)

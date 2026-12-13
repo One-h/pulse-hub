@@ -7,7 +7,7 @@ import type {
   CanvasLayoutItem,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 
 export interface RuntimeInfo {
   baseUrl: string;

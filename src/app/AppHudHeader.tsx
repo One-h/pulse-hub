@@ -19,7 +19,7 @@ import {
 } from '@features/settings';
 import { HudAcpStatusMenu } from '@features/agent';
 import { HudToast } from '@shared/ui/HudToast';
-import '../styles/canvas-offscreen-perf.css';
+import '@features/canvas';
 
 export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
   return activeEdge ? 'false' : 'deep';

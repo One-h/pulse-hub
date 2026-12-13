@@ -20,7 +20,7 @@ import {
   normalizeWheelDelta,
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   type WheelPageSize,
-} from '../../../../canvas-runtime/Viewport'; // TODO(#378)
+} from '@features/canvas';
 
 export {
   computeGestureZoomFactor,

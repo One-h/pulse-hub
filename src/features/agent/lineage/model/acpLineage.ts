@@ -5,10 +5,9 @@ import type {
   RenderedBox,
   WidgetArtifactKind,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { deriveDefaultAcpCardTitle } from '../../timeline/model/acpSessionTimeline';
-import { isLayoutVisibleOnCanvas } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 
 export type LineageEdgeKind = 'session' | 'artifact';
 

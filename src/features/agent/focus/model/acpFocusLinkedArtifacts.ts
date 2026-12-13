@@ -1,5 +1,5 @@
 import type { WidgetArtifactKind, WidgetArtifactMeta } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { getArtifactLiveStatus, getLinkedArtifactsForSession } from '@features/artifacts';
 
 export const ACP_FOCUS_SPLIT_BREAKPOINT_PX = 1080;

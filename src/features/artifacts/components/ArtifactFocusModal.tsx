@@ -15,7 +15,7 @@ import {
 } from '../source-files/model/artifactSourceFiles';
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
 import type { ActionExecutionOutcome } from '@features/widgets';
-import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
 import type { ActionAdoptSignal } from '@features/widgets';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

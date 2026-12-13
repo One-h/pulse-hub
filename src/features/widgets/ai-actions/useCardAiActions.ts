@@ -15,7 +15,7 @@ import {
   validateAiActionSpec,
 } from './aiActionRuntime';
 import { resolveWidgetConfig } from '../catalog/configSchema';
-import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type {
   ActionSpec,

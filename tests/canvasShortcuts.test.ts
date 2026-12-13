@@ -3,9 +3,9 @@ import {
   isEditableTarget,
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
-} from '../src/canvas-runtime/canvasShortcuts';
+} from '../src/features/canvas/engine/canvasShortcuts';
 import type { CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 const SAMPLE_CANVASES: CanvasInfo[] = Array.from({ length: 10 }, (_, idx) => ({

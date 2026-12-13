@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { isBlockedUiOverlayTarget } from '../canvas-runtime/canvasInteraction';
 import {
+  isBlockedUiOverlayTarget,
   isEditableTarget,
   isFitToViewShortcut,
   isNewAcpSessionShortcut,
@@ -8,7 +8,7 @@ import {
   parseViewportZoomShortcut,
   resolveCanvasFromShortcut,
   shouldTriggerCanvasSwitchShortcut,
-} from '../canvas-runtime/canvasShortcuts';
+} from '@features/canvas';
 import {
   isMacPlatform,
   shouldTriggerCommandPaletteShortcut,

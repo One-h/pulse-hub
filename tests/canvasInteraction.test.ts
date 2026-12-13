@@ -18,8 +18,8 @@ import {
   toggleWidgetSelection,
   type DragItemSnapshot,
   type WidgetBounds,
-} from '../src/canvas-runtime/canvasInteraction';
-import { snapToGrid, type ViewportState } from '../src/canvas-runtime/Viewport';
+} from '../src/features/canvas/engine/canvasInteraction';
+import { snapToGrid, type ViewportState } from '../src/features/canvas/engine/Viewport';
 
 describe('L1: Canvas Drag Threshold, Marquee Geometry & Group Displacement (Issue #19)', () => {
   it('enforces 3px pointer travel threshold before activating drag/pan/marquee', () => {

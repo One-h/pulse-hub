@@ -15,10 +15,10 @@ import {
   removeWidgetFromAllCanvases,
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
-} from '../src/canvas-runtime/canvasSync';
+} from '../src/features/canvas/engine/canvasSync';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '@platform/preview/previewData';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 
 function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetBundleDto {

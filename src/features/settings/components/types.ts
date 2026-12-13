@@ -16,7 +16,7 @@ import type {
   TopicSummary,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import type { RuntimeInfoDto } from '@platform/api/types';
 import type { PromoteWidgetResolverInput } from '@features/widgets';
 import { getDictionary } from '@shared/i18n';

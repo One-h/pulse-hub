@@ -5,7 +5,7 @@ import type {
   SharedResolverSummary,
   SharedResolverTestResult,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '@features/canvas';
 import type { PromoteWidgetResolverInput } from './useSharedResolvers';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

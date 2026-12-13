@@ -11,10 +11,10 @@ import {
   reduceAcpEvent,
 } from '@features/agent';
 import { AppModals } from '@app/AppModals';
-import { CanvasWorkspace } from '../src/components/CanvasWorkspace';
-import { HybridCanvas } from '../src/components/HybridCanvas';
+import { CanvasWorkspace } from '../src/features/canvas/components/CanvasWorkspace';
+import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { createAppCoordinator } from '@app/appCoordinator';
 import { AppRuntimeProvider } from '@app/AppRuntimeProvider';

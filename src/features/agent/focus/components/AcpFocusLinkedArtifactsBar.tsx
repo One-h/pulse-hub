@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { getArtifactPillLiveBadge } from '../model/acpFocusLinkedArtifacts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import './acp-focus-split.css';
 

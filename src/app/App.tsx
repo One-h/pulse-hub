@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppHudHeader, getHudDragRegion } from './AppHudHeader';
 import { AppModals } from './AppModals';
-import { CanvasWorkspace } from '../components/CanvasWorkspace';
+import { CanvasWorkspace } from '@features/canvas';
 import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { AppRuntimeProvider } from './AppRuntimeProvider';

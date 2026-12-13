@@ -26,11 +26,11 @@ import {
   resolvePulseColor,
   savePulseTopologyEnabled,
   type ActivePulseAnimation,
-} from '../src/canvas-runtime/pulseTopology';
-import { PULSE_TRAVEL_DURATION_MS } from '../src/canvas-runtime/pulseBeam';
-import { BottomDock } from '../src/components/BottomDock';
+} from '../src/features/canvas/effects/pulseTopology';
+import { PULSE_TRAVEL_DURATION_MS } from '../src/features/canvas/effects/pulseBeam';
+import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import type { BusEvent, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -561,7 +561,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     expect(dockHtml).toContain('aria-pressed="true"');
 
     const css = [
-      fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'src/features/canvas/components/canvas.css'), 'utf8'),
       fs.readFileSync(path.join(process.cwd(), 'src/features/widgets/frame/widget-frame.css'), 'utf8'),
     ].join('\n');
     const pulseCanvasBlock = css.match(/\.global-pulse-canvas\s*\{[^}]*\}/)?.[0] ?? '';

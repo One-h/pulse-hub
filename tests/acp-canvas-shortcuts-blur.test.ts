@@ -7,11 +7,11 @@ import {
   resolveCanvasShortcut,
   shouldBlurCanvasAcpControlOnEscape,
   type EditableTargetLike,
-} from '../src/canvas-runtime/canvasInteraction';
+} from '../src/features/canvas/engine/canvasInteraction';
 import {
   isFitToViewShortcut,
   shouldTriggerCanvasSwitchShortcut,
-} from '../src/canvas-runtime/canvasShortcuts';
+} from '../src/features/canvas/engine/canvasShortcuts';
 
 function createMockElement(opts: {
   tagName: string;

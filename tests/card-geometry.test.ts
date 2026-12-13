@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/canvas-runtime/AutoLayout';
+import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
 import {
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,
@@ -11,8 +11,8 @@ import {
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../src/canvas-runtime/cardGeometry';
-import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
+} from '../src/features/canvas/engine/cardGeometry';
+import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundleDto {

@@ -4,7 +4,7 @@ import {
   getArtifactKindBadgeLabel,
 } from '../../model/artifactDeliverables';
 import type { CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { WidgetBundleDto } from '@features/canvas';
 import { resolveCanvasDisplayName, resolveWidgetName, useI18n } from '@shared/i18n';
 import '../../components/artifact-card.css';
 import './archived-artifacts.css';

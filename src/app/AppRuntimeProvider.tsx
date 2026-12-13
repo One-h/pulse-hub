@@ -9,8 +9,11 @@ import {
   type PulseFeedStore,
   type WidgetRuntimeStore,
 } from '@features/widgets';
-import { ViewportStoreContext } from '../state/ViewportContext';
-import { createViewportStore, type ViewportStore } from '../state/viewportStore';
+import {
+  createViewportStore,
+  ViewportStoreContext,
+  type ViewportStore,
+} from '@features/canvas';
 
 export interface AppRuntimeStores {
   widgetRuntimeStore: WidgetRuntimeStore;

@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RichArtifactView } from '@features/artifacts';
-import { createHubSystemEventDispatcher } from '../src/hooks/useBusEvents';
+import { createHubSystemEventDispatcher } from '../src/app/useBusEvents';
 import { I18nProvider } from '@shared/i18n';
 
 describe('L1: Observer Single Whiteboard Cross-Turn Presentation & Title Patch (#350)', () => {

@@ -12,8 +12,8 @@ import {
   type NotificationTopicFilter,
 } from '@features/notifications';
 import type { NotificationRule, NotificationSettings } from '@contracts';
-import * as canvasGesturesBarrel from '../src/hooks/useCanvasGestures';
-import * as canvasGesturesIndex from '../src/hooks/canvas-gestures';
+import * as canvasGesturesBarrel from '../src/features/canvas/gestures/useCanvasGestures';
+import * as canvasGesturesIndex from '../src/features/canvas/gestures';
 
 function listCodeFiles(relDir: string): string[] {
   const absDir = path.join(process.cwd(), relDir);
@@ -94,7 +94,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
   it('keeps every split submodule <= 550 lines and free of intra-directory circular dependencies', () => {
     const dirs = [
       'src/features/agent/timeline/model/acp-timeline',
-      'src/hooks/canvas-gestures',
+      'src/features/canvas/gestures',
       'src/features/notifications/settings/notifications',
     ];
     for (const dir of dirs) {
@@ -111,7 +111,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
 
     for (const entry of [
       'src/features/agent/timeline/model/acpSessionTimeline.ts',
-      'src/hooks/useCanvasGestures.ts',
+      'src/features/canvas/gestures/useCanvasGestures.ts',
       'src/features/notifications/settings/NotificationsTab.tsx',
     ]) {
       const lineCount = fs.readFileSync(path.join(process.cwd(), entry), 'utf8').split('\n').length;
