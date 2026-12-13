@@ -9,10 +9,12 @@ const MEMO_AND_BATCH_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { useCallback, useRef, useState } from 'react';
       import ReactDOM from 'react-dom/client';
-      import { createInitialAcpRuntimeState } from '/src/canvas-runtime/acpSessionTimeline.ts';
+      import {
+        createInitialAcpRuntimeState,
+        hasAcpRecordPatchChanges,
+        useAcpEventStream,
+      } from '/src/features/agent/index.ts';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
-      import { useAcpEventStream } from '/src/hooks/acp/useAcpEventStream.ts';
-      import { hasAcpRecordPatchChanges } from '/src/hooks/useAcpSessions.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 

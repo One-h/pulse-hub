@@ -2,10 +2,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  buildDefaultAcpContextPrompt,
+  buildLineageLayoutPlan,
   deriveAcpLineageGraph,
   resolveHighlightedLineage,
-} from '../src/canvas-runtime/acpLineage';
-import { buildLineageLayoutPlan } from '../src/canvas-runtime/acpLineageGeometry';
+} from '@features/agent';
 import {
   extractArtifactCopyText,
   formatArtifactSourceCopy,
@@ -18,7 +19,6 @@ import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';
-import { buildDefaultAcpContextPrompt } from '@features/agent';
 import { THEMES } from '@shared/theme/tokens';
 
 const CANVASES: CanvasInfo[] = [

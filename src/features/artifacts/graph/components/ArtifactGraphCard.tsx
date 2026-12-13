@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { copyTextToClipboard } from '../../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
+import { copyTextToClipboard } from '@features/agent';
 import { isSafeArtifactUrl } from '../../model/artifactDeliverables';
 import {
   clampGraphScrollViewport,

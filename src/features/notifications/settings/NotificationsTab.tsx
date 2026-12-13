@@ -3,7 +3,7 @@ import './notifications.css';
 import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
-} from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
+} from '@features/agent';
 import {
   collectDiscoveredTopics,
   filterRulesForTopics,

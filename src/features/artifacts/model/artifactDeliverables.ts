@@ -17,7 +17,7 @@ import type {
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { actionRequiresConfirm, resolveActionKind, resolvePackageHtml } from '@features/widgets';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { resolveParentCardInfo, type ParentCardResolution } from '../../../canvas-runtime/acpLineage'; // TODO(#378)
+import { resolveParentCardInfo, type ParentCardResolution } from '@features/agent';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from '../graph/model/artifactGraph';
 
 export const ARTIFACT_SOURCE_BAR_HEIGHT = 26;

@@ -14,7 +14,7 @@ import {
   searchCommandPalette,
 } from '@features/search';
 import { ArchivedArtifactsSection } from '@features/artifacts';
-import { SessionCascadeModal } from '../src/components/SessionCascadeModal';
+import { SessionCascadeModal } from '@features/agent';
 import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';

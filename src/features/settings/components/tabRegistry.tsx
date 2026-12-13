@@ -8,7 +8,7 @@ import {
   type ResolvedLocale,
 } from '@shared/i18n';
 import { ExtensionsTab, WidgetGallery } from '@features/widgets';
-import { AgentTab } from '../../../components/settings/AgentTab'; // TODO(#378)
+import { AgentTab } from '@features/agent';
 import { AppearanceTab } from './AppearanceTab';
 import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';

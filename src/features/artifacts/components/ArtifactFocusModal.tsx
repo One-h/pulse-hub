@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { copyTextToClipboard } from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
+import { copyTextToClipboard, type ParentCardResolution } from '@features/agent';
 import {
   extractArtifactCopyText,
   formatArtifactSourceCopy,
@@ -13,7 +13,6 @@ import {
   isFileBackedArtifact,
   type ArtifactSourceUiState,
 } from '../source-files/model/artifactSourceFiles';
-import type { ParentCardResolution } from '../../../canvas-runtime/acpLineage'; // TODO(#378)
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
 import type { ActionExecutionOutcome } from '@features/widgets';
 import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)

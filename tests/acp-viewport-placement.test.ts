@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeNextAcpCardLayout } from '../src/canvas-runtime/acp-timeline/layout';
 import {
+  computeNextAcpCardLayout,
   DEFAULT_ACP_CARD_HEIGHT,
   DEFAULT_ACP_CARD_WIDTH,
-} from '../src/canvas-runtime/acp-timeline/types';
+} from '@features/agent';
 import {
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,

@@ -7,10 +7,13 @@ import {
   type SettingsTab,
 } from '@features/settings';
 import type { EdgeDirection, LocalePreference } from '@contracts';
-import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
-import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
-import { useAcpSessions } from '../hooks/useAcpSessions';
-import { useAgentSession } from '../hooks/useAgentSession';
+import {
+  useAcpFocusNavigation,
+  useAcpSessions,
+  useAgentSession,
+  useSessionCascadeDialog,
+  useTimelineArtifactLocate,
+} from '@features/agent';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater, useEdgeSummon } from '@features/desktop';
 import { useArtifactGraphFork } from '@features/artifacts';
@@ -25,7 +28,6 @@ import { useCommandPalette } from '@features/search';
 import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
 import { useHitlInbox } from '@features/hitl';
 import { useNotifications } from '@features/notifications';
-import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
 import { useToast, type ShowToastFn, type ToastState } from '@shared/hooks/useToast';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import { loadDeveloperMode, saveDeveloperMode } from '@shared/lib/developerMode';

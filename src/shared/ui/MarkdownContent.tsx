@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { copyTextToClipboard } from '../../canvas-runtime/acpSessionTimeline';
+import { copyTextToClipboard } from '../lib/clipboard';
 import {
   isSafeExternalUrl,
   isTauriDesktopRuntimeFromBridge as isTauriDesktopRuntime,

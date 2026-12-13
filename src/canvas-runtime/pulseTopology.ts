@@ -7,19 +7,20 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { isActiveVisibleAcpSession, type LineageEdgeKind } from './acpLineage';
 import {
   buildLineageLayoutPlan,
   compareLineageVisualPriority,
   computeLineageFlowPhaseOffset,
   computeLineageRevealProgress,
+  isActiveVisibleAcpSession,
   LINEAGE_FLOW_CYCLE_MS,
   sampleLineagePath,
   traceLineagePathPartial,
   traceLineageSegments,
   type LineageEdgeInput,
+  type LineageEdgeKind,
   type RoutedLineageEdge,
-} from './acpLineageGeometry';
+} from '@features/agent';
 import {
   ACP_DRAWER_SESSION_ID,
   computeAcpCardRenderedBox,

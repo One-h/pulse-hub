@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { AcpRuntimeStoreContext, createAcpRuntimeStore, type AcpRuntimeStore } from '../state/acpRuntimeStore';
+import { AcpRuntimeStoreContext, createAcpRuntimeStore, type AcpRuntimeStore } from '@features/agent';
 import { AppCoordinatorContext, createAppCoordinator, type AppCoordinator } from './appCoordinator';
 import {
   createPulseFeedStore,

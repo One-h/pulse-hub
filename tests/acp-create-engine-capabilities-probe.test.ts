@@ -6,17 +6,15 @@ import {
   recordAcpEngineRuntimePreferences,
   recordAcpSessionCreatedDefaults,
   type StorageLike,
-} from '../src/canvas-runtime/acpCreateDefaults';
-import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
-import {
+  AddAcpSessionSection,
   AcpEngineCapabilitiesProbeCoordinator,
   shouldAutoProbeEngineCapabilities,
   type AcpEngineCapabilitiesProbeDto,
   type AcpProbeInvokeFn,
   type EngineCapabilitiesProbeState,
-} from '../src/hooks/useAcpEngineCapabilitiesProbe';
+  type DetectedAcpAgent,
+} from '@features/agent';
 import { I18nProvider } from '@shared/i18n';
-import type { DetectedAcpAgent } from '@features/agent';
 
 function createMemoryStorage(): StorageLike & { raw: Map<string, string> } {
   const raw = new Map<string, string>();

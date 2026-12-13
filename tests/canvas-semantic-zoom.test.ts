@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
+import { AcpSessionCard, createInitialAcpRuntimeState } from '@features/agent';
 import { parseViewportZoomShortcut } from '../src/canvas-runtime/canvasShortcuts';
 import {
   computeDiveInViewport,
@@ -18,7 +18,6 @@ import {
   zoomViewportAt,
   type ViewportState,
 } from '../src/canvas-runtime/Viewport';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { getCommandPaletteShortcutHint, isMacPlatform } from '@features/search';
 import type { EdgeDirection } from '@contracts';
-import type { useAgentSession } from '../hooks/useAgentSession';
+import type { useAgentSession } from '@features/agent';
 import {
   FramelessTitleBar,
   type useAppUpdater,
@@ -17,7 +17,7 @@ import {
   type SettingsTab,
   type useDesktopSettings,
 } from '@features/settings';
-import { HudAcpStatusMenu } from '../components/HudAcpStatusMenu';
+import { HudAcpStatusMenu } from '@features/agent';
 import { HudToast } from '@shared/ui/HudToast';
 import '../styles/canvas-offscreen-perf.css';
 
@@ -148,7 +148,16 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
         </div>
 
         <nav className="hud-actions">
-          <HudAcpStatusMenu commandPaletteOpen={commandPaletteOpen} />
+          <HudAcpStatusMenu
+            sessions={workspace?.acpSessions.sessions}
+            canvases={workspace?.canvas.canvases}
+            activeCanvasId={desktop.activeCanvasId}
+            resolvedLocale={desktop.resolvedLocale}
+            onLocateAcpSession={workspace?.acpFocus.handleLocateAcpSession}
+            developerMode={workspace?.overlays.developerMode}
+            commandPaletteOpen={commandPaletteOpen}
+            settingsOpen={workspace?.overlays.settingsOpen}
+          />
           <button
             type="button"
             data-testid="hud-command-palette-trigger"

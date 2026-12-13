@@ -8,7 +8,7 @@ import {
 } from '../src/canvas-runtime/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { applyAcpLayoutUpdates } from '../src/hooks/acp/useAcpSessionActions';
+import { applyAcpLayoutUpdates } from '@features/agent';
 import { createAppCoordinator } from '@app/appCoordinator';
 
 function makeWidgetBundle(

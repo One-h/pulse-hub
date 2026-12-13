@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
+import {
+  useAcpRuntimeStore,
+  useAcpStatusVersion,
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import {
   collectZoneCardGeometries,
   computeZoneMemberships,
@@ -30,7 +34,6 @@ import {
 import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { useI18n } from '@shared/i18n';
-import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
 import type { WidgetAlertHighlight } from '@features/widgets';
 import '../styles/canvas-minimap.css';

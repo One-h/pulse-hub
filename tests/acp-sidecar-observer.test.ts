@@ -3,7 +3,7 @@ import {
   createInitialAcpRuntimeState,
   isAcpObserverSessionId,
   reduceAcpEvent,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { enUSAcp } from '@shared/i18n/locales/en-US/acp';
 import { enUSSettings } from '@shared/i18n/locales/en-US/settings';
 import { zhCNAcp } from '@shared/i18n/locales/zh-CN/acp';

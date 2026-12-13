@@ -7,10 +7,10 @@ import {
   appendUserPrompt,
   createInitialAcpRuntimeState,
   reduceAcpEvent,
+  classifyTimelineScrollEvent,
+  AcpTimelineView,
   type AcpSessionRuntimeState,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import { classifyTimelineScrollEvent } from '../src/canvas-runtime/acpTimelineWindow';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+} from '@features/agent';
 import { I18nProvider } from '@shared/i18n';
 
 function buildRuntimeWithTurns(turnCount: number): AcpSessionRuntimeState {
@@ -200,7 +200,7 @@ describe('L1: ACP Timeline Sticky-Bottom Submit Scroll & Clamping Classification
     }
 
     const css = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     expect(css).not.toContain('content-visibility: auto;');
@@ -209,7 +209,7 @@ describe('L1: ACP Timeline Sticky-Bottom Submit Scroll & Clamping Classification
     expect(css).toContain('.acp-timeline-content');
 
     const viewSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpTimelineView.tsx'),
+      path.join(process.cwd(), 'src/features/agent/timeline/components/AcpTimelineView.tsx'),
       'utf8',
     );
     expect(viewSrc.indexOf('syncComposerHeight();')).toBeLessThan(
@@ -217,7 +217,7 @@ describe('L1: ACP Timeline Sticky-Bottom Submit Scroll & Clamping Classification
     );
 
     const hookSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/useAcpTimelineScroll.ts'),
+      path.join(process.cwd(), 'src/features/agent/timeline/hooks/useAcpTimelineScroll.ts'),
       'utf8',
     );
     expect(hookSrc).toContain('observer.observe(contentEl)');

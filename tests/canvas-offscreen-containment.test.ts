@@ -187,7 +187,7 @@ describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', ()
 
     // Redundant card-interior backdrop-filters removed
     const acpCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     const graphCss = fs.readFileSync(

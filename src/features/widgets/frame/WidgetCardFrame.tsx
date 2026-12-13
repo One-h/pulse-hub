@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { copyTextToClipboard } from '../../../canvas-runtime/acpSessionTimeline';
+import { copyTextToClipboard, type ParentCardResolution } from '@features/agent';
 import {
   actionRequiresConfirm,
   resolveActionKind,
@@ -18,7 +18,6 @@ import {
   isFileBackedArtifact,
   type ArtifactSourceUiState,
 } from '@features/artifacts';
-import type { ParentCardResolution } from '../../../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import './widget-frame.css';
 import '../ai-actions/context-sharing.css';

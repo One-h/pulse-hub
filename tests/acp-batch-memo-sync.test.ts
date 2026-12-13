@@ -4,23 +4,21 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACP_STREAM_BATCH_WINDOW_MS,
+  AcpSessionCard,
+  AcpStreamRuntimeBatcher,
   createInitialAcpRuntimeState,
+  hasAcpRecordPatchChanges,
+  isBatchableAcpStreamEvent,
   reduceAcpEvent,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
+} from '@features/agent';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import {
-  ACP_STREAM_BATCH_WINDOW_MS,
-  AcpStreamRuntimeBatcher,
-  isBatchableAcpStreamEvent,
-} from '../src/hooks/acp/useAcpEventStream';
-import { hasAcpRecordPatchChanges } from '../src/hooks/useAcpSessions';
 import {
   CoalescedAsyncLoader,
   DEFAULT_HUB_SYNC_COALESCE_MS,

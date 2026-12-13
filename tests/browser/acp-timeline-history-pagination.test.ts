@@ -25,7 +25,7 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
-    <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
+    <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
     <style>
       html, body, #root {
         margin: 0;
@@ -43,17 +43,15 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
       import React, { useCallback, useMemo, useRef, useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import {
-        createInitialAcpRuntimeState,
-        prependEarlierTimelinePage,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import { AcpFocusModal } from '/src/components/AcpFocusModal.tsx';
-      import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
-      import { I18nProvider } from '/src/shared/i18n/index.ts';
-      import {
+        AcpFocusModal,
         AcpRuntimeStoreContext,
         createAcpRuntimeStore,
+        createInitialAcpRuntimeState,
+        prependEarlierTimelinePage,
         useAcpSessionRuntime,
-      } from '/src/state/acpRuntimeStore.ts';
+      } from '/src/features/agent/index.ts';
+      import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 
       // 160 total entries:
@@ -231,7 +229,7 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
-    <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
+    <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
   </head>
   <body>
     <div id="root"></div>
@@ -239,10 +237,10 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
       import React, { useCallback, useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import {
+        AcpFocusModal,
         createInitialAcpRuntimeState,
         prependEarlierTimelinePage,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import { AcpFocusModal } from '/src/components/AcpFocusModal.tsx';
+      } from '/src/features/agent/index.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       const ALL_ENTRIES = Array.from({ length: 160 }, (_, idx) => {

@@ -296,7 +296,7 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
       import { CanvasMinimap } from '/src/components/CanvasMinimap.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
-      import { createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
+      import { createAcpRuntimeStore } from '/src/features/agent/index.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
       import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
       import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';

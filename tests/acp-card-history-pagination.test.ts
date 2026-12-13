@@ -3,8 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
+import { AcpSessionCard, createInitialAcpRuntimeState } from '@features/agent';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
@@ -46,7 +45,7 @@ describe('Issue #318: AcpSessionCard onLoadEarlierHistory passthrough & memo sta
     expect(hybridSrc).toContain('onLoadEarlierHistory={onLoadEarlierAcpHistory}');
 
     const cardSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpSessionCard.tsx'),
+      path.join(process.cwd(), 'src/features/agent/session/components/AcpSessionCard.tsx'),
       'utf8',
     );
     expect(cardSrc).toContain('onLoadEarlierHistory={onLoadEarlierHistory}');

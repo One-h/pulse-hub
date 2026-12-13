@@ -1,4 +1,4 @@
-import type { AcpSessionRuntimeState } from './acpSessionTimeline';
+import type { AcpSessionRuntimeState } from '@features/agent';
 import { getArtifactLiveStatus } from '@features/artifacts';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { ZONE_COLLAPSED_HEIGHT } from './canvasZones';

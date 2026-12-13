@@ -63,10 +63,10 @@ import {
   resolveActiveAgentSpec,
   type AgentPreference,
   type DetectedAcpAgent,
+  type ToastTone,
 } from '@features/agent';
 import { getDictionary, resolveWidgetActionLabel } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
-import type { ToastTone } from '@shared/hooks/useToast';
 import type { PersistWidgetStateFn } from '../hooks/useWidgetStore';
 
 const useIsomorphicLayoutEffect =

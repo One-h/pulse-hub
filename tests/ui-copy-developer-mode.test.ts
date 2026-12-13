@@ -3,10 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionConfirmModal } from '../src/features/widgets/frame/ActionConfirmModal';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+import {
+  AcpDrawer,
+  AcpTimelineView,
+  createInitialAcpRuntimeState,
+} from '@features/agent';
 import { CanvasCard } from '../src/features/widgets/renderers/CanvasCard';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { HtmlSandboxCard } from '../src/features/widgets/renderers/HtmlSandboxCard';
 import { HudToast } from '@shared/ui/HudToast';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
