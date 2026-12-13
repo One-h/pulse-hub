@@ -89,17 +89,7 @@ pub struct AgentMonitorSnapshot {
     pub updated_at: i64,
 }
 
-/// Normalize engine identifiers and common aliases to canonical IDs.
-pub fn normalize_engine_id(raw: &str) -> Option<&'static str> {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "claude" | "claude-code" | "claude_code" | "claude-agent-acp" => Some("claude"),
-        "codex" | "codex-cli" | "codex-acp" => Some("codex"),
-        "agy" | "antigravity" => Some("agy"),
-        "opencode" | "open-code" | "opencode-cli" => Some("opencode"),
-        "dsh" | "deepseek-harness" | "dsh-cli" => Some("dsh"),
-        _ => None,
-    }
-}
+pub use hub_store::normalize_engine_id;
 
 pub fn engine_display_name(engine: &str) -> &'static str {
     match engine {

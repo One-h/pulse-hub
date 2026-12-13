@@ -1,7 +1,6 @@
-use super::StateStore;
-use crate::error::BusError;
+use crate::error::StoreError;
+use crate::StateStore;
 use rusqlite::{params, Connection, OptionalExtension};
-use std::collections::HashSet;
 use widget_pkg::{
     record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
     AcpPromptCapabilities, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
@@ -19,56 +18,24 @@ pub struct AcpTimelineSummary {
     pub last_assistant_or_error_entry: Option<AcpTimelineEntry>,
 }
 
-impl StateStore {
-    pub(super) fn migrate_acp_sessions_columns(conn: &Connection) -> Result<(), BusError> {
-        let mut existing_cols = HashSet::new();
-        let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
-        let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
-        for col in cols {
-            existing_cols.insert(col?);
-        }
-        for (col_name, col_def) in [
-            ("remote_session_id", "TEXT"),
-            ("model", "TEXT"),
-            ("archived", "INTEGER NOT NULL DEFAULT 0"),
-            ("pinned", "INTEGER NOT NULL DEFAULT 0"),
-            ("model_id", "TEXT"),
-            ("available_models_json", "TEXT NOT NULL DEFAULT '[]'"),
-            ("model_switch_supported", "INTEGER NOT NULL DEFAULT 1"),
-            ("thought_level", "TEXT"),
-            (
-                "available_thought_levels_json",
-                "TEXT NOT NULL DEFAULT '[]'",
-            ),
-            (
-                "thought_level_switch_supported",
-                "INTEGER NOT NULL DEFAULT 0",
-            ),
-            ("permission_mode", "TEXT NOT NULL DEFAULT 'ask'"),
-            ("prompt_capabilities_json", "TEXT"),
-            ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
-            ("archived_at", "INTEGER"),
-            ("parent_session_id", "TEXT"),
-            ("system_prompt", "TEXT"),
-            ("auto_resume_attempts", "INTEGER NOT NULL DEFAULT 0"),
-            ("auto_deliver_artifacts", "INTEGER NOT NULL DEFAULT 0"),
-            ("observer_paused", "INTEGER NOT NULL DEFAULT 0"),
-        ] {
-            if !existing_cols.contains(col_name) {
-                conn.execute(
-                    &format!("ALTER TABLE acp_sessions ADD COLUMN {col_name} {col_def}"),
-                    [],
-                )?;
-            }
-        }
-        Ok(())
+/// Normalize engine identifiers and common aliases to canonical IDs.
+pub fn normalize_engine_id(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "claude" | "claude-code" | "claude_code" | "claude-agent-acp" => Some("claude"),
+        "codex" | "codex-cli" | "codex-acp" => Some("codex"),
+        "agy" | "antigravity" => Some("agy"),
+        "opencode" | "open-code" | "opencode-cli" => Some("opencode"),
+        "dsh" | "deepseek-harness" | "dsh-cli" => Some("dsh"),
+        _ => None,
     }
+}
 
+impl StateStore {
     fn upsert_timeline_entries_conn(
         conn: &Connection,
         session_id: &str,
         entries: &[AcpTimelineEntry],
-    ) -> Result<(), BusError> {
+    ) -> Result<(), StoreError> {
         if entries.is_empty() {
             return Ok(());
         }
@@ -96,17 +63,13 @@ impl StateStore {
         Ok(())
     }
 
-    fn migrate_legacy_rows_conn(
+    fn migrate_legacy_rows_in_tx(
         conn: &Connection,
         legacy_rows: Vec<(String, String)>,
-    ) -> Result<usize, BusError> {
-        if legacy_rows.is_empty() {
-            return Ok(0);
-        }
-        let tx = conn.unchecked_transaction()?;
+    ) -> Result<usize, StoreError> {
         let mut migrated = 0usize;
         for (session_id, raw_json) in legacy_rows {
-            let has_items: i64 = tx.query_row(
+            let has_items: i64 = conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM acp_timeline_items WHERE session_id = ?1)",
                 params![&session_id],
                 |r| r.get(0),
@@ -121,44 +84,69 @@ impl StateStore {
                                 AcpTimelineEntry::from_timeline_item((idx + 1) as u64, item)
                             })
                             .collect();
-                        Self::upsert_timeline_entries_conn(&tx, &session_id, &entries)?;
+                        Self::upsert_timeline_entries_conn(conn, &session_id, &entries)?;
                     }
                 }
                 migrated += 1;
             }
-            tx.execute(
+            conn.execute(
                 "UPDATE acp_sessions SET timeline_json = '[]' WHERE session_id = ?1",
                 params![&session_id],
             )?;
         }
+        Ok(migrated)
+    }
+
+    fn migrate_legacy_rows_conn(
+        conn: &Connection,
+        legacy_rows: Vec<(String, String)>,
+    ) -> Result<usize, StoreError> {
+        if legacy_rows.is_empty() {
+            return Ok(0);
+        }
+        let tx = conn.unchecked_transaction()?;
+        let migrated = Self::migrate_legacy_rows_in_tx(&tx, legacy_rows)?;
         tx.commit()?;
         Ok(migrated)
     }
 
-    pub(super) fn migrate_legacy_acp_timelines(conn: &Connection) -> Result<usize, BusError> {
-        let legacy_rows: Vec<(String, String)> = {
-            let mut stmt = conn.prepare(
-                "SELECT session_id, timeline_json
-                 FROM acp_sessions
-                 WHERE timeline_json IS NOT NULL
-                   AND TRIM(timeline_json) != ''
-                   AND TRIM(timeline_json) != '[]'",
-            )?;
-            let rows =
-                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-            let mut out = Vec::new();
-            for row in rows {
-                out.push(row?);
-            }
-            out
-        };
+    fn collect_legacy_acp_timeline_rows(
+        conn: &Connection,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        let mut stmt = conn.prepare(
+            "SELECT session_id, timeline_json
+             FROM acp_sessions
+             WHERE timeline_json IS NOT NULL
+               AND TRIM(timeline_json) != ''
+               AND TRIM(timeline_json) != '[]'",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn migrate_legacy_acp_timelines_in_tx(
+        conn: &Connection,
+    ) -> Result<usize, StoreError> {
+        let legacy_rows = Self::collect_legacy_acp_timeline_rows(conn)?;
+        if legacy_rows.is_empty() {
+            return Ok(0);
+        }
+        Self::migrate_legacy_rows_in_tx(conn, legacy_rows)
+    }
+
+    pub(crate) fn migrate_legacy_acp_timelines(conn: &Connection) -> Result<usize, StoreError> {
+        let legacy_rows = Self::collect_legacy_acp_timeline_rows(conn)?;
         Self::migrate_legacy_rows_conn(conn, legacy_rows)
     }
 
     fn ensure_legacy_timeline_migrated_conn(
         conn: &Connection,
         session_id: &str,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         let raw_opt: Option<String> = conn
             .query_row(
                 "SELECT timeline_json
@@ -184,7 +172,7 @@ impl StateStore {
     fn ensure_legacy_timelines_migrated_for_canvas_conn(
         conn: &Connection,
         canvas_id: Option<&str>,
-    ) -> Result<usize, BusError> {
+    ) -> Result<usize, StoreError> {
         let legacy_rows: Vec<(String, String)> =
             match canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
                 Some(cid) => {
@@ -230,7 +218,7 @@ impl StateStore {
         session_id: &str,
         before_seq: Option<u64>,
         limit: usize,
-    ) -> Result<AcpTimelinePage, BusError> {
+    ) -> Result<AcpTimelinePage, StoreError> {
         let total_count_i64: i64 = conn.query_row(
             "SELECT COUNT(*) FROM acp_timeline_items WHERE session_id = ?1",
             params![session_id],
@@ -310,7 +298,7 @@ impl StateStore {
         conn: &Connection,
         rec: &mut AcpSessionCardRecord,
         timeline_limit: usize,
-    ) -> Result<(), BusError> {
+    ) -> Result<(), StoreError> {
         if timeline_limit == 0 {
             rec.timeline.clear();
             rec.total_timeline_count = None;
@@ -399,7 +387,7 @@ impl StateStore {
 
     const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported, prompt_capabilities_json, auto_deliver_artifacts, observer_paused";
 
-    pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
+    pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), StoreError> {
         record.validate()?;
         let canvas_id = if record.canvas_id.trim().is_empty() {
             DEFAULT_CANVAS_ID
@@ -418,7 +406,7 @@ impl StateStore {
         let effective_model_id = record.model_id.as_deref().or(record.model.as_deref());
         let effective_model = record.model.as_deref().or(record.model_id.as_deref());
         let effective_archived = record.archived || record.archived_at.is_some();
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, &record.session_id)?;
         let tx = conn.unchecked_transaction()?;
         tx.execute(
@@ -526,7 +514,7 @@ impl StateStore {
     pub fn get_acp_session(
         &self,
         session_id: &str,
-    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+    ) -> Result<Option<AcpSessionCardRecord>, StoreError> {
         self.get_acp_session_with_timeline_limit(session_id, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
     }
 
@@ -534,8 +522,8 @@ impl StateStore {
         &self,
         session_id: &str,
         timeline_limit: usize,
-    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<AcpSessionCardRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         if timeline_limit > 0 {
             Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         }
@@ -556,7 +544,7 @@ impl StateStore {
     pub fn list_acp_sessions(
         &self,
         canvas_id: Option<&str>,
-    ) -> Result<Vec<AcpSessionCardRecord>, BusError> {
+    ) -> Result<Vec<AcpSessionCardRecord>, StoreError> {
         self.list_acp_sessions_with_timeline_limit(canvas_id, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
     }
 
@@ -564,8 +552,8 @@ impl StateStore {
         &self,
         canvas_id: Option<&str>,
         timeline_limit: usize,
-    ) -> Result<Vec<AcpSessionCardRecord>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<AcpSessionCardRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         if timeline_limit > 0 {
             Self::ensure_legacy_timelines_migrated_for_canvas_conn(&conn, canvas_id)?;
         }
@@ -606,19 +594,19 @@ impl StateStore {
         &self,
         layout: &CanvasLayoutItem,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         if !layout.x.is_finite() || !layout.y.is_finite() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "ACP session card coordinates must be finite".into(),
             ));
         }
         if layout.w == 0 || layout.h == 0 {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "ACP session card dimensions must be > 0".into(),
             ));
         }
         let cid = layout.canvas_id.trim();
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET canvas_id = CASE WHEN ?1 = '' THEN canvas_id ELSE ?1 END,
@@ -653,8 +641,8 @@ impl StateStore {
         status: AcpSessionStatus,
         last_error: Option<&str>,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET status = ?1, last_error = ?2, updated_at = ?3
@@ -670,8 +658,8 @@ impl StateStore {
         remote_session_id: Option<&str>,
         model: Option<&str>,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET remote_session_id = COALESCE(?1, remote_session_id),
@@ -689,8 +677,8 @@ impl StateStore {
         session_id: &str,
         archived: bool,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET archived = ?1,
@@ -707,8 +695,8 @@ impl StateStore {
         &self,
         session_id: &str,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET updated_at = MAX(updated_at, ?1)
@@ -718,8 +706,11 @@ impl StateStore {
         Ok(affected > 0)
     }
 
-    pub fn get_acp_session_auto_resume_attempts(&self, session_id: &str) -> Result<u32, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_acp_session_auto_resume_attempts(
+        &self,
+        session_id: &str,
+    ) -> Result<u32, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let attempts: Option<i64> = conn
             .query_row(
                 "SELECT auto_resume_attempts FROM acp_sessions WHERE session_id = ?1",
@@ -732,8 +723,8 @@ impl StateStore {
 
     pub fn list_acp_session_auto_resume_attempts(
         &self,
-    ) -> Result<std::collections::HashMap<String, u32>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<std::collections::HashMap<String, u32>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare("SELECT session_id, auto_resume_attempts FROM acp_sessions")?;
         let rows = stmt.query_map([], |r| {
             let sid: String = r.get(0)?;
@@ -752,8 +743,8 @@ impl StateStore {
         &self,
         session_id: &str,
         max_attempts: u32,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET auto_resume_attempts = auto_resume_attempts + 1
@@ -766,8 +757,8 @@ impl StateStore {
     pub fn reset_acp_session_auto_resume_attempts(
         &self,
         session_id: &str,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET auto_resume_attempts = 0
@@ -782,12 +773,12 @@ impl StateStore {
         session_id: &str,
         canvas_id: &str,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         let clean = canvas_id.trim();
         if clean.is_empty() {
             return Ok(false);
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET canvas_id = ?1,
@@ -802,7 +793,7 @@ impl StateStore {
         &self,
         session_id: &str,
         entry: &AcpTimelineEntry,
-    ) -> Result<(), BusError> {
+    ) -> Result<(), StoreError> {
         let _ = self.upsert_acp_timeline_items_batch(
             session_id,
             std::slice::from_ref(entry),
@@ -818,12 +809,12 @@ impl StateStore {
         session_id: &str,
         entries: &[AcpTimelineEntry],
         updated_at: i64,
-    ) -> Result<usize, BusError> {
+    ) -> Result<usize, StoreError> {
         if entries.is_empty() {
             return Ok(0);
         }
         let max_ts = entries.iter().map(|e| e.ts).fold(updated_at, i64::max);
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         let tx = conn.unchecked_transaction()?;
         Self::upsert_timeline_entries_conn(&tx, session_id, entries)?;
@@ -838,8 +829,8 @@ impl StateStore {
     pub fn list_acp_timeline_entries(
         &self,
         session_id: &str,
-    ) -> Result<Vec<AcpTimelineEntry>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<AcpTimelineEntry>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         let mut stmt = conn.prepare_cached(
             "SELECT item_json
@@ -863,14 +854,14 @@ impl StateStore {
         session_id: &str,
         before_seq: Option<u64>,
         limit: usize,
-    ) -> Result<AcpTimelinePage, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<AcpTimelinePage, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         Self::query_timeline_page_conn(&conn, session_id, before_seq, limit)
     }
 
-    pub fn count_acp_timeline_entries(&self, session_id: &str) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn count_acp_timeline_entries(&self, session_id: &str) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM acp_timeline_items WHERE session_id = ?1",
@@ -883,8 +874,8 @@ impl StateStore {
     pub fn get_acp_session_raw_timeline_json(
         &self,
         session_id: &str,
-    ) -> Result<Option<String>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<String>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.query_row(
             "SELECT timeline_json FROM acp_sessions WHERE session_id = ?1",
             params![session_id],
@@ -898,8 +889,8 @@ impl StateStore {
     pub fn list_acp_timeline_pending_permissions(
         &self,
         session_id: &str,
-    ) -> Result<Vec<AcpTimelineEntry>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<AcpTimelineEntry>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         let mut stmt = conn.prepare_cached(
             "SELECT item_json
@@ -923,8 +914,8 @@ impl StateStore {
     pub fn get_acp_timeline_summary(
         &self,
         session_id: &str,
-    ) -> Result<AcpTimelineSummary, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<AcpTimelineSummary, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
         let (count_i64, last_ts): (i64, Option<i64>) = conn.query_row(
             "SELECT COUNT(*), MAX(ts) FROM acp_timeline_items WHERE session_id = ?1",
@@ -1004,8 +995,8 @@ impl StateStore {
         session_id: &str,
         max_seq: u64,
         updated_at: i64,
-    ) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
         let affected = tx.execute(
             "DELETE FROM acp_timeline_items WHERE session_id = ?1 AND seq > ?2",
@@ -1021,8 +1012,8 @@ impl StateStore {
         Ok(affected)
     }
 
-    pub fn clear_acp_timeline(&self, session_id: &str) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn clear_acp_timeline(&self, session_id: &str) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
         let affected = tx.execute(
             "DELETE FROM acp_timeline_items WHERE session_id = ?1",
@@ -1041,8 +1032,8 @@ impl StateStore {
         &self,
         session_id: &str,
         updated_at: i64,
-    ) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
         let affected = tx.execute(
             "DELETE FROM acp_timeline_items WHERE session_id = ?1",
@@ -1063,8 +1054,8 @@ impl StateStore {
         Ok(affected)
     }
 
-    pub fn delete_acp_session(&self, session_id: &str) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_acp_session(&self, session_id: &str) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
         tx.execute(
             "DELETE FROM acp_timeline_items WHERE session_id = ?1",
@@ -1085,9 +1076,9 @@ impl StateStore {
         available_models: &[AcpModelOption],
         model_switch_supported: bool,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         let models_json = serde_json::to_string(available_models)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET model_id = ?1, model = COALESCE(?1, model), available_models_json = ?2, model_switch_supported = ?3, updated_at = ?4
@@ -1110,9 +1101,9 @@ impl StateStore {
         available_thought_levels: &[AcpThoughtLevelOption],
         thought_level_switch_supported: bool,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         let levels_json = serde_json::to_string(available_thought_levels)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET thought_level = ?1, available_thought_levels_json = ?2, thought_level_switch_supported = ?3, updated_at = ?4
@@ -1133,8 +1124,8 @@ impl StateStore {
         session_id: &str,
         permission_mode: AcpPermissionMode,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET permission_mode = ?1, updated_at = ?2
@@ -1149,8 +1140,8 @@ impl StateStore {
         session_id: &str,
         auto_deliver_artifacts: bool,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET auto_deliver_artifacts = ?1, updated_at = MAX(updated_at, ?2)
@@ -1165,8 +1156,8 @@ impl StateStore {
         session_id: &str,
         observer_paused: bool,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET observer_paused = ?1, updated_at = MAX(updated_at, ?2)
@@ -1181,9 +1172,9 @@ impl StateStore {
         session_id: &str,
         prompt_capabilities: Option<&AcpPromptCapabilities>,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
+    ) -> Result<bool, StoreError> {
         let caps_json = prompt_capabilities.map(serde_json::to_string).transpose()?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET prompt_capabilities_json = ?1, updated_at = ?2
@@ -1198,8 +1189,8 @@ impl StateStore {
         session_id: &str,
         remote_session_id: Option<&str>,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET remote_session_id = ?1, updated_at = ?2
@@ -1214,8 +1205,8 @@ impl StateStore {
         session_id: &str,
         title: &str,
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
              SET title = ?1, updated_at = MAX(updated_at, ?2)
@@ -1232,8 +1223,8 @@ impl StateStore {
         session_id: &str,
         timeline: &[AcpTimelineItem],
         updated_at: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
         let affected = tx.execute(
             "UPDATE acp_sessions
@@ -1262,9 +1253,9 @@ impl StateStore {
         session_id: &str,
         timeline: Option<&[AcpTimelineItem]>,
         archived_at: i64,
-    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+    ) -> Result<Option<AcpSessionCardRecord>, StoreError> {
         {
-            let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+            let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
             Self::ensure_legacy_timeline_migrated_conn(&conn, session_id)?;
             let tx = conn.unchecked_transaction()?;
             let affected = tx.execute(
@@ -1308,7 +1299,7 @@ impl StateStore {
         session_id: &str,
         fallback_canvas_id: Option<&str>,
         updated_at: i64,
-    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+    ) -> Result<Option<AcpSessionCardRecord>, StoreError> {
         let Some(existing) = self.get_acp_session_with_timeline_limit(session_id, 0)? else {
             return Ok(None);
         };
@@ -1333,7 +1324,7 @@ impl StateStore {
             .unwrap_or(0)
             + 1;
         {
-            let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+            let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
             conn.execute(
                 "UPDATE acp_sessions
                  SET canvas_id = ?1,
@@ -1350,8 +1341,8 @@ impl StateStore {
         self.get_acp_session(session_id)
     }
 
-    pub fn load_acp_recent_cwds(&self) -> Result<Vec<String>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn load_acp_recent_cwds(&self) -> Result<Vec<String>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
                 "SELECT value_json FROM app_settings WHERE key = ?1",
@@ -1367,9 +1358,9 @@ impl StateStore {
         }
     }
 
-    fn save_acp_recent_cwds(&self, cwds: &[String], now_ms: i64) -> Result<(), BusError> {
+    fn save_acp_recent_cwds(&self, cwds: &[String], now_ms: i64) -> Result<(), StoreError> {
         let value_json = serde_json::to_string(cwds)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO app_settings (key, value_json, updated_at)
              VALUES (?1, ?2, ?3)
@@ -1381,14 +1372,14 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn record_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, BusError> {
+    pub fn record_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, StoreError> {
         let existing = self.load_acp_recent_cwds()?;
         let next = record_recent_cwd_list(existing, cwd, MAX_RECENT_ACP_CWDS);
         self.save_acp_recent_cwds(&next, now_ms)?;
         Ok(next)
     }
 
-    pub fn remove_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, BusError> {
+    pub fn remove_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, StoreError> {
         let existing = self.load_acp_recent_cwds()?;
         let next = remove_recent_cwd_list(existing, cwd);
         self.save_acp_recent_cwds(&next, now_ms)?;

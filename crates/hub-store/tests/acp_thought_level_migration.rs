@@ -1,4 +1,4 @@
-use core_bus::StateStore;
+use hub_store::StateStore;
 use widget_pkg::AcpThoughtLevelOption;
 
 #[test]

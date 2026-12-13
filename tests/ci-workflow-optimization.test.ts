@@ -302,6 +302,7 @@ describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mj
       'core-protocol',
       'hub-app',
       'hub-contracts',
+      'hub-store',
       'pulse-hub',
       'schema-export',
       'widget-pkg',

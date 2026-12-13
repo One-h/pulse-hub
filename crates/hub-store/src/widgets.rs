@@ -1,9 +1,10 @@
-use super::StateStore;
-use crate::error::BusError;
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{CanvasLayoutItem, WidgetConfigRecord, WidgetStateRecord};
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 use std::collections::HashMap;
-use widget_pkg::{CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, WidgetStateRecord};
+use widget_pkg::WidgetPackage;
 
 const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
 
@@ -19,11 +20,11 @@ fn sync_manifest_archived_at(
 }
 
 impl StateStore {
-    pub fn upsert_widget(&self, pkg: &WidgetPackage, now_ms: i64) -> Result<(), BusError> {
+    pub fn upsert_widget(&self, pkg: &WidgetPackage, now_ms: i64) -> Result<(), StoreError> {
         pkg.validate()?;
         let manifest_json = serde_json::to_string(&pkg.manifest)?;
         let archived_at = pkg.manifest.artifact.as_ref().and_then(|a| a.archived_at);
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO widgets (id, manifest_json, logic_js, view_js, view_html, archived_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -47,15 +48,15 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn get_widget(&self, id: &str) -> Result<Option<WidgetPackage>, BusError> {
+    pub fn get_widget(&self, id: &str) -> Result<Option<WidgetPackage>, StoreError> {
         Ok(self.get_widget_with_updated_at(id)?.map(|(pkg, _)| pkg))
     }
 
     pub fn get_widget_with_updated_at(
         &self,
         id: &str,
-    ) -> Result<Option<(WidgetPackage, i64)>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<(WidgetPackage, i64)>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         type WidgetRow = (
             String,
             Option<String>,
@@ -100,8 +101,8 @@ impl StateStore {
         }
     }
 
-    pub fn list_widgets(&self) -> Result<Vec<WidgetPackage>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_widgets(&self) -> Result<Vec<WidgetPackage>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT manifest_json, logic_js, view_js, view_html, archived_at FROM widgets ORDER BY updated_at DESC",
         )?;
@@ -130,7 +131,7 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn list_archived_artifacts(&self) -> Result<Vec<WidgetPackage>, BusError> {
+    pub fn list_archived_artifacts(&self) -> Result<Vec<WidgetPackage>, StoreError> {
         let mut archived: Vec<WidgetPackage> = self
             .list_widgets()?
             .into_iter()
@@ -164,7 +165,7 @@ impl StateStore {
         &self,
         session_id: &str,
         include_archived: bool,
-    ) -> Result<Vec<String>, BusError> {
+    ) -> Result<Vec<String>, StoreError> {
         let target = session_id.trim();
         if target.is_empty() {
             return Ok(Vec::new());
@@ -187,8 +188,8 @@ impl StateStore {
     pub fn list_layouts_for_widget(
         &self,
         widget_id: &str,
-    ) -> Result<Vec<CanvasLayoutItem>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<CanvasLayoutItem>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index, pinned
              FROM canvas_layout
@@ -219,8 +220,8 @@ impl StateStore {
         &self,
         widget_id: &str,
         visible: bool,
-    ) -> Result<Vec<CanvasLayoutItem>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<CanvasLayoutItem>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "UPDATE canvas_layout SET visible = ?1 WHERE widget_id = ?2",
             params![i32::from(visible), widget_id],
@@ -251,8 +252,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn delete_widget(&self, id: &str) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_widget(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let artifact_id: Option<String> = conn
             .query_row(
                 "SELECT manifest_json FROM widgets WHERE id = ?1",
@@ -306,9 +307,9 @@ impl StateStore {
         widget_id: &str,
         state: &Value,
         now_ms: i64,
-    ) -> Result<(), BusError> {
+    ) -> Result<(), StoreError> {
         let state_json = serde_json::to_string(state)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO widget_states (widget_id, state_json, updated_at)
              VALUES (?1, ?2, ?3)
@@ -320,8 +321,11 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn get_widget_state(&self, widget_id: &str) -> Result<Option<WidgetStateRecord>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_widget_state(
+        &self,
+        widget_id: &str,
+    ) -> Result<Option<WidgetStateRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row: Option<(String, i64)> = conn
             .query_row(
                 "SELECT state_json, updated_at FROM widget_states WHERE widget_id = ?1",
@@ -344,9 +348,9 @@ impl StateStore {
         widget_id: &str,
         config: &Value,
         now_ms: i64,
-    ) -> Result<(), BusError> {
+    ) -> Result<(), StoreError> {
         let config_json = serde_json::to_string(config)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO widget_configs (widget_id, config_json, updated_at)
              VALUES (?1, ?2, ?3)
@@ -361,8 +365,8 @@ impl StateStore {
     pub fn get_widget_config(
         &self,
         widget_id: &str,
-    ) -> Result<Option<WidgetConfigRecord>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<WidgetConfigRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row: Option<(String, i64)> = conn
             .query_row(
                 "SELECT config_json, updated_at FROM widget_configs WHERE widget_id = ?1",
@@ -385,8 +389,8 @@ impl StateStore {
         widget_id: &str,
         allow_ai_read: bool,
         now_ms: i64,
-    ) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO widget_context_permissions (widget_id, allow_ai_read, updated_at)
              VALUES (?1, ?2, ?3)
@@ -398,8 +402,8 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn get_widget_ai_readable(&self, widget_id: &str) -> Result<Option<bool>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_widget_ai_readable(&self, widget_id: &str) -> Result<Option<bool>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row: Option<i32> = conn
             .query_row(
                 "SELECT allow_ai_read FROM widget_context_permissions WHERE widget_id = ?1",
@@ -410,8 +414,8 @@ impl StateStore {
         Ok(row.map(|flag| flag != 0))
     }
 
-    pub fn list_widget_ai_readable_overrides(&self) -> Result<HashMap<String, bool>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_widget_ai_readable_overrides(&self) -> Result<HashMap<String, bool>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt =
             conn.prepare("SELECT widget_id, allow_ai_read FROM widget_context_permissions")?;
         let rows = stmt.query_map([], |r| {

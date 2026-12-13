@@ -1,11 +1,15 @@
-use super::StateStore;
-use crate::error::BusError;
+pub mod zones;
+
+pub use zones::validate_canvas_zone_color;
+
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
+};
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
-use widget_pkg::{
-    detect_system_locale, CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings,
-    EdgeDirection, DEFAULT_CANVAS_ID,
-};
+use widget_pkg::{detect_system_locale, WidgetManifest};
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -18,8 +22,8 @@ pub struct CanvasDeleteOutcome {
 }
 
 impl StateStore {
-    pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn
             .prepare("SELECT id, name, sort_order FROM canvases ORDER BY sort_order ASC, id ASC")?;
         let rows = stmt.query_map([], |r| {
@@ -36,8 +40,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn get_canvas(&self, id: &str) -> Result<Option<CanvasInfo>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_canvas(&self, id: &str) -> Result<Option<CanvasInfo>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.query_row(
             "SELECT id, name, sort_order FROM canvases WHERE id = ?1",
             params![id],
@@ -52,19 +56,22 @@ impl StateStore {
         .optional()
         .map_err(Into::into)
     }
-    pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, BusError> {
+
+    pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, StoreError> {
         let clean_id = id.trim();
         let clean_name = name.trim();
         if clean_id.is_empty() {
-            return Err(BusError::InvalidCanvas("canvas id cannot be empty".into()));
+            return Err(StoreError::InvalidCanvas(
+                "canvas id cannot be empty".into(),
+            ));
         }
         if clean_name.is_empty() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas name cannot be empty".into(),
             ));
         }
 
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let next_order: i32 = conn.query_row(
             "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM canvases",
             [],
@@ -81,14 +88,14 @@ impl StateStore {
         })
     }
 
-    pub fn rename_canvas(&self, id: &str, name: &str) -> Result<bool, BusError> {
+    pub fn rename_canvas(&self, id: &str, name: &str) -> Result<bool, StoreError> {
         let clean_name = name.trim();
         if clean_name.is_empty() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas name cannot be empty".into(),
             ));
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE canvases SET name = ?1 WHERE id = ?2",
             params![clean_name, id],
@@ -96,17 +103,17 @@ impl StateStore {
         Ok(affected > 0)
     }
 
-    pub fn delete_canvas(&self, id: &str) -> Result<bool, BusError> {
+    pub fn delete_canvas(&self, id: &str) -> Result<bool, StoreError> {
         Ok(self.delete_canvas_with_cleanup(id)?.deleted)
     }
 
-    pub fn delete_canvas_with_cleanup(&self, id: &str) -> Result<CanvasDeleteOutcome, BusError> {
+    pub fn delete_canvas_with_cleanup(&self, id: &str) -> Result<CanvasDeleteOutcome, StoreError> {
         if id == DEFAULT_CANVAS_ID {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "cannot delete default canvas".into(),
             ));
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
 
         let exists = tx
@@ -157,16 +164,15 @@ impl StateStore {
             let mut out = Vec::new();
             for row in rows {
                 let (widget_id, manifest_json) = row?;
-                let artifact_id =
-                    serde_json::from_str::<widget_pkg::WidgetManifest>(&manifest_json)
-                        .ok()
-                        .and_then(|m| m.artifact)
-                        .map(|a| a.artifact_id)
-                        .or_else(|| {
-                            widget_id
-                                .strip_prefix(ARTIFACT_WIDGET_ID_PREFIX)
-                                .map(ToString::to_string)
-                        });
+                let artifact_id = serde_json::from_str::<WidgetManifest>(&manifest_json)
+                    .ok()
+                    .and_then(|m| m.artifact)
+                    .map(|a| a.artifact_id)
+                    .or_else(|| {
+                        widget_id
+                            .strip_prefix(ARTIFACT_WIDGET_ID_PREFIX)
+                            .map(ToString::to_string)
+                    });
                 out.push((widget_id, artifact_id));
             }
             out
@@ -238,13 +244,13 @@ impl StateStore {
         })
     }
 
-    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {
+    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), StoreError> {
         let canvas_id = if item.canvas_id.trim().is_empty() {
             DEFAULT_CANVAS_ID
         } else {
             item.canvas_id.as_str()
         };
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index, pinned)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -271,8 +277,8 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index, pinned
              FROM canvas_layout
@@ -301,13 +307,13 @@ impl StateStore {
     pub fn list_layouts_for_canvas(
         &self,
         canvas_id: &str,
-    ) -> Result<Vec<CanvasLayoutItem>, BusError> {
+    ) -> Result<Vec<CanvasLayoutItem>, StoreError> {
         let cid = if canvas_id.trim().is_empty() {
             DEFAULT_CANVAS_ID
         } else {
             canvas_id
         };
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index, pinned
              FROM canvas_layout
@@ -338,8 +344,8 @@ impl StateStore {
         &self,
         canvas_id: &str,
         widget_id: &str,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "DELETE FROM canvas_layout WHERE canvas_id = ?1 AND widget_id = ?2",
             params![canvas_id, widget_id],
@@ -347,8 +353,8 @@ impl StateStore {
         Ok(affected > 0)
     }
 
-    pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn load_desktop_settings(&self) -> Result<DesktopSettings, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
                 "SELECT value_json FROM app_settings WHERE key = ?1",
@@ -371,10 +377,10 @@ impl StateStore {
         &self,
         settings: &DesktopSettings,
         now_ms: i64,
-    ) -> Result<DesktopSettings, BusError> {
+    ) -> Result<DesktopSettings, StoreError> {
         let normalized = settings.clone().normalized_with(detect_system_locale)?;
         if self.get_canvas(&normalized.active_canvas_id)?.is_none() {
-            return Err(BusError::InvalidCanvas(format!(
+            return Err(StoreError::InvalidCanvas(format!(
                 "canvas '{}' does not exist",
                 normalized.active_canvas_id
             )));
@@ -382,7 +388,7 @@ impl StateStore {
         for dir in EdgeDirection::ALL {
             let cid = &normalized.edge_summon.slot(dir).canvas_id;
             if self.get_canvas(cid)?.is_none() {
-                return Err(BusError::InvalidCanvas(format!(
+                return Err(StoreError::InvalidCanvas(format!(
                     "edge '{}' bound canvas '{}' does not exist",
                     dir.as_str(),
                     cid
@@ -390,7 +396,7 @@ impl StateStore {
             }
         }
         let value_json = serde_json::to_string(&normalized)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO app_settings (key, value_json, updated_at)
              VALUES (?1, ?2, ?3)
@@ -402,13 +408,16 @@ impl StateStore {
         Ok(normalized)
     }
 
-    pub fn get_canvas_viewport(&self, canvas_id: &str) -> Result<Option<CanvasViewport>, BusError> {
+    pub fn get_canvas_viewport(
+        &self,
+        canvas_id: &str,
+    ) -> Result<Option<CanvasViewport>, StoreError> {
         let clean_id = if canvas_id.trim().is_empty() {
             DEFAULT_CANVAS_ID
         } else {
             canvas_id.trim()
         };
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row: Option<(f64, f64, f64)> = conn
             .query_row(
                 "SELECT offset_x, offset_y, scale FROM canvas_viewports WHERE canvas_id = ?1",
@@ -426,8 +435,8 @@ impl StateStore {
         }))
     }
 
-    pub fn load_canvas_viewports(&self) -> Result<HashMap<String, CanvasViewport>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn load_canvas_viewports(&self) -> Result<HashMap<String, CanvasViewport>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt =
             conn.prepare("SELECT canvas_id, offset_x, offset_y, scale FROM canvas_viewports")?;
         let rows = stmt.query_map([], |r| {
@@ -454,19 +463,19 @@ impl StateStore {
         canvas_id: &str,
         viewport: CanvasViewport,
         now_ms: i64,
-    ) -> Result<CanvasViewport, BusError> {
+    ) -> Result<CanvasViewport, StoreError> {
         let clean_id = if canvas_id.trim().is_empty() {
             DEFAULT_CANVAS_ID
         } else {
             canvas_id.trim()
         };
         if self.get_canvas(clean_id)?.is_none() {
-            return Err(BusError::InvalidCanvas(format!(
+            return Err(StoreError::InvalidCanvas(format!(
                 "canvas '{clean_id}' does not exist"
             )));
         }
         let sanitized = viewport.sanitized();
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO canvas_viewports (canvas_id, offset_x, offset_y, scale, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5)

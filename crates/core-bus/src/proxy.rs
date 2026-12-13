@@ -1,9 +1,9 @@
 use crate::bus::EventBus;
 use crate::error::BusError;
 use crate::privacy::redact_sensitive_string;
-use crate::store::StateStore;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
+use hub_store::StateStore;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{Client, Method};
 use serde_json::{Map, Value};
@@ -216,16 +216,20 @@ impl EncryptedSqliteSecretResolver {
         let ciphertext = cipher
             .encrypt(&nonce, plaintext.as_bytes())
             .map_err(|e| BusError::Crypto(e.to_string()))?;
-        self.store
-            .upsert_encrypted_secret(key, nonce.as_slice(), &ciphertext, EventBus::now_ms())
+        Ok(self.store.upsert_encrypted_secret(
+            key,
+            nonce.as_slice(),
+            &ciphertext,
+            EventBus::now_ms(),
+        )?)
     }
 
     pub fn delete_secret(&self, key: &str) -> Result<bool, BusError> {
-        self.store.delete_encrypted_secret(key)
+        Ok(self.store.delete_encrypted_secret(key)?)
     }
 
     pub fn list_secret_keys(&self) -> Result<Vec<String>, BusError> {
-        self.store.list_secret_keys()
+        Ok(self.store.list_secret_keys()?)
     }
 }
 

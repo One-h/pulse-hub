@@ -681,6 +681,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "hub-contracts",
+ "hub-store",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
@@ -1871,6 +1872,21 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "url",
+]
+
+[[package]]
+name = "hub-store"
+version = "0.1.20"
+dependencies = [
+ "chrono",
+ "hub-contracts",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+ "widget-pkg",
 ]
 
 [[package]]

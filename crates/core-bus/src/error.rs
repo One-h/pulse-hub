@@ -66,10 +66,50 @@ pub enum BusError {
     NoTokioRuntime,
     #[error("lock poisoned")]
     LockPoisoned,
+    #[error("unsupported database schema version {found} (supported up to {supported}); please upgrade pulse-hub")]
+    UnsupportedSchemaVersion { found: i32, supported: i32 },
+}
+
+impl From<hub_store::StoreError> for BusError {
+    fn from(err: hub_store::StoreError) -> Self {
+        match err {
+            hub_store::StoreError::Storage(e) => Self::Storage(e),
+            hub_store::StoreError::Serde(e) => Self::Serde(e),
+            hub_store::StoreError::WidgetPkg(e) => Self::WidgetPkg(e),
+            hub_store::StoreError::InvalidCanvas(s) => Self::InvalidCanvas(s),
+            hub_store::StoreError::InvalidGraph(s) => Self::InvalidGraph(s),
+            hub_store::StoreError::InvalidRichHistory(s) => Self::InvalidRichHistory(s),
+            hub_store::StoreError::UnsupportedSchemaVersion { found, supported } => {
+                Self::UnsupportedSchemaVersion { found, supported }
+            }
+            hub_store::StoreError::LockPoisoned => Self::LockPoisoned,
+        }
+    }
 }
 
 impl From<hub_contracts::ContractError> for BusError {
     fn from(err: hub_contracts::ContractError) -> Self {
         Self::WidgetPkg(err.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BusError;
+
+    #[test]
+    fn maps_unsupported_schema_version_from_store_error() {
+        let bus_err: BusError = hub_store::StoreError::UnsupportedSchemaVersion {
+            found: 999,
+            supported: 1,
+        }
+        .into();
+        assert!(matches!(
+            bus_err,
+            BusError::UnsupportedSchemaVersion {
+                found: 999,
+                supported: 1
+            }
+        ));
     }
 }

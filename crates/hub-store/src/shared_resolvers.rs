@@ -1,5 +1,5 @@
-use super::StateStore;
-use crate::error::BusError;
+use crate::error::StoreError;
+use crate::StateStore;
 use rusqlite::{params, OptionalExtension};
 use widget_pkg::SharedResolverSpec;
 
@@ -8,9 +8,9 @@ impl StateStore {
         &self,
         spec: &SharedResolverSpec,
         now_ms: i64,
-    ) -> Result<SharedResolverSpec, BusError> {
+    ) -> Result<SharedResolverSpec, StoreError> {
         spec.validate()?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let existing_created_at: Option<i64> = conn
             .query_row(
                 "SELECT created_at FROM shared_resolvers WHERE id = ?1",
@@ -53,8 +53,8 @@ impl StateStore {
         Ok(normalized)
     }
 
-    pub fn get_shared_resolver(&self, id: &str) -> Result<Option<SharedResolverSpec>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_shared_resolver(&self, id: &str) -> Result<Option<SharedResolverSpec>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row: Option<(String, i64, i64)> = conn
             .query_row(
                 "SELECT spec_json, created_at, updated_at FROM shared_resolvers WHERE id = ?1",
@@ -73,8 +73,8 @@ impl StateStore {
         }
     }
 
-    pub fn list_shared_resolvers(&self) -> Result<Vec<SharedResolverSpec>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_shared_resolvers(&self) -> Result<Vec<SharedResolverSpec>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT spec_json, created_at, updated_at
              FROM shared_resolvers
@@ -98,8 +98,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn delete_shared_resolver(&self, id: &str) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_shared_resolver(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM shared_resolvers WHERE id = ?1", params![id])?;
         Ok(affected > 0)
     }

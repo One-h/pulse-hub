@@ -1,4 +1,4 @@
-use core_bus::StateStore;
+use hub_store::StateStore;
 use serde_json::json;
 use widget_pkg::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DesktopSettings,

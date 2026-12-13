@@ -51,6 +51,8 @@ pub enum AcpSessionError {
     ConcurrencyLimitReached { running: usize, limit: usize },
     #[error("bus error: {0}")]
     Bus(#[from] BusError),
+    #[error("store error: {0}")]
+    Store(#[from] core_bus::StoreError),
     #[error("acp error: {0}")]
     Acp(AcpError),
     #[error("validation error: {0}")]
