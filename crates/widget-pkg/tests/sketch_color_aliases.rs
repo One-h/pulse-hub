@@ -1,5 +1,7 @@
+use hub_contracts::sketch::{
+    normalize_sketch_color, validate_and_normalize_sketch_block, SKETCH_COLORS,
+};
 use serde_json::json;
-use widget_pkg::{normalize_sketch_color, validate_and_normalize_sketch_block, SKETCH_COLORS};
 
 #[test]
 fn normalize_sketch_color_maps_all_semantic_and_common_aliases() {

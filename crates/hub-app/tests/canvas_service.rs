@@ -1,20 +1,27 @@
 use async_trait::async_trait;
-use core_bus::{CanvasDeleteOutcome, EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_app::{
     AppPaths, AutoLayoutInput, AutoLayoutStrategy, CanvasDeletionHook, CanvasService,
     CreateCanvasInput, InstallOptions, Origin, Placement, RenameCanvasInput, SaveLayoutsInput,
     WidgetService,
 };
+use hub_contracts::acp::{
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH,
+};
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::canvas::{
+    CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID,
+};
+use hub_contracts::desktop::DesktopSettings;
+use hub_store::{CanvasDeleteOutcome, StateStore};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use widget_pkg::{
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, ArtifactLiveStatus,
-    CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor, DesktopSettings, RendererKind,
-    WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions,
-    WidgetSize, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
 };
 
 fn make_temp_root(label: &str) -> PathBuf {

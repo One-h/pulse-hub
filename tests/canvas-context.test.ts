@@ -138,7 +138,7 @@ describe('canvas_context toContext hooks & AI sharing UI', () => {
           { label: 'Changes', value: '2 mod' },
         ],
         items: [
-          { title: 'crates/core-protocol/src/mcp.rs', detail: 'modified', level: 'warning' },
+          { title: 'crates/agent-workspace/src/mcp/mod.rs', detail: 'modified', level: 'warning' },
           { title: 'src/App.tsx', detail: 'modified', level: 'warning' },
         ],
       },
@@ -155,7 +155,7 @@ describe('canvas_context toContext hooks & AI sharing UI', () => {
       changesSummary: '2 mod',
       dirtyCount: 2,
       files: [
-        { path: 'crates/core-protocol/src/mcp.rs', status: 'modified' },
+        { path: 'crates/agent-workspace/src/mcp/mod.rs', status: 'modified' },
         { path: 'src/App.tsx', status: 'modified' },
       ],
     });

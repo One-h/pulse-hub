@@ -3,20 +3,20 @@ use crate::state::{
     AdoptWidgetAiActionArgs, AppContext, AutoLayoutCanvasResult, StartWidgetAiActionArgs,
     StartWidgetAiActionResp, WidgetBundleDto,
 };
-use core_bus::{ActionExecutionResult, AiActionBackfillOutcome};
 #[cfg(test)]
-pub use core_protocol::default_artifact_export_filename;
-use core_protocol::{decode_base64, AdoptWidgetAiActionInput, StartWidgetAiActionInput};
+pub use agent_workspace::default_artifact_export_filename;
+use agent_workspace::{decode_base64, AdoptWidgetAiActionInput, StartWidgetAiActionInput};
+use core_bus::{ActionExecutionResult, AiActionBackfillOutcome};
 use hub_app::{AutoLayoutInput, AutoLayoutStrategy, InstallOptions, Origin, Placement};
+use hub_contracts::artifact::{AffectedArtifactsSummary, ArtifactFileExportResult};
+use hub_contracts::bus::{BusEvent, WidgetConfigRecord};
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use widget_pkg::{
-    AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactSourceReloadResult, BusEvent,
-    CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
-};
+use widget_pkg::{ArtifactSourceReloadResult, WidgetPackage};
 
 #[tauri::command]
 pub fn remove_widget_from_canvas(
@@ -373,7 +373,7 @@ pub fn widget_set_artifact_feedback_enabled(
     ctx: State<'_, AppContext>,
     widget_id: String,
     enabled: bool,
-) -> Result<Vec<widget_pkg::NotificationRule>, String> {
+) -> Result<Vec<hub_contracts::notifications::NotificationRule>, String> {
     ctx.artifact_service
         .set_feedback_enabled(&widget_id, enabled)
         .map_err(|e| e.to_string())

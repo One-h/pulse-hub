@@ -1,12 +1,12 @@
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use serde_json::json;
 use std::collections::HashMap;
 use widget_pkg::{
     lookup_json_path, parse_template_tokens, resolve_source_url_with_vars, ActionSpec,
-    ArtifactLiveProposal, ArtifactLiveStatus, DataSourceSpec, HttpContentType, IntervalSpec,
-    JsonPathEqualsCondition, RendererKind, ResolverExtractSource, ResolverExtractSpec,
-    ResolverInvalidationRule, ResolverSpec, ResolverStepKind, ResolverStepSpec, TemplateToken,
-    WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPermissions, WidgetPkgError,
-    WidgetSize, MAX_RESOLVER_STEPS,
+    ArtifactLiveProposal, DataSourceSpec, HttpContentType, IntervalSpec, JsonPathEqualsCondition,
+    RendererKind, ResolverExtractSource, ResolverExtractSpec, ResolverInvalidationRule,
+    ResolverSpec, ResolverStepKind, ResolverStepSpec, TemplateToken, WidgetArtifactMeta,
+    WidgetManifest, WidgetPermissions, WidgetPkgError, WidgetSize, MAX_RESOLVER_STEPS,
 };
 
 fn base_manifest() -> WidgetManifest {

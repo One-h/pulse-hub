@@ -1,6 +1,6 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{HitlAskCard, HitlAskResult, HitlPresentCard};
+use hub_contracts::hitl::{HitlAskCard, HitlAskResult, HitlPresentCard};
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 

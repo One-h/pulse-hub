@@ -1,9 +1,11 @@
+use hub_contracts::acp::{
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH,
+};
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::desktop::DesktopSettings;
 use hub_store::StateStore;
 use serde_json::json;
-use widget_pkg::{
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DesktopSettings,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
-};
 
 #[test]
 fn desktop_settings_defaults_auto_deliver_canvas_artifacts_and_persists_in_sqlite() {

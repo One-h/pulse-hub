@@ -3,19 +3,21 @@ use crate::state::{
     AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo, WindowPresentationState,
 };
 use crate::updater::AppUpdaterManager;
-use core_bus::{
-    bind_local_listener, build_bus_router_with_ws_sync, BusServerState,
-    EncryptedSqliteSecretResolver, EventBus, NetworkProxy, StateStore,
-};
-use core_protocol::{
+use agent_workspace::{
     build_hitl_router, build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService,
     ArtifactService, GraphService, HitlCoordinator, HitlRouterState, McpServer, RichService,
     SearchService, WidgetAiActionService,
+};
+use core_bus::{
+    bind_local_listener, build_bus_router_with_ws_sync, BusServerState,
+    EncryptedSqliteSecretResolver, EventBus, NetworkProxy,
 };
 use hub_app::{
     AppPaths, CanvasService, CreateCanvasInput, InstallOptions, Origin, Placement, SecretService,
     SettingsService, SharedResolverService, WidgetService,
 };
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_store::StateStore;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -23,7 +25,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{info, warn};
 use uuid::Uuid;
-use widget_pkg::{CanvasLayoutItem, WidgetManifest, WidgetPackage, DEFAULT_CANVAS_ID};
+use widget_pkg::{WidgetManifest, WidgetPackage};
 
 /// Resolve the standard per-user persistent AppData directory on macOS, Windows, and Linux.
 pub fn resolve_app_data_dir() -> PathBuf {
@@ -386,7 +388,8 @@ pub fn init_app_context() -> AppContext {
 #[cfg(test)]
 mod tests {
     use super::bundled_starter_widgets;
-    use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+    use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
+    use hub_store::StateStore;
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
     use widget_pkg::{WidgetManifest, WidgetPackage};

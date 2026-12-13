@@ -1,13 +1,15 @@
 mod common;
 
 use common::{in_memory_store, sample_html_widget, sample_widget};
+use hub_contracts::acp::{
+    AcpDispatchSource, AcpModelOption, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
+};
+use hub_contracts::canvas::{CanvasLayoutItem, CanvasViewport, DEFAULT_CANVAS_ID};
+use hub_contracts::desktop::{DefaultAcpPermissionMode, DesktopSettings};
 use hub_store::{StateStore, StoreError};
 use rusqlite::Connection;
-use widget_pkg::{
-    AcpModelOption, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, CanvasLayoutItem, DefaultAcpPermissionMode, DesktopSettings, WidgetSize,
-    DEFAULT_CANVAS_ID,
-};
+use widget_pkg::WidgetSize;
 
 #[test]
 fn migrates_legacy_canvas_layout_without_canvas_id_to_default_canvas() {
@@ -289,7 +291,7 @@ fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
         store
             .save_canvas_viewport(
                 DEFAULT_CANVAS_ID,
-                widget_pkg::CanvasViewport {
+                CanvasViewport {
                     offset_x: -140.0,
                     offset_y: 88.0,
                     scale: 0.72,
@@ -300,7 +302,7 @@ fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
         store
             .save_canvas_viewport(
                 "focus",
-                widget_pkg::CanvasViewport {
+                CanvasViewport {
                     offset_x: 320.0,
                     offset_y: -480.0,
                     scale: 1.25,
@@ -316,7 +318,7 @@ fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
         .expect("load canvas viewports");
     assert_eq!(
         viewports.get(DEFAULT_CANVAS_ID),
-        Some(&widget_pkg::CanvasViewport {
+        Some(&CanvasViewport {
             offset_x: -140.0,
             offset_y: 88.0,
             scale: 0.72,
@@ -324,7 +326,7 @@ fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
     );
     assert_eq!(
         viewports.get("focus"),
-        Some(&widget_pkg::CanvasViewport {
+        Some(&CanvasViewport {
             offset_x: 320.0,
             offset_y: -480.0,
             scale: 1.25,
@@ -673,7 +675,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
             &AcpTimelineEntry {
                 id: "m-1".into(),
                 seq: 1,
-                kind: widget_pkg::AcpTimelineMessageKind::User,
+                kind: AcpTimelineMessageKind::User,
                 text: Some("hello".into()),
                 tool_call_id: None,
                 title: None,
@@ -688,7 +690,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
                 decision: None,
                 error_summary: None,
                 prompt_id: Some("p-1".into()),
-                source: Some(widget_pkg::AcpDispatchSource {
+                source: Some(AcpDispatchSource {
                     kind: "mcp_send".into(),
                     session_id: Some("acp-parent".into()),
                     label: None,
@@ -704,7 +706,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
             &AcpTimelineEntry {
                 id: "m-2".into(),
                 seq: 2,
-                kind: widget_pkg::AcpTimelineMessageKind::Assistant,
+                kind: AcpTimelineMessageKind::Assistant,
                 text: Some("hi".into()),
                 tool_call_id: None,
                 title: None,
@@ -982,7 +984,7 @@ fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
     let entry = AcpTimelineEntry {
         id: "u-1".into(),
         seq: 1,
-        kind: widget_pkg::AcpTimelineMessageKind::User,
+        kind: AcpTimelineMessageKind::User,
         text: Some("Check status".into()),
         tool_call_id: None,
         title: None,
@@ -1104,7 +1106,7 @@ fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
                 &AcpTimelineEntry {
                     id: format!("entry-{sid}"),
                     seq: 1,
-                    kind: widget_pkg::AcpTimelineMessageKind::User,
+                    kind: AcpTimelineMessageKind::User,
                     text: Some(format!("Prompt {sid}")),
                     tool_call_id: None,
                     title: None,

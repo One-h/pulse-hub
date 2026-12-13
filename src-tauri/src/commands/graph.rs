@@ -1,8 +1,8 @@
 use crate::state::AppContext;
-use core_protocol::ArtifactGraphForkParams;
+use agent_workspace::ArtifactGraphForkParams;
+use hub_contracts::graph::{GraphArtifactSnapshot, GraphForkResult};
 use serde::Deserialize;
 use tauri::State;
-use widget_pkg::{GraphArtifactSnapshot, GraphForkResult};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

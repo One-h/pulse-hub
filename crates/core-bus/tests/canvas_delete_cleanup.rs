@@ -1,13 +1,15 @@
 mod common;
 
 use common::{in_memory_bus, in_memory_store, sample_widget};
-use serde_json::json;
-use widget_pkg::{
+use hub_contracts::acp::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineMessageKind, ArtifactLiveStatus, CanvasLayoutItem, DataSourceSpec, GraphNodeStatus,
-    GraphOp, IntervalSpec, WidgetArtifactKind, WidgetArtifactMeta, WidgetPackage,
-    DEFAULT_CANVAS_ID, DEFAULT_GRAPH_BRANCH_ID,
+    AcpTimelineMessageKind,
 };
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::graph::{GraphNodeStatus, GraphOp, DEFAULT_GRAPH_BRANCH_ID};
+use serde_json::json;
+use widget_pkg::{DataSourceSpec, IntervalSpec, WidgetArtifactMeta, WidgetPackage};
 
 fn make_artifact_widget(
     widget_id: &str,
@@ -575,7 +577,7 @@ fn delete_canvas_guards_default_and_nonexistent_canvases() {
     let err = store
         .delete_canvas_with_cleanup(DEFAULT_CANVAS_ID)
         .expect_err("default canvas cannot be deleted");
-    assert!(matches!(err, core_bus::StoreError::InvalidCanvas(_)));
+    assert!(matches!(err, hub_store::StoreError::InvalidCanvas(_)));
 
     let missing = store
         .delete_canvas_with_cleanup("does-not-exist")

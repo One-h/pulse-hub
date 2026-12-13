@@ -364,7 +364,7 @@ export function render(ctx, state, dt, meta) {
 
 ## 3. MCP Server Tools 清单（底座暴露给 Agent）
 
-`core-protocol` 通过本地 Streamable HTTP / stdio 暴露标准 MCP Server。为兼容 Gemini / AGY / OpenAI 等模型对函数名仅允许 `[a-zA-Z0-9_-]` 的规范，`tools/list` 对外统一声明下划线命名（`tools/call` 仍对旧 `.` 名称保留向后兼容别名映射）：
+`agent-workspace` 通过本地 Streamable HTTP / stdio 暴露标准 MCP Server。为兼容 Gemini / AGY / OpenAI 等模型对函数名仅允许 `[a-zA-Z0-9_-]` 的规范，`tools/list` 对外统一声明下划线命名（`tools/call` 仍对旧 `.` 名称保留向后兼容别名映射）：
 
 | Tool 名称 | 权限等级 | 说明 |
 | :--- | :--- | :--- |
@@ -507,7 +507,7 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
 
 ### 3.6 通知与事件路由规则管理契约（`rule_list` / `rule_upsert` / `rule_delete`）
 
-`core-protocol` 通过以下 3 个平台通用 MCP 工具向 Agent 开放 Event Bus 通知与 ACP 自动路由规则管理能力（`tools/list` 对外标准名为下划线形式 `rule_list`、`rule_upsert`、`rule_delete`，`dispatch_tool` 同时向后兼容 `rule.list`、`rule.upsert`、`rule.delete` 点号别名）：
+`agent-workspace` 通过以下 3 个平台通用 MCP 工具向 Agent 开放 Event Bus 通知与 ACP 自动路由规则管理能力（`tools/list` 对外标准名为下划线形式 `rule_list`、`rule_upsert`、`rule_delete`，`dispatch_tool` 同时向后兼容 `rule.list`、`rule.upsert`、`rule.delete` 点号别名）：
 
 1. **`rule_list`（列出规则与全局开关状态）**：
    - 输入参数：`{ topic?: string, targetSessionId?: string }`（均可选；拒绝未定义字段）。
@@ -569,7 +569,7 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
 
 Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Agent（如 Claude Code、Codex、OpenCode、DSH）：
 
-1. **按需拉起**：用户打开画布 ACP 浮层时，Rust `core-protocol` 以子进程方式启动用户选定的 ACP Agent（stdio JSON-RPC 2.0）。
+1. **按需拉起**：用户打开画布 ACP 浮层时，Rust `agent-workspace` 以子进程方式启动用户选定的 ACP Agent（stdio JSON-RPC 2.0）。
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。
 3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget_write` 新增外部网络域名、或执行 `widget_delete`）时，Hub 弹出原生确认框，用户批准后才放行。
 4. **共享进程与手动/退出释放**：按引擎维护单一共享外部 Agent 进程（首次发起对话时按需拉起，跨多会话卡与抽屉多路复用；无活跃请求时维持 `0 Token` 消耗）；单会话取消仅发送 `session/cancel` 通知，不误杀共享进程；在设置页手动断开连接或退出应用时优雅终止全部共享子进程（释放至 `0 MB` 内存）。

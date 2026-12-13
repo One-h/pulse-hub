@@ -136,7 +136,7 @@ describe('L1: Deterministic CI Path Change Detection (Issue #214)', () => {
   it('routes pure Rust source changes (crates/*/src/**, src-tauri/**, Cargo.toml/Cargo.lock) to rust & tauri_build only', () => {
     for (const file of [
       'crates/core-bus/src/proxy.rs',
-      'crates/core-protocol/Cargo.toml',
+      'crates/agent-workspace/Cargo.toml',
       'src-tauri/src/bootstrap.rs',
       'Cargo.toml',
       'Cargo.lock',
@@ -158,8 +158,8 @@ describe('L1: Deterministic CI Path Change Detection (Issue #214)', () => {
 
   it('routes pure Rust integration tests (crates/*/tests/**) to rust only, skipping macos/windows tauri_build', () => {
     const res = classifyChangedPaths([
-      'crates/core-protocol/tests/mcp_acp_tools.rs',
-      'crates/core-protocol/tests/common/mod.rs',
+      'crates/agent-workspace/tests/mcp_acp_tools.rs',
+      'crates/agent-workspace/tests/common/mod.rs',
       'crates/core-bus/tests/store_tests.rs',
       'crates/widget-pkg/tests/artifact_manifest.rs',
     ]);

@@ -1,8 +1,8 @@
-use schemars::schema_for;
-use serde_json::Value;
-use widget_pkg::{
+use hub_contracts::graph::{
     validate_and_normalize_graph_op, GraphEdgeKind, GraphGroupTone, GraphNodeStatus, GraphOp,
 };
+use schemars::schema_for;
+use serde_json::Value;
 
 fn extract_root_enum(schema: Value) -> Vec<String> {
     schema

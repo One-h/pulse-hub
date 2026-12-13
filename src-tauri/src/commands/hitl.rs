@@ -1,6 +1,6 @@
 use crate::state::AppContext;
+use hub_contracts::hitl::{HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot};
 use tauri::State;
-use widget_pkg::{HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot};
 
 #[tauri::command]
 pub fn list_hitl_cards(ctx: State<'_, AppContext>) -> HitlInboxSnapshot {

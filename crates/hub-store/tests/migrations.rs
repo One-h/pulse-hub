@@ -1,4 +1,5 @@
-use hub_contracts::{DEFAULT_CANVAS_ID, DEFAULT_GRAPH_BRANCH_ID};
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::graph::DEFAULT_GRAPH_BRANCH_ID;
 use hub_store::{StateStore, StoreError, LATEST_SCHEMA_VERSION};
 use rusqlite::Connection;
 use serde_json::json;

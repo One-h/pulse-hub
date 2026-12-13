@@ -44,6 +44,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-workspace"
+version = "0.1.20"
+dependencies = [
+ "async-trait",
+ "axum",
+ "core-bus",
+ "futures-util",
+ "hub-app",
+ "hub-contracts",
+ "hub-store",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "uuid",
+ "widget-pkg",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -746,29 +769,6 @@ dependencies = [
  "bitflags",
  "core-foundation 0.10.1",
  "libc",
-]
-
-[[package]]
-name = "core-protocol"
-version = "0.1.20"
-dependencies = [
- "async-trait",
- "axum",
- "core-bus",
- "futures-util",
- "hub-app",
- "hub-contracts",
- "hub-store",
- "reqwest 0.12.28",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "uuid",
- "widget-pkg",
 ]
 
 [[package]]
@@ -1857,6 +1857,7 @@ version = "0.1.20"
 dependencies = [
  "async-trait",
  "core-bus",
+ "hub-contracts",
  "hub-store",
  "serde",
  "serde_json",
@@ -3287,11 +3288,13 @@ dependencies = [
 name = "pulse-hub"
 version = "0.1.20"
 dependencies = [
+ "agent-workspace",
  "axum",
  "block2",
  "core-bus",
- "core-protocol",
  "hub-app",
+ "hub-contracts",
+ "hub-store",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

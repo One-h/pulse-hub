@@ -8,7 +8,7 @@
 
 完整分层规范与迁移进度见 [docs/layering.md](./docs/layering.md)。系统按以下 Rust Crate 与前端分层严格解耦，**依赖必须单向流动，禁止越界调用与循环依赖**：
 
-### Rust Workspace（8 Crate 目标分层）
+### Rust Workspace（8 Crate 分层）
 
 1. **`hub-contracts`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：所有跨进程、跨边界的 DTO（`canvas`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`artifact`、`bus`、`validation`）和这些 DTO 的纯函数校验。
@@ -16,7 +16,7 @@
    - **红线**：严禁依赖任何本仓 crate；严禁做 I/O。
 2. **`widget-pkg`**
    - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`）。
-   - 允许依赖：`hub-contracts`（迁移过渡期在 `lib.rs` 保留 `pub use hub_contracts::*;` 兼容 shim，由 `#370` 删除；严禁继续新增其他领域 DTO）。
+   - 允许依赖：`hub-contracts`（严禁重导出其他领域 DTO 或新增其他领域 DTO）。
    - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境。
 3. **`hub-store`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
@@ -26,11 +26,11 @@
    - 职责：`EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎。
    - 允许依赖：`hub-store`、`widget-pkg`、`hub-contracts`。
    - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求；严禁出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑，对上层需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`）。
-5. **`hub-app`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+5. **`hub-app`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等。
    - 允许依赖：`core-bus` 及以下。
    - **红线**：严禁依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入。
-6. **`agent-workspace`**（目标态，迁移中，由 `core-protocol` 更名，见 [docs/layering.md](./docs/layering.md)）
+6. **`agent-workspace`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：ACP host / pool / observer、`AcpSessionService`、artifact（`live` / `source` / `archive` / `graph` / `rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器）。
    - 允许依赖：`hub-app` 及以下。
    - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；未发起对话前严禁预先常驻外部 Agent 进程。
@@ -48,7 +48,7 @@
 - **只做三件事**：解析和校验入参 → 调用 `<Domain>Service` → 映射错误并序列化结果。
 - **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件 `publish` 或文件系统副作用。
 - **读操作同样走服务**，不得以「只是查询」绕过服务层；事件来源 `Origin` 字符串（如 `"ui:install"`、`"mcp:widget_write"`）由入口构造并透传，保持不变。
-- **CI 门禁强制**：`src-tauri/src/commands/**`、`crates/core-protocol/src/mcp/**`、`crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验，严禁回退直连。
+- **CI 门禁强制**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**`、`crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验，严禁回退直连。
 
 ### 前端运行时与沙箱红线（`features/` & `canvas-runtime`）
 
@@ -114,11 +114,11 @@
     - **真实浏览器测试**（仅改动涉及前端/UI/画布/沙箱时运行）：本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**（如 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）并完成真实 UI 验收截图，无需在本机串行重跑全量 62+ 浏览器测试。
     - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
-  - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
+  - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/agent-workspace/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
 - **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层)）**：
   - **前端最终分层（`features/` 规范）**：`src/` 顶层仅允许 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（由 `pnpm contracts:gen` 自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）、`features/<domain>/`、`main.tsx` 与 `vite-env.d.ts`，由 `pnpm boundaries:check` 与 ESLint 边界规则在本地及 CI 强制校验；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件，同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
-  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（过渡期 `pub use hub_contracts::*;` 兼容 shim 由 `#370` 删除）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
+  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与显式 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（严禁 `pub use ...::*;` 拍平或重导出其他领域 DTO）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
   - **SQLite 表结构变更铁律**：以后所有 SQLite 表结构变更只能以在 `crates/hub-store/src/migrations.rs` 中新增 `PRAGMA user_version` 版本化迁移的形式提交，禁止再写按列探测式迁移（`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 迁移函数中）。
 
 ---

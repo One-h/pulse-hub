@@ -1,12 +1,13 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use rusqlite::{params, Connection, OptionalExtension};
-use widget_pkg::{
+use hub_contracts::acp::{
     record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
     AcpPromptCapabilities, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
-    AcpTimelineEntry, AcpTimelineItem, AcpTimelinePage, CanvasLayoutItem,
-    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID, MAX_RECENT_ACP_CWDS,
+    AcpTimelineEntry, AcpTimelineItem, AcpTimelinePage, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    MAX_RECENT_ACP_CWDS,
 };
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use rusqlite::{params, Connection, OptionalExtension};
 
 const ACP_RECENT_CWDS_KEY: &str = "acp_recent_cwds";
 

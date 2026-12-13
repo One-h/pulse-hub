@@ -1,4 +1,4 @@
-use widget_pkg::{parse_locale_hint, ResolvedLocale};
+use hub_contracts::desktop::{parse_locale_hint, ResolvedLocale};
 
 fn is_neutral_posix_locale(raw: &str) -> bool {
     let lower = raw.trim().to_ascii_lowercase();

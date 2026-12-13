@@ -1,12 +1,12 @@
 use crate::commands::default_artifact_export_filename;
-use core_protocol::extract_artifact_export_content;
+use agent_workspace::extract_artifact_export_content;
 use hub_app::remove_managed_artifact_file_if_owned;
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use serde_json::json;
 use std::path::PathBuf;
 use uuid::Uuid;
 use widget_pkg::{
-    ArtifactLiveStatus, RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
-    WidgetPackage, WidgetPermissions, WidgetSize,
+    RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
 };
 
 fn make_temp_dir(label: &str) -> PathBuf {

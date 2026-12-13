@@ -1,9 +1,8 @@
+use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
+use hub_contracts::canvas::{CanvasLayoutItem, CanvasViewport};
+use hub_contracts::desktop::DesktopSettings;
 use hub_store::StateStore;
 use std::time::{SystemTime, UNIX_EPOCH};
-use widget_pkg::{
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, CanvasLayoutItem, CanvasViewport,
-    DesktopSettings,
-};
 
 fn temp_db_path(label: &str) -> std::path::PathBuf {
     let nanos = SystemTime::now()

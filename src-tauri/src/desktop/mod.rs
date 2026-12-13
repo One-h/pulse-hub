@@ -28,14 +28,14 @@ pub use window_state::{
 
 use crate::os_notifications::OsNotificationEvalContext;
 use crate::state::AppContext;
+use agent_workspace::{AcpEvent, AcpSessionEvent, HitlEvent};
 use core_bus::{EventBus, NotificationRuleEngine};
-use core_protocol::{AcpEvent, AcpSessionEvent, HitlEvent};
+use hub_contracts::notifications::NotificationTriggerEvent;
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::warn;
-use widget_pkg::NotificationTriggerEvent;
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";

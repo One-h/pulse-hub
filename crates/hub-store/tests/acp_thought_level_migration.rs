@@ -1,5 +1,5 @@
+use hub_contracts::acp::AcpThoughtLevelOption;
 use hub_store::StateStore;
-use widget_pkg::AcpThoughtLevelOption;
 
 #[test]
 fn sqlite_migrates_legacy_acp_sessions_table_and_persists_thought_level() {

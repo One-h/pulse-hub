@@ -86,7 +86,7 @@ pub fn is_valid_secret_key(key: &str) -> bool {
             .any(|c| c.is_control() || c.is_whitespace() || c == '{' || c == '}')
 }
 
-pub use hub_contracts::validation::contains_control_chars;
+pub(crate) use hub_contracts::validation::contains_control_chars;
 
 pub fn is_secret_config_field(schema: &Value, key: &str) -> bool {
     schema

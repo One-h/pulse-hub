@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 export const ADAPTER_PURITY_TARGETS = Object.freeze([
   'src-tauri/src/commands',
-  'crates/core-protocol/src/mcp',
+  'crates/agent-workspace/src/mcp',
   'crates/core-bus/src/server.rs',
 ]);
 

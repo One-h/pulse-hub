@@ -1,10 +1,11 @@
 use super::EventBus;
 use crate::error::BusError;
+use hub_contracts::bus::WidgetConfigRecord;
 use serde_json::{Map, Value};
 use widget_pkg::{
     collect_value_secret_names, is_secret_config_field, missing_required_config_keys,
     parse_template_tokens, resolve_effective_config, validate_config_values,
-    value_contains_secret_template, TemplateToken, WidgetConfigRecord, WidgetPackage,
+    value_contains_secret_template, TemplateToken, WidgetPackage,
 };
 
 impl EventBus {

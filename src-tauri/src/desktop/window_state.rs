@@ -5,12 +5,12 @@ use super::refresh_tray_menu;
 use crate::edge_geometry::{should_auto_hide_on_blur, WindowPresentationMode};
 use crate::platform;
 use crate::state::{AppContext, DesktopStateDto};
+use hub_contracts::desktop::DesktopSettings;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tracing::warn;
-use widget_pkg::DesktopSettings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowToggleAction {

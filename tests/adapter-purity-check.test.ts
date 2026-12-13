@@ -109,10 +109,10 @@ pub fn safe_with_lifetimes<'a>(flag: &'a AtomicBool, label: &'a str) -> &'a str 
     const masked = maskCfgTestBlocks(stripRustCommentsAndStrings(sample));
     expect(masked.split('\n').length).toBe(sample.split('\n').length);
 
-    const violations = scanRustProductionSource('crates/core-protocol/src/mcp/tools_rule.rs', sample);
+    const violations = scanRustProductionSource('crates/agent-workspace/src/mcp/tools_rule.rs', sample);
     expect(violations).toEqual([
       {
-        file: 'crates/core-protocol/src/mcp/tools_rule.rs',
+        file: 'crates/agent-workspace/src/mcp/tools_rule.rs',
         line: 19,
         rule: '.store()',
         snippet: 'let _ = bus.store().list_canvases();',
@@ -140,26 +140,26 @@ pub fn safe_with_lifetimes<'a>(flag: &'a AtomicBool, label: &'a str) -> &'a str 
       );
       writeTempFile(
         tmpRoot,
-        'crates/core-protocol/src/mcp/tools_bad.rs',
+        'crates/agent-workspace/src/mcp/tools_bad.rs',
         'pub fn bad() {\n    let _ = self.bus.store();\n}\n',
       );
 
       const result = checkAdapterPurity({ repoRoot: tmpRoot });
       expect(result.ok).toBe(false);
       expect(result.scannedFiles).toEqual([
+        'crates/agent-workspace/src/mcp/tools_bad.rs',
         'crates/core-bus/src/server.rs',
-        'crates/core-protocol/src/mcp/tools_bad.rs',
       ]);
       expect(result.violations).toHaveLength(1);
       expect(formatViolationsReport(result)).toContain(
-        'crates/core-protocol/src/mcp/tools_bad.rs:2',
+        'crates/agent-workspace/src/mcp/tools_bad.rs:2',
       );
 
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const exitCode = runAdapterPurityCli(['--root', tmpRoot]);
       expect(exitCode).toBe(1);
       expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining('crates/core-protocol/src/mcp/tools_bad.rs:2'),
+        expect.stringContaining('crates/agent-workspace/src/mcp/tools_bad.rs:2'),
       );
       errSpy.mockRestore();
     } finally {

@@ -1,4 +1,5 @@
-use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
+use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;
 use widget_pkg::{RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize};

@@ -102,7 +102,7 @@ async fn execute_bus_publish_action_merges_payload_and_blocks_reserved_topics() 
     reserved_pkg.manifest.id = "com.pulsehub.kanban-evil".into();
     reserved_pkg.manifest.actions[0].topic = Some("hub.widget.updated".into());
     let reserved_err = store.upsert_widget(&reserved_pkg, 1000).unwrap_err();
-    assert!(matches!(reserved_err, core_bus::StoreError::WidgetPkg(_)));
+    assert!(matches!(reserved_err, hub_store::StoreError::WidgetPkg(_)));
 }
 
 #[tokio::test]

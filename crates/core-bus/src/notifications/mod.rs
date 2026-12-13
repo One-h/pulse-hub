@@ -10,6 +10,12 @@ pub use evaluator::{
 use crate::error::BusError;
 use async_trait::async_trait;
 use chrono::Timelike;
+use hub_contracts::bus::BusEvent;
+use hub_contracts::notifications::{
+    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, NotificationTriggerEvent, MAX_ACP_ROUTING_HISTORY,
+    MAX_NOTIFICATION_HISTORY,
+};
 use hub_store::StateStore;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,11 +24,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
 use tracing::warn;
-use widget_pkg::{
-    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, BusEvent,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
-};
 
 /// Result metadata produced when a rule action successfully routes an event into an ACP session.
 #[derive(Debug, Clone, Default)]
@@ -31,7 +32,7 @@ pub struct AcpRouteDeliveryOutcome {
 }
 
 /// Async delivery sink allowing `core-bus` to deliver routed rule prompts to ACP sessions
-/// without taking a direct crate dependency on `core-protocol`.
+/// without taking a direct crate dependency on `agent-workspace`.
 #[async_trait]
 pub trait AcpRouteDeliverer: Send + Sync {
     async fn deliver_routed_prompt(

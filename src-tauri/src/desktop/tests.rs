@@ -1,6 +1,7 @@
 use super::*;
+use hub_contracts::desktop::normalize_hotkey_spec;
+use hub_contracts::notifications::NotificationTriggerEvent;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use widget_pkg::{normalize_hotkey_spec, NotificationTriggerEvent};
 
 #[test]
 fn toggle_action_handles_hidden_unfocused_and_always_on_top_states() {
@@ -41,7 +42,7 @@ fn focus_clears_stale_hidden_state_only_when_visible_and_unminimized() {
 
 #[test]
 fn os_notification_dispatch_predicate_respects_enabled_flag() {
-    use widget_pkg::OsNotificationAction;
+    use hub_contracts::notifications::OsNotificationAction;
     let base = NotificationTriggerEvent {
         history_id: "h1".into(),
         rule_id: "r1".into(),

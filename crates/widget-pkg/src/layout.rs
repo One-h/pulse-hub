@@ -1,13 +1,10 @@
 use crate::manifest::RendererKind;
 use crate::package::WidgetPackage;
-pub use hub_contracts::acp::compute_acp_card_rendered_box;
-pub use hub_contracts::canvas::{
-    compute_acp_card_chrome, default_canvas_id, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
-    CanvasViewport, CanvasZone, CanvasZoneColor, CardChromeMetrics, RenderedBox,
-    RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP,
-    CANVAS_RECOMMENDED_GAP, CANVAS_ZONE_MIN_HEIGHT, CANVAS_ZONE_MIN_WIDTH, CARD_FRAME_BORDER_PX,
-    CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID, VIEWPORT_MAX_PERSISTED_SCALE,
-    VIEWPORT_MIN_PERSISTED_SCALE,
+#[cfg(test)]
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::canvas::{
+    CanvasLayoutItem, CardChromeMetrics, RenderedBox, RenderedLayoutEntry, CARD_FRAME_BORDER_PX,
+    CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT,
 };
 
 /// Derive card chrome height/border overhead from a widget's visible manifest actions.

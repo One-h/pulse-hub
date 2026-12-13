@@ -1,14 +1,19 @@
 use crate::error::StoreError;
 use crate::redaction::redact_sensitive_string;
 use crate::StateStore;
+use hub_contracts::acp::is_acp_observer_session_id;
+use hub_contracts::artifact::WidgetArtifactKind;
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::graph::{
+    project_graph_ops, GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID,
+};
+use hub_contracts::search::{
+    WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+};
 use rusqlite::{params, types::Value as SqlValue, Connection};
 use serde_json::Value;
 use std::collections::HashMap;
-use widget_pkg::{
-    is_acp_observer_session_id, project_graph_ops, GraphOpRecord, GraphProjection,
-    WidgetArtifactKind, WidgetManifest, WorkspaceSearchHit, WorkspaceSearchHitKind,
-    WorkspaceSearchMatchRange, WorkspaceSearchQuery, DEFAULT_CANVAS_ID, DEFAULT_GRAPH_BRANCH_ID,
-};
+use widget_pkg::WidgetManifest;
 
 const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
 const MAX_WIDGETS_SCANNED: usize = 500;

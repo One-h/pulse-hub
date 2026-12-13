@@ -1,11 +1,17 @@
 use core_bus::{
-    EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy, StateStore,
+    EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy,
     HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
 };
 use hub_app::{
     AppPaths, InstallOptions, Origin, Placement, SecretService, SettingsService,
     SharedResolverService, WidgetService,
 };
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::desktop::DesktopSettings;
+use hub_contracts::notifications::{
+    ConditionMatchMode, NotificationActions, NotificationRule, NotificationSettings,
+};
+use hub_store::StateStore;
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,10 +19,9 @@ use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use widget_pkg::{
-    ConditionMatchMode, DesktopSettings, HttpContentType, NotificationActions, NotificationRule,
-    NotificationSettings, RendererKind, ResolverExtractSource, ResolverExtractSpec,
-    ResolverStepKind, ResolverStepSpec, SharedResolverSpec, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+    HttpContentType, RendererKind, ResolverExtractSource, ResolverExtractSpec, ResolverStepKind,
+    ResolverStepSpec, SharedResolverSpec, WidgetManifest, WidgetPackage, WidgetPermissions,
+    WidgetSize,
 };
 
 fn make_temp_root(label: &str) -> PathBuf {

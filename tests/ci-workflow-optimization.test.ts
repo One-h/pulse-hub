@@ -298,8 +298,8 @@ describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mj
       fs.readFileSync(path.join(REPO_ROOT, memberTomlPath), 'utf8'),
     );
     expect([...names].sort()).toEqual([
+      'agent-workspace',
       'core-bus',
-      'core-protocol',
       'hub-app',
       'hub-contracts',
       'hub-store',

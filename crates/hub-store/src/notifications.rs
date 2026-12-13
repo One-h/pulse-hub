@@ -1,8 +1,9 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{
-    AcpRouteStatus, AcpRoutingHistoryEntry, EdgeDirection, NotificationHistoryEntry,
-    NotificationRule, NotificationSettings, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
+use hub_contracts::desktop::EdgeDirection;
+use hub_contracts::notifications::{
+    AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;

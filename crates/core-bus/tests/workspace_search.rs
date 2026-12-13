@@ -2,14 +2,19 @@ mod common;
 
 use common::{in_memory_store, sample_html_widget, sample_widget};
 use core_bus::EncryptedSqliteSecretResolver;
+use hub_contracts::acp::{
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
+    AcpTimelineMessageKind,
+};
+use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::canvas::CanvasLayoutItem;
+use hub_contracts::graph::{GraphNodeStatus, GraphOp, DEFAULT_GRAPH_BRANCH_ID};
+use hub_contracts::search::{
+    WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+};
 use serde_json::json;
 use std::time::Instant;
-use widget_pkg::{
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineMessageKind, ArtifactLiveStatus, CanvasLayoutItem, GraphNodeStatus, GraphOp,
-    RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetPackage, WorkspaceSearchHitKind,
-    WorkspaceSearchMatchRange, WorkspaceSearchQuery, DEFAULT_GRAPH_BRANCH_ID,
-};
+use widget_pkg::{RendererKind, WidgetArtifactMeta, WidgetPackage};
 
 fn make_artifact(
     widget_id: &str,

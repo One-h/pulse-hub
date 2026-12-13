@@ -1,6 +1,6 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{
+use hub_contracts::graph::{
     project_graph_ops, validate_graph_branch_id, validate_graph_ops_batch, validate_graph_text,
     GraphArtifactSnapshot, GraphBranchMeta, GraphOp, GraphOpRecord, GraphProjection,
     DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ACTOR_LEN, MAX_GRAPH_BRANCH_TITLE_LEN, MAX_GRAPH_NOTE_LEN,

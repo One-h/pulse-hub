@@ -1,6 +1,6 @@
 use crate::error::StoreError;
 use crate::StateStore;
-use hub_contracts::{
+use hub_contracts::rich::{
     compute_rich_step_diff, sanitize_rich_step_note, RichArtifactHistoryMeta,
     RichArtifactStepSnapshot, RichStepMeta, MAX_RICH_HISTORY_STEPS,
 };
