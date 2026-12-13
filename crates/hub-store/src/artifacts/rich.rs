@@ -1,11 +1,11 @@
-use super::StateStore;
-use crate::error::BusError;
-use rusqlite::{params, OptionalExtension};
-use serde_json::Value;
-use widget_pkg::{
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{
     compute_rich_step_diff, sanitize_rich_step_note, RichArtifactHistoryMeta,
     RichArtifactStepSnapshot, RichStepMeta, MAX_RICH_HISTORY_STEPS,
 };
+use rusqlite::{params, OptionalExtension};
+use serde_json::Value;
 
 impl StateStore {
     pub fn append_rich_step(
@@ -14,11 +14,11 @@ impl StateStore {
         note: Option<&str>,
         next_state: &Value,
         ts: i64,
-    ) -> Result<RichStepMeta, BusError> {
+    ) -> Result<RichStepMeta, StoreError> {
         let clean_note = sanitize_rich_step_note(note)?;
         let state_json = serde_json::to_string(next_state)?;
 
-        let mut conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.transaction()?;
 
         let prev_row: Option<(i64, String)> = tx
@@ -91,8 +91,8 @@ impl StateStore {
         &self,
         artifact_id: &str,
         widget_id: &str,
-    ) -> Result<RichArtifactHistoryMeta, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<RichArtifactHistoryMeta, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT seq, ts, note, added_block_ids_json, added_shape_ids_json
              FROM artifact_rich_steps
@@ -142,8 +142,8 @@ impl StateStore {
         artifact_id: &str,
         widget_id: &str,
         up_to_seq: Option<u64>,
-    ) -> Result<RichArtifactStepSnapshot, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<RichArtifactStepSnapshot, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         type RowTuple = (i64, i64, Option<String>, String, String, String);
 
         let row: Option<RowTuple> = if let Some(cutoff) = up_to_seq {
@@ -190,7 +190,7 @@ impl StateStore {
         };
 
         let Some((seq_i64, ts, note, added_blocks_raw, added_shapes_raw, state_raw)) = row else {
-            return Err(BusError::InvalidRichHistory(match up_to_seq {
+            return Err(StoreError::InvalidRichHistory(match up_to_seq {
                 Some(seq) => format!(
                     "rich artifact '{artifact_id}' has no step snapshot at or before step {seq}"
                 ),
@@ -214,8 +214,8 @@ impl StateStore {
         })
     }
 
-    pub fn delete_artifact_rich_history(&self, artifact_id: &str) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_artifact_rich_history(&self, artifact_id: &str) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "DELETE FROM artifact_rich_steps WHERE artifact_id = ?1",
             params![artifact_id],

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/hub-contracts",
     "crates/widget-pkg",
+    "crates/hub-store",
     "crates/schema-export",
     "crates/core-bus",
     "crates/hub-app",

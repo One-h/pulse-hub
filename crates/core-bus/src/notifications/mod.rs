@@ -8,9 +8,9 @@ pub use evaluator::{
 };
 
 use crate::error::BusError;
-use crate::store::StateStore;
 use async_trait::async_trait;
 use chrono::Timelike;
+use hub_store::StateStore;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -262,32 +262,35 @@ impl NotificationRuleEngine {
     }
 
     pub fn list_history(&self, limit: usize) -> Result<Vec<NotificationHistoryEntry>, BusError> {
-        self.inner
+        Ok(self
+            .inner
             .store
-            .list_notification_history(limit.clamp(1, MAX_NOTIFICATION_HISTORY))
+            .list_notification_history(limit.clamp(1, MAX_NOTIFICATION_HISTORY))?)
     }
 
     pub fn mark_history_read(&self, id: Option<&str>) -> Result<usize, BusError> {
-        self.inner
+        Ok(self
+            .inner
             .store
-            .mark_notification_history_read(id.map(str::trim).filter(|s| !s.is_empty()))
+            .mark_notification_history_read(id.map(str::trim).filter(|s| !s.is_empty()))?)
     }
 
     pub fn clear_history(&self) -> Result<usize, BusError> {
-        self.inner.store.clear_notification_history()
+        Ok(self.inner.store.clear_notification_history()?)
     }
 
     pub fn list_acp_routing_history(
         &self,
         limit: usize,
     ) -> Result<Vec<AcpRoutingHistoryEntry>, BusError> {
-        self.inner
+        Ok(self
+            .inner
             .store
-            .list_acp_routing_history(limit.clamp(1, MAX_ACP_ROUTING_HISTORY))
+            .list_acp_routing_history(limit.clamp(1, MAX_ACP_ROUTING_HISTORY))?)
     }
 
     pub fn clear_acp_routing_history(&self) -> Result<usize, BusError> {
-        self.inner.store.clear_acp_routing_history()
+        Ok(self.inner.store.clear_acp_routing_history()?)
     }
 
     pub fn record_acp_routing_outcome(

@@ -10,6 +10,7 @@ src-tauri/gen/schemas/
 # Logs & Local Data
 *.log
 *.sqlite
+!crates/hub-store/tests/fixtures/*.sqlite
 *.sqlite-shm
 *.sqlite-wal
 .env

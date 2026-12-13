@@ -1,4 +1,4 @@
-use core_bus::{StateStore, SQLITE_BUSY_TIMEOUT_MS};
+use hub_store::{StateStore, SQLITE_BUSY_TIMEOUT_MS};
 use rusqlite::Connection;
 use serde_json::json;
 use std::time::Duration;

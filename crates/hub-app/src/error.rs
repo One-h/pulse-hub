@@ -6,6 +6,8 @@ pub enum AppError {
     #[error(transparent)]
     Bus(#[from] core_bus::BusError),
     #[error(transparent)]
+    Store(#[from] core_bus::StoreError),
+    #[error(transparent)]
     Widget(#[from] widget_pkg::WidgetPkgError),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),

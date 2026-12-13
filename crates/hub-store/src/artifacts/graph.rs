@@ -1,19 +1,19 @@
-use super::StateStore;
-use crate::error::BusError;
-use rusqlite::{params, Connection, OptionalExtension};
-use std::collections::{HashMap, HashSet};
-use widget_pkg::{
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{
     project_graph_ops, validate_graph_branch_id, validate_graph_ops_batch, validate_graph_text,
     GraphArtifactSnapshot, GraphBranchMeta, GraphOp, GraphOpRecord, GraphProjection,
     DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ACTOR_LEN, MAX_GRAPH_BRANCH_TITLE_LEN, MAX_GRAPH_NOTE_LEN,
     MAX_GRAPH_TOTAL_OPS,
 };
+use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::{HashMap, HashSet};
 
 fn load_branch_row(
     conn: &Connection,
     artifact_id: &str,
     branch_id: &str,
-) -> Result<Option<GraphBranchMeta>, BusError> {
+) -> Result<Option<GraphBranchMeta>, StoreError> {
     let row = conn
         .query_row(
             "SELECT branch_id, title, forked_from_branch, forked_from_seq, forked_from_node_id, source_session_id, created_at
@@ -40,7 +40,7 @@ fn load_branch_row(
 fn list_branch_rows(
     conn: &Connection,
     artifact_id: &str,
-) -> Result<Vec<GraphBranchMeta>, BusError> {
+) -> Result<Vec<GraphBranchMeta>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT branch_id, title, forked_from_branch, forked_from_seq, forked_from_node_id, source_session_id, created_at
          FROM artifact_graph_branches
@@ -71,7 +71,7 @@ fn load_raw_ops_for_branch(
     artifact_id: &str,
     branch_id: &str,
     up_to_seq: Option<u64>,
-) -> Result<Vec<GraphOpRecord>, BusError> {
+) -> Result<Vec<GraphOpRecord>, StoreError> {
     let mut out = Vec::new();
     let sql = if up_to_seq.is_some() {
         "SELECT seq, branch_id, parent_seq, ts, session_id, actor, note, op_json
@@ -148,7 +148,7 @@ fn resolve_lineage_ops_with_conn(
     artifact_id: &str,
     branch_id: &str,
     up_to_seq: Option<u64>,
-) -> Result<Vec<GraphOpRecord>, BusError> {
+) -> Result<Vec<GraphOpRecord>, StoreError> {
     let mut chain: Vec<(String, Option<u64>)> = Vec::new();
     let mut visited: HashSet<String> = HashSet::new();
     let mut cursor_branch = branch_id.to_string();
@@ -198,11 +198,11 @@ impl StateStore {
         title: &str,
         source_session_id: Option<&str>,
         created_at: i64,
-    ) -> Result<GraphBranchMeta, BusError> {
+    ) -> Result<GraphBranchMeta, StoreError> {
         let clean_branch = validate_graph_branch_id(branch_id)?;
         let clean_title =
             validate_graph_text(title, "branch.title", MAX_GRAPH_BRANCH_TITLE_LEN, false)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         if let Some(existing) = load_branch_row(&conn, artifact_id, &clean_branch)? {
             return Ok(existing);
         }
@@ -234,13 +234,16 @@ impl StateStore {
         &self,
         artifact_id: &str,
         branch_id: &str,
-    ) -> Result<Option<GraphBranchMeta>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<GraphBranchMeta>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         load_branch_row(&conn, artifact_id, branch_id)
     }
 
-    pub fn list_graph_branches(&self, artifact_id: &str) -> Result<Vec<GraphBranchMeta>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_graph_branches(
+        &self,
+        artifact_id: &str,
+    ) -> Result<Vec<GraphBranchMeta>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         list_branch_rows(&conn, artifact_id)
     }
 
@@ -249,8 +252,8 @@ impl StateStore {
         artifact_id: &str,
         branch_id: &str,
         source_session_id: &str,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE artifact_graph_branches
              SET source_session_id = ?1
@@ -270,14 +273,14 @@ impl StateStore {
         title: &str,
         source_session_id: Option<&str>,
         created_at: i64,
-    ) -> Result<GraphBranchMeta, BusError> {
+    ) -> Result<GraphBranchMeta, StoreError> {
         let clean_from = validate_graph_branch_id(from_branch)?;
         let clean_title =
             validate_graph_text(title, "branch.title", MAX_GRAPH_BRANCH_TITLE_LEN, false)?;
 
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let parent_meta = load_branch_row(&conn, artifact_id, &clean_from)?.ok_or_else(|| {
-            BusError::InvalidGraph(format!(
+            StoreError::InvalidGraph(format!(
                 "source branch '{clean_from}' not found for graph artifact '{artifact_id}'"
             ))
         })?;
@@ -285,7 +288,7 @@ impl StateStore {
             resolve_lineage_ops_with_conn(&conn, artifact_id, &parent_meta.branch_id, None)?;
         let max_seq = parent_ops.last().map_or(0, |r| r.seq);
         if from_seq > max_seq {
-            return Err(BusError::InvalidGraph(format!(
+            return Err(StoreError::InvalidGraph(format!(
                 "fromSeq ({from_seq}) exceeds latest step ({max_seq}) on branch '{clean_from}'"
             )));
         }
@@ -340,7 +343,7 @@ impl StateStore {
         note: Option<&str>,
         ops: &[GraphOp],
         ts: i64,
-    ) -> Result<Vec<GraphOpRecord>, BusError> {
+    ) -> Result<Vec<GraphOpRecord>, StoreError> {
         let clean_branch = validate_graph_branch_id(branch_id)?;
         let normalized_ops = validate_graph_ops_batch(ops)?;
         let clean_actor = match actor.map(str::trim).filter(|s| !s.is_empty()) {
@@ -352,7 +355,7 @@ impl StateStore {
             None => None,
         };
 
-        let mut conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let tx = conn.transaction()?;
 
         let branch_meta = match load_branch_row(&tx, artifact_id, &clean_branch)? {
@@ -376,7 +379,7 @@ impl StateStore {
                 }
             }
             None => {
-                return Err(BusError::InvalidGraph(format!(
+                return Err(StoreError::InvalidGraph(format!(
                     "unknown branchId '{clean_branch}' for graph artifact '{artifact_id}'"
                 )));
             }
@@ -386,7 +389,7 @@ impl StateStore {
             resolve_lineage_ops_with_conn(&tx, artifact_id, &clean_branch, None)?;
         let existing_count = existing_lineage.len();
         if existing_count.saturating_add(normalized_ops.len()) > MAX_GRAPH_TOTAL_OPS {
-            return Err(BusError::InvalidGraph(format!(
+            return Err(StoreError::InvalidGraph(format!(
                 "graph artifact '{artifact_id}' branch '{clean_branch}' exceeds max total operations limit ({MAX_GRAPH_TOTAL_OPS})"
             )));
         }
@@ -454,8 +457,8 @@ impl StateStore {
         artifact_id: &str,
         branch_id: &str,
         up_to_seq: Option<u64>,
-    ) -> Result<Vec<GraphOpRecord>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Vec<GraphOpRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         resolve_lineage_ops_with_conn(&conn, artifact_id, branch_id, up_to_seq)
     }
 
@@ -464,8 +467,8 @@ impl StateStore {
         artifact_id: &str,
         branch_id: &str,
         up_to_seq: Option<u64>,
-    ) -> Result<GraphProjection, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<GraphProjection, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let full_ops = resolve_lineage_ops_with_conn(&conn, artifact_id, branch_id, None)?;
         Ok(project_graph_ops(
             artifact_id,
@@ -479,8 +482,8 @@ impl StateStore {
         &self,
         artifact_id: &str,
         active_branch_id: Option<&str>,
-    ) -> Result<GraphArtifactSnapshot, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<GraphArtifactSnapshot, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let branches = list_branch_rows(&conn, artifact_id)?;
         let mut ops_by_branch: HashMap<String, Vec<GraphOpRecord>> = HashMap::new();
         for branch in &branches {
@@ -513,10 +516,10 @@ impl StateStore {
         })
     }
 
-    pub(super) fn load_graph_projection_with_conn(
+    pub(crate) fn load_graph_projection_with_conn(
         conn: &Connection,
         artifact_id: &str,
-    ) -> Result<Option<GraphProjection>, BusError> {
+    ) -> Result<Option<GraphProjection>, StoreError> {
         let branches = list_branch_rows(conn, artifact_id)?;
         let resolved_active = branches
             .iter()
@@ -537,8 +540,8 @@ impl StateStore {
         )))
     }
 
-    pub fn delete_artifact_graph(&self, artifact_id: &str) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_artifact_graph(&self, artifact_id: &str) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "DELETE FROM artifact_graph_ops WHERE artifact_id = ?1",
             params![artifact_id],
@@ -554,8 +557,8 @@ impl StateStore {
         &self,
         artifact_id: &str,
         branch_id: &str,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "DELETE FROM artifact_graph_ops WHERE artifact_id = ?1 AND branch_id = ?2",
             params![artifact_id, branch_id],
