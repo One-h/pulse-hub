@@ -12,7 +12,7 @@ import {
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
-} from '../src/canvas-runtime/commandPalette';
+} from '@features/search';
 import { ArchivedArtifactsSection } from '@features/artifacts';
 import { SessionCascadeModal } from '../src/components/SessionCascadeModal';
 import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind } from '@contracts';

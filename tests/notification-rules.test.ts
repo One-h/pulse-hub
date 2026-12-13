@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  checkOsNotificationPermission,
   collectDiscoveredTopics,
   createEmptyPreviewRuleRuntime,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -10,18 +11,15 @@ import {
   filterRulesForTopics,
   interpolatePreviewTemplate,
   isPresetInstalled,
+  normalizeNotificationSettings,
+  NotificationCenterDrawer,
   parseConditionInputValue,
   presetToNotificationRule,
-  topicMatchesPattern,
-} from '../src/canvas-runtime/notificationRules';
-import {
-  checkOsNotificationPermission,
-  normalizeNotificationSettings,
   requestOsNotificationPermission,
   sendTestOsNotification,
-} from '../src/canvas-runtime/osNotifications';
+  topicMatchesPattern,
+} from '@features/notifications';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import { NotificationCenterDrawer } from '../src/components/NotificationCenterDrawer';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';

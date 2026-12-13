@@ -1,4 +1,4 @@
-import { DEFAULT_NOTIFICATION_SETTINGS } from '../../canvas-runtime/notificationRules';
+import { DEFAULT_NOTIFICATION_SETTINGS, NotificationsSettingsTab } from '@features/notifications';
 import type { AcpSessionCardRecord, NotificationRule, TopicSummary } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import {
@@ -12,7 +12,6 @@ import { AppearanceTab } from './AppearanceTab';
 import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';
 import { ExtensionsTab } from './ExtensionsTab';
-import { NotificationsSettingsTab } from './NotificationsTab';
 import { UpdatesTab } from './UpdatesTab';
 import type {
   SettingsTab,

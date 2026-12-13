@@ -7,7 +7,7 @@ import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTi
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
-} from '../src/canvas-runtime/commandPalette';
+} from '@features/search';
 import {
   collectMinimapCards,
   computeMinimapProjection,

@@ -2,7 +2,7 @@ import React from 'react';
 import {
   formatConditionSummary,
   isPresetInstalled,
-} from '../../../canvas-runtime/notificationRules';
+} from '../../model/notificationRules';
 import type { NotificationRule } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import type {

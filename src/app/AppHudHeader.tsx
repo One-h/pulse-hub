@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
-import { getCommandPaletteShortcutHint, isMacPlatform } from '../canvas-runtime/commandPalette';
+import { getCommandPaletteShortcutHint, isMacPlatform } from '@features/search';
 import type { EdgeDirection } from '@contracts';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useAppUpdater } from '../hooks/useAppUpdater';
 import type { useDesktopSettings } from '../hooks/useDesktopSettings';
 import type { useEdgeSummon } from '../hooks/useEdgeSummon';
-import type { useHitlInbox } from '../hooks/useHitlInbox';
-import type { useNotifications } from '../hooks/useNotifications';
+import type { useHitlInbox } from '@features/hitl';
+import type { useNotifications } from '@features/notifications';
 import type { ShowToastFn, ToastState } from '@shared/hooks/useToast';
 import { getDictionary } from '@shared/i18n';
 import { useOptionalAppWorkspace } from './AppWorkspaceContext';
@@ -16,7 +16,6 @@ import { HudAcpStatusMenu } from '../components/HudAcpStatusMenu';
 import { HudToast } from '@shared/ui/HudToast';
 import type { SettingsTab } from '../components/SettingsModal';
 import '../styles/app-update.css';
-import '../styles/command-palette.css';
 import '../styles/canvas-offscreen-perf.css';
 
 export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {

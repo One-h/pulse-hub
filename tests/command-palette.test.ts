@@ -5,6 +5,8 @@ import {
   buildCommandPaletteItems,
   COMMAND_PALETTE_EMPTY_GROUP_ORDER,
   COMMAND_PALETTE_SEARCH_GROUP_ORDER,
+  CommandPaletteModal,
+  deriveNextNewCanvasName,
   fuzzyScoreText,
   getCommandPaletteShortcutHint,
   isCommandPaletteShortcut,
@@ -12,11 +14,9 @@ import {
   searchCommandPalette,
   shouldTriggerCommandPaletteShortcut,
   type CommandPaletteBuildInput,
-} from '../src/canvas-runtime/commandPalette';
-import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
+} from '@features/search';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { deriveNextNewCanvasName } from '../src/hooks/useCommandPalette';
 import { I18nProvider } from '@shared/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import '../styles/hitl-tray.css';
+import './hitl-tray.css';
 import type {
   HitlAskCard,
   HitlAskSubmission,
@@ -10,7 +10,7 @@ import { useOutsideDismiss } from '@shared/hooks/useOutsideDismiss';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { InfoTip } from '@shared/ui/InfoTip';
-import { SchemaCard } from './SchemaCard';
+import { SchemaCard } from '../../../components/SchemaCard'; // TODO(#378)
 import {
   buildAskSubmissionPayload,
   buildInitialFormDraft,
@@ -26,7 +26,7 @@ import {
   isPresentCardDismissible,
   resolveEffectiveAskOptions,
   validateAndNormalizeFormDraft,
-} from './hitlHelpers';
+} from '../model/hitlHelpers';
 
 const EMPTY_PERMISSIONS = { network: [] as string[] };
 const OUTSIDE_DISMISS_IGNORE_SELECTORS = [
@@ -421,7 +421,7 @@ const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, o
   );
 };
 
-interface HitlTrayProps {
+export interface HitlTrayProps {
   open: boolean;
   acpOpen?: boolean;
   snapshot: HitlInboxSnapshot;

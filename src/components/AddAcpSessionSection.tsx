@@ -14,7 +14,7 @@ import {
   normalizeAcpEngineId,
 } from '../canvas-runtime/acpSessionTimeline';
 import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
-import { isMacPlatform } from '../canvas-runtime/commandPalette';
+import { isMacPlatform } from '@features/search';
 import type { AcpPermissionMode, AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
 import { isTauriRuntime as checkTauriRuntime } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';

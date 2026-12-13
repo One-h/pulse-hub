@@ -3,7 +3,7 @@ import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import { isArchivedArtifact } from '@features/artifacts';
 import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
-import { isMacPlatform } from '../canvas-runtime/commandPalette';
+import { isMacPlatform } from '@features/search';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpSessionCardRecord,

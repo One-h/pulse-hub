@@ -23,7 +23,7 @@ import { getDictionary } from '@shared/i18n';
 import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
 import type { EdgeHotkeysStatus } from '@features/settings';
 import type { DesignTokens, ThemeId } from '@shared/theme/tokens';
-import type { NotificationTopicFilter } from './NotificationsTab';
+import type { NotificationTopicFilter } from '@features/notifications';
 
 export type SettingsTab =
   | 'appearance'
