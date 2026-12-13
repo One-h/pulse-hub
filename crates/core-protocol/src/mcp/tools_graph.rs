@@ -663,9 +663,8 @@ impl McpServer {
             Some(a) => Some(a),
             None => match session_id.as_deref() {
                 Some(sid) => self
-                    .bus
-                    .store()
-                    .get_acp_session(sid)?
+                    .acp_service
+                    .get_stored_session(sid, 10)?
                     .map(|rec| rec.title)
                     .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
                 None => None,

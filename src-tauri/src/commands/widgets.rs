@@ -186,9 +186,8 @@ pub fn auto_layout_canvas(
         .list_layouts_for_canvas(cid)
         .map_err(|e| e.to_string())?;
     let mut acp_sessions = ctx
-        .bus
-        .store()
-        .list_acp_sessions(Some(cid))
+        .acp_service
+        .list_stored_sessions(Some(cid))
         .map_err(|e| e.to_string())?;
     acp_sessions.retain(|s| {
         s.session_id != core_protocol::ACP_DRAWER_SESSION_ID
@@ -221,12 +220,10 @@ pub fn auto_layout_canvas(
             .upsert_layout(item)
             .map_err(|e| e.to_string())?;
     }
-    let now_ms = EventBus::now_ms();
     for item in &mut outcome.acp_sessions {
         item.canvas_id = cid.to_string();
-        ctx.bus
-            .store()
-            .update_acp_session_layout(item, now_ms)
+        ctx.acp_service
+            .update_layout_item(item)
             .map_err(|e| e.to_string())?;
     }
     ctx.bus.publish(
