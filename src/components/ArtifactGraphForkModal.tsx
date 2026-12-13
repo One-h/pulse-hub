@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import { useI18n } from '../i18n';
-import type { DetectedAcpAgent } from '../theme/agentConfig';
+import { useI18n } from '@shared/i18n';
+import type { DetectedAcpAgent } from '@features/agent';
 import '../styles/artifact-graph.css';
 
 export interface ArtifactGraphForkSubmitInput {

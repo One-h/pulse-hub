@@ -8,9 +8,9 @@ import {
 import type { ActionSpec } from '@contracts';
 import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
-import { useI18n, type ResolvedLocale } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
+import { useI18n, type ResolvedLocale } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { getThemeCssVariables, type DesignTokens } from '@shared/theme/tokens';
 
 interface HtmlSandboxCardProps {
   widgetId: string;

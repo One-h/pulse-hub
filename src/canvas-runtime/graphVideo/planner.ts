@@ -5,8 +5,8 @@ import type {
   GraphOpRecord,
   GraphProjection,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
-import { THEMES, type DesignTokens, type ThemeId } from '../../theme/tokens';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
+import { THEMES, type DesignTokens, type ThemeId } from '@shared/theme/tokens';
 import {
   computeGraphLayout,
   DEFAULT_GRAPH_BRANCH_ID,

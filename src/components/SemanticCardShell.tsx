@@ -5,7 +5,7 @@ import type {
   SemanticZoomLod,
 } from '../canvas-runtime/semanticZoom';
 import { isInteractiveElement } from '../hooks/canvas-gestures/cardDrag';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/canvas-semantic-zoom.css';
 
 export interface SemanticCardShellProps {

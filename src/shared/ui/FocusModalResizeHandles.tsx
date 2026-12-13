@@ -4,7 +4,7 @@ import {
   type FocusModalResizeDirection,
 } from '../hooks/useResizableFocusModal';
 import { useI18n } from '../i18n';
-import '../styles/focus-modal-resize.css';
+import './focus-modal-resize.css';
 
 export interface FocusModalResizeHandlesProps {
   disabled?: boolean;

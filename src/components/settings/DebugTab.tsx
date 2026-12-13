@@ -1,8 +1,8 @@
 import React from 'react';
 import { globalHtmlSandboxPool } from '../../canvas-runtime/HtmlSandboxPool';
-import { useI18n } from '../../i18n';
-import { useDeveloperMode } from '../../theme/developerMode';
-import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
 export const DebugTab: React.FC<SettingsTabContext> = ({

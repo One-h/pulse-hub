@@ -18,10 +18,10 @@ import {
   resolveWidgetName,
   resolveWidgetNotificationPreset,
   useI18n,
-} from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { formatErrorFeedback } from '../theme/errorFeedback';
-import { CollapsibleDetails, InfoTip } from './ui/InfoTip';
+} from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatErrorFeedback } from '@shared/lib/errorFeedback';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;

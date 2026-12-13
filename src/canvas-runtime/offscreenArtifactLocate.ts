@@ -12,7 +12,7 @@ import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   type ResolvedLocale,
-} from '../i18n';
+} from '@shared/i18n';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from './artifactDeliverables';
 import { computeRenderedBox } from './cardGeometry';
 import type { ViewportState } from './Viewport';

@@ -16,10 +16,10 @@ import {
 } from '../../canvas-runtime/artifactDeliverables';
 import type { WidgetPackage } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getDictionary, resolveWidgetName } from '../../i18n';
-import type { AppCoordinator } from '../../state/appCoordinator';
+import { getDictionary, resolveWidgetName } from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import type { ShowToastFn } from '../useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 const LIVE_PULSE_DURATION_MS = 700;
 

@@ -14,8 +14,8 @@ import {
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { getDictionary, I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { getDictionary, I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 const BANNED_DEFAULT_JARGON = [
   'com.pulsehub.',

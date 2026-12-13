@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import type { WidgetPackage } from '@contracts';
-import { useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { formatWidgetPermissionNotice } from '../theme/uiCopy';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatWidgetPermissionNotice } from '@shared/i18n/uiCopy';
 import {
   BUILTIN_WIDGET_CATEGORIES,
   getBuiltinWidgetCatalog,

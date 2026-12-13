@@ -11,7 +11,7 @@ import {
 } from '../src/canvas-runtime/acpComposer';
 import { createInitialAcpRuntimeState, reduceAcpEvent } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 describe('L1: ACP Multiline Composer Textarea & Keyboard Behavior (Issue #151)', () => {
   it('submits on plain Enter, keeps Shift+Enter for newline, and ignores IME composing Enter', () => {
@@ -226,7 +226,7 @@ describe('L1: ACP Multiline Composer Textarea & Keyboard Behavior (Issue #151)',
       path.join(process.cwd(), 'src/styles/acp-drawer-timeline.css'),
       'utf8',
     );
-    const rootCss = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const rootCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');
 
     expect(cardCss).toMatch(/\.acp-composer-form\s*\{[^}]*align-items:\s*flex-end;/s);
     expect(cardCss).toMatch(/\.acp-composer-input\s*\{[^}]*resize:\s*none;/s);

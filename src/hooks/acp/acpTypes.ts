@@ -17,8 +17,8 @@ import type {
   AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
-import type { AppCoordinator } from '../../state/appCoordinator';
-import type { DetectedAcpAgent } from '../../theme/agentConfig';
+import type { AppCoordinator } from '@app/appCoordinator';
+import type { DetectedAcpAgent } from '@features/agent';
 
 export type { AcpThoughtLevelSetResult };
 

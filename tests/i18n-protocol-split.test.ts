@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { enUS, getDictionary, zhCN } from '../src/i18n';
+import { enUS, getDictionary, zhCN } from '@shared/i18n';
 
 function listTsStems(dirPath: string): string[] {
   return fs
@@ -33,10 +33,10 @@ function collectShapeSignature(value: unknown, prefix = ''): Map<string, string>
 describe('L1: Modular i18n & Protocol Split Contracts (Issue #140)', () => {
   const root = process.cwd();
 
-  it('keeps identical domain files across src/i18n/types, locales/zh-CN, and locales/en-US', () => {
-    const typeDomains = listTsStems(path.join(root, 'src', 'i18n', 'types'));
-    const zhDomains = listTsStems(path.join(root, 'src', 'i18n', 'locales', 'zh-CN'));
-    const enDomains = listTsStems(path.join(root, 'src', 'i18n', 'locales', 'en-US'));
+  it('keeps identical domain files across src/shared/i18n/types, locales/zh-CN, and locales/en-US', () => {
+    const typeDomains = listTsStems(path.join(root, 'src', 'shared', 'i18n', 'types'));
+    const zhDomains = listTsStems(path.join(root, 'src', 'shared', 'i18n', 'locales', 'zh-CN'));
+    const enDomains = listTsStems(path.join(root, 'src', 'shared', 'i18n', 'locales', 'en-US'));
 
     expect(typeDomains.length).toBeGreaterThanOrEqual(6);
     expect(zhDomains).toEqual(typeDomains);

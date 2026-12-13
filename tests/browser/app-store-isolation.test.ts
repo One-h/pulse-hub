@@ -9,25 +9,25 @@ const STORE_ISOLATION_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { Profiler, useCallback, useState } from 'react';
       import ReactDOM from 'react-dom/client';
-      import { App } from '/src/App.tsx';
+      import { App } from '/src/app/App.tsx';
       import {
         createInitialAcpRuntimeState,
         reduceAcpEvent,
       } from '/src/canvas-runtime/acpSessionTimeline.ts';
       import { AcpSessionCard } from '/src/components/AcpSessionCard.tsx';
-      import { AppHudHeader } from '/src/components/AppHudHeader.tsx';
-      import { AppModals } from '/src/components/AppModals.tsx';
+      import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
+      import { AppModals } from '/src/app/AppModals.tsx';
       import { CanvasWorkspace } from '/src/components/CanvasWorkspace.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
       import { WidgetCardFrame } from '/src/components/WidgetCardFrame.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
-      import { createAppCoordinator } from '/src/state/appCoordinator.ts';
-      import { AppRuntimeProvider } from '/src/state/AppRuntimeProvider.tsx';
-      import { AppWorkspaceProvider, useAppWorkspace } from '/src/state/AppWorkspaceContext.tsx';
+      import { createAppCoordinator } from '/src/app/appCoordinator.ts';
+      import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
+      import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';
       import { createPulseFeedStore } from '/src/state/pulseFeedStore.ts';
       import { createWidgetRuntimeStore } from '/src/state/widgetRuntimeStore.ts';
-      import { THEMES } from '/src/theme/tokens.ts';
+      import { THEMES } from '/src/shared/theme/tokens.ts';
 
       window.__isolationCounters = {
         appShellWrapperRenders: 0,

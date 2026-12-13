@@ -5,13 +5,13 @@ import {
   projectBundlesForCanvas,
 } from '../canvas-runtime/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
-import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
+import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
 import type { ViewportStore } from '../state/viewportStore';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
-import type { DesktopStateDto } from '../theme/desktopConfig';
-import type { RequestConfirmFn } from './useConfirmDialog';
+import type { DesktopStateDto } from '@features/settings';
+import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import { isTauriRuntime } from '@platform/runtime';
-import type { ShowToastFn } from './useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 import {
   loadInitialPreviewLayouts,
   persistPreviewLayouts,

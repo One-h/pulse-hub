@@ -30,8 +30,8 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { detectNewlySpawnedLineageEdges } from '../src/hooks/useAcpLineageEffects';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeBox(x: number, y: number, width = 362, height = 312): RenderedBox {
   return { x, y, width, height };

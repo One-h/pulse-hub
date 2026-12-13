@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RichArtifactView } from '../src/components/RichArtifactView';
 import { createHubSystemEventDispatcher } from '../src/hooks/useBusEvents';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 describe('L1: Observer Single Whiteboard Cross-Turn Presentation & Title Patch (#350)', () => {
   it('propagates updated title through hub.widget.updated patched dispatch into applyWidgetPatch', async () => {

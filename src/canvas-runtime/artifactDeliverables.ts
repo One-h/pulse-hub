@@ -16,7 +16,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from './acpLineage';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from './artifactGraph';
 import { resolvePackageHtml } from './HtmlSandboxProtocol';

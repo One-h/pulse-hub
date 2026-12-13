@@ -3,7 +3,7 @@ import type { ViewportState } from '../../canvas-runtime/Viewport';
 import { evaluateViewportVisibilityGuard } from '../../canvas-runtime/viewportVisibilityGuard';
 import type { DesktopSettings } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
+import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
 import { measureViewportSafeMetrics } from './useCanvasViewport';
 
 export interface UseViewportVisibilityGuardParams {

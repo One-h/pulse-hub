@@ -29,12 +29,12 @@ import type {
   RenderedBox,
   WidgetPackage,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, resolveWidgetName } from '../../i18n';
-import type { AppCoordinator } from '../../state/appCoordinator';
+import { getCurrentLocale, getDictionary, resolveWidgetName } from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { computeNextWidgetLayout } from '../../widgets/builtinCatalog';
-import type { RequestConfirmFn } from '../useConfirmDialog';
-import type { ShowToastFn } from '../useToast';
+import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseWidgetLayoutsParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;

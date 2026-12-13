@@ -10,9 +10,9 @@ import {
 import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getDictionary } from '../../i18n';
+import { getDictionary } from '@shared/i18n';
 import type { ArtifactLocateTarget } from '../canvas/useOffscreenArtifactLocate';
-import type { ShowToastFn } from '../useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseTimelineArtifactLocateParams {
   bundles: readonly WidgetBundleDto[];

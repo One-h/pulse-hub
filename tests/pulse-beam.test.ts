@@ -27,7 +27,7 @@ import {
   type PulseGradientLike,
 } from '../src/canvas-runtime/pulseBeam';
 import { WIDGET_FRAME_BORDER_PX } from '../src/canvas-runtime/cardGeometry';
-import { THEMES, THEME_LIST } from '../src/theme/tokens';
+import { THEMES, THEME_LIST } from '@shared/theme/tokens';
 
 interface RecordedStroke {
   strokeStyle: string | CanvasGradient | CanvasPattern;

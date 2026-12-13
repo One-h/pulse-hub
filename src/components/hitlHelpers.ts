@@ -12,7 +12,7 @@ import type {
   HitlResponseSpec,
   HitlSelectOption,
 } from '@contracts';
-import { getDictionary, type ResolvedLocale } from '../i18n';
+import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export const HITL_BULK_BUSY_ID = '__hitl_bulk__';
 

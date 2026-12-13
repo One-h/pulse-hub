@@ -10,8 +10,8 @@ import {
 import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprovalModal';
 import type { ArtifactLiveProposal } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { DeveloperModeContext } from '../src/theme/developerMode';
+import { I18nProvider } from '@shared/i18n';
+import { DeveloperModeContext } from '@shared/lib/developerMode';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 

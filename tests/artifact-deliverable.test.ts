@@ -17,9 +17,9 @@ import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { buildDefaultAcpContextPrompt } from '../src/theme/agentConfig';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { buildDefaultAcpContextPrompt } from '@features/agent';
+import { THEMES } from '@shared/theme/tokens';
 
 const CANVASES: CanvasInfo[] = [
   { id: 'default', name: 'Workspace', sortOrder: 0 },

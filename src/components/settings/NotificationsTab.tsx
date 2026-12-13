@@ -16,8 +16,8 @@ import {
   resolveWidgetName,
   resolveWidgetNotificationPreset,
   useI18n,
-} from '../../i18n';
-import { useDeveloperMode } from '../../theme/developerMode';
+} from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import {
   createDraftFromRule,
   draftToRule,

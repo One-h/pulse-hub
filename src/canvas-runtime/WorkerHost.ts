@@ -1,5 +1,5 @@
 import type { BusEvent, SandboxContextResult } from '@contracts';
-import { getCurrentLocale } from '../i18n';
+import { getCurrentLocale } from '@shared/i18n';
 
 export interface LogicExecutionMeta {
   locale?: string;

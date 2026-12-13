@@ -11,7 +11,7 @@ import {
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { classifyTimelineScrollEvent } from '../src/canvas-runtime/acpTimelineWindow';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 function buildRuntimeWithTurns(turnCount: number): AcpSessionRuntimeState {
   let state = createInitialAcpRuntimeState();

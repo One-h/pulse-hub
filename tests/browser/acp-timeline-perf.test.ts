@@ -23,7 +23,7 @@ const PROFILER_HARNESS_HTML = `<!doctype html>
         AcpTimelineBlock,
         AcpTimelineHistoryList,
       } from '/src/components/AcpTimelineBlock.tsx';
-      import { I18nProvider, getDictionary } from '/src/i18n/index.ts';
+      import { I18nProvider, getDictionary } from '/src/shared/i18n/index.ts';
 
       let initial = createInitialAcpRuntimeState();
       let ts = 1000;

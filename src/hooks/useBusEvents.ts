@@ -32,20 +32,20 @@ import type {
   ResolvedLocale,
 } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import type { RuntimeInfo } from '../state/appCoordinator';
-import { getDictionary } from '../i18n';
+import type { RuntimeInfo } from '@app/appCoordinator';
+import { getDictionary } from '@shared/i18n';
 import {
   useCoordinatorEvent,
   useCoordinatorHandler,
   useIsomorphicLayoutEffect,
   type AppCoordinator,
-} from '../state/appCoordinator';
+} from '@app/appCoordinator';
 import type { PulseFeedStore } from '../state/pulseFeedStore';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
-import type { DetectedAcpAgent } from '../theme/agentConfig';
-import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
-import type { DesignTokens } from '../theme/tokens';
-import type { ShowToastFn } from './useToast';
+import type { DetectedAcpAgent } from '@features/agent';
+import type { DesktopStateDto, EdgeHotkeysStatus } from '@features/settings';
+import type { DesignTokens } from '@shared/theme/tokens';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from '@platform/runtime';
 

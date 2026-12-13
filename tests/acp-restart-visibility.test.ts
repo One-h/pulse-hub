@@ -9,7 +9,7 @@ import {
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { applyAcpLayoutUpdates } from '../src/hooks/acp/useAcpSessionActions';
-import { createAppCoordinator } from '../src/state/appCoordinator';
+import { createAppCoordinator } from '@app/appCoordinator';
 
 function makeWidgetBundle(
   id: string,

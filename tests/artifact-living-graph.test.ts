@@ -12,8 +12,8 @@ import { extractArtifactCopyText } from '../src/canvas-runtime/artifactDeliverab
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { enUS } from '../src/i18n/en-US';
-import { zhCN } from '../src/i18n/zh-CN';
+import { enUS } from '@shared/i18n/en-US';
+import { zhCN } from '@shared/i18n/zh-CN';
 
 function makeSampleSnapshot(): GraphArtifactSnapshot {
   const mainBranch: GraphBranchMeta = {

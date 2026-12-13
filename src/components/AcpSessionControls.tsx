@@ -6,8 +6,8 @@ import {
   type AcpObserverRuntimeStatus,
 } from '../canvas-runtime/acpSessionTimeline';
 import { blurStaleEditableFocus } from '../canvas-runtime/canvasInteraction';
-import { useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-thought-level.css';
 import '../styles/acp-auto-deliver.css';

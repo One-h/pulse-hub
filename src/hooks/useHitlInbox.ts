@@ -22,9 +22,9 @@ import type {
   HitlAskSubmission,
   HitlInboxSnapshot,
 } from '@contracts';
-import { getDictionary } from '../i18n';
-import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
-import type { ShowToastFn } from './useToast';
+import { getDictionary } from '@shared/i18n';
+import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseHitlInboxParams {
   showToast: ShowToastFn;

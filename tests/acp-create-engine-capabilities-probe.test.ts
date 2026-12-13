@@ -15,8 +15,8 @@ import {
   type AcpProbeInvokeFn,
   type EngineCapabilitiesProbeState,
 } from '../src/hooks/useAcpEngineCapabilitiesProbe';
-import { I18nProvider } from '../src/i18n';
-import type { DetectedAcpAgent } from '../src/theme/agentConfig';
+import { I18nProvider } from '@shared/i18n';
+import type { DetectedAcpAgent } from '@features/agent';
 
 function createMemoryStorage(): StorageLike & { raw: Map<string, string> } {
   const raw = new Map<string, string>();

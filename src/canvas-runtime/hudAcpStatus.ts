@@ -4,8 +4,8 @@ import type {
   AcpTimelineItem,
   CanvasInfo,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
-import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
+import { stripInjectedAcpPromptContext } from '@features/agent';
 import { isActiveVisibleAcpSession } from './acpLineage';
 import {
   ACP_DRAWER_SESSION_ID,

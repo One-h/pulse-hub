@@ -16,11 +16,11 @@ import {
   createUniquePreviewCanvasId,
 } from '../../canvas-runtime/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
-import { getDictionary, resolveCanvasDisplayName } from '../../i18n';
-import type { AppCoordinator } from '../../state/appCoordinator';
-import type { DesktopStateDto } from '../../theme/desktopConfig';
-import type { RequestConfirmFn } from '../useConfirmDialog';
-import type { ShowToastFn } from '../useToast';
+import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
+import type { DesktopStateDto } from '@features/settings';
+import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseCanvasCrudParams {
   initialCanvases: CanvasInfo[];

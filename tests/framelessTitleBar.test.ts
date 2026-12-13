@@ -8,7 +8,7 @@ import {
   performWindowControl,
   type WindowControlApi,
 } from '../src/components/FramelessTitleBar';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
   it('selects platform-appropriate control placement for macOS and Windows/Linux', () => {

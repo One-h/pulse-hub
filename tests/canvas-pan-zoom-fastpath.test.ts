@@ -16,9 +16,9 @@ import {
   shouldCommitFastPathZoom,
   WHEEL_IDLE_COMMIT_MS,
 } from '../src/hooks/canvas-gestures/wheelZoom';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import { createViewportStore } from '../src/state/viewportStore';
-import { THEMES } from '../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeSampleBundle(id = 'com.pulsehub.fastpath-sample'): WidgetBundleDto {
   return {
@@ -285,7 +285,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
 
   it('decouples AppWorkspaceContext from viewport state and wraps BottomDock / PulseOverlayCanvas with React.memo', () => {
     const workspaceSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/state/AppWorkspaceContext.tsx'),
+      path.join(process.cwd(), 'src/app/AppWorkspaceContext.tsx'),
       'utf8',
     );
     const canvasViewportSrc = fs.readFileSync(
@@ -315,7 +315,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       'utf8',
     );
     const baseCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/base.css'),
+      path.join(process.cwd(), 'src/shared/theme/base.css'),
       'utf8',
     );
 

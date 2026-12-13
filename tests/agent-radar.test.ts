@@ -8,7 +8,7 @@ import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { SchemaCard } from '../src/components/SchemaCard';
 import type { SchemaBlock, TabsBlock } from '../src/components/schemaBlocks';
 import type { BusEvent, WidgetManifest } from '@contracts';
-import { THEME_LIST } from '../src/theme/tokens';
+import { THEME_LIST } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 

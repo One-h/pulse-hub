@@ -19,7 +19,7 @@ import {
   DEFAULT_ERROR_TOAST_DURATION_MS,
   DEFAULT_TOAST_DURATION_MS,
   resolveToastDurationMs,
-} from '../src/hooks/useToast';
+} from '@shared/hooks/useToast';
 
 function makeArtifactLayout(overrides: Partial<CanvasLayoutItem> = {}): CanvasLayoutItem {
   return {

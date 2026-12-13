@@ -16,7 +16,7 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpFocusLinkedArtifacts } from '../hooks/acp/useAcpFocusLinkedArtifacts';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
@@ -34,13 +34,13 @@ import { AcpFocusArtifactPane } from './AcpFocusArtifactPane';
 import { AcpFocusLinkedArtifactsBar } from './AcpFocusLinkedArtifactsBar';
 import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
-import { FocusModalResizeHandles } from './FocusModalResizeHandles';
+import { FocusModalResizeHandles } from '@shared/ui/FocusModalResizeHandles';
 import {
   useResizableFocusModal,
   type FocusModalSizeMode,
-} from '../hooks/useResizableFocusModal';
-import { useDeveloperMode } from '../theme/developerMode';
-import { THEMES, type DesignTokens } from '../theme/tokens';
+} from '@shared/hooks/useResizableFocusModal';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { THEMES, type DesignTokens } from '@shared/theme/tokens';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';

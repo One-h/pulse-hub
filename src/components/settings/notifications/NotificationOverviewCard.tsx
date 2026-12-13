@@ -1,7 +1,7 @@
 import React from 'react';
 import type { NotificationSettings, OsNotificationPermissionInfo } from '@contracts';
-import { useI18n } from '../../../i18n';
-import { InfoTip } from '../../ui/InfoTip';
+import { useI18n } from '@shared/i18n';
+import { InfoTip } from '@shared/ui/InfoTip';
 import { OsNotificationsSection } from '../OsNotificationsSection';
 
 export interface NotificationOverviewCardProps {

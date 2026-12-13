@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useI18n } from '../../i18n';
-import '../../styles/ui-disclosure.css';
+import { useI18n } from '../i18n';
+import './ui-disclosure.css';
 
 interface InfoTipProps {
   text: string;

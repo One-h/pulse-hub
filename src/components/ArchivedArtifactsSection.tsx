@@ -5,7 +5,7 @@ import {
 } from '../canvas-runtime/artifactDeliverables';
 import type { CanvasInfo } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { resolveCanvasDisplayName, resolveWidgetName, useI18n } from '../i18n';
+import { resolveCanvasDisplayName, resolveWidgetName, useI18n } from '@shared/i18n';
 import '../styles/artifact-card.css';
 import '../styles/archived-artifacts.css';
 

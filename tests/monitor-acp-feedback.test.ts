@@ -10,7 +10,7 @@ import {
   normalizeAcpFeedbackList,
 } from '../src/canvas-runtime/monitorFeedback';
 import type { AcpRoutingHistoryEntry, AcpSessionCardRecord, WidgetPackage } from '@contracts';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 
 const SAMPLE_SESSION: AcpSessionCardRecord = {
   sessionId: 'acp-release-1',

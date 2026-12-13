@@ -31,7 +31,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getLinkedArtifactsForSession } from '../../canvas-runtime/artifactDeliverables';
-import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
+import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
   computeNextAcpCardLayout,
@@ -47,8 +47,8 @@ import {
   sanitizeAcpTitleInput,
   type AcpSessionRuntimeState,
 } from '../../canvas-runtime/acpSessionTimeline';
-import type { DetectedAcpAgent } from '../../theme/agentConfig';
-import { getDictionary } from '../../i18n';
+import type { DetectedAcpAgent } from '@features/agent';
+import { getDictionary } from '@shared/i18n';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import type {
   AcpRecordPatch,

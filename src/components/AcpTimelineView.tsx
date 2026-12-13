@@ -27,13 +27,13 @@ import type {
 import { useAcpComposerAttachments } from '../hooks/acp/useAcpComposerAttachments';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
-import { getDictionary, useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { getDictionary, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { stripInjectedAcpPromptContext } from '@features/agent';
 import { AcpAttachmentPreviewBar } from './AcpAttachmentPreviewBar';
 import { AcpImageLightbox, type AcpImageLightboxState } from './AcpTimelineAttachments';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
-import { InfoTip } from './ui/InfoTip';
+import { InfoTip } from '@shared/ui/InfoTip';
 import '../styles/acp-attachments.css';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;

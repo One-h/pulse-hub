@@ -12,7 +12,7 @@ import {
   type CanvasViewMeta,
 } from '../canvas-runtime/PointerInteraction';
 import { computeCanvasBackingSize } from '../canvas-runtime/Viewport';
-import { THEMES, type DesignTokens } from '../theme/tokens';
+import { THEMES, type DesignTokens } from '@shared/theme/tokens';
 
 interface InitMsg {
   type: 'init';

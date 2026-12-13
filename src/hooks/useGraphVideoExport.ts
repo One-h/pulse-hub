@@ -17,7 +17,7 @@ import {
   type GraphVideoSpeed,
 } from '../canvas-runtime/graphVideoExport';
 import type { GraphArtifactSnapshot } from '@contracts';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 
 export type GraphVideoExportPhase = 'idle' | 'exporting' | 'done' | 'error';
 

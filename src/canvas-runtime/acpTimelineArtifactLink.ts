@@ -6,7 +6,7 @@ import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   type ResolvedLocale,
-} from '../i18n';
+} from '@shared/i18n';
 import { isToolFailedStatus, isToolRunningStatus } from './acp-timeline/metadata';
 import type { AcpTimelineItem } from './acp-timeline/types';
 import { isArchivedArtifact } from './artifactDeliverables';

@@ -11,7 +11,7 @@ import type {
   WorkspaceSearchMatchRange,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from './acpSessionTimeline';
 import { getArtifactKindBadgeLabel, isArchivedArtifact } from './artifactDeliverables';
 import { extractGraphSnapshotFromState } from './artifactGraph';

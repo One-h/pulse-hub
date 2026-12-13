@@ -7,8 +7,8 @@ import { panViewport, toCssTransform, zoomViewportAt } from '../src/canvas-runti
 import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas, isCanvasPanTarget } from '../src/components/HybridCanvas';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeFakeElement(classes: string[]): EventTarget {
   return {

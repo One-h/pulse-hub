@@ -7,7 +7,7 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import { isActiveVisibleAcpSession } from './acpLineage';
 import { DEFAULT_ACP_PROMPT_TEMPLATE } from './notificationRules';
 

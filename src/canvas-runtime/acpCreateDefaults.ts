@@ -5,7 +5,7 @@ import type {
   AcpThoughtLevelOption,
   DefaultAcpPermissionMode,
 } from '@contracts';
-import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
+import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_ENGINE_IDS,
   getPreviewEngineModelPreset,

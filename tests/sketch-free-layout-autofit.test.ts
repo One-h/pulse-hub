@@ -17,7 +17,7 @@ import {
   resolveShapeBox,
   type ShapeBox,
 } from '../src/components/schema-blocks/sketchLayout';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 function makeReproSketch(overrides?: Partial<SketchBlock>): SketchBlock {
   return {

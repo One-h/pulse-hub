@@ -5,7 +5,7 @@ import {
   planRichVideoKeyframes,
   synthesizeSketchVideoSnapshots,
 } from '../../canvas-runtime/richVideoExport';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import type { RichReplayMotionSignal, RichSurfaceMode, SketchBlock, SketchStyle } from '../schemaBlocks';
 import {
   buildSketchRenderScene,

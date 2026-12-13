@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import type { ActiveConfirmDialog, ConfirmModalTone } from '../hooks/useConfirmDialog';
 import { useI18n } from '../i18n';
-import '../styles/confirm-modal.css';
+import './confirm-modal.css';
 
 export interface ConfirmModalKeyEventLike {
   key: string;

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { RichArtifactView } from '../src/components/RichArtifactView';
 import { SchemaCard } from '../src/components/SchemaCard';
 import { resolveRichInkStyle, resolveRichSurfaceMode } from '../src/components/schemaBlocks';
-import { I18nProvider, type ResolvedLocale } from '../src/i18n';
+import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderSchemaCardMarkup(
   state: Record<string, unknown>,

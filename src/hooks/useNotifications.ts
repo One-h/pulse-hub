@@ -62,15 +62,15 @@ import type {
   TopicSummary,
 } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import type { DesignTokens } from '../theme/tokens';
-import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
+import type { DesignTokens } from '@shared/theme/tokens';
+import { getDictionary, getCurrentLocale, resolveWidgetName } from '@shared/i18n';
 import {
   useCoordinatorEvent,
   useCoordinatorHandler,
   type AppCoordinator,
   type PreviewAcpRouteDeliveryResult,
-} from '../state/appCoordinator';
-import type { ShowToastFn } from './useToast';
+} from '@app/appCoordinator';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export type { PreviewAcpRouteDeliveryResult };
 

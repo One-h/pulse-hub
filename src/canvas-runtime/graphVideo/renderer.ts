@@ -1,6 +1,6 @@
 import type { GraphEdgeKind, GraphMilestone, GraphNodeStatus } from '@contracts';
 import type { SchemaBlock } from '../../components/schemaBlocks';
-import { getCurrentLocale, getDictionary } from '../../i18n';
+import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { formatCompactFileRef } from '../artifactGraph';
 import {
   clamp01,

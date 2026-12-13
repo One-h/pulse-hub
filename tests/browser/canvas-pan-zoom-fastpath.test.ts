@@ -289,16 +289,16 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { Profiler } from 'react';
       import ReactDOM from 'react-dom/client';
-      import { AppHudHeader } from '/src/components/AppHudHeader.tsx';
-      import { AppModals } from '/src/components/AppModals.tsx';
+      import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
+      import { AppModals } from '/src/app/AppModals.tsx';
       import { BottomDock } from '/src/components/BottomDock.tsx';
       import { CanvasMinimap } from '/src/components/CanvasMinimap.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
-      import { createAppCoordinator } from '/src/state/appCoordinator.ts';
-      import { AppRuntimeProvider } from '/src/state/AppRuntimeProvider.tsx';
-      import { AppWorkspaceProvider, useAppWorkspace } from '/src/state/AppWorkspaceContext.tsx';
+      import { createAppCoordinator } from '/src/app/appCoordinator.ts';
+      import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
+      import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';
       import { createPulseFeedStore } from '/src/state/pulseFeedStore.ts';
       import { createViewportStore } from '/src/state/viewportStore.ts';
       import { createWidgetRuntimeStore } from '/src/state/widgetRuntimeStore.ts';

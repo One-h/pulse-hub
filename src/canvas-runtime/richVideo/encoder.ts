@@ -1,4 +1,4 @@
-import { getCurrentLocale } from '../../i18n';
+import { getCurrentLocale } from '@shared/i18n';
 import { encodeScheduleToVideoBlob } from '../graphVideo/encoder';
 import {
   DEFAULT_VIDEO_FOOTER_HEIGHT,

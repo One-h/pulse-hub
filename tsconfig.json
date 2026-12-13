@@ -17,10 +17,14 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
+      "@app": ["src/app/index.ts"],
+      "@app/*": ["src/app/*"],
       "@contracts": ["src/contracts/index.ts"],
       "@contracts/*": ["src/contracts/*"],
+      "@features/*": ["src/features/*"],
       "@platform": ["src/platform/index.ts"],
-      "@platform/*": ["src/platform/*"]
+      "@platform/*": ["src/platform/*"],
+      "@shared/*": ["src/shared/*"]
     }
   },
   "include": ["src", "tests"]

@@ -1,18 +1,18 @@
 import { useCallback, useState } from 'react';
 import { shutdownAllAcpHosts } from '@platform/api/acp';
-import type { RuntimeInfo } from '../state/appCoordinator';
+import type { RuntimeInfo } from '@app/appCoordinator';
 import {
   loadAgentPreference,
   saveAgentPreference,
   type AgentPreference,
   type DetectedAcpAgent,
   type TargetWidgetContext,
-} from '../theme/agentConfig';
-import { getDictionary } from '../i18n';
-import type { AppCoordinator } from '../state/appCoordinator';
-import type { ToastOptions } from './useToast';
+} from '@features/agent';
+import { getDictionary } from '@shared/i18n';
+import type { AppCoordinator } from '@app/appCoordinator';
+import type { ToastOptions, ToastTone } from '@shared/hooks/useToast';
 
-export type ToastTone = 'info' | 'success' | 'error';
+export type { ToastTone };
 
 export interface UseAgentSessionParams {
   runtime?: RuntimeInfo | null;

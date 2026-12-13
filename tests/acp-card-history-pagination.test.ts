@@ -7,8 +7,8 @@ import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTi
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord } from '@contracts';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionCardRecord {
   return {

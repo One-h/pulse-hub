@@ -6,10 +6,10 @@ import type {
   HitlInboxSnapshot,
   HitlPresentCard,
 } from '@contracts';
-import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
-import { useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { InfoTip } from './ui/InfoTip';
+import { useOutsideDismiss } from '@shared/hooks/useOutsideDismiss';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { InfoTip } from '@shared/ui/InfoTip';
 import { SchemaCard } from './SchemaCard';
 import {
   buildAskSubmissionPayload,

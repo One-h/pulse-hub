@@ -22,8 +22,8 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
-import type { DetectedAcpAgent } from '../../theme/agentConfig';
-import { getDictionary, isZhLocale } from '../../i18n';
+import type { DetectedAcpAgentDto } from '../api/types';
+import { getDictionary, isZhLocale } from '@shared/i18n';
 
 export const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
 export const PREVIEW_ACP_DRAWER_KEY = 'pulse-hub:preview:acp-drawer';
@@ -268,7 +268,7 @@ export function buildPreviewSessionCardRecord(params: {
   targetCanvasId: string;
   title: string;
   effectiveEngine: string;
-  matchedAgent: DetectedAcpAgent | undefined;
+  matchedAgent: DetectedAcpAgentDto | undefined;
   cwd: string;
   systemPrompt: string | null;
   parentSessionId: string | null;

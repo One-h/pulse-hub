@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
+import { copyTextToClipboard } from '../../canvas-runtime/acpSessionTimeline';
 import {
   isSafeExternalUrl,
   isTauriDesktopRuntime,
   openExternalUrl,
-} from '../canvas-runtime/externalLinks';
+} from '../../canvas-runtime/externalLinks';
 import { useI18n, type LocaleDictionary } from '../i18n';
 import {
   parseSafeMarkdown,
@@ -13,7 +13,7 @@ import {
   type MarkdownInlineNode,
   type MarkdownListBlock,
 } from './safeMarkdown';
-import '../styles/markdown.css';
+import './markdown.css';
 
 export type SafeMarkdownVariant = 'acp' | 'schema';
 

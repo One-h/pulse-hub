@@ -280,8 +280,8 @@ const STREAM_ISOLATION_HARNESS_HTML = `<!doctype html>
         createInitialAcpRuntimeState,
         reduceAcpEvent,
       } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import { AppHudHeader } from '/src/components/AppHudHeader.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { AcpRuntimeStoreContext, createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
       import { HudAcpStatusMenu } from '/src/components/HudAcpStatusMenu.tsx';
 

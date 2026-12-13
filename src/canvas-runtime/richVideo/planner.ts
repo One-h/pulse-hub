@@ -9,7 +9,7 @@ import {
   resolveShapeBox,
 } from '../../components/schema-blocks/sketchLayout';
 import type { RichArtifactStepSnapshot } from '@contracts';
-import { getCurrentLocale, getDictionary } from '../../i18n';
+import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import {
   DEFAULT_VIDEO_FPS,
   type GraphVideoExtension,

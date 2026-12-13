@@ -14,7 +14,7 @@ import {
 } from '../src/canvas-runtime/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
 import { CanvasCard } from '../src/components/CanvasCard';
-import { THEMES } from '../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
 
 describe('L1: CanvasCard Freeze/Unfreeze & Teardown Snapshot State Machine', () => {

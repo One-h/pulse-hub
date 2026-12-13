@@ -72,9 +72,10 @@ fn bilingual_observer_and_main_prompts_list_sketch_color_enum_and_example_withou
     }
 
     let frontend_agent_cfg = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/theme/agentConfig.ts"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/features/agent/model/agentConfig.ts"),
     )
-    .expect("read src/theme/agentConfig.ts");
+    .expect("read src/features/agent/model/agentConfig.ts");
     assert!(frontend_agent_cfg.contains(color_enum));
     assert!(frontend_agent_cfg.contains("\"color\":\"green\",\"fill\":true"));
     assert!(!frontend_agent_cfg.contains("克制配色"));

@@ -1,5 +1,5 @@
 import type { AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import {
   MAX_RECENT_ACP_CWDS,
   type AcpEngineId,

@@ -2,9 +2,9 @@ import React from 'react';
 import { resolveActionKind } from '../canvas-runtime/aiActionRuntime';
 import type { ActionSpec } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { CollapsibleDetails } from './ui/InfoTip';
+import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { CollapsibleDetails } from '@shared/ui/InfoTip';
 
 export interface PendingActionConfirm {
   bundle: WidgetBundleDto;

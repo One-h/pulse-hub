@@ -8,9 +8,9 @@ import {
   pickAndApplyDefaultCwd,
 } from '../src/components/settings/defaultCwdPicker';
 import type { DesktopSettings } from '@contracts';
-import { I18nProvider } from '../src/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES, type ThemeId } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES, type ThemeId } from '@shared/theme/tokens';
 
 function makeSettingsProps(overrides: Partial<SettingsModalProps> = {}): SettingsModalProps {
   return {

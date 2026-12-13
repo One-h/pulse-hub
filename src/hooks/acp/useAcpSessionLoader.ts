@@ -19,7 +19,7 @@ import {
 } from '@platform/preview/acpPreviewRuntime';
 import { isTauriRuntime } from '@platform/runtime';
 import type { AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
-import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
+import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
   ACP_TIMELINE_PAGE_LIMIT,
@@ -29,7 +29,7 @@ import {
   prependEarlierTimelinePage,
   type AcpSessionRuntimeState,
 } from '../../canvas-runtime/acpSessionTimeline';
-import { getDictionary } from '../../i18n';
+import { getDictionary } from '@shared/i18n';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 
 export function shouldApplyHydratedSnapshot(

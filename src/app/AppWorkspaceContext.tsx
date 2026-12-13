@@ -8,7 +8,7 @@ import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
 import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
 import { useAcpSessions } from '../hooks/useAcpSessions';
 import { useAgentSession } from '../hooks/useAgentSession';
-import { useAppKeyboardShortcuts } from '../hooks/useAppKeyboardShortcuts';
+import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import { useBusEvents } from '../hooks/useBusEvents';
@@ -19,16 +19,16 @@ import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifact
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
 import { useCommandPalette } from '../hooks/useCommandPalette';
-import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
 import { useDesktopSettings } from '../hooks/useDesktopSettings';
 import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '../hooks/useHitlInbox';
 import { useNotifications } from '../hooks/useNotifications';
 import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
 import { useSharedResolvers } from '../hooks/useSharedResolvers';
-import { useToast, type ShowToastFn, type ToastState } from '../hooks/useToast';
-import { getDictionary, resolveCanvasDisplayName } from '../i18n';
-import { loadDeveloperMode, saveDeveloperMode } from '../theme/developerMode';
+import { useToast, type ShowToastFn, type ToastState } from '@shared/hooks/useToast';
+import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
+import { loadDeveloperMode, saveDeveloperMode } from '@shared/lib/developerMode';
 import { useAppRuntimeStores } from './AppRuntimeProvider';
 
 export interface AppShellOverlaysState {

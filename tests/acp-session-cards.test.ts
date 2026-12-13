@@ -37,17 +37,17 @@ import { AcpSessionControls } from '../src/components/AcpSessionControls';
 import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
 import { SettingsModal } from '../src/components/SettingsModal';
-import { I18nProvider } from '../src/i18n';
-import { DeveloperModeContext } from '../src/theme/developerMode';
+import { I18nProvider } from '@shared/i18n';
+import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 import {
   buildAcpSessionCardPrompt,
   buildDefaultAcpContextPrompt,
   buildTargetedAgentPrompt,
   stripInjectedAcpPromptContext,
-} from '../src/theme/agentConfig';
+} from '@features/agent';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
@@ -255,7 +255,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
   });
 
   it('keeps ACP styles modular and enforces 0 FPS idle / hidden motion safety rules', () => {
-    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');
     expect(mainCss).not.toContain('acp-session-card');
 
     const cardCss = fs.readFileSync(

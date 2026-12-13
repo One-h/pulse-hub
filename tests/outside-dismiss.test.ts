@@ -12,8 +12,8 @@ import {
   shouldDismissOnOutsideTarget,
   type ClosestCapableElement,
   type ContainsCapableContainer,
-} from '../src/hooks/useOutsideDismiss';
-import { I18nProvider } from '../src/i18n';
+} from '@shared/hooks/useOutsideDismiss';
+import { I18nProvider } from '@shared/i18n';
 
 function createMockElement(matchedSelectors: readonly string[] = []): ClosestCapableElement & EventTarget {
   return {

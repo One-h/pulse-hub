@@ -4,8 +4,8 @@ import type {
   SandboxVerifyRequest,
   WidgetVerifyResult,
 } from '@contracts';
-import { getCurrentLocale } from '../i18n';
-import type { DesignTokens } from '../theme/tokens';
+import { getCurrentLocale } from '@shared/i18n';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { FRAME_BUDGET_60_MS } from './FrameBudgetController';
 import {
   buildHtmlSandboxSrcdoc,
