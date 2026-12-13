@@ -3,7 +3,7 @@ use crate::os_notifications::OsNotificationPolicyState;
 use crate::updater::AppUpdaterManager;
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::{AcpSessionPool, AcpSessionService};
-use hub_app::WidgetService;
+use hub_app::{CanvasService, WidgetService};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -367,6 +367,7 @@ pub struct DesktopStateDto {
 pub struct AppContext {
     pub bus: EventBus,
     pub widget_service: Arc<WidgetService>,
+    pub canvas_service: Arc<CanvasService>,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
     pub acp_pool: Arc<AcpSessionPool>,
     pub acp_service: Arc<AcpSessionService>,
