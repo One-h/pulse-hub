@@ -2,22 +2,20 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  hydrateRuntimeFromSnapshot,
-  type AcpSessionRuntimeState,
-  type AcpTimelineItem,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import {
+  AcpTimelineView,
+  buildAutoDeliverArtifactsGuidance,
   collectToolGroupArtifactRefs,
   extractTimelineArtifactRef,
+  hydrateRuntimeFromSnapshot,
   resolveTimelineArtifact,
   sanitizeArtifactSlug,
+  type AcpSessionRuntimeState,
+  type AcpTimelineItem,
   type ResolvedTimelineArtifact,
-} from '../src/canvas-runtime/acpTimelineArtifactLink';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+} from '@features/agent';
 import type { CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';
-import { buildAutoDeliverArtifactsGuidance } from '@features/agent';
 
 function makeArtifactBundle(opts: {
   id: string;

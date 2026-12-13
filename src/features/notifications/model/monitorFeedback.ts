@@ -8,7 +8,7 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { isActiveVisibleAcpSession } from '../../../canvas-runtime/acpLineage'; // TODO(#378)
+import { isActiveVisibleAcpSession } from '@features/agent';
 import { DEFAULT_ACP_PROMPT_TEMPLATE } from './notificationRules';
 
 export const ARTIFACT_FEEDBACK_RULE_ID_PREFIX = 'artifact-fb:';

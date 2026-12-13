@@ -10,10 +10,10 @@ import {
   groupTimelineItems,
   hydrateRuntimeFromSnapshot,
   reduceAcpEvent,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import { stabilizeDisplayBlocks } from '../src/canvas-runtime/acpTimelineWindow';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
+  stabilizeDisplayBlocks,
+  AcpDrawer,
+  AcpTimelineBlock,
+} from '@features/agent';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
@@ -294,7 +294,7 @@ describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS S
     ).toBe(false);
 
     const drawerCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-drawer-timeline.css'),
+      path.join(process.cwd(), 'src/features/agent/timeline/components/acp-drawer-timeline.css'),
       'utf8',
     );
     expect(drawerCss).not.toMatch(/\banimation\s*:/);
@@ -303,7 +303,7 @@ describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS S
     expect(mainCss).not.toContain('acp-drawer-timeline');
 
     const drawerTsx = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpDrawer.tsx'),
+      path.join(process.cwd(), 'src/features/agent/drawer/components/AcpDrawer.tsx'),
       'utf8',
     );
     expect(drawerTsx).toContain('AcpTimelineView');

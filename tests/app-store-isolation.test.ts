@@ -6,16 +6,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
 import {
   ACP_DRAWER_SESSION_ID,
+  createAcpRuntimeStore,
   createInitialAcpRuntimeState,
   reduceAcpEvent,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { AppModals } from '@app/AppModals';
 import { CanvasWorkspace } from '../src/components/CanvasWorkspace';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';
-import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 import { createAppCoordinator } from '@app/appCoordinator';
 import { AppRuntimeProvider } from '@app/AppRuntimeProvider';
 import { createPulseFeedStore } from '../src/state/pulseFeedStore';

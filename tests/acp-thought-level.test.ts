@@ -4,19 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AcpSessionCardRecord } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
+  AcpDrawer,
+  AcpFocusModal,
+  AcpSessionCard,
+  AcpSessionControls,
   createInitialAcpRuntimeState,
   getPreviewEngineModelPreset,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import {
   applyPreviewConfigPatch,
   buildDefaultPreviewDrawerRecord,
   buildPreviewSessionCardRecord,
   hydratePreviewSessionDefaults,
 } from '@platform/preview/acpPreviewRuntime';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
-import { AcpSessionControls } from '../src/components/AcpSessionControls';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionCardRecord {

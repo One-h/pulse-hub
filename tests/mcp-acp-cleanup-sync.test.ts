@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildDefaultAcpContextPrompt,
   deriveAcpLineageGraph,
   formatParentLineageBadgeCopy,
   isActiveVisibleAcpSession,
   resolveParentCardInfo,
-} from '../src/canvas-runtime/acpLineage';
+} from '@features/agent';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { buildDefaultAcpContextPrompt } from '@features/agent';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord>): AcpSessionCardRecord {
   return {

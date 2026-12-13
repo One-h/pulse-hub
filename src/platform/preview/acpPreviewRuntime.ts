@@ -5,7 +5,6 @@ import type {
   AcpSessionCardRecord,
   BusEvent,
 } from '@contracts';
-import { getPreviewDefaultPromptCapabilities } from '../../canvas-runtime/acpAttachments';
 import {
   ACP_DRAWER_SESSION_ID,
   appendUserPrompt,
@@ -15,13 +14,14 @@ import {
   dequeuePromptAt,
   deriveDefaultAcpCardTitle,
   extractCwdName,
+  getPreviewDefaultPromptCapabilities,
   getPreviewEngineModelPreset,
   isAcpObserverSessionId,
   normalizeAcpEngineId,
   promoteQueuedPromptAt,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
-} from '../../canvas-runtime/acpSessionTimeline';
+} from '@shared/lib/acpPrimitives';
 import type { DetectedAcpAgentDto } from '../api/types';
 import { getDictionary, isZhLocale } from '@shared/i18n';
 

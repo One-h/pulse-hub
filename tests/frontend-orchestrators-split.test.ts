@@ -2,8 +2,12 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
-import type { AcpStreamEventPayload } from '../src/canvas-runtime/acpSessionTimeline';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
+import {
+  createInitialAcpRuntimeState,
+  shouldApplyHydratedSnapshot,
+  useAcpSessions,
+  type AcpStreamEventPayload,
+} from '@features/agent';
 import type { AcpSessionCardRecord, DesktopSettings } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {
@@ -15,7 +19,6 @@ import {
   hydratePreviewSessionDefaults,
   toDispatchedPulseEvent,
 } from '@platform/preview/acpPreviewRuntime';
-import { shouldApplyHydratedSnapshot } from '../src/hooks/acp/useAcpSessionLoader';
 import {
   buildConfigReevalEvent,
   cleanupDeletedCanvasSettings,
@@ -23,7 +26,6 @@ import {
   formatActionResponseSummary,
 } from '@platform/preview/canvasPreviewStorage';
 import { measureViewportSafeMetrics } from '../src/hooks/canvas/useCanvasViewport';
-import { useAcpSessions } from '../src/hooks/useAcpSessions';
 import { useCanvasState } from '../src/hooks/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 

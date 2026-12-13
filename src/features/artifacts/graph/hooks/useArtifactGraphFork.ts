@@ -10,7 +10,7 @@ import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphFo
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../../../../state/widgetRuntimeStore'; // TODO(#378)
-import type { CreateAcpSessionCardInput } from '../../../../hooks/useAcpSessions'; // TODO(#378)
+import type { CreateAcpSessionCardInput } from '@features/agent';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseArtifactGraphForkParams {

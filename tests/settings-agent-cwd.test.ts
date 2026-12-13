@@ -1,11 +1,11 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { recordRecentCwdList } from '../src/canvas-runtime/acpSessionTimeline';
 import {
   clearDefaultCwd,
   pickAndApplyDefaultCwd,
-} from '../src/components/settings/defaultCwdPicker';
+  recordRecentCwdList,
+} from '@features/agent';
 import type { DesktopSettings } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import {

@@ -276,7 +276,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       'utf8',
     );
     const acpCardSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpSessionCard.tsx'),
+      path.join(process.cwd(), 'src/features/agent/session/components/AcpSessionCard.tsx'),
       'utf8',
     );
     expect(widgetFrameSrc).not.toContain('zoomScale');

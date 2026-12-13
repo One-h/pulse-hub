@@ -7,12 +7,12 @@ import {
   getAcpStatusMeta,
   markAcpSessionRead,
   reduceAcpEvent,
+  createAcpRuntimeStore,
   sanitizeAcpTitleInput,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
 import type { AcpSessionCardRecord } from '@contracts';
 import { getDictionary } from '@shared/i18n';
-import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 
 function makeSession(
   id: string,
@@ -211,7 +211,7 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
     expect(mainCss).not.toContain('acp-title-input');
 
     const cardCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     expect(cardCss).toContain('.acp-status-bar.status-running');

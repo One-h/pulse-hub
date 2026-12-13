@@ -3,8 +3,8 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import * as acpTimelineBarrel from '../src/canvas-runtime/acpSessionTimeline';
-import * as acpTimelineIndex from '../src/canvas-runtime/acp-timeline';
+import * as acpTimelineBarrel from '../src/features/agent/timeline/model/acpSessionTimeline';
+import * as acpTimelineIndex from '../src/features/agent/timeline/model/acp-timeline';
 import {
   createDraftFromRule,
   draftToRule,
@@ -93,7 +93,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
 
   it('keeps every split submodule <= 550 lines and free of intra-directory circular dependencies', () => {
     const dirs = [
-      'src/canvas-runtime/acp-timeline',
+      'src/features/agent/timeline/model/acp-timeline',
       'src/hooks/canvas-gestures',
       'src/features/notifications/settings/notifications',
     ];
@@ -110,7 +110,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
     }
 
     for (const entry of [
-      'src/canvas-runtime/acpSessionTimeline.ts',
+      'src/features/agent/timeline/model/acpSessionTimeline.ts',
       'src/hooks/useCanvasGestures.ts',
       'src/features/notifications/settings/NotificationsTab.tsx',
     ]) {

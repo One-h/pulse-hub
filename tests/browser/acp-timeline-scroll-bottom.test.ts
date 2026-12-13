@@ -11,8 +11,8 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
     <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
     <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
-    <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
-    <link rel="stylesheet" href="/src/styles/acp-drawer-timeline.css" />
+    <link rel="stylesheet" href="/src/features/agent/session/components/acp-session-card.css" />
+    <link rel="stylesheet" href="/src/features/agent/timeline/components/acp-drawer-timeline.css" />
     <style>
       body {
         margin: 0;
@@ -62,12 +62,12 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
       import React, { useCallback, useRef, useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import {
+        AcpTimelineView,
         appendUserPrompt,
         createInitialAcpRuntimeState,
         enqueuePrompt,
         reduceAcpEvent,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import { AcpTimelineView } from '/src/components/AcpTimelineView.tsx';
+      } from '/src/features/agent/index.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       function buildSeedRuntime(sessionId, turnCount) {

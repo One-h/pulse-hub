@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveAcpLineageGraph } from '../src/canvas-runtime/acpLineage';
+import { deriveAcpLineageGraph } from '@features/agent';
 import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,

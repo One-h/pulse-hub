@@ -11,17 +11,17 @@ const STORE_ISOLATION_HARNESS_HTML = `<!doctype html>
       import ReactDOM from 'react-dom/client';
       import { App } from '/src/app/App.tsx';
       import {
+        AcpSessionCard,
+        createAcpRuntimeStore,
         createInitialAcpRuntimeState,
         reduceAcpEvent,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import { AcpSessionCard } from '/src/components/AcpSessionCard.tsx';
+      } from '/src/features/agent/index.ts';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { AppModals } from '/src/app/AppModals.tsx';
       import { CanvasWorkspace } from '/src/components/CanvasWorkspace.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
       import { WidgetCardFrame } from '/src/components/WidgetCardFrame.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
-      import { createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
       import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
       import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';

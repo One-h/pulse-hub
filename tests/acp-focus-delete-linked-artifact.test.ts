@@ -4,14 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   reconcileSelectedArtifactId,
   resolveFocusSplitAfterArtifactsChange,
-} from '../src/canvas-runtime/acpFocusLinkedArtifacts';
-import type { AcpSessionRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpFocusArtifactPane } from '../src/components/AcpFocusArtifactPane';
-import {
+  AcpFocusArtifactPane,
   AcpFocusLinkedArtifactsBar,
   triggerArtifactPillDelete,
-} from '../src/components/AcpFocusLinkedArtifactsBar';
-import { AcpFocusModal } from '../src/components/AcpFocusModal';
+  AcpFocusModal,
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { getDictionary, I18nProvider } from '@shared/i18n';

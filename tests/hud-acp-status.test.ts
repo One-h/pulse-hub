@@ -3,20 +3,18 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ACP_DRAWER_SESSION_ID,
-  createInitialAcpRuntimeState,
-  reduceAcpEvent,
-  type AcpSessionRuntimeState,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import {
   buildHudAcpStatusSummary,
+  createAcpRuntimeStore,
+  createInitialAcpRuntimeState,
+  HudAcpStatusMenu,
   isHudTrackableAcpSession,
+  reduceAcpEvent,
   resolveHudAcpClickOpenFocus,
-} from '../src/canvas-runtime/hudAcpStatus';
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import { AppHudHeader } from '@app/AppHudHeader';
-import { HudAcpStatusMenu } from '../src/components/HudAcpStatusMenu';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
-import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 
 const BANNED_DEFAULT_UI_JARGON = [
   'ACP',

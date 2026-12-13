@@ -12,7 +12,11 @@ import {
   listenOpenAppUpdateModal,
 } from '@platform/events/hostEvents';
 import { isTauriRuntime } from '@platform/runtime';
-import type { AcpSessionRuntimeState } from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
+import {
+  useAcpStatusVersion,
+  type AcpRuntimeStore,
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import { openExternalUrl, sanitizeExternalUrl } from '../model/externalLinks';
 import type {
   AcpSessionCardRecord,
@@ -21,7 +25,6 @@ import type {
   ResolvedLocale,
 } from '@contracts';
 import { getDictionary } from '@shared/i18n';
-import { useAcpStatusVersion, type AcpRuntimeStore } from '../../../state/acpRuntimeStore'; // TODO(#378)
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 declare const __APP_VERSION__: string | undefined;

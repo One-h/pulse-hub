@@ -8,16 +8,15 @@ import React, {
   useState,
 } from 'react';
 import {
-  deriveAcpLineageGraph,
-  resolveHighlightedLineage,
-  type AcpLineageGraph,
-} from '../canvas-runtime/acpLineage';
-import {
   computeLineageRevealProgress,
+  deriveAcpLineageGraph,
   LINEAGE_FLOW_FRAME_INTERVAL_MS,
   LINEAGE_SPAWN_REVEAL_MS,
-} from '../canvas-runtime/acpLineageGeometry';
-import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
+  resolveHighlightedLineage,
+  useAcpRuntimeStore,
+  type AcpLineageGraph,
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import type { PinnedSafeInsets } from '../canvas-runtime/pinnedLayout';
 import {
   collectVisibleAcpNodes,
@@ -51,7 +50,6 @@ import type {
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { useAcpRuntimeStore } from '../state/acpRuntimeStore';
 import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
 import { useOptionalViewportStore } from '../state/ViewportContext';
 
