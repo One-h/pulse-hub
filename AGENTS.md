@@ -6,23 +6,53 @@
 
 ## 1. 模块边界与依赖红线
 
-系统划分为 5 个严格解耦的核心模块，**依赖必须单向流动，禁止越界调用与循环依赖**：
+完整分层规范与迁移进度见 [docs/layering.md](./docs/layering.md)。系统按以下 Rust Crate 与前端分层严格解耦，**依赖必须单向流动，禁止越界调用与循环依赖**：
 
-1. **`widget-pkg`**（跨前后端共享契约）
-   - 负责：`manifest` / `logic` / `view` / `actions` 的唯一规范、JSON Schema 定义、打包/导入/导出与静态校验。
-   - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API。
-2. **`core-bus`**（Rust：数据总线与代理）
-   - 负责：Push 网关（HTTP Webhook / WS / CLI）、声明式 Pull 调度器、Event Bus（`{topic, payload, ts}`）、SQLite 状态持久化、受控网络代理。
-   - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求。
-3. **`core-protocol`**（Rust：ACP Client + MCP Server）
-   - 负责：MCP Server（暴露底座 Tools）与 ACP Client（按需拉起外部 Agent 子进程并在 `session/new` 注入 `mcpServers`）。
-   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁在无对话会话时常驻外部 Agent 进程。
-4. **`canvas-runtime`**（TS：混合画布与前端 Worker 沙箱）
-   - 负责：混合画布视口（平移/缩放/吸附/弹簧动效）、底层全局 Canvas、`Schema/SVG` 渲染器、前端双 **Web Worker 沙箱**（承载 `logic` 数据清洗与 `OffscreenCanvas` 渲染）及帧预算熔断。
-   - **红线**：严禁在主线程 `eval` / `new Function` 执行插件代码；严禁常驻无条件 60fps `requestAnimationFrame` 空转；严禁插件直连外部第三方 API。
-5. **`desktop-shell`**（Tauri v2 跨平台壳）
-   - 负责：窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号。
-   - **红线**：严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
+### Rust Workspace（8 Crate 目标分层）
+
+1. **`hub-contracts`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：所有跨进程、跨边界的 DTO（`canvas/layout`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`BusEvent` 及 sandbox 消息）和这些 DTO 的纯函数校验。
+   - 允许依赖：无本仓 crate。
+   - **红线**：严禁依赖任何本仓 crate；严禁做 I/O。
+2. **`widget-pkg`**
+   - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何计算。
+   - 允许依赖：`hub-contracts`（迁移完成前暂含既有跨端契约导出，严禁继续新增其他领域 DTO）。
+   - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境。
+3. **`hub-store`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
+   - 允许依赖：`hub-contracts`、`widget-pkg`。
+   - **红线**：严禁发布事件、调度或编排业务。
+4. **`core-bus`**
+   - 职责：`EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎。
+   - 允许依赖：`hub-store`、`widget-pkg`、`hub-contracts`。
+   - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求；严禁出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑，对上层需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`）。
+5. **`hub-app`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等。
+   - 允许依赖：`core-bus` 及以下。
+   - **红线**：严禁依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入。
+6. **`agent-workspace`**（目标态，迁移中，由 `core-protocol` 更名，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：ACP host / pool / observer、`AcpSessionService`、artifact（`live` / `source` / `archive` / `graph` / `rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器）。
+   - 允许依赖：`hub-app` 及以下。
+   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；未发起对话前严禁预先常驻外部 Agent 进程。
+7. **`src-tauri`**（`desktop-shell`）
+   - 职责：Tauri IPC 适配、窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号、快捷键、更新器，以及组合根（`bootstrap` 中完成依赖装配）。
+   - 允许依赖：全部。
+   - **红线**：严禁在 command 内直接编排业务；严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
+8. **`schema-export`**（新 bin，目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`。
+   - 允许依赖：`hub-contracts`、`widget-pkg`。
+
+### 入口适配器规则（摘要）
+
+适用于 Tauri command、MCP tool、HTTP handler（详见 [docs/layering.md §2](./docs/layering.md#2-入口适配器规则)）：
+- **只做三件事**：解析和校验入参 → 调用 `<Domain>Service` → 映射错误并序列化结果。
+- **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件 `publish` 或文件系统副作用。
+- **读操作同样走服务**，不得以「只是查询」绕过服务层；事件来源 `Origin` 字符串（如 `"ui:install"`、`"mcp:widget_write"`）由入口构造并透传，保持不变。
+
+### 前端运行时与沙箱红线（`features/` & `canvas-runtime`）
+
+- 负责混合画布视口（平移/缩放/吸附/弹簧动效）、底层全局 Canvas、`Schema/SVG` 渲染器、前端双 **Web Worker 沙箱**（承载 `logic` 数据清洗与 `OffscreenCanvas` 渲染）、帧预算熔断及 Agent 工作台 UI。
+- **红线**：严禁在主线程 `eval` / `new Function` 执行插件代码；严禁常驻无条件 60fps `requestAnimationFrame` 空转；严禁插件直连外部第三方 API；`@tauri-apps/api/*` 只允许在 `src/platform/`（迁移期间含既有平台封装）中出现。
 
 ---
 
@@ -33,7 +63,7 @@
 - **内存**：
   - 冷启动空画布常驻内存（RSS）：`≤ 80 MB`
   - 10 张活跃卡片（含 3 张动态 Canvas 卡）：`≤ 180 MB`
-  - ACP Agent 空闲态外部进程内存：`0 MB`（空闲超 10 分钟自动回收）
+  - ACP Agent 外部进程占用：按引擎维护单一共享进程多路复用（会话级 `session/cancel` 不终止共享进程），关闭应用或手动断开连接时释放全部子进程至 `0 MB`；未发起对话前保持 `0 MB`
   - 单个 `Widget Package` 体积上限：`≤ 2 MB`
 - **CPU / GPU 与帧率**：
   - 完全静止态（无动画、无数据更新）：**强制 `0 FPS`**，CPU `< 0.5%`，GPU `0%`。
@@ -67,7 +97,7 @@
 
 ## 4. 开发与校验规则
 
-- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars` 生成唯一 JSON Schema 与 TS 类型，禁止手工维护双份定义。
+- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`，禁止手工维护双份定义或手改生成产物（详见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型)）。
 - **零警告静态检查**：
   - Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`；业务代码禁止随意 `.unwrap()` / `.expect()`。
   - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
@@ -84,12 +114,13 @@
     - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
   - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
-- **模块化放置规范（防热点冲突）**：
-  - **样式隔离**：禁止向 `src/styles.css` 追加业务样式；新功能须创建独立的 `src/styles/<feature>.css` 并由所属组件直接 `import`（核心基础样式已拆分至 `src/styles/*.css`）。
-  - **前端 Hook 与组件边界**：`src/App.tsx` 与 `src/components/HybridCanvas.tsx` 仅保留顶层编排；新增领域状态、手势或副作用须抽离为独立 `src/hooks/use<Domain>.ts` 与专注子组件。
-  - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由 `src/widgets/builtinCatalog.ts` 自动发现；新增设置页签须在 `src/components/settings/` 新增独立组件并在 `tabRegistry.tsx` 声明注册。
-  - **多语言与协议契约按域放置**：新增 UI 文案与类型须按业务域放入 `src/i18n/types/<domain>.ts` 与 `src/i18n/locales/{zh-CN,en-US}/<domain>.ts`（保持 `src/i18n/{types,zh-CN,en-US}.ts` 为薄聚合入口）；新增前端协议类型须按子域放入 `src/generated/protocol/{widget,canvas,desktop,notifications,hitl,acp}.ts`（保持 `src/generated/protocol.ts` 仅作重导出根）。
-  - **Rust 契约分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根；新领域模型与校验逻辑须按域放入 `manifest.rs`、`sources.rs`、`layout.rs`、`desktop.rs`、`package.rs`、`config.rs`、`hitl.rs` 或 `error.rs`。
+- **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层)）**：
+  - **前端目标分层（`features/` 规范）**：`src/` 按 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）与 `features/<domain>/` 组织；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件。
+  - **过渡期规则**：
+    - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出与为迁移所需的最小修改；新代码写到目标位置（`src/features/<domain>/`、`src/platform/`、`src/shared/`、`src/contracts/`）。
+    - **若目标骨架尚未建好（`#372` 合入前）**：允许将新增代码暂时写在对应遗留位置（保持单文件按域拆分、禁止向 `src/styles.css` / `src/App.tsx` / `HybridCanvas.tsx` 堆叠非编排代码），但**必须在 PR 描述中说明**。
+  - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
+  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（迁移过渡期严禁向 `widget-pkg` 新增其他领域 DTO）。
 
 ---
 

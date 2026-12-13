@@ -124,7 +124,7 @@ export const enUSSettings: SettingsLocaleMessages = {
     introBeforeCode: 'Choose a default AI assistant, then use the top bar or press ',
     introAfterCode: ' in the command palette to start chatting.',
     introTip:
-      'Connects automatically to your installed local AI tools when opened and frees resources after 10 minutes idle.',
+      'Connects automatically to your installed local AI tools and shares connections across chats; disconnect below anytime or quit to release.',
     selectedBadge: 'Default',
     installedBadge: 'Ready',
     missingBadge: 'Not Found',
