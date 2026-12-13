@@ -1,9 +1,8 @@
 use super::acp::default_acp_cwd;
 use crate::desktop;
 use crate::state::{
-    remove_widget_from_disk, write_widget_to_disk, AdoptWidgetAiActionArgs, AppContext,
-    AutoLayoutCanvasResult, StartWidgetAiActionArgs, StartWidgetAiActionResp, WidgetAiStreamEvent,
-    WidgetBundleDto,
+    AdoptWidgetAiActionArgs, AppContext, AutoLayoutCanvasResult, StartWidgetAiActionArgs,
+    StartWidgetAiActionResp, WidgetAiStreamEvent, WidgetBundleDto,
 };
 use core_bus::{
     extract_artifact_export_content, sanitize_managed_path_segment, ActionExecutionResult,
@@ -13,6 +12,10 @@ use core_protocol::{
     compute_auto_layout_for_canvas, compute_restore_artifact_layout, decode_base64,
     detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
     AcpRunOutcome, AutoLayoutStrategy,
+};
+use hub_app::{
+    remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk,
+    InstallOptions, Origin, Placement,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -258,21 +261,16 @@ pub async fn install_widget_package(
     ctx: State<'_, AppContext>,
     package: WidgetPackage,
 ) -> Result<(), String> {
-    package.validate().map_err(|e| e.to_string())?;
-    write_widget_to_disk(&ctx.widgets_dir, &package)?;
-    ctx.bus
-        .store()
-        .upsert_widget(&package, EventBus::now_ms())
-        .map_err(|e| e.to_string())?;
-    ctx.bus
-        .schedule_widget_sources(&package)
-        .map_err(|e| e.to_string())?;
-    ctx.bus.publish(
-        "hub.widget.updated",
-        json!({ "widgetId": package.manifest.id }),
-        "ui:install",
-    );
-    Ok(())
+    ctx.widget_service
+        .install(
+            package,
+            InstallOptions {
+                placement: None,
+                origin: Origin::UiInstall,
+            },
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -502,61 +500,21 @@ pub async fn import_widget_zip(
     canvas_id: Option<String>,
 ) -> Result<WidgetPackage, String> {
     let pkg = WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())?;
-    write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
-    ctx.bus
-        .store()
-        .upsert_widget(&pkg, EventBus::now_ms())
-        .map_err(|e| e.to_string())?;
     let cid = canvas_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_CANVAS_ID);
-    let existing_layouts = ctx
-        .bus
-        .store()
-        .list_layouts_for_canvas(cid)
-        .map_err(|e| e.to_string())?;
-    if !existing_layouts
-        .iter()
-        .any(|l| l.widget_id == pkg.manifest.id)
-    {
-        let idx = existing_layouts.len();
-        let next_z = existing_layouts
-            .iter()
-            .map(|l| l.z_index)
-            .max()
-            .unwrap_or(0)
-            + 1;
-        let _ = ctx.bus.store().upsert_layout(&CanvasLayoutItem {
-            canvas_id: cid.to_string(),
-            widget_id: pkg.manifest.id.clone(),
-            x: if pkg.manifest.default_pinned {
-                20.0
-            } else {
-                60.0 + (idx % 3) as f64 * 360.0
+        .unwrap_or(DEFAULT_CANVAS_ID)
+        .to_string();
+    ctx.widget_service
+        .install(
+            pkg,
+            InstallOptions {
+                placement: Some(Placement::NextSlot { canvas_id: cid }),
+                origin: Origin::UiImport,
             },
-            y: if pkg.manifest.default_pinned {
-                80.0
-            } else {
-                80.0 + (idx / 3) as f64 * 240.0
-            },
-            w: pkg.manifest.default_size.w,
-            h: pkg.manifest.default_size.h,
-            visible: true,
-            z_index: next_z,
-            pinned: pkg.manifest.default_pinned,
-        });
-    }
-    ctx.bus
-        .schedule_widget_sources(&pkg)
-        .map_err(|e| e.to_string())?;
-    ctx.bus.publish(
-        "hub.widget.updated",
-        json!({ "widgetId": pkg.manifest.id }),
-        "ui:import",
-    );
-    Ok(pkg)
+        )
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -610,7 +568,7 @@ pub fn widget_promote_artifact(
         .bus
         .promote_artifact(&widget_id)
         .map_err(|e| e.to_string())?;
-    write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
+    write_widget_to_disk(&ctx.widgets_dir, &pkg).map_err(|e| e.to_string())?;
     Ok(pkg)
 }
 
@@ -708,26 +666,6 @@ pub fn widget_list_archived_artifacts(
         });
     }
     Ok(out)
-}
-
-pub fn remove_managed_artifact_file_if_owned(artifacts_dir: &Path, pkg: &WidgetPackage) {
-    let Some(art) = pkg.manifest.artifact.as_ref() else {
-        return;
-    };
-    if art.source_managed != Some(true) {
-        return;
-    }
-    let Some(ref raw_path) = art.source_path else {
-        return;
-    };
-    if let (Ok(canon_dir), Ok(canon_file)) = (
-        std::fs::canonicalize(artifacts_dir),
-        std::fs::canonicalize(raw_path),
-    ) {
-        if canon_file.starts_with(&canon_dir) && canon_file.is_file() {
-            let _ = std::fs::remove_file(canon_file);
-        }
-    }
 }
 
 pub fn default_artifact_export_filename(pkg: &WidgetPackage, default_ext: &str) -> String {
@@ -952,26 +890,9 @@ pub fn delete_widget(
     if !confirmed {
         return Err("widget deletion requires explicit confirmation".into());
     }
-    ctx.bus.stop_widget_sources(&widget_id);
-    let _ = ctx
-        .bus
-        .cleanup_widget_feedback_rules(&widget_id, "ui:delete")
-        .map_err(|e| e.to_string())?;
-    if let Ok(Some(existing)) = ctx.bus.store().get_widget(&widget_id) {
-        remove_managed_artifact_file_if_owned(&ctx.artifacts_dir, &existing);
-    }
-    remove_widget_from_disk(&ctx.widgets_dir, &widget_id);
-    let deleted = ctx
-        .bus
-        .store()
-        .delete_widget(&widget_id)
-        .map_err(|e| e.to_string())?;
-    ctx.bus.publish(
-        "hub.widget.deleted",
-        json!({ "widgetId": widget_id }),
-        "ui:delete",
-    );
-    Ok(deleted)
+    ctx.widget_service
+        .delete(&widget_id, Origin::UiDelete)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

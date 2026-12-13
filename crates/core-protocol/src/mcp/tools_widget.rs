@@ -3,6 +3,7 @@ use crate::layout::{
     compute_card_chrome, compute_rendered_layout_entry, CanvasGeometry, RenderedLayoutEntry,
 };
 use core_bus::EventBus;
+use hub_app::{InstallOptions, Origin};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use widget_pkg::{BusEvent, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResult};
@@ -235,15 +236,14 @@ impl McpServer {
                 .ok_or_else(|| McpError::InvalidParams("missing 'package'".into()))?,
         )
         .map_err(|e| McpError::InvalidParams(e.to_string()))?;
-        pkg.validate()?;
-        self.bus.store().upsert_widget(&pkg, EventBus::now_ms())?;
-        self.bus.schedule_widget_sources(&pkg)?;
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({ "widgetId": pkg.manifest.id }),
-            "mcp:widget_write",
-        );
-        Ok(json!({ "ok": true, "id": pkg.manifest.id }))
+        let installed = self.widget_service.install(
+            pkg,
+            InstallOptions {
+                placement: None,
+                origin: Origin::McpWidgetWrite,
+            },
+        )?;
+        Ok(json!({ "ok": true, "id": installed.manifest.id }))
     }
 
     pub(super) fn tool_widget_export(&self, args: Value) -> Result<Value, McpError> {
@@ -277,16 +277,7 @@ impl McpServer {
                 "widget_delete('{id}') requires explicit user confirmation"
             )));
         }
-        self.bus.stop_widget_sources(id);
-        let _ = self
-            .bus
-            .cleanup_widget_feedback_rules(id, "mcp:widget_delete")?;
-        let deleted = self.bus.store().delete_widget(id)?;
-        self.bus.publish(
-            "hub.widget.deleted",
-            json!({ "widgetId": id }),
-            "mcp:widget_delete",
-        );
+        let deleted = self.widget_service.delete(id, Origin::McpWidgetDelete)?;
         Ok(json!({ "ok": true, "deleted": deleted }))
     }
 }

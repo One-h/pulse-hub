@@ -1,7 +1,6 @@
 use crate::os_notifications::OsNotificationPolicyState;
 use crate::state::{
-    write_widget_to_disk, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo,
-    WindowPresentationState,
+    AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo, WindowPresentationState,
 };
 use crate::updater::AppUpdaterManager;
 use core_bus::{
@@ -9,8 +8,9 @@ use core_bus::{
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, AcpSessionPool, McpServer};
+use hub_app::{AppPaths, InstallOptions, Origin, Placement, WidgetService};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use tower_http::cors::{Any, CorsLayer};
@@ -102,27 +102,24 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
     ]
 }
 
-fn seed_or_schedule_widgets(bus: &EventBus, widgets_dir: &Path) {
+fn seed_or_schedule_widgets(widget_service: &WidgetService) {
+    let bus = widget_service.bus();
     let existing = bus.store().list_widgets().unwrap_or_default();
     if !existing.is_empty() {
-        for pkg in existing {
-            let _ = bus.schedule_widget_sources(&pkg);
-        }
+        let _ = widget_service.schedule_installed_widgets();
         return;
     }
 
-    let now = EventBus::now_ms();
     for (pkg, layout) in bundled_starter_widgets() {
-        if let Err(err) = write_widget_to_disk(widgets_dir, &pkg) {
-            warn!(error = %err, "failed to mirror starter widget to disk");
-        }
-        if let Err(err) = bus.store().upsert_widget(&pkg, now) {
-            warn!(error = %err, "failed to seed starter widget");
-            continue;
-        }
-        let _ = bus.store().upsert_layout(&layout);
-        if let Err(err) = bus.schedule_widget_sources(&pkg) {
-            warn!(error = %err, "failed to schedule starter widget sources");
+        let widget_id = pkg.manifest.id.clone();
+        if let Err(err) = widget_service.install(
+            pkg,
+            InstallOptions {
+                placement: Some(Placement::Exact(layout)),
+                origin: Origin::BootstrapSeed,
+            },
+        ) {
+            warn!(widget_id = %widget_id, error = %err, "failed to seed starter widget");
         }
     }
 
@@ -168,6 +165,15 @@ pub fn init_app_context() -> AppContext {
     let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
+    let widget_service = Arc::new(WidgetService::new(
+        bus.clone(),
+        AppPaths {
+            widgets_dir: widgets_dir.clone(),
+            artifacts_dir: artifacts_dir.clone(),
+            export_dir: export_dir.clone(),
+            acp_attachments_dir: acp_attachments_dir.clone(),
+        },
+    ));
 
     let token = Uuid::new_v4().to_string();
     let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
@@ -177,7 +183,7 @@ pub fn init_app_context() -> AppContext {
 
     let (listener, bound_addr) = rt
         .block_on(async {
-            seed_or_schedule_widgets(&bus, &widgets_dir);
+            seed_or_schedule_widgets(&widget_service);
             match bind_local_listener(preferred_port).await {
                 Ok(pair) => Ok(pair),
                 Err(_) => bind_local_listener(0).await,
@@ -207,7 +213,8 @@ pub fn init_app_context() -> AppContext {
         McpServer::new(bus.clone(), export_dir.clone(), token.clone())
             .with_acp_pool(acp_pool.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
-            .with_artifacts_dir(artifacts_dir.clone()),
+            .with_artifacts_dir(artifacts_dir.clone())
+            .with_widget_service(widget_service.clone()),
     );
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -270,6 +277,7 @@ pub fn init_app_context() -> AppContext {
 
     AppContext {
         bus,
+        widget_service,
         secrets,
         acp_pool,
         ai_action_runs,

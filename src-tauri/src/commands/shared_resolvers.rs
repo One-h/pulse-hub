@@ -1,4 +1,5 @@
-use crate::state::{write_widget_to_disk, AppContext};
+use crate::state::AppContext;
+use hub_app::write_widget_to_disk;
 use tauri::State;
 use widget_pkg::{
     PromoteWidgetResolverResult, SharedResolverSpec, SharedResolverSummary,

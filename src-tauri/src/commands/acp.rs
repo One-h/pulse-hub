@@ -1,7 +1,7 @@
 use crate::desktop;
 use crate::state::{
-    remove_widget_from_disk, AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs,
-    AcpEnsureDrawerArgs, AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
+    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
+    AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
     AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs,
     AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
     AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
@@ -636,7 +636,7 @@ pub async fn acp_destroy_session(
         .map_err(|e| e.to_string())?;
     if policy == CascadeArtifactsPolicy::Delete {
         for wid in &affected.widget_ids {
-            remove_widget_from_disk(&ctx.widgets_dir, wid);
+            hub_app::remove_widget_from_disk(&ctx.widgets_dir, wid);
         }
     }
     Ok(deleted)

@@ -3,6 +3,7 @@ use crate::os_notifications::OsNotificationPolicyState;
 use crate::updater::AppUpdaterManager;
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::AcpSessionPool;
+use hub_app::WidgetService;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -365,6 +366,7 @@ pub struct DesktopStateDto {
 
 pub struct AppContext {
     pub bus: EventBus,
+    pub widget_service: Arc<WidgetService>,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
     pub acp_pool: Arc<AcpSessionPool>,
     pub ai_action_runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
@@ -381,39 +383,4 @@ pub struct AppContext {
     pub presentation: Arc<StdMutex<WindowPresentationState>>,
     pub os_notification_policy: Arc<StdMutex<OsNotificationPolicyState>>,
     pub updater: Arc<AppUpdaterManager>,
-}
-
-/// Mirror a validated WidgetPackage onto disk at `<AppData>/widgets/<id>/` so plugins are
-/// inspectable, debuggable, and cleanly separated from SQLite state/secrets.
-pub fn write_widget_to_disk(
-    widgets_dir: &std::path::Path,
-    pkg: &WidgetPackage,
-) -> Result<(), String> {
-    let dir = widgets_dir.join(&pkg.manifest.id);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let manifest_str = serde_json::to_string_pretty(&pkg.manifest).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("manifest.json"), manifest_str).map_err(|e| e.to_string())?;
-    if let Some(logic) = &pkg.logic_js {
-        std::fs::write(dir.join("logic.js"), logic).map_err(|e| e.to_string())?;
-    } else if dir.join("logic.js").exists() {
-        let _ = std::fs::remove_file(dir.join("logic.js"));
-    }
-    if let Some(html) = &pkg.view_html {
-        std::fs::write(dir.join("view.html"), html).map_err(|e| e.to_string())?;
-    } else if dir.join("view.html").exists() {
-        let _ = std::fs::remove_file(dir.join("view.html"));
-    }
-    if !pkg.view_js.is_empty() {
-        std::fs::write(dir.join("view.js"), &pkg.view_js).map_err(|e| e.to_string())?;
-    } else if dir.join("view.js").exists() {
-        let _ = std::fs::remove_file(dir.join("view.js"));
-    }
-    Ok(())
-}
-
-pub fn remove_widget_from_disk(widgets_dir: &std::path::Path, widget_id: &str) {
-    let dir = widgets_dir.join(widget_id);
-    if dir.exists() {
-        let _ = std::fs::remove_dir_all(dir);
-    }
 }
