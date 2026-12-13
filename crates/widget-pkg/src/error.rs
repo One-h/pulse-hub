@@ -24,3 +24,15 @@ pub enum WidgetPkgError {
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
 }
+
+impl From<hub_contracts::ContractError> for WidgetPkgError {
+    fn from(err: hub_contracts::ContractError) -> Self {
+        match err {
+            hub_contracts::ContractError::InvalidManifest(msg) => Self::InvalidManifest(msg),
+            hub_contracts::ContractError::InvalidHitl(msg) => Self::InvalidHitl(msg),
+            hub_contracts::ContractError::BlockedCloudMetadata(host) => {
+                Self::BlockedCloudMetadata(host)
+            }
+        }
+    }
+}

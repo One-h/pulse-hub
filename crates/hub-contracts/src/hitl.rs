@@ -1,4 +1,4 @@
-use crate::WidgetPkgError;
+use crate::error::ContractError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -261,7 +261,7 @@ pub struct HitlClearResult {
     pub snapshot: HitlInboxSnapshot,
 }
 
-fn normalize_body_value(body: Value) -> Result<Value, WidgetPkgError> {
+fn normalize_body_value(body: Value) -> Result<Value, ContractError> {
     if body.is_null() {
         return Ok(default_empty_object());
     }
@@ -271,31 +271,31 @@ fn normalize_body_value(body: Value) -> Result<Value, WidgetPkgError> {
         }));
     }
     if !body.is_object() {
-        return Err(WidgetPkgError::InvalidHitl(
+        return Err(ContractError::InvalidHitl(
             "body must be a JSON object compatible with SchemaCard".into(),
         ));
     }
     Ok(body)
 }
 
-fn normalize_options(options: Vec<HitlOption>) -> Result<Vec<HitlOption>, WidgetPkgError> {
+fn normalize_options(options: Vec<HitlOption>) -> Result<Vec<HitlOption>, ContractError> {
     let mut seen = HashSet::new();
     let mut out = Vec::with_capacity(options.len());
     for opt in options {
         let id = opt.id.trim().to_string();
         let label = opt.label.trim().to_string();
         if id.is_empty() {
-            return Err(WidgetPkgError::InvalidHitl(
+            return Err(ContractError::InvalidHitl(
                 "response option id cannot be empty".into(),
             ));
         }
         if label.is_empty() {
-            return Err(WidgetPkgError::InvalidHitl(format!(
+            return Err(ContractError::InvalidHitl(format!(
                 "response option '{id}' label cannot be empty"
             )));
         }
         if !seen.insert(id.clone()) {
-            return Err(WidgetPkgError::InvalidHitl(format!(
+            return Err(ContractError::InvalidHitl(format!(
                 "duplicate response option id '{id}'"
             )));
         }
@@ -308,18 +308,18 @@ fn normalize_options(options: Vec<HitlOption>) -> Result<Vec<HitlOption>, Widget
     Ok(out)
 }
 
-fn normalize_fields(fields: Vec<HitlFormField>) -> Result<Vec<HitlFormField>, WidgetPkgError> {
+fn normalize_fields(fields: Vec<HitlFormField>) -> Result<Vec<HitlFormField>, ContractError> {
     let mut seen = HashSet::new();
     let mut out = Vec::with_capacity(fields.len());
     for mut field in fields {
         let id = field.id.trim().to_string();
         if id.is_empty() {
-            return Err(WidgetPkgError::InvalidHitl(
+            return Err(ContractError::InvalidHitl(
                 "form field id cannot be empty".into(),
             ));
         }
         if !seen.insert(id.clone()) {
-            return Err(WidgetPkgError::InvalidHitl(format!(
+            return Err(ContractError::InvalidHitl(format!(
                 "duplicate form field id '{id}'"
             )));
         }
@@ -333,13 +333,13 @@ fn normalize_fields(fields: Vec<HitlFormField>) -> Result<Vec<HitlFormField>, Wi
 
         if field.field_type == HitlFormFieldKind::Select {
             if field.options.is_empty() {
-                return Err(WidgetPkgError::InvalidHitl(format!(
+                return Err(ContractError::InvalidHitl(format!(
                     "select field '{id}' must specify at least one option"
                 )));
             }
             for opt in &field.options {
                 if opt.value_str().trim().is_empty() {
-                    return Err(WidgetPkgError::InvalidHitl(format!(
+                    return Err(ContractError::InvalidHitl(format!(
                         "select field '{id}' contains an empty option value"
                     )));
                 }
@@ -348,7 +348,7 @@ fn normalize_fields(fields: Vec<HitlFormField>) -> Result<Vec<HitlFormField>, Wi
 
         if let (Some(min), Some(max)) = (field.min, field.max) {
             if min > max {
-                return Err(WidgetPkgError::InvalidHitl(format!(
+                return Err(ContractError::InvalidHitl(format!(
                     "number field '{id}' has min ({min}) greater than max ({max})"
                 )));
             }
@@ -360,10 +360,10 @@ fn normalize_fields(fields: Vec<HitlFormField>) -> Result<Vec<HitlFormField>, Wi
 }
 
 impl HitlAskRequest {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         let clean_title = self.title.trim().to_string();
         if clean_title.is_empty() {
-            return Err(WidgetPkgError::InvalidHitl(
+            return Err(ContractError::InvalidHitl(
                 "ui_ask title cannot be empty".into(),
             ));
         }
@@ -380,7 +380,7 @@ impl HitlAskRequest {
             || self.timeout_sec < MIN_HITL_TIMEOUT_SEC
             || self.timeout_sec > MAX_HITL_TIMEOUT_SEC
         {
-            return Err(WidgetPkgError::InvalidHitl(format!(
+            return Err(ContractError::InvalidHitl(format!(
                 "timeoutSec must be between {MIN_HITL_TIMEOUT_SEC} and {MAX_HITL_TIMEOUT_SEC}"
             )));
         }
@@ -425,14 +425,14 @@ impl HitlAskRequest {
             }
             HitlResponseKind::Choice => {
                 if options.is_empty() {
-                    return Err(WidgetPkgError::InvalidHitl(
+                    return Err(ContractError::InvalidHitl(
                         "ui_ask with response.kind='choice' requires at least one option".into(),
                     ));
                 }
             }
             HitlResponseKind::Form => {
                 if fields.is_empty() {
-                    return Err(WidgetPkgError::InvalidHitl(
+                    return Err(ContractError::InvalidHitl(
                         "ui_ask with response.kind='form' requires at least one field".into(),
                     ));
                 }
@@ -446,13 +446,13 @@ impl HitlAskRequest {
 }
 
 impl HitlPresentRequest {
-    pub fn normalized<F>(mut self, generate_id: F) -> Result<Self, WidgetPkgError>
+    pub fn normalized<F>(mut self, generate_id: F) -> Result<Self, ContractError>
     where
         F: FnOnce() -> String,
     {
         let clean_title = self.title.trim().to_string();
         if clean_title.is_empty() {
-            return Err(WidgetPkgError::InvalidHitl(
+            return Err(ContractError::InvalidHitl(
                 "ui_present title cannot be empty".into(),
             ));
         }
@@ -491,9 +491,9 @@ fn normalize_comment(allow_comment: bool, comment: Option<&str>) -> Option<Strin
 }
 
 impl HitlAskSubmission {
-    pub fn validate_against(&self, card: &HitlAskCard) -> Result<HitlAskResult, WidgetPkgError> {
+    pub fn validate_against(&self, card: &HitlAskCard) -> Result<HitlAskResult, ContractError> {
         if self.status == HitlAskStatus::Timeout {
-            return Err(WidgetPkgError::InvalidHitl(
+            return Err(ContractError::InvalidHitl(
                 "client submission status cannot be 'timeout'".into(),
             ));
         }
@@ -520,11 +520,11 @@ impl HitlAskSubmission {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| {
-                        WidgetPkgError::InvalidHitl("missing choice for confirm/choice card".into())
+                        ContractError::InvalidHitl("missing choice for confirm/choice card".into())
                     })?;
 
                 if !card.response.options.iter().any(|o| o.id == raw_choice) {
-                    return Err(WidgetPkgError::InvalidHitl(format!(
+                    return Err(ContractError::InvalidHitl(format!(
                         "choice '{raw_choice}' is not among declared options"
                     )));
                 }
@@ -560,14 +560,14 @@ impl HitlAskSubmission {
                                     }
                                 }
                                 Some(other) => {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "form field '{}' expects text, got {other}",
                                         field.id
                                     )));
                                 }
                             };
                             if field.required && text_val.is_none() {
-                                return Err(WidgetPkgError::InvalidHitl(format!(
+                                return Err(ContractError::InvalidHitl(format!(
                                     "form field '{}' is required",
                                     field.label
                                 )));
@@ -588,21 +588,21 @@ impl HitlAskSubmission {
                                     }
                                 }
                                 Some(other) => {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "select field '{}' expects string option, got {other}",
                                         field.id
                                     )));
                                 }
                             };
                             if field.required && sel_val.is_none() {
-                                return Err(WidgetPkgError::InvalidHitl(format!(
+                                return Err(ContractError::InvalidHitl(format!(
                                     "form field '{}' is required",
                                     field.label
                                 )));
                             }
                             if let Some(val) = sel_val {
                                 if !field.options.iter().any(|opt| opt.value_str() == val) {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "invalid option '{val}' for field '{}'",
                                         field.id
                                     )));
@@ -615,7 +615,7 @@ impl HitlAskSubmission {
                                 None | Some(Value::Null) => false,
                                 Some(Value::Bool(b)) => b,
                                 Some(other) => {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "boolean field '{}' expects boolean, got {other}",
                                         field.id
                                     )));
@@ -629,7 +629,7 @@ impl HitlAskSubmission {
                                 Some(Value::Number(n)) => n.as_f64(),
                                 Some(Value::String(s)) if !s.trim().is_empty() => {
                                     Some(s.trim().parse::<f64>().map_err(|_| {
-                                        WidgetPkgError::InvalidHitl(format!(
+                                        ContractError::InvalidHitl(format!(
                                             "number field '{}' received invalid number '{s}'",
                                             field.id
                                         ))
@@ -637,28 +637,28 @@ impl HitlAskSubmission {
                                 }
                                 Some(Value::String(_)) => None,
                                 Some(other) => {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "number field '{}' expects number, got {other}",
                                         field.id
                                     )));
                                 }
                             };
                             if field.required && num_val.is_none() {
-                                return Err(WidgetPkgError::InvalidHitl(format!(
+                                return Err(ContractError::InvalidHitl(format!(
                                     "form field '{}' is required",
                                     field.label
                                 )));
                             }
                             if let Some(num) = num_val {
                                 if !num.is_finite() {
-                                    return Err(WidgetPkgError::InvalidHitl(format!(
+                                    return Err(ContractError::InvalidHitl(format!(
                                         "number field '{}' must be finite",
                                         field.id
                                     )));
                                 }
                                 if let Some(min) = field.min {
                                     if num < min {
-                                        return Err(WidgetPkgError::InvalidHitl(format!(
+                                        return Err(ContractError::InvalidHitl(format!(
                                             "form field '{}' must be >= {min}",
                                             field.label
                                         )));
@@ -666,7 +666,7 @@ impl HitlAskSubmission {
                                 }
                                 if let Some(max) = field.max {
                                     if num > max {
-                                        return Err(WidgetPkgError::InvalidHitl(format!(
+                                        return Err(ContractError::InvalidHitl(format!(
                                             "form field '{}' must be <= {max}",
                                             field.label
                                         )));
@@ -759,7 +759,7 @@ mod tests {
         .expect("parse bad choice");
         assert!(matches!(
             bad_choice.normalized(),
-            Err(WidgetPkgError::InvalidHitl(_))
+            Err(ContractError::InvalidHitl(_))
         ));
 
         // 3. Form request validates fields and submission types/bounds
@@ -809,7 +809,7 @@ mod tests {
         };
         assert!(matches!(
             bad_sub.validate_against(&card),
-            Err(WidgetPkgError::InvalidHitl(_))
+            Err(ContractError::InvalidHitl(_))
         ));
 
         // Valid form submission succeeds and normalizes comment + defaults

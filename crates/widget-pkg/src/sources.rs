@@ -9,15 +9,12 @@ use crate::resolvers::{
     validate_http_body_and_content_type, validate_http_method, validate_invalidate_on,
     HttpContentType, ResolverInvalidationRule, ResolverVarCatalog,
 };
+pub use hub_contracts::validation::{is_cloud_metadata_host, CLOUD_METADATA_HOST};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::net::IpAddr;
 use url::Url;
-
-/// Cloud metadata IP explicitly blocked by security guardrails.
-pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
 
 /// Supported local AI agent engines for declarative `agent_monitor` sources.
 pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode", "dsh"];
@@ -145,18 +142,6 @@ pub fn extract_host_authority(raw_url: &str) -> Result<String, WidgetPkgError> {
         Some(port) => format!("{host}:{port}"),
         None => host.to_string(),
     })
-}
-
-/// Returns true if the host is the cloud instance metadata IP (169.254.169.254).
-pub fn is_cloud_metadata_host(host: &str) -> bool {
-    let trimmed = host.trim().trim_matches(|c| c == '[' || c == ']');
-    if trimmed == CLOUD_METADATA_HOST {
-        return true;
-    }
-    if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        return ip.to_string() == CLOUD_METADATA_HOST;
-    }
-    false
 }
 
 /// Validate a URL's host/authority against an explicit allowlist of exact hosts (`host` or `host:port`),

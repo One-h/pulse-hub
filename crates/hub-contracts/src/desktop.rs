@@ -1,6 +1,7 @@
 use crate::acp::{normalize_acp_permission_mode, AcpPermissionMode};
-use crate::error::WidgetPkgError;
-use crate::layout::default_canvas_id;
+use crate::canvas::default_canvas_id;
+use crate::error::ContractError;
+use crate::validation::contains_control_chars;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -210,7 +211,7 @@ impl EdgeSummonSlot {
         }
     }
 
-    pub fn normalized_for(mut self, dir: EdgeDirection) -> Result<Self, WidgetPkgError> {
+    pub fn normalized_for(mut self, dir: EdgeDirection) -> Result<Self, ContractError> {
         if self.canvas_id.trim().is_empty() {
             self.canvas_id = default_canvas_id();
         } else {
@@ -276,7 +277,7 @@ impl EdgeSummonConfig {
         }
     }
 
-    pub fn normalized(self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(self) -> Result<Self, ContractError> {
         Ok(Self {
             left: self.left.normalized_for(EdgeDirection::Left)?,
             right: self.right.normalized_for(EdgeDirection::Right)?,
@@ -327,97 +328,13 @@ pub fn parse_locale_hint(raw: &str) -> ResolvedLocale {
     }
 }
 
-fn is_neutral_posix_locale(raw: &str) -> bool {
-    let lower = raw.trim().to_ascii_lowercase();
-    lower.is_empty()
-        || lower == "c"
-        || lower == "posix"
-        || lower.starts_with("c.")
-        || lower.starts_with("posix.")
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_macos_apple_languages_output(raw: &str) -> Option<&str> {
-    let trimmed = raw.trim();
-    let inner = trimmed
-        .strip_prefix('(')
-        .and_then(|s| s.strip_suffix(')'))
-        .unwrap_or(trimmed);
-    for segment in inner.split([',', '\n']) {
-        let token = segment.trim().trim_matches('"').trim_matches('\'').trim();
-        if !is_neutral_posix_locale(token) {
-            return Some(token);
-        }
-    }
-    None
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_macos_apple_locale_output(raw: &str) -> Option<&str> {
-    let token = raw.trim().trim_matches('"').trim_matches('\'').trim();
-    (!is_neutral_posix_locale(token)).then_some(token)
-}
-
-#[cfg(target_os = "macos")]
-fn detect_macos_system_locale() -> Option<ResolvedLocale> {
-    fn read_global_default(key: &str) -> Option<String> {
-        let output = std::process::Command::new("/usr/bin/defaults")
-            .args(["read", "-g", key])
-            .output()
-            .or_else(|_| {
-                std::process::Command::new("defaults")
-                    .args(["read", "-g", key])
-                    .output()
-            })
-            .ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        String::from_utf8(output.stdout).ok()
-    }
-
-    if let Some(raw) = read_global_default("AppleLanguages") {
-        if let Some(primary) = parse_macos_apple_languages_output(&raw) {
-            return Some(parse_locale_hint(primary));
-        }
-    }
-    if let Some(raw) = read_global_default("AppleLocale") {
-        if let Some(locale) = parse_macos_apple_locale_output(&raw) {
-            return Some(parse_locale_hint(locale));
-        }
-    }
-    None
-}
-
-#[cfg(not(target_os = "macos"))]
-fn detect_macos_system_locale() -> Option<ResolvedLocale> {
-    None
-}
-
-fn detect_system_locale_with_sources<E, F>(mut env_var: E, os_fallback: F) -> ResolvedLocale
-where
-    E: FnMut(&str) -> Option<String>,
-    F: FnOnce() -> Option<ResolvedLocale>,
-{
-    for key in ["PULSE_HUB_LOCALE", "LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Some(val) = env_var(key) {
-            let trimmed = val.trim();
-            if !is_neutral_posix_locale(trimmed) {
-                return parse_locale_hint(trimmed);
-            }
-        }
-    }
-    os_fallback().unwrap_or(ResolvedLocale::EnUs)
-}
-
-pub fn detect_system_locale() -> ResolvedLocale {
-    detect_system_locale_with_sources(|key| std::env::var(key).ok(), detect_macos_system_locale)
-}
-
 impl LocalePreference {
-    pub fn resolve(self) -> ResolvedLocale {
+    pub fn resolve_with<F>(self, system_fallback: F) -> ResolvedLocale
+    where
+        F: FnOnce() -> ResolvedLocale,
+    {
         match self {
-            Self::System => detect_system_locale(),
+            Self::System => system_fallback(),
             Self::ZhCn => ResolvedLocale::ZhCn,
             Self::EnUs => ResolvedLocale::EnUs,
         }
@@ -515,7 +432,7 @@ fn normalize_optional_observer_field(
     raw: Option<String>,
     field_name: &str,
     max_len: usize,
-) -> Result<Option<String>, WidgetPkgError> {
+) -> Result<Option<String>, ContractError> {
     let Some(val) = raw else {
         return Ok(None);
     };
@@ -523,13 +440,13 @@ fn normalize_optional_observer_field(
     if trimmed.is_empty() {
         return Ok(None);
     }
-    if crate::config::contains_control_chars(trimmed) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+    if contains_control_chars(trimmed) {
+        return Err(ContractError::InvalidManifest(format!(
             "canvasObserver.{field_name} contains forbidden control characters"
         )));
     }
     if trimmed.chars().count() > max_len {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "canvasObserver.{field_name} exceeds {max_len} characters"
         )));
     }
@@ -538,7 +455,7 @@ fn normalize_optional_observer_field(
 
 fn normalize_optional_observer_engine(
     raw: Option<String>,
-) -> Result<Option<String>, WidgetPkgError> {
+) -> Result<Option<String>, ContractError> {
     let Some(cleaned) = normalize_optional_observer_field(raw, "engine", 64)? else {
         return Ok(None);
     };
@@ -549,7 +466,7 @@ fn normalize_optional_observer_engine(
         "opencode" | "open-code" | "opencode-cli" => "opencode".to_string(),
         "dsh" | "deepseek-harness" | "dsh-cli" => "dsh".to_string(),
         other => {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "unsupported canvasObserver.engine '{other}'; expected agy, claude, codex, opencode, or dsh"
             )));
         }
@@ -593,7 +510,7 @@ impl Default for CanvasObserverSettings {
 }
 
 impl CanvasObserverSettings {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         self.engine = normalize_optional_observer_engine(self.engine)?;
         self.model = normalize_optional_observer_field(self.model, "model", 200)?;
         self.thought_level =
@@ -679,10 +596,10 @@ impl Default for DesktopSettings {
 }
 
 /// Normalize and validate a cross-platform global hotkey string (e.g. `CommandOrControl+Shift+P`, `Alt+Space`).
-pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
+pub fn normalize_hotkey_spec(raw: &str) -> Result<String, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "globalHotkey cannot be empty".into(),
         ));
     }
@@ -693,7 +610,7 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
     for part in trimmed.split('+') {
         let token = part.trim();
         if token.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid empty token in shortcut '{raw}'"
             )));
         }
@@ -715,7 +632,7 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
             }
         } else {
             if key.is_some() {
-                return Err(WidgetPkgError::InvalidManifest(format!(
+                return Err(ContractError::InvalidManifest(format!(
                     "shortcut '{raw}' must specify exactly one non-modifier key"
                 )));
             }
@@ -777,7 +694,7 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
     }
 
     let main_key = key.ok_or_else(|| {
-        WidgetPkgError::InvalidManifest(format!("shortcut '{raw}' is missing a main key"))
+        ContractError::InvalidManifest(format!("shortcut '{raw}' is missing a main key"))
     })?;
 
     let is_fn_key = main_key.starts_with('F')
@@ -785,7 +702,7 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
             .parse::<u8>()
             .is_ok_and(|n| (1..=24).contains(&n));
     if modifiers.is_empty() && !is_fn_key {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "global shortcut '{raw}' must include at least one modifier key (e.g. Alt+Space or CommandOrControl+Shift+P)"
         )));
     }
@@ -796,7 +713,10 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
 }
 
 impl DesktopSettings {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized_with<F>(mut self, system_fallback: F) -> Result<Self, ContractError>
+    where
+        F: FnOnce() -> ResolvedLocale,
+    {
         if self.active_canvas_id.trim().is_empty() {
             self.active_canvas_id = default_canvas_id();
         } else {
@@ -810,7 +730,7 @@ impl DesktopSettings {
         }
         self.edge_summon = self.edge_summon.normalized()?;
 
-        let resolved_locale = self.locale.resolve();
+        let resolved_locale = self.locale.resolve_with(system_fallback);
         let mut used_hotkeys: Vec<(&str, &str)> = Vec::new();
         if self.global_hotkey_enabled {
             let main_label = if resolved_locale.is_zh() {
@@ -842,7 +762,7 @@ impl DesktopSettings {
                             slot.hotkey
                         )
                     };
-                    return Err(WidgetPkgError::InvalidManifest(msg));
+                    return Err(ContractError::InvalidManifest(msg));
                 }
                 used_hotkeys.push((dir.label(resolved_locale), slot.hotkey.as_str()));
             }
@@ -853,8 +773,8 @@ impl DesktopSettings {
         self.canvas_observer = self.canvas_observer.normalized()?;
         if let Some(raw_cwd) = self.default_cwd.take() {
             let trimmed = raw_cwd.trim();
-            if crate::config::contains_control_chars(trimmed) {
-                return Err(WidgetPkgError::InvalidManifest(
+            if contains_control_chars(trimmed) {
+                return Err(ContractError::InvalidManifest(
                     "defaultCwd contains forbidden control characters".into(),
                 ));
             }
@@ -864,8 +784,8 @@ impl DesktopSettings {
         }
         if let Some(raw_skipped) = self.skipped_update_version.take() {
             let trimmed = raw_skipped.trim();
-            if crate::config::contains_control_chars(trimmed) {
-                return Err(WidgetPkgError::InvalidManifest(
+            if contains_control_chars(trimmed) {
+                return Err(ContractError::InvalidManifest(
                     "skippedUpdateVersion contains forbidden control characters".into(),
                 ));
             }
@@ -944,7 +864,9 @@ mod tests {
         custom.edge_summon.top.enabled = true;
         custom.edge_summon.top.hotkey = "cmdorctrl + alt + up".into();
         custom.edge_summon.top.size_percent = 90;
-        let normalized = custom.normalized().expect("valid edge settings");
+        let normalized = custom
+            .normalized_with(|| ResolvedLocale::EnUs)
+            .expect("valid edge settings");
         assert_eq!(normalized.edge_summon.left.hotkey, "Alt+ArrowLeft");
         assert_eq!(normalized.edge_summon.left.size_percent, 20);
         assert_eq!(
@@ -956,19 +878,25 @@ mod tests {
         let mut main_conflict = DesktopSettings::default();
         main_conflict.edge_summon.right.enabled = true;
         main_conflict.edge_summon.right.hotkey = "cmdorctrl+shift+p".into();
-        assert!(main_conflict.normalized().is_err());
+        assert!(main_conflict
+            .normalized_with(|| ResolvedLocale::EnUs)
+            .is_err());
 
         let mut edge_conflict = DesktopSettings::default();
         edge_conflict.edge_summon.left.enabled = true;
         edge_conflict.edge_summon.left.hotkey = "Alt+1".into();
         edge_conflict.edge_summon.bottom.enabled = true;
         edge_conflict.edge_summon.bottom.hotkey = "option+1".into();
-        assert!(edge_conflict.normalized().is_err());
+        assert!(edge_conflict
+            .normalized_with(|| ResolvedLocale::EnUs)
+            .is_err());
 
         let mut disabled_no_conflict = DesktopSettings::default();
         disabled_no_conflict.edge_summon.left.enabled = false;
         disabled_no_conflict.edge_summon.left.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
-        assert!(disabled_no_conflict.normalized().is_ok());
+        assert!(disabled_no_conflict
+            .normalized_with(|| ResolvedLocale::EnUs)
+            .is_ok());
     }
 
     #[test]
@@ -983,12 +911,18 @@ mod tests {
         let zh: DesktopSettings =
             serde_json::from_value(json!({ "locale": "zh-CN" })).expect("zh-CN locale");
         assert_eq!(zh.locale, LocalePreference::ZhCn);
-        assert_eq!(zh.locale.resolve(), ResolvedLocale::ZhCn);
+        assert_eq!(
+            zh.locale.resolve_with(|| ResolvedLocale::EnUs),
+            ResolvedLocale::ZhCn
+        );
 
         let en: DesktopSettings =
             serde_json::from_value(json!({ "locale": "en-US" })).expect("en-US locale");
         assert_eq!(en.locale, LocalePreference::EnUs);
-        assert_eq!(en.locale.resolve(), ResolvedLocale::EnUs);
+        assert_eq!(
+            en.locale.resolve_with(|| ResolvedLocale::ZhCn),
+            ResolvedLocale::EnUs
+        );
 
         assert_eq!(parse_locale_hint("zh"), ResolvedLocale::ZhCn);
         assert_eq!(parse_locale_hint("zh-Hans-CN"), ResolvedLocale::ZhCn);
@@ -1003,7 +937,7 @@ mod tests {
         en_conflict.edge_summon.right.enabled = true;
         en_conflict.edge_summon.right.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
         let err = en_conflict
-            .normalized()
+            .normalized_with(|| ResolvedLocale::ZhCn)
             .expect_err("expected hotkey conflict")
             .to_string();
         assert!(err.contains("Shortcut conflict"));
@@ -1025,7 +959,7 @@ mod tests {
             max_concurrent_acp_sessions: 0,
             ..DesktopSettings::default()
         }
-        .normalized()
+        .normalized_with(|| ResolvedLocale::EnUs)
         .expect("normalize low");
         assert_eq!(low.max_concurrent_acp_sessions, 1);
 
@@ -1033,7 +967,7 @@ mod tests {
             max_concurrent_acp_sessions: 99,
             ..DesktopSettings::default()
         }
-        .normalized()
+        .normalized_with(|| ResolvedLocale::EnUs)
         .expect("normalize high");
         assert_eq!(high.max_concurrent_acp_sessions, 32);
     }
@@ -1146,79 +1080,12 @@ mod tests {
         }))
         .expect("deserialize autoResumeAcpSessionsOnRestart=false");
         assert!(!disabled.auto_resume_acp_sessions_on_restart);
-        let normalized = disabled.normalized().expect("normalize disabled");
+        let normalized = disabled
+            .normalized_with(|| ResolvedLocale::EnUs)
+            .expect("normalize disabled");
         assert!(!normalized.auto_resume_acp_sessions_on_restart);
         let serialized = serde_json::to_value(&normalized).expect("serialize");
         assert_eq!(serialized["autoResumeAcpSessionsOnRestart"], json!(false));
-    }
-
-    #[test]
-    fn parses_macos_apple_languages_and_apple_locale_outputs() {
-        assert_eq!(
-            parse_macos_apple_languages_output("(\n    \"zh-Hans-CN\",\n    \"en-US\"\n)\n"),
-            Some("zh-Hans-CN")
-        );
-        assert_eq!(
-            parse_macos_apple_languages_output("(\n    \"en-US\",\n    \"zh-Hans-CN\"\n)\n"),
-            Some("en-US")
-        );
-        assert_eq!(
-            parse_macos_apple_languages_output("(\"zh-Hant-TW\", \"en\")"),
-            Some("zh-Hant-TW")
-        );
-        assert_eq!(
-            parse_macos_apple_languages_output("(\n    en\n)"),
-            Some("en")
-        );
-        assert_eq!(parse_macos_apple_languages_output("(\n)"), None);
-        assert_eq!(parse_macos_apple_languages_output("   "), None);
-
-        assert_eq!(parse_macos_apple_locale_output("zh_CN\n"), Some("zh_CN"));
-        assert_eq!(
-            parse_macos_apple_locale_output("\"en_US@rg=cnzzzz\"\n"),
-            Some("en_US@rg=cnzzzz")
-        );
-        assert_eq!(parse_macos_apple_locale_output("C.UTF-8\n"), None);
-        assert_eq!(parse_macos_apple_locale_output("POSIX\n"), None);
-    }
-
-    #[test]
-    fn system_locale_prioritizes_env_vars_and_uses_os_fallback_when_unset() {
-        // 1. PULSE_HUB_LOCALE overrides OS fallback and lower-priority env vars
-        let resolved = detect_system_locale_with_sources(
-            |k| match k {
-                "PULSE_HUB_LOCALE" => Some("en-US".into()),
-                "LANG" => Some("zh_CN.UTF-8".into()),
-                _ => None,
-            },
-            || Some(ResolvedLocale::ZhCn),
-        );
-        assert_eq!(resolved, ResolvedLocale::EnUs);
-
-        // 2. LANG=zh_CN.UTF-8 takes precedence over en-US OS fallback
-        let resolved_lang = detect_system_locale_with_sources(
-            |k| match k {
-                "LANG" => Some("zh_CN.UTF-8".into()),
-                _ => None,
-            },
-            || Some(ResolvedLocale::EnUs),
-        );
-        assert_eq!(resolved_lang, ResolvedLocale::ZhCn);
-
-        // 3. Unset or C/POSIX env vars fall through to OS fallback (macOS GUI process case)
-        let resolved_gui = detect_system_locale_with_sources(
-            |k| match k {
-                "LC_ALL" => Some("C".into()),
-                "LANG" => Some("POSIX.UTF-8".into()),
-                _ => None,
-            },
-            || Some(ResolvedLocale::ZhCn),
-        );
-        assert_eq!(resolved_gui, ResolvedLocale::ZhCn);
-
-        // 4. Missing env vars + unavailable OS fallback safely degrade to en-US
-        let resolved_default = detect_system_locale_with_sources(|_| None, || None);
-        assert_eq!(resolved_default, ResolvedLocale::EnUs);
     }
 
     #[test]
@@ -1261,7 +1128,7 @@ mod tests {
             },
             ..DesktopSettings::default()
         }
-        .normalized()
+        .normalized_with(|| ResolvedLocale::EnUs)
         .expect("normalize valid canvasObserver");
         assert!(normalized.canvas_observer.enabled);
         assert_eq!(normalized.canvas_observer.engine.as_deref(), Some("claude"));
@@ -1297,7 +1164,7 @@ mod tests {
             },
             ..DesktopSettings::default()
         };
-        assert!(bad_engine.normalized().is_err());
+        assert!(bad_engine.normalized_with(|| ResolvedLocale::EnUs).is_err());
 
         let bad_ctrl = DesktopSettings {
             canvas_observer: CanvasObserverSettings {
@@ -1306,6 +1173,6 @@ mod tests {
             },
             ..DesktopSettings::default()
         };
-        assert!(bad_ctrl.normalized().is_err());
+        assert!(bad_ctrl.normalized_with(|| ResolvedLocale::EnUs).is_err());
     }
 }

@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 chrono = "0.4"
 futures-util.workspace = true
+hub-contracts = { path = "../hub-contracts" }
 reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

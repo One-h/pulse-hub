@@ -19,9 +19,10 @@ use tokio::sync::oneshot;
 use tracing::warn;
 use uuid::Uuid;
 use widget_pkg::{
-    strip_injected_acp_prompt_context, validate_acp_prompt_attachments, AcpDispatchSource,
-    AcpPromptAttachment, AcpRouteDispatchEvent, AcpSessionStatus, AcpTimelineItem, AcpTimelinePage,
-    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
+    detect_system_locale, strip_injected_acp_prompt_context, validate_acp_prompt_attachments,
+    AcpDispatchSource, AcpPromptAttachment, AcpRouteDispatchEvent, AcpSessionStatus,
+    AcpTimelineItem, AcpTimelinePage, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 
 const TURN_SETTLE_DRAIN_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -802,7 +803,7 @@ impl AcpSessionPool {
             let trimmed = desktop_settings.active_canvas_id.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_string())
         };
-        let resolved_locale = desktop_settings.locale.resolve();
+        let resolved_locale = desktop_settings.locale.resolve_with(detect_system_locale);
         let tracking_canvas = if session.session_id == ACP_DRAWER_SESSION_ID {
             active_canvas_id.as_deref().unwrap_or(&canvas_id)
         } else {
@@ -1489,7 +1490,7 @@ impl AcpRouteDeliverer for AcpSessionPool {
                 .bus
                 .store()
                 .load_desktop_settings()
-                .map(|s| s.locale.resolve())
+                .map(|s| s.locale.resolve_with(detect_system_locale))
                 .unwrap_or(widget_pkg::ResolvedLocale::EnUs);
             match locale {
                 widget_pkg::ResolvedLocale::ZhCn => format!("来自监控卡：{widget_name}"),

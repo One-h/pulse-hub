@@ -14,3 +14,9 @@ pub enum AppError {
     #[error("{0}")]
     InvalidInput(String),
 }
+
+impl From<widget_pkg::ContractError> for AppError {
+    fn from(err: widget_pkg::ContractError) -> Self {
+        Self::Widget(err.into())
+    }
+}

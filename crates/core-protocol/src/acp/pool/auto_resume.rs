@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tracing::info;
 use uuid::Uuid;
-use widget_pkg::{AcpDispatchSource, AcpSessionStatus};
+use widget_pkg::{detect_system_locale, AcpDispatchSource, AcpSessionStatus};
 
 /// Maximum automatic restarts per interrupted turn before requiring explicit user
 /// intervention or a normal completed turn to reset the counter.
@@ -206,7 +206,8 @@ impl AcpSessionPool {
                     session.begin_turn_locked(&mut ts);
                 }
 
-                let resume_prompt = build_auto_resume_prompt(settings.locale.resolve());
+                let resume_prompt =
+                    build_auto_resume_prompt(settings.locale.resolve_with(detect_system_locale));
                 let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
                 let (engine, _, _) = session.snapshot_meta();
 

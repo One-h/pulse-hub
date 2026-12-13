@@ -10,7 +10,7 @@ use std::time::Instant;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tracing::warn;
-use widget_pkg::{DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+use widget_pkg::{detect_system_locale, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowToggleAction {
@@ -243,7 +243,9 @@ pub fn persist_and_apply_settings(
 ) -> Result<DesktopSettings, String> {
     let ctx = app.state::<AppContext>();
     let prev = load_or_default_settings(&ctx);
-    let normalized = next.normalized().map_err(|e| e.to_string())?;
+    let normalized = next
+        .normalized_with(detect_system_locale)
+        .map_err(|e| e.to_string())?;
 
     let hotkeys_changed = prev.global_hotkey_enabled != normalized.global_hotkey_enabled
         || prev.global_hotkey != normalized.global_hotkey
