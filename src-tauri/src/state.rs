@@ -2,7 +2,7 @@ use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPr
 use crate::os_notifications::OsNotificationPolicyState;
 use crate::updater::AppUpdaterManager;
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
-use core_protocol::AcpSessionPool;
+use core_protocol::{AcpSessionPool, AcpSessionService};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -367,6 +367,7 @@ pub struct AppContext {
     pub bus: EventBus,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
     pub acp_pool: Arc<AcpSessionPool>,
+    pub acp_service: Arc<AcpSessionService>,
     pub ai_action_runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,

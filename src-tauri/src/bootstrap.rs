@@ -8,7 +8,7 @@ use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
-use core_protocol::{build_mcp_router, AcpSessionPool, McpServer};
+use core_protocol::{build_mcp_router, AcpSessionPool, AcpSessionService, McpServer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -198,6 +198,11 @@ pub fn init_app_context() -> AppContext {
         acp_pool.hydrate_from_store().await;
     });
     bus.set_acp_route_deliverer(acp_pool.clone());
+    let acp_service = Arc::new(
+        AcpSessionService::new(bus.clone(), acp_pool.clone())
+            .with_acp_attachments_dir(acp_attachments_dir.clone())
+            .with_widgets_dir(widgets_dir.clone()),
+    );
 
     let bus_router = build_bus_router(BusServerState {
         bus: bus.clone(),
@@ -205,7 +210,7 @@ pub fn init_app_context() -> AppContext {
     });
     let mcp_router = build_mcp_router(
         McpServer::new(bus.clone(), export_dir.clone(), token.clone())
-            .with_acp_pool(acp_pool.clone())
+            .with_acp_session_service(acp_service.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_artifacts_dir(artifacts_dir.clone()),
     );
@@ -272,6 +277,7 @@ pub fn init_app_context() -> AppContext {
         bus,
         secrets,
         acp_pool,
+        acp_service,
         ai_action_runs,
         runtime: RuntimeInfo {
             base_url,
