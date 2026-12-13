@@ -10,19 +10,15 @@ const PROFILER_HARNESS_HTML = `<!doctype html>
       import React, { Profiler, useCallback, useMemo, useRef, useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import {
+        AcpTimelineBlock,
+        AcpTimelineHistoryList,
         appendUserPrompt,
         createInitialAcpRuntimeState,
         groupTimelineItems,
-        reduceAcpEvent,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
-      import {
         partitionTimelineBlocks,
+        reduceAcpEvent,
         stabilizeDisplayBlocks,
-      } from '/src/canvas-runtime/acpTimelineWindow.ts';
-      import {
-        AcpTimelineBlock,
-        AcpTimelineHistoryList,
-      } from '/src/components/AcpTimelineBlock.tsx';
+      } from '/src/features/agent/index.ts';
       import { I18nProvider, getDictionary } from '/src/shared/i18n/index.ts';
 
       let initial = createInitialAcpRuntimeState();

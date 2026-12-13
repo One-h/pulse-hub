@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   acpRecordToCanvasLayoutItem,
   computeNextAcpCardLayout,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import {
   computeAutoLayout,
   computeEdgeAdaptedLayout,

@@ -9,8 +9,6 @@ import {
   groupTimelineItems,
   reduceAcpEvent,
   type AcpSessionRuntimeState,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import {
   ACP_CARD_WINDOW_DEFAULT,
   ACP_CARD_WINDOW_STEP,
   ACP_FOCUS_VIRTUALIZE_THRESHOLD,
@@ -24,17 +22,15 @@ import {
   partitionTimelineBlocks,
   sliceTimelineWindow,
   stabilizeDisplayBlocks,
-} from '../src/canvas-runtime/acpTimelineWindow';
-import {
   AcpAssistantMessageBlock,
   AcpErrorBlock,
   AcpPermissionBlock,
-  AcpProcessGroupBlock,
+  AcpProcessGroupBlockView,
   AcpTimelineBlock,
   AcpTimelineHistoryList,
   AcpUserMessageBlock,
-} from '../src/components/AcpTimelineBlock';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+  AcpTimelineView,
+} from '@features/agent';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
@@ -205,7 +201,7 @@ describe('L1: ACP Timeline Windowing, Sticky Scroll, React.memo Isolation & Virt
     expect((AcpTimelineBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpUserMessageBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpAssistantMessageBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
-    expect((AcpProcessGroupBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
+    expect((AcpProcessGroupBlockView as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpPermissionBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpErrorBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
   });
@@ -356,7 +352,7 @@ describe('L1: ACP Timeline Windowing, Sticky Scroll, React.memo Isolation & Virt
 
   it('enforces stable scroll-anchoring CSS, stable id keys, and 0 FPS idle safety in timeline files', () => {
     const css = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     expect(css).not.toContain('content-visibility: auto;');
@@ -368,11 +364,11 @@ describe('L1: ACP Timeline Windowing, Sticky Scroll, React.memo Isolation & Virt
     expect(timelineCss).not.toMatch(/\banimation\s*:/);
 
     const blockTsx = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpTimelineBlock.tsx'),
+      path.join(process.cwd(), 'src/features/agent/timeline/components/AcpTimelineBlock.tsx'),
       'utf8',
     );
     const viewTsx = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/AcpTimelineView.tsx'),
+      path.join(process.cwd(), 'src/features/agent/timeline/components/AcpTimelineView.tsx'),
       'utf8',
     );
     expect(blockTsx).toContain('key={block.id}');

@@ -9,9 +9,10 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
+import { ACP_DRAWER_SESSION_ID } from '@shared/lib/acpPrimitives';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 
-export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
+export { ACP_DRAWER_SESSION_ID };
 export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;
 
 /** Return actions rendered in the widget card footer bar (excludes silent html-sandbox bus_publish triggers). */

@@ -3,7 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
+import { createInitialAcpRuntimeState } from '@features/agent';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,

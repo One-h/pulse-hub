@@ -8,9 +8,10 @@ import {
   computeComposerTargetHeightPx,
   shouldStopComposerWheelPropagation,
   shouldSubmitComposerKeyDown,
-} from '../src/canvas-runtime/acpComposer';
-import { createInitialAcpRuntimeState, reduceAcpEvent } from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+  createInitialAcpRuntimeState,
+  reduceAcpEvent,
+  AcpTimelineView,
+} from '@features/agent';
 import { I18nProvider } from '@shared/i18n';
 
 describe('L1: ACP Multiline Composer Textarea & Keyboard Behavior (Issue #151)', () => {
@@ -219,11 +220,11 @@ describe('L1: ACP Multiline Composer Textarea & Keyboard Behavior (Issue #151)',
 
   it('keeps multiline composer CSS modular and preserves user bubble line breaks without touching styles.css', () => {
     const cardCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     const drawerCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-drawer-timeline.css'),
+      path.join(process.cwd(), 'src/features/agent/timeline/components/acp-drawer-timeline.css'),
       'utf8',
     );
     const rootCss = fs.readFileSync(path.join(process.cwd(), 'src/app/styles.css'), 'utf8');

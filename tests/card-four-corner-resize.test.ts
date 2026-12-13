@@ -16,7 +16,7 @@ import {
   MIN_WIDGET_WIDTH,
   type ResizeCorner,
 } from '../src/canvas-runtime/Viewport';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
+import { AcpSessionCard } from '@features/agent';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

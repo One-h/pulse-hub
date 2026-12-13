@@ -7,14 +7,12 @@ import {
   groupTimelineItems,
   reduceAcpEvent,
   type AcpTimelineItem,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import {
   estimateTimelineBlockHeight,
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
-} from '../src/canvas-runtime/acpTimelineWindow';
-import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+  AcpTimelineBlock,
+  AcpTimelineView,
+} from '@features/agent';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

@@ -9,7 +9,7 @@ import {
   computeNextAcpCardLayout,
   DEFAULT_ACP_CARD_HEIGHT,
   DEFAULT_ACP_CARD_WIDTH,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import {
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
@@ -136,10 +136,10 @@ describe('Issue #156: Default ACP Card Height (440px) & Dynamic Vertical Slot St
 
     // Ensure scattered hardcoded h: 280 ACP defaults were eliminated
     for (const relPath of [
-      'src/canvas-runtime/acpSessionTimeline.ts',
+      'src/features/agent/timeline/model/acpSessionTimeline.ts',
       'src/platform/preview/acpPreviewRuntime.ts',
-      'src/components/AcpDrawer.tsx',
-      'src/hooks/acp/useAcpSessionActions.ts',
+      'src/features/agent/drawer/components/AcpDrawer.tsx',
+      'src/features/agent/session/hooks/useAcpSessionActions.ts',
     ]) {
       const src = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
       expect(src, `${relPath} should not hardcode h: 280`).not.toMatch(/\bh:\s*280\b/);

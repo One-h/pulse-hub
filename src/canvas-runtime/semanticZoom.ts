@@ -2,13 +2,13 @@ import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlo
 import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
-import type { AcpSessionRuntimeState } from './acpSessionTimeline';
 import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getAcpStatusMeta,
   getPendingPermissions,
-} from './acpSessionTimeline';
+  type AcpSessionRuntimeState,
+} from '@features/agent';
 import { getArtifactKindBadgeLabel, getArtifactLiveStatus } from '@features/artifacts';
 import { extractGraphSnapshotFromState } from '@features/artifacts';
 import type { ConfigReadinessResult } from './configSchema';

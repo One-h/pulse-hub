@@ -12,14 +12,14 @@ import {
   resolveEngineCandidates,
   resolveInitialAcpCreateFormValues,
   saveAcpCreateDefaults,
+  AddAcpSessionSection,
   type StorageLike,
-} from '../src/canvas-runtime/acpCreateDefaults';
+} from '@features/agent';
 import {
   getNewAcpSessionShortcutHint,
   isNewAcpSessionShortcut,
 } from '../src/canvas-runtime/canvasShortcuts';
 import { buildCommandPaletteItems } from '@features/search';
-import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 

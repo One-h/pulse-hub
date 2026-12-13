@@ -3,12 +3,19 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import {
+  AcpDrawer,
+  AcpFocusModal,
+  AcpSessionCard,
+  AcpSessionControls,
+  AddAcpSessionSection,
+  ArchivedAcpSessionsSection,
   appendUserPrompt,
   buildAcpListSnapshot,
   buildAcpReadSnapshot,
+  buildAcpSessionCardPrompt,
+  buildDefaultAcpContextPrompt,
+  buildTargetedAgentPrompt,
   computeNextAcpCardLayout,
   createInitialAcpRuntimeState,
   dequeuePromptAt,
@@ -31,22 +38,13 @@ import {
   removeRecentCwdList,
   sortAcpSessionsByCanvasPriority,
   splitCompactCwdDisplay,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpSessionControls } from '../src/components/AcpSessionControls';
-import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
-import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
+  stripInjectedAcpPromptContext,
+} from '@features/agent';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
-import {
-  buildAcpSessionCardPrompt,
-  buildDefaultAcpContextPrompt,
-  buildTargetedAgentPrompt,
-  stripInjectedAcpPromptContext,
-} from '@features/agent';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 
@@ -258,7 +256,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(mainCss).not.toContain('acp-session-card');
 
     const cardCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     expect(cardCss).toContain("[data-window-hidden='true'] .acp-status-dot");
@@ -1121,7 +1119,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     }
 
     const cardCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     expect(cardCss).toContain('.acp-cwd-copy-btn');

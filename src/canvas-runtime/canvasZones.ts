@@ -6,7 +6,7 @@ import type {
   RenderedBox,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { acpRecordToCanvasLayoutItem } from './acpSessionTimeline';
+import { acpRecordToCanvasLayoutItem } from '@features/agent';
 import { isArchivedArtifact } from '@features/artifacts';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
