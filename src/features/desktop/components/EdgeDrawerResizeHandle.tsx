@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EdgeDirection } from '@contracts';
 import { getDictionary, useI18n, type ResolvedLocale } from '@shared/i18n';
 import { EDGE_SIZE_MAX_PERCENT, EDGE_SIZE_MIN_PERCENT } from '@features/settings';
+import './edge-drawer.css';
 
 export type InwardSide = 'right' | 'left' | 'bottom' | 'top';
 export type ResizeAxis = 'horizontal' | 'vertical';

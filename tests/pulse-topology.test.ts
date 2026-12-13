@@ -29,10 +29,9 @@ import {
 } from '../src/canvas-runtime/pulseTopology';
 import { PULSE_TRAVEL_DURATION_MS } from '../src/canvas-runtime/pulseBeam';
 import { BottomDock } from '../src/components/BottomDock';
-import { SettingsModal } from '../src/components/SettingsModal';
 import type { BusEvent, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(options: {

@@ -30,7 +30,7 @@ import {
 } from '../../../canvas-runtime/canvasShortcuts'; // TODO(#378)
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
 import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
-import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
+import type { SettingsTab } from '@features/settings';
 
 export type { CommandPaletteGroupId };
 

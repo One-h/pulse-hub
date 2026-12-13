@@ -5,7 +5,7 @@ import {
   isSafeExternalUrl,
   openExternalUrl,
   sanitizeExternalUrl,
-} from '../src/canvas-runtime/externalLinks';
+} from '@features/desktop';
 import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import { I18nProvider } from '@shared/i18n';
 

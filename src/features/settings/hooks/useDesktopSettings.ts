@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
-import { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
-import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
-import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
+import { CanvasSyncCoordinator } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import { globalCanvasWorkerPool } from '../../../canvas-runtime/CanvasWorkerPool'; // TODO(#378)
+import { globalHtmlSandboxPool } from '../../../canvas-runtime/HtmlSandboxPool'; // TODO(#378)
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
 import {
   getDictionary,
@@ -19,7 +19,7 @@ import {
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
   type EdgeHotkeysStatus,
-} from '@features/settings';
+} from '../model/desktopConfig';
 import {
   applyThemeTokensToDom,
   loadSavedThemeId,
@@ -27,14 +27,18 @@ import {
   THEMES,
   type ThemeId,
 } from '@shared/theme/tokens';
-import type { AppCoordinator } from '@app/appCoordinator';
 import type { ShowToastFn } from '@shared/hooks/useToast';
+
+export interface DesktopSettingsCoordinatorPort {
+  emit(event: 'activeCanvasChanged', payload: { nextCanvasId: string }): void;
+  emit(event: 'windowHidden'): void;
+}
 
 export interface UseDesktopSettingsParams {
   initialCanvases: CanvasInfo[];
   initialActiveEdge?: EdgeDirection | null;
   initialFramelessGlass?: boolean;
-  coordinator: AppCoordinator;
+  coordinator: DesktopSettingsCoordinatorPort;
   showToast: ShowToastFn;
 }
 

@@ -6,7 +6,7 @@ import {
   formatHeldModifiers,
   keyboardEventToHotkey,
   type HotkeyKeyboardEventLike,
-} from '@features/settings';
+} from '../model/desktopConfig';
 
 export type HotkeyRecordingTarget = 'global' | EdgeDirection | null;
 export type ActiveHotkeyRecordingTarget = Exclude<HotkeyRecordingTarget, null>;

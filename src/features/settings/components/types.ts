@@ -16,14 +16,16 @@ import type {
   TopicSummary,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import type { RuntimeInfo } from '@app/appCoordinator';
-import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
+import type { RuntimeInfoDto } from '@platform/api/types';
+import type { PromoteWidgetResolverInput } from '../../../hooks/useSharedResolvers'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
-import type { EdgeHotkeysStatus } from '@features/settings';
+import type { EdgeHotkeysStatus } from '../model/desktopConfig';
 import type { DesignTokens, ThemeId } from '@shared/theme/tokens';
 import type { NotificationTopicFilter } from '@features/notifications';
+
+export type RuntimeInfo = RuntimeInfoDto;
 
 export type SettingsTab =
   | 'appearance'

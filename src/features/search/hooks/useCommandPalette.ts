@@ -19,7 +19,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../../../canvas-runtime/acpSessionTimeline'; // TODO(#378)
 import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
+import type { SettingsTab } from '@features/settings';
 import type {
   AcpSessionCardRecord,
   CanvasInfo,

@@ -1,13 +1,14 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
-import {
-  resolveRecordingKeyDown,
-  syncHotkeyRecordingMode,
-} from '../src/hooks/useHotkeyRecorder';
 import { I18nProvider } from '@shared/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import {
+  DEFAULT_DESKTOP_SETTINGS,
+  resolveRecordingKeyDown,
+  SettingsModal,
+  syncHotkeyRecordingMode,
+  type SettingsModalProps,
+} from '@features/settings';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
 
 function makeDesktopSettingsProps(

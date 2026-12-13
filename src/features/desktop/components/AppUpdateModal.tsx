@@ -10,7 +10,7 @@ import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
-import '../styles/app-update.css';
+import './app-update.css';
 
 export interface AppUpdateModalProps {
   open: boolean;

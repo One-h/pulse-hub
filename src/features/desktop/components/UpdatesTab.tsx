@@ -1,9 +1,9 @@
 import React from 'react';
-import { createInitialUpdateState } from '../../hooks/useAppUpdater';
+import { createInitialUpdateState } from '../hooks/useAppUpdater';
 import { useI18n } from '@shared/i18n';
-import '../../styles/app-update.css';
+import './app-update.css';
 import { useDeveloperMode } from '@shared/lib/developerMode';
-import type { SettingsTabContext } from './types';
+import type { SettingsTabContext } from '@features/settings';
 
 function formatBytesShort(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
