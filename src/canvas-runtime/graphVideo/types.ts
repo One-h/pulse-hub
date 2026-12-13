@@ -1,5 +1,5 @@
 import type { GraphMilestone, GraphProjection } from '@contracts';
-import type { ResolvedLocale } from '../../i18n';
+import type { ResolvedLocale } from '@shared/i18n';
 import type {
   GraphLayoutDirection,
   GraphLayoutDirectionPreference,

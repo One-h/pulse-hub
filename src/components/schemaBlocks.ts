@@ -12,7 +12,7 @@ export {
   type MarkdownTableAlign,
   type MarkdownTableBlock,
   type ParseSafeMarkdownOptions,
-} from './safeMarkdown';
+} from '@shared/ui/safeMarkdown';
 
 export type SchemaTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
 

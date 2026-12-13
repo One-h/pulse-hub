@@ -14,7 +14,7 @@ import {
   validateAndNormalizeFormDraft,
 } from '../src/components/hitlHelpers';
 import type { HitlAskCard } from '@contracts';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';
 
 describe('L1: HITL Helpers, Validation & Multi-Agent State Transitions', () => {

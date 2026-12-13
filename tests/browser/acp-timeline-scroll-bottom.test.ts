@@ -8,8 +8,8 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/shared/theme/tokens.css" />
+    <link rel="stylesheet" href="/src/shared/theme/base.css" />
     <link rel="stylesheet" href="/src/styles/modals.css" />
     <link rel="stylesheet" href="/src/styles/acp-session-card.css" />
     <link rel="stylesheet" href="/src/styles/acp-drawer-timeline.css" />
@@ -68,7 +68,7 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
         reduceAcpEvent,
       } from '/src/canvas-runtime/acpSessionTimeline.ts';
       import { AcpTimelineView } from '/src/components/AcpTimelineView.tsx';
-      import { I18nProvider } from '/src/i18n/index.ts';
+      import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       function buildSeedRuntime(sessionId, turnCount) {
         let state = createInitialAcpRuntimeState();

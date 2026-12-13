@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
-import { KeyedExternalStore, useKeyedStoreValue } from './keyedExternalStore';
+import { KeyedExternalStore, useKeyedStoreValue } from '@shared/lib/keyedExternalStore';
 
 export type AcpRuntimeMap = Record<string, AcpSessionRuntimeState>;
 

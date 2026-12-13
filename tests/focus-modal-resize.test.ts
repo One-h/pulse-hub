@@ -16,9 +16,9 @@ import {
   loadFocusModalSizePreference,
   parseFocusModalSize,
   saveFocusModalSizePreference,
-} from '../src/hooks/useResizableFocusModal';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+} from '@shared/hooks/useResizableFocusModal';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeSession(sessionId: string): AcpSessionCardRecord {
   return {

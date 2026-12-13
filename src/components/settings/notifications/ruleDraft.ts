@@ -15,7 +15,7 @@ import type {
   TopicSummary,
 } from '@contracts';
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
-import { getDictionary, type ResolvedLocale } from '../../../i18n';
+import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export interface NotificationTopicFilter {
   widgetId: string;

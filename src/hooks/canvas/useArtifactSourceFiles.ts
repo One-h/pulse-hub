@@ -18,9 +18,9 @@ import {
 } from '../../canvas-runtime/artifactSourceFiles';
 import type { ArtifactSourceReloadResult, DesktopSettings } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { getDictionary, resolveWidgetName } from '../../i18n';
+import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import type { ShowToastFn } from '../useToast';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseArtifactSourceFilesParams {
   bundles: WidgetBundleDto[];

@@ -22,8 +22,8 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
-import { getCurrentLocale } from '../../i18n';
-import { buildAcpSessionCardPrompt } from '../../theme/agentConfig';
+import { getCurrentLocale } from '@shared/i18n';
+import { buildAcpSessionCardPrompt } from '@features/agent';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import type { AcpDispatchBackendPromptFn, AcpRecordPatch } from './acpTypes';
 

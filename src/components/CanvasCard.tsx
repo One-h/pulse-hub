@@ -14,9 +14,9 @@ import {
 } from '../canvas-runtime/PointerInteraction';
 import { mapClientPointToCardLocal } from '../canvas-runtime/Viewport';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../canvas-runtime/WorkerHost';
-import { useI18n, type ResolvedLocale } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import type { DesignTokens } from '../theme/tokens';
+import { useI18n, type ResolvedLocale } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import type { DesignTokens } from '@shared/theme/tokens';
 
 const FREEZE_SNAPSHOT_GRACE_MS = 450;
 

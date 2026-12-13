@@ -1,5 +1,5 @@
 import type { RendererKind, WidgetManifest } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from './index';
 
 export interface PermissionNotice {
   tone: 'neutral' | 'network' | 'command';

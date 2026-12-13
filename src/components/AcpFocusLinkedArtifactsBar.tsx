@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { getArtifactPillLiveBadge } from '../canvas-runtime/acpFocusLinkedArtifacts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { resolveWidgetName, useI18n } from '../i18n';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
 import '../styles/acp-focus-split.css';
 
 export interface AcpFocusLinkedArtifactsBarProps {

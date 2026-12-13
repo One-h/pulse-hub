@@ -12,10 +12,10 @@ import {
   isHudTrackableAcpSession,
   resolveHudAcpClickOpenFocus,
 } from '../src/canvas-runtime/hudAcpStatus';
-import { AppHudHeader } from '../src/components/AppHudHeader';
+import { AppHudHeader } from '@app/AppHudHeader';
 import { HudAcpStatusMenu } from '../src/components/HudAcpStatusMenu';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
 
 const BANNED_DEFAULT_UI_JARGON = [

@@ -1,7 +1,7 @@
 import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlocks';
 import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import type { AcpSessionRuntimeState } from './acpSessionTimeline';
 import {
   deriveDefaultAcpCardTitle,

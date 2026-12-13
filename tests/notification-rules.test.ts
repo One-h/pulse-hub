@@ -25,7 +25,7 @@ import { NotificationCenterDrawer } from '../src/components/NotificationCenterDr
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import type {
   AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
@@ -34,8 +34,8 @@ import type {
   TopicSummary,
 } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
 
 describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => {

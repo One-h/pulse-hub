@@ -10,8 +10,8 @@ import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeFileBackedBundle(
   kind: 'markdown' | 'html',

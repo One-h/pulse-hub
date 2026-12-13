@@ -63,9 +63,9 @@ import {
   resolveActiveAgentSpec,
   type AgentPreference,
   type DetectedAcpAgent,
-} from '../theme/agentConfig';
-import { getDictionary, resolveWidgetActionLabel } from '../i18n';
-import { useCoordinatorHandler, type AppCoordinator } from '../state/appCoordinator';
+} from '@features/agent';
+import { getDictionary, resolveWidgetActionLabel } from '@shared/i18n';
+import { useCoordinatorHandler, type AppCoordinator } from '@app/appCoordinator';
 import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { ToastTone } from './useAgentSession';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';

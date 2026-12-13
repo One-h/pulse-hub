@@ -13,9 +13,9 @@ import {
   formatReleasePubDate,
   shouldShowUpdateHudPill,
 } from '../src/hooks/useAppUpdater';
-import { I18nProvider, getDictionary } from '../src/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider, getDictionary } from '@shared/i18n';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 

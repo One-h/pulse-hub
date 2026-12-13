@@ -16,7 +16,7 @@ import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { runPreviewForceQueuedPrompt } from '@platform/preview/acpPreviewRuntime';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const SAMPLE_ATT_A: AcpPromptAttachment = {
   id: 'att-a',

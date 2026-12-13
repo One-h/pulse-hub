@@ -1,8 +1,8 @@
 import React from 'react';
 import type { CardAiRunState } from '../hooks/useCardAiActions';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/card-ai-action.css';
-import { useDeveloperMode } from '../theme/developerMode';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import { MarkdownBlockView } from './SchemaCard';
 
 interface CardAiResultPanelProps {

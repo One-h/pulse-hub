@@ -6,10 +6,10 @@ import {
   formatReleasePubDate,
   type ActiveAcpSessionsSummary,
 } from '../hooks/useAppUpdater';
-import { useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import { formatErrorFeedback } from '../theme/errorFeedback';
-import { SafeMarkdownView } from './MarkdownContent';
+import { useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatErrorFeedback } from '@shared/lib/errorFeedback';
+import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import '../styles/app-update.css';
 
 export interface AppUpdateModalProps {

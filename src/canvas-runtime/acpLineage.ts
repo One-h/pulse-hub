@@ -6,7 +6,7 @@ import type {
   WidgetArtifactKind,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { deriveDefaultAcpCardTitle } from './acpSessionTimeline';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 

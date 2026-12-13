@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { isBlockedUiOverlayTarget } from '../src/canvas-runtime/canvasInteraction';
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../src/canvas-runtime/notificationRules';
-import { AppHudHeader } from '../src/components/AppHudHeader';
+import { AppHudHeader } from '@app/AppHudHeader';
 import { NotificationCenterDrawer } from '../src/components/NotificationCenterDrawer';
 import { SettingsModal } from '../src/components/SettingsModal';
 import type {
@@ -11,9 +11,9 @@ import type {
   AcpSessionCardRecord,
   NotificationHistoryEntry,
 } from '@contracts';
-import { I18nProvider } from '../src/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 
 const SAMPLE_HISTORY: NotificationHistoryEntry[] = [
   {

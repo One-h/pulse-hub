@@ -1,12 +1,12 @@
 import React from 'react';
-import { AppHudHeader, getHudDragRegion } from './components/AppHudHeader';
-import { AppModals } from './components/AppModals';
-import { CanvasWorkspace } from './components/CanvasWorkspace';
+import { AppHudHeader, getHudDragRegion } from './AppHudHeader';
+import { AppModals } from './AppModals';
+import { CanvasWorkspace } from '../components/CanvasWorkspace';
 import type { EdgeDirection } from '@contracts';
-import { I18nProvider } from './i18n';
-import { AppRuntimeProvider } from './state/AppRuntimeProvider';
-import { AppWorkspaceProvider, useAppWorkspace } from './state/AppWorkspaceContext';
-import { DeveloperModeContext } from './theme/developerMode';
+import { I18nProvider } from '@shared/i18n';
+import { AppRuntimeProvider } from './AppRuntimeProvider';
+import { AppWorkspaceProvider, useAppWorkspace } from './AppWorkspaceContext';
+import { DeveloperModeContext } from '@shared/lib/developerMode';
 
 export { getHudDragRegion };
 

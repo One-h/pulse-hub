@@ -24,8 +24,8 @@ import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/canvas-runt
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import type { AcpSessionCardRecord, BusEvent, CanvasInfo } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeSession(
   sessionId: string,

@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { SettingsModal, type SettingsModalProps, type SettingsTab } from '../src/components/SettingsModal';
 import { getSettingsTabGroups } from '../src/components/settings/tabRegistry';
 import { createInitialUpdateState } from '../src/hooks/useAppUpdater';
-import { I18nProvider, type ResolvedLocale } from '../src/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 

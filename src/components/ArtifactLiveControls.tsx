@@ -6,7 +6,7 @@ import {
   isArchivedArtifact,
 } from '../canvas-runtime/artifactDeliverables';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { resolveWidgetName, useI18n } from '../i18n';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
 
 export interface ArtifactLiveControlsProps {
   bundle: WidgetBundleDto;

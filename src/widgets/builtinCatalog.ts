@@ -28,7 +28,7 @@ import {
   resolveWidgetDescription,
   resolveWidgetName,
   type ResolvedLocale,
-} from '../i18n';
+} from '@shared/i18n';
 
 export type BuiltinWidgetCategory = 'dev' | 'monitoring' | 'productivity';
 

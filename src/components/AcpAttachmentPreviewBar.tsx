@@ -10,7 +10,7 @@ import {
   isSafeImagePreviewUrl,
   isSafeRasterImageMime,
 } from '../canvas-runtime/acpAttachments';
-import type { LocaleDictionary, ResolvedLocale } from '../i18n';
+import type { LocaleDictionary, ResolvedLocale } from '@shared/i18n';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 

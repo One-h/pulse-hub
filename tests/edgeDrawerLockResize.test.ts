@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { App, getHudDragRegion } from '../src/App';
+import { App, getHudDragRegion } from '@app/App';
 import { BottomDock } from '../src/components/BottomDock';
 import {
   clampEdgeSizePercent,
@@ -12,8 +12,8 @@ import {
   getInwardResizeHandleSpec,
 } from '../src/components/EdgeDrawerResizeHandle';
 import type { EdgeDirection } from '@contracts';
-import { I18nProvider } from '../src/i18n';
-import { EDGE_DIRECTIONS } from '../src/theme/desktopConfig';
+import { I18nProvider } from '@shared/i18n';
+import { EDGE_DIRECTIONS } from '@features/settings';
 
 describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Tooltip', () => {
   it('suppresses HUD and frameless drag regions when activeEdge !== null and restores them in standard mode', () => {

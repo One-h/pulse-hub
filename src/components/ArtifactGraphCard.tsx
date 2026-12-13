@@ -34,7 +34,7 @@ import type { SchemaBlock } from './schemaBlocks';
 import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import {
   isInteractiveSchemaBlockTarget,
   SchemaBlockList,

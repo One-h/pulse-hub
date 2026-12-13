@@ -16,7 +16,7 @@ import {
   type ViewportState,
 } from '../canvas-runtime/Viewport';
 import type { CanvasZone, CanvasZoneColor, RenderedBox } from '@contracts';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/canvas-zones.css';
 
 export type ZoneResizeDirection = ResizeCorner | 'n' | 's' | 'e' | 'w';

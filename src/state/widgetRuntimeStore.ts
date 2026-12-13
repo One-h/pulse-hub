@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { KeyedExternalStore, useKeyedStoreValue } from './keyedExternalStore';
+import { KeyedExternalStore, useKeyedStoreValue } from '@shared/lib/keyedExternalStore';
 
 export type WidgetStateRecord = Record<string, unknown>;
 export type WidgetStateMap = Record<string, WidgetStateRecord>;

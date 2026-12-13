@@ -14,9 +14,9 @@ import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   type ResolvedLocale,
-} from '../i18n';
-import { THEME_LIST, type ThemeId } from '../theme/tokens';
-import { getRendererCategoryLabel } from '../theme/uiCopy';
+} from '@shared/i18n';
+import { THEME_LIST, type ThemeId } from '@shared/theme/tokens';
+import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
 import { extractCwdName, getAcpEngineMeta } from './acpSessionTimeline';
 import {
   getArtifactKindBadgeLabel,

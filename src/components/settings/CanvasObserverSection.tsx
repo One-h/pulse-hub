@@ -11,11 +11,11 @@ import {
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
 } from '../../canvas-runtime/acpSessionTimeline';
-import { useI18n } from '../../i18n';
-import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
-import { normalizeCanvasObserverSettings } from '../../theme/desktopConfig';
+import { useI18n } from '@shared/i18n';
+import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
+import { normalizeCanvasObserverSettings } from '@features/settings';
 import '../../styles/acp-observer.css';
-import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 
 const SUPPORTED_OBSERVER_ENGINES: ReadonlyArray<{ id: string; fallbackLabel: string }> = [
   { id: 'agy', fallbackLabel: 'Antigravity' },

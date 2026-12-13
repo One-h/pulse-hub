@@ -7,10 +7,10 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
-import { resolveWidgetName, useI18n } from '../../i18n';
-import { useDeveloperMode } from '../../theme/developerMode';
-import { formatErrorFeedback } from '../../theme/errorFeedback';
-import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import { formatErrorFeedback } from '@shared/lib/errorFeedback';
+import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import '../../styles/shared-resolvers.css';
 
 export interface SharedResolversSectionProps {

@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ConfirmModal,
   resolveConfirmModalKeyAction,
-} from '../src/components/ConfirmModal';
-import { getDictionary, I18nProvider } from '../src/i18n';
+} from '@shared/ui/ConfirmModal';
+import { getDictionary, I18nProvider } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -172,10 +172,10 @@ describe('Issue #133: Reusable ConfirmModal & Native Dialog Removal', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps confirm modal styles isolated in src/styles/confirm-modal.css without polluting src/styles.css', () => {
-    const rootCss = fs.readFileSync(path.resolve(process.cwd(), 'src/styles.css'), 'utf8');
+  it('keeps confirm modal styles isolated in src/shared/ui/confirm-modal.css without polluting src/app/styles.css', () => {
+    const rootCss = fs.readFileSync(path.resolve(process.cwd(), 'src/app/styles.css'), 'utf8');
     const modalCss = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/styles/confirm-modal.css'),
+      path.resolve(process.cwd(), 'src/shared/ui/confirm-modal.css'),
       'utf8',
     );
     expect(rootCss).not.toContain('confirm-modal');

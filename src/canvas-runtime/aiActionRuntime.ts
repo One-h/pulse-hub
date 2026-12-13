@@ -28,7 +28,7 @@ import {
   resolveWidgetActionLabel,
   resolveWidgetName,
   type ResolvedLocale,
-} from '../i18n';
+} from '@shared/i18n';
 import { resolveWidgetConfig } from './configSchema';
 
 const CWD_CONFIG_KEYS = [

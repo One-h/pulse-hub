@@ -17,7 +17,7 @@ import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { AcpSessionControls } from '../src/components/AcpSessionControls';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionCardRecord {
   return {

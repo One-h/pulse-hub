@@ -1,8 +1,8 @@
 import React from 'react';
 import { createInitialUpdateState } from '../../hooks/useAppUpdater';
-import { useI18n } from '../../i18n';
+import { useI18n } from '@shared/i18n';
 import '../../styles/app-update.css';
-import { useDeveloperMode } from '../../theme/developerMode';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { SettingsTabContext } from './types';
 
 function formatBytesShort(bytes: number): string {

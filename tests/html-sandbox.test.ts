@@ -27,8 +27,8 @@ import {
   DEFAULT_DESKTOP_SETTINGS,
   DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
   normalizeMaxActiveHtmlSandboxes,
-} from '../src/theme/desktopConfig';
-import { THEMES } from '../src/theme/tokens';
+} from '@features/settings';
+import { THEMES } from '@shared/theme/tokens';
 
 describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () => {
   it('locks iframe sandbox attribute to allow-scripts only and enforces connect-src none CSP', () => {

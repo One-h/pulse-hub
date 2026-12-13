@@ -24,7 +24,7 @@ import {
   resolveShapeBox,
   type ShapeBox,
 } from '../src/components/schema-blocks/sketchLayout';
-import { I18nProvider, type ResolvedLocale } from '../src/i18n';
+import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderLocalizedCard(
   state: Record<string, unknown>,

@@ -1,6 +1,6 @@
 import type { DesktopSettings } from '@contracts';
 import { isTauriRuntime } from '@platform/runtime';
-import { getDictionary } from '../../i18n';
+import { getDictionary } from '@shared/i18n';
 
 export interface PickAndApplyDefaultCwdParams {
   currentCwd?: string | null;

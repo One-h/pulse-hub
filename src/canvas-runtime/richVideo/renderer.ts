@@ -1,6 +1,6 @@
 import type { SchemaTone, SketchStyle } from '../../components/schemaBlocks';
 import { normalizeBarChartBlock, normalizeCalloutBlock, normalizeTone } from '../../components/schemaBlocks';
-import { getCurrentLocale, getDictionary } from '../../i18n';
+import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { clamp01, easeInOutCubic, easeOutCubic, lerp } from '../graphVideo/motion';
 import {
   DEFAULT_VIDEO_FOOTER_HEIGHT,

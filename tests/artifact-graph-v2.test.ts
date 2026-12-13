@@ -18,8 +18,8 @@ import type {
   GraphOpRecord,
   GraphProjection,
 } from '@contracts';
-import { enUS } from '../src/i18n/en-US';
-import { zhCN } from '../src/i18n/zh-CN';
+import { enUS } from '@shared/i18n/en-US';
+import { zhCN } from '@shared/i18n/zh-CN';
 
 function makeMultiGroupProjection(extraStage = false): GraphProjection {
   const mainBranch: GraphBranchMeta = {

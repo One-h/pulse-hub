@@ -25,8 +25,8 @@ import {
   buildCardResizeGesture,
   finishCardResizeGesture,
 } from '../src/hooks/canvas-gestures/cardDrag';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(
   id: string,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AppHudHeader } from '../src/components/AppHudHeader';
+import { AppHudHeader } from '@app/AppHudHeader';
 import { HitlTray } from '../src/components/HitlTray';
 import {
   applyPreviewAskSubmission,
@@ -16,7 +16,7 @@ import {
   isPresentCardDismissible,
 } from '../src/components/hitlHelpers';
 import type { HitlInboxSnapshot, HitlPresentCard } from '@contracts';
-import { getDictionary, I18nProvider } from '../src/i18n';
+import { getDictionary, I18nProvider } from '@shared/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';
 
 function makePresentCard(overrides: Partial<HitlPresentCard> & { cardId: string }): HitlPresentCard {

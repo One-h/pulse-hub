@@ -19,7 +19,7 @@ import {
   readImageDimensionsFromUrl,
   validateAttachmentCandidate,
 } from '../../canvas-runtime/acpAttachments';
-import { getDictionary, type ResolvedLocale } from '../../i18n';
+import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export interface UseAcpComposerAttachmentsParams {
   sessionId: string;

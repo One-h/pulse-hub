@@ -1,7 +1,7 @@
 import React from 'react';
-import { useI18n } from '../i18n';
+import { useI18n } from '@shared/i18n';
 import '../styles/context-sharing.css';
-import { InfoTip } from './ui/InfoTip';
+import { InfoTip } from '@shared/ui/InfoTip';
 
 interface WidgetContextSharingBoxProps {
   widgetName: string;

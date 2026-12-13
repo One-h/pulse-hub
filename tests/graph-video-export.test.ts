@@ -7,9 +7,9 @@ import {
   resolveGraphVideoPalette,
 } from '../src/canvas-runtime/graphVideoExport';
 import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
-import { enUS } from '../src/i18n/en-US';
-import { zhCN } from '../src/i18n/zh-CN';
-import type { ThemeId } from '../src/theme/tokens';
+import { enUS } from '@shared/i18n/en-US';
+import { zhCN } from '@shared/i18n/zh-CN';
+import type { ThemeId } from '@shared/theme/tokens';
 
 function makeRichSnapshot(): GraphArtifactSnapshot {
   const ops: GraphOpRecord[] = [

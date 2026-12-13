@@ -10,7 +10,7 @@ const LRU_HARNESS_HTML = `<!doctype html>
       import React, { useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import { CanvasCard } from '/src/components/CanvasCard.tsx';
-      import { THEMES } from '/src/theme/tokens.ts';
+      import { THEMES } from '/src/shared/theme/tokens.ts';
       import { BUILTIN_WIDGET_CATALOG } from '/src/widgets/builtinCatalog.ts';
 
       const radar = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.pulse-radar');

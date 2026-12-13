@@ -3,24 +3,24 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { App, getHudDragRegion } from '../src/App';
+import { App, getHudDragRegion } from '@app/App';
 import {
   ACP_DRAWER_SESSION_ID,
   createInitialAcpRuntimeState,
   reduceAcpEvent,
 } from '../src/canvas-runtime/acpSessionTimeline';
-import { AppModals } from '../src/components/AppModals';
+import { AppModals } from '@app/AppModals';
 import { CanvasWorkspace } from '../src/components/CanvasWorkspace';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../src/state/acpRuntimeStore';
-import { createAppCoordinator } from '../src/state/appCoordinator';
-import { AppRuntimeProvider } from '../src/state/AppRuntimeProvider';
+import { createAppCoordinator } from '@app/appCoordinator';
+import { AppRuntimeProvider } from '@app/AppRuntimeProvider';
 import { createPulseFeedStore } from '../src/state/pulseFeedStore';
 import { createWidgetRuntimeStore } from '../src/state/widgetRuntimeStore';
-import { THEMES } from '../src/theme/tokens';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(
   id: string,
@@ -389,8 +389,8 @@ describe('Issue #194: External keyed runtime stores & AppCoordinator isolation',
     expect(html).toContain('Hello from external ACP store');
   });
 
-  it('keeps src/App.tsx <= 220 lines, free of circular Ref bridges, and preserves exports & shell markup', () => {
-    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  it('keeps src/app/App.tsx <= 220 lines, free of circular Ref bridges, and preserves exports & shell markup', () => {
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/App.tsx'), 'utf8');
     const lineCount = appSrc.split('\n').length;
     expect(lineCount).toBeLessThanOrEqual(220);
 

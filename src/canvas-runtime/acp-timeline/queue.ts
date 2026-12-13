@@ -1,5 +1,5 @@
 import type { AcpDispatchSource, AcpPromptAttachment } from '@contracts';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../../i18n';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import type { AcpQueuedPromptItem, AcpSessionRuntimeState } from './types';
 
 export function formatDispatchSourceLabel(

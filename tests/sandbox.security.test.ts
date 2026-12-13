@@ -24,10 +24,10 @@ import {
 } from '../src/canvas-runtime/Viewport';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
 import { WidgetGallery } from '../src/components/WidgetGallery';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 import type { SandboxVerifyRequest } from '@contracts';
-import { buildTargetedAgentPrompt } from '../src/theme/agentConfig';
-import { THEMES } from '../src/theme/tokens';
+import { buildTargetedAgentPrompt } from '@features/agent';
+import { THEMES } from '@shared/theme/tokens';
 import {
   BUILTIN_WIDGET_CATALOG,
   computeNextWidgetLayout,

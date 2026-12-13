@@ -7,13 +7,13 @@ import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTi
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { AcpAssistantMessageBlock } from '../src/components/AcpTimelineBlock';
-import { SafeMarkdownView } from '../src/components/MarkdownContent';
+import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import {
   parseSafeMarkdown,
   sanitizeMarkdownUrl,
   tokenizeMarkdownInline,
-} from '../src/components/safeMarkdown';
-import { I18nProvider, getDictionary } from '../src/i18n';
+} from '@shared/ui/safeMarkdown';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -210,8 +210,8 @@ describe('L2: ACP Markdown XSS, Protocol Sanitization & 0 FPS Contract', () => {
 
   it('enforces 0 FPS idle safety and zero unsafe DOM injection across Markdown modules', () => {
     const files = [
-      'src/components/safeMarkdown.ts',
-      'src/components/MarkdownContent.tsx',
+      'src/shared/ui/safeMarkdown.ts',
+      'src/shared/ui/MarkdownContent.tsx',
       'src/components/AcpTimelineBlock.tsx',
     ];
     for (const rel of files) {
@@ -223,7 +223,7 @@ describe('L2: ACP Markdown XSS, Protocol Sanitization & 0 FPS Contract', () => {
       expect(src).not.toContain('new Function');
     }
 
-    const mdCss = fs.readFileSync(path.join(process.cwd(), 'src/styles/markdown.css'), 'utf8');
+    const mdCss = fs.readFileSync(path.join(process.cwd(), 'src/shared/ui/markdown.css'), 'utf8');
     expect(mdCss).not.toMatch(/\banimation\s*:/);
     expect(mdCss).toContain('--ph-surface');
     expect(mdCss).toContain('--ph-text-primary');

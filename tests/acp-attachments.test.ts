@@ -22,7 +22,7 @@ import {
   reduceAcpEvent,
 } from '../src/canvas-runtime/acpSessionTimeline';
 import type { AcpPromptAttachment } from '@contracts';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 
 const SAMPLE_IMAGE: AcpPromptAttachment = {
   id: 'att-img-1',

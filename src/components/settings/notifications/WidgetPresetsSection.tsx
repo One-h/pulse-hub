@@ -4,7 +4,7 @@ import {
   isPresetInstalled,
 } from '../../../canvas-runtime/notificationRules';
 import type { NotificationRule } from '@contracts';
-import { useI18n } from '../../../i18n';
+import { useI18n } from '@shared/i18n';
 import type {
   WidgetNotificationPreset,
   WidgetNotificationPresetEntry,

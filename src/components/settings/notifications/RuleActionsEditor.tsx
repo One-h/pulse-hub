@@ -1,8 +1,8 @@
 import React from 'react';
 import type { AcpSessionCardRecord, EdgeDirection } from '@contracts';
 import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
-import { resolveWidgetName, useI18n } from '../../../i18n';
-import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '../../../theme/desktopConfig';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
+import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@features/settings';
 import type { RuleEditorDraft } from './ruleDraft';
 
 export interface RuleActionsEditorProps {

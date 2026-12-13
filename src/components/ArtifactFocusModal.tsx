@@ -18,9 +18,9 @@ import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import { toPlainRecord, type WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
-import { resolveWidgetName, useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
-import type { DesignTokens } from '../theme/tokens';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
+import type { DesignTokens } from '@shared/theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactLiveControls } from './ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
@@ -28,8 +28,8 @@ import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
 } from './ArtifactSourceFileControls';
-import { FocusModalResizeHandles } from './FocusModalResizeHandles';
-import { useResizableFocusModal } from '../hooks/useResizableFocusModal';
+import { FocusModalResizeHandles } from '@shared/ui/FocusModalResizeHandles';
+import { useResizableFocusModal } from '@shared/hooks/useResizableFocusModal';
 import '../styles/artifact-card.css';
 import '../styles/archived-artifacts.css';
 

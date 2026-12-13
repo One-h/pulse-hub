@@ -1,4 +1,4 @@
-import type { DesignTokens } from '../theme/tokens';
+import type { DesignTokens } from '@shared/theme/tokens';
 
 export type CanvasPointerKind = 'move' | 'down' | 'up' | 'click' | 'leave';
 

@@ -27,8 +27,8 @@ import {
   createHubSystemEventDispatcher,
   dispatchHubSystemEvent,
 } from '../src/hooks/useBusEvents';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionCardRecord {
   return {

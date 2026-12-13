@@ -14,10 +14,10 @@ import {
   type ResolveTimelineArtifactFn,
   type TimelineArtifactRef,
 } from '../canvas-runtime/acpTimelineArtifactLink';
-import type { LocaleDictionary, ResolvedLocale } from '../i18n';
-import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import type { LocaleDictionary, ResolvedLocale } from '@shared/i18n';
+import { stripInjectedAcpPromptContext } from '@features/agent';
 import { AcpTimelineAttachments } from './AcpTimelineAttachments';
-import { SafeMarkdownView } from './MarkdownContent';
+import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import '../styles/acp-timeline-artifact.css';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];

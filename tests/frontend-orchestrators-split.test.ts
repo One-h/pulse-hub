@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { App, getHudDragRegion } from '../src/App';
+import { App, getHudDragRegion } from '@app/App';
 import type { AcpStreamEventPayload } from '../src/canvas-runtime/acpSessionTimeline';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import type { AcpSessionCardRecord, DesktopSettings } from '@contracts';
@@ -25,7 +25,7 @@ import {
 import { measureViewportSafeMetrics } from '../src/hooks/canvas/useCanvasViewport';
 import { useAcpSessions } from '../src/hooks/useAcpSessions';
 import { useCanvasState } from '../src/hooks/useCanvasState';
-import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
+import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 
 function makeMinimalBundle(overrides?: Partial<WidgetBundleDto>): WidgetBundleDto {
   return {

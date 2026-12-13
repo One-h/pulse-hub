@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getHostWindowControls } from '@platform/events/hostEvents';
 import { isTauriRuntime } from '@platform/runtime';
-import { getDictionary, useI18n, type ResolvedLocale } from '../i18n';
-import { isMacPlatform } from '../theme/desktopConfig';
+import { getDictionary, useI18n, type ResolvedLocale } from '@shared/i18n';
+import { isMacPlatform } from '@features/settings';
 
 export type WindowControlAction = 'minimize' | 'toggle-maximize' | 'close';
 

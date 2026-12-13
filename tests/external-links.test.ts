@@ -6,8 +6,8 @@ import {
   openExternalUrl,
   sanitizeExternalUrl,
 } from '../src/canvas-runtime/externalLinks';
-import { SafeMarkdownView } from '../src/components/MarkdownContent';
-import { I18nProvider } from '../src/i18n';
+import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
+import { I18nProvider } from '@shared/i18n';
 
 describe('L1: External Links Validation & Bridge (Issue #176)', () => {
   it('allows valid http, https, and mailto URLs and normalizes them', () => {

@@ -5,11 +5,11 @@ import {
 } from '../src/canvas-runtime/acpTimelineArtifactLink';
 import { parseNewArtifactDeliveryEvent } from '../src/canvas-runtime/offscreenArtifactLocate';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { getDictionary } from '../src/i18n';
+import { getDictionary } from '@shared/i18n';
 import {
   buildAutoDeliverArtifactsGuidance,
   buildDefaultAcpContextPrompt,
-} from '../src/theme/agentConfig';
+} from '@features/agent';
 
 describe('Issue #259: canvas_rich_patch, Routing Guidance & Artifacts Toggle Copy (Tier 1)', () => {
   it('applies hub.widget.updated rich patch in place without calling loadWidgets when widget is known', async () => {

@@ -15,7 +15,7 @@ import {
 } from '../src/canvas-runtime/acpTimelineWindow';
 import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import { I18nProvider, getDictionary } from '../src/i18n';
+import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 

@@ -25,7 +25,7 @@ import type {
   RenderedBox,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { getCurrentLocale, resolveWidgetName, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 
 export const MINIMAP_WIDTH = 180;
 export const MINIMAP_HEIGHT = 116;

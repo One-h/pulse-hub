@@ -15,7 +15,7 @@ import {
   advanceGraphMotionTracker,
   createInitialGraphMotionTracker,
 } from '../src/hooks/useGraphLiveMotion';
-import { I18nProvider } from '../src/i18n';
+import { I18nProvider } from '@shared/i18n';
 
 function makeMotionSnapshot(): GraphArtifactSnapshot {
   const mainBranch: GraphBranchMeta = {

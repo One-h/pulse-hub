@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ConditionMatchMode, ConditionOperator } from '@contracts';
-import { useI18n } from '../../../i18n';
+import { useI18n } from '@shared/i18n';
 import type { RuleEditorDraft } from './ruleDraft';
 
 export interface RuleConditionsEditorProps {

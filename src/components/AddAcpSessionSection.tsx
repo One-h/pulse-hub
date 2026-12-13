@@ -19,9 +19,9 @@ import type { AcpPermissionMode, AcpSessionCardRecord, DefaultAcpPermissionMode 
 import { isTauriRuntime as checkTauriRuntime } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
-import { useI18n } from '../i18n';
-import type { DetectedAcpAgent } from '../theme/agentConfig';
-import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
+import { useI18n } from '@shared/i18n';
+import type { DetectedAcpAgent } from '@features/agent';
+import { defaultToAcpPermissionMode } from '@features/settings';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-session-card.css';
 import '../styles/acp-auto-deliver.css';

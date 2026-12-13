@@ -7,7 +7,7 @@ import {
 } from '../src/canvas-runtime/acpLineage';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { buildDefaultAcpContextPrompt } from '../src/theme/agentConfig';
+import { buildDefaultAcpContextPrompt } from '@features/agent';
 
 function makeSession(overrides: Partial<AcpSessionCardRecord>): AcpSessionCardRecord {
   return {

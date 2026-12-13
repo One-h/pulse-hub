@@ -12,7 +12,7 @@ import {
   getDictionary,
   normalizeLocalePreference,
   type ResolvedLocale,
-} from '../i18n';
+} from '@shared/i18n';
 
 export interface HotkeyRuntimeStatus {
   registered: boolean;

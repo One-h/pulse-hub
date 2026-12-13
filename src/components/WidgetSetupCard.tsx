@@ -1,8 +1,8 @@
 import React from 'react';
 import type { ConfigReadinessResult } from '../canvas-runtime/configSchema';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { resolveWidgetName, useI18n } from '../i18n';
-import { useDeveloperMode } from '../theme/developerMode';
+import { resolveWidgetName, useI18n } from '@shared/i18n';
+import { useDeveloperMode } from '@shared/lib/developerMode';
 
 interface WidgetSetupCardProps {
   bundle: WidgetBundleDto;

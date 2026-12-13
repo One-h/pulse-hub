@@ -29,8 +29,8 @@ import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { I18nProvider } from '../src/i18n';
-import { THEMES } from '../src/theme/tokens';
+import { I18nProvider } from '@shared/i18n';
+import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(
   id: string,

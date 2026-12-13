@@ -20,7 +20,7 @@ import type { AcpSessionRuntimeState } from '../src/canvas-runtime/acpSessionTim
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { getDictionary, I18nProvider } from '../src/i18n';
+import { getDictionary, I18nProvider } from '@shared/i18n';
 
 function makeArtifactBundle(opts: {
   id: string;
