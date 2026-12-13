@@ -1,7 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { HitlTray } from '../src/components/HitlTray';
 import {
   applyPreviewAskSubmission,
   applyPreviewDismissPresent,
@@ -10,9 +9,10 @@ import {
   detectNewAttentionCard,
   EMPTY_HITL_SNAPSHOT,
   getSourceAgentMeta,
+  HitlTray,
   resolveEffectiveAskOptions,
   validateAndNormalizeFormDraft,
-} from '../src/components/hitlHelpers';
+} from '@features/hitl';
 import type { HitlAskCard } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';

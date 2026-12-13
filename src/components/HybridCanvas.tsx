@@ -56,7 +56,7 @@ import {
   type ViewportCullingTarget,
 } from '../canvas-runtime/viewportCulling';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../canvas-runtime/wheelGestureLock';
-import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
+import type { MonitorFeedbackPillState } from '@features/notifications';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,

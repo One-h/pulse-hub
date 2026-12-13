@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isArtifactFeedbackRuleId } from '../../../../canvas-runtime/monitorFeedback'; // TODO(#378)
+import { isArtifactFeedbackRuleId } from '@features/notifications';
 import type { AcpSessionCardRecord, BusEvent } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../model/acpRuntimeStore';

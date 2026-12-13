@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import '../styles/notification-center.css';
+import './notification-center.css';
 import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
 } from '@features/agent';
-import { localizePreviewSeedHistoryEntry } from '../canvas-runtime/notificationRules';
+import { localizePreviewSeedHistoryEntry } from '../model/notificationRules';
 import type {
   AcpRoutingHistoryEntry,
   AcpSessionCardRecord,

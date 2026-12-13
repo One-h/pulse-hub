@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatConditionSummary } from '../../../canvas-runtime/notificationRules';
+import { formatConditionSummary } from '../../model/notificationRules';
 import type { NotificationRule, NotificationSettings } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { getEdgeDirectionMeta } from '@features/settings';

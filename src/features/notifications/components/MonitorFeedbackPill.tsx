@@ -2,10 +2,10 @@ import React from 'react';
 import {
   formatFeedbackLastTime,
   type MonitorFeedbackPillState,
-} from '../canvas-runtime/monitorFeedback';
+} from '../model/monitorFeedback';
 import type { AcpSessionCardRecord } from '@contracts';
 import { useI18n } from '@shared/i18n';
-import '../styles/monitor-feedback.css';
+import './monitor-feedback.css';
 
 export interface MonitorFeedbackPillProps {
   widgetId: string;

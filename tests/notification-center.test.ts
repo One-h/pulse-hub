@@ -2,9 +2,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { isBlockedUiOverlayTarget } from '../src/canvas-runtime/canvasInteraction';
-import { DEFAULT_NOTIFICATION_SETTINGS } from '../src/canvas-runtime/notificationRules';
+import { DEFAULT_NOTIFICATION_SETTINGS, NotificationCenterDrawer } from '@features/notifications';
 import { AppHudHeader } from '@app/AppHudHeader';
-import { NotificationCenterDrawer } from '../src/components/NotificationCenterDrawer';
 import { SettingsModal } from '../src/components/SettingsModal';
 import type {
   AcpRoutingHistoryEntry,

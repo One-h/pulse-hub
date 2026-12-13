@@ -7,7 +7,7 @@ import type {
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import {
   getCurrentLocale,
   getDictionary,
@@ -22,22 +22,17 @@ import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,
 } from '@features/artifacts';
-import type { AutoLayoutStrategy } from './AutoLayout';
+import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import {
   getNewAcpSessionShortcutHint,
   isEditableTarget,
   type ShortcutKeyLike,
-} from './canvasShortcuts';
+} from '../../../canvas-runtime/canvasShortcuts'; // TODO(#378)
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
-import type { SettingsTab } from '../components/SettingsModal';
+import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
+import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 
-export type CommandPaletteGroupId =
-  | 'canvases'
-  | 'sessions'
-  | 'artifacts'
-  | 'widgets'
-  | 'actions'
-  | 'contentMatches';
+export type { CommandPaletteGroupId };
 
 export const COMMAND_PALETTE_SEARCH_GROUP_ORDER: readonly CommandPaletteGroupId[] = [
   'canvases',

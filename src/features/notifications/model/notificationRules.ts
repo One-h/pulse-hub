@@ -13,11 +13,17 @@ import type {
   RouteToAcpSessionAction,
   TopicSummary,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '@shared/i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
 export const DEFAULT_ACP_PROMPT_TEMPLATE = '[{{topic}}] {{payload}}';
+
+export interface NotificationTopicFilter {
+  widgetId: string;
+  widgetName: string;
+  topics: string[];
+}
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   notificationsMuted: false,

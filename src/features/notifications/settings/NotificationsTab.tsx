@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import '../../styles/notifications.css';
+import './notifications.css';
 import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
@@ -10,7 +10,7 @@ import {
   getConditionOperatorOptions,
   localizePreviewSeedRule,
   presetToNotificationRule,
-} from '../../canvas-runtime/notificationRules';
+} from '../model/notificationRules';
 import type { NotificationRule } from '@contracts';
 import {
   resolveWidgetName,

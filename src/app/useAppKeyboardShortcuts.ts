@@ -12,7 +12,7 @@ import {
 import {
   isMacPlatform,
   shouldTriggerCommandPaletteShortcut,
-} from '../canvas-runtime/commandPalette';
+} from '@features/search';
 import type { CanvasInfo } from '@contracts';
 import { isHotkeyRecordingActive } from '../hooks/useHotkeyRecorder';
 

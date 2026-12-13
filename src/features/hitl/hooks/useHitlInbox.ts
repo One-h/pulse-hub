@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   clearAllPresentCards,
   clearCompletedPresentCards,
@@ -17,18 +17,25 @@ import {
   EMPTY_HITL_SNAPSHOT,
   HITL_BULK_BUSY_ID,
   isHitlStaleError,
-} from '../components/hitlHelpers';
+} from '../model/hitlHelpers';
 import type {
   HitlAskSubmission,
   HitlInboxSnapshot,
 } from '@contracts';
 import { getDictionary } from '@shared/i18n';
-import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
 import type { ShowToastFn } from '@shared/hooks/useToast';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+export interface HitlCoordinatorPort {
+  emit(event: 'hitlTrayOpened'): void;
+  on(event: 'notificationCenterOpened', listener: () => void): () => void;
+}
 
 export interface UseHitlInboxParams {
   showToast: ShowToastFn;
-  coordinator?: AppCoordinator;
+  coordinator?: HitlCoordinatorPort;
   onTrayOpen?: () => void;
 }
 
@@ -66,9 +73,12 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
     [coordinator, setHitlTrayOpen],
   );
 
-  useCoordinatorEvent(coordinator, 'notificationCenterOpened', () => {
-    setHitlTrayOpen(false);
-  });
+  useIsomorphicLayoutEffect(() => {
+    if (!coordinator) return;
+    return coordinator.on('notificationCenterOpened', () => {
+      setHitlTrayOpen(false);
+    });
+  }, [coordinator, setHitlTrayOpen]);
 
   const refreshHitlSnapshot = useCallback(async () => {
     if (!isTauriRuntime()) return;

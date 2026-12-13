@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
 import { isTauriRuntime } from '@platform/runtime';
-import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import type { AutoLayoutStrategy } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import {
   ACP_DRAWER_SESSION_ID,
   loadAcpCreateDefaults,
@@ -13,13 +13,13 @@ import {
 import {
   buildCommandPaletteItems,
   type CommandPaletteItem,
-} from '../canvas-runtime/commandPalette';
+} from '../model/commandPalette';
 import {
   buildContentMatchItems,
   searchWorkspaceContent,
-} from '../canvas-runtime/workspaceContentSearch';
-import { computeRenderedBox } from '../canvas-runtime/cardGeometry';
-import type { SettingsTab } from '../components/SettingsModal';
+} from '../model/workspaceContentSearch';
+import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
+import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
 import type {
   AcpSessionCardRecord,
   CanvasInfo,
@@ -29,11 +29,10 @@ import type {
   ResolvedLocale,
   WorkspaceSearchHit,
 } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
-import type { RestoredArtifactResult } from '@features/artifacts';
-import type { ArtifactLocateTarget } from '@features/artifacts';
+import type { ArtifactLocateTarget, RestoredArtifactResult } from '@features/artifacts';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseCommandPaletteParams {

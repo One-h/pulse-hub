@@ -2,7 +2,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AppHudHeader } from '@app/AppHudHeader';
-import { HitlTray } from '../src/components/HitlTray';
 import {
   applyPreviewAskSubmission,
   applyPreviewClearAllPresents,
@@ -12,9 +11,10 @@ import {
   computeHitlHasAttention,
   detectNewAttentionCard,
   EMPTY_HITL_SNAPSHOT,
+  HitlTray,
   isHitlStaleError,
   isPresentCardDismissible,
-} from '../src/components/hitlHelpers';
+} from '@features/hitl';
 import type { HitlInboxSnapshot, HitlPresentCard } from '@contracts';
 import { getDictionary, I18nProvider } from '@shared/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';

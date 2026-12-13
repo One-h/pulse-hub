@@ -2,7 +2,8 @@ import {
   DEFAULT_ACP_PROMPT_TEMPLATE,
   formatConditionInputValue,
   parseConditionInputValue,
-} from '../../../canvas-runtime/notificationRules';
+  type NotificationTopicFilter,
+} from '../../model/notificationRules';
 import type {
   AcpSessionCardRecord,
   ConditionMatchMode,
@@ -14,14 +15,10 @@ import type {
   OsNotificationPermissionInfo,
   TopicSummary,
 } from '@contracts';
-import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
-export interface NotificationTopicFilter {
-  widgetId: string;
-  widgetName: string;
-  topics: string[];
-}
+export type { NotificationTopicFilter };
 
 export interface ConditionDraftRow {
   path: string;

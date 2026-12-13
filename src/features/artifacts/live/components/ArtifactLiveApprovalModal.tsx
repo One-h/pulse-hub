@@ -3,7 +3,7 @@ import {
   describeArtifactLiveProposal,
   getArtifactKindBadgeLabel,
 } from '../../model/artifactDeliverables';
-import { describeArtifactFeedbackProposal } from '../../../../canvas-runtime/monitorFeedback'; // TODO(#378)
+import { describeArtifactFeedbackProposal } from '@features/notifications';
 import type { AcpSessionCardRecord, SharedResolverSummary } from '@contracts';
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { resolveWidgetName, useI18n } from '@shared/i18n';
@@ -11,7 +11,6 @@ import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails } from '@shared/ui/InfoTip';
 import '../../components/artifact-card.css';
 import './artifact-resolvers-approval.css';
-import '../../../../styles/monitor-feedback.css'; // TODO(#378)
 
 export interface ArtifactLiveApprovalModalProps {
   bundle: WidgetBundleDto | null;

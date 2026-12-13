@@ -6,13 +6,11 @@ import { describe, expect, it } from 'vitest';
 import * as acpTimelineBarrel from '../src/features/agent/timeline/model/acpSessionTimeline';
 import * as acpTimelineIndex from '../src/features/agent/timeline/model/acp-timeline';
 import {
-  NotificationsSettingsTab,
-  type NotificationTopicFilter,
-} from '../src/components/settings/NotificationsTab';
-import {
   createDraftFromRule,
   draftToRule,
-} from '../src/components/settings/notifications/ruleDraft';
+  NotificationsSettingsTab,
+  type NotificationTopicFilter,
+} from '@features/notifications';
 import type { NotificationRule, NotificationSettings } from '@contracts';
 import * as canvasGesturesBarrel from '../src/hooks/useCanvasGestures';
 import * as canvasGesturesIndex from '../src/hooks/canvas-gestures';
@@ -97,7 +95,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
     const dirs = [
       'src/features/agent/timeline/model/acp-timeline',
       'src/hooks/canvas-gestures',
-      'src/components/settings/notifications',
+      'src/features/notifications/settings/notifications',
     ];
     for (const dir of dirs) {
       const files = listCodeFiles(dir);
@@ -114,7 +112,7 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
     for (const entry of [
       'src/features/agent/timeline/model/acpSessionTimeline.ts',
       'src/hooks/useCanvasGestures.ts',
-      'src/components/settings/NotificationsTab.tsx',
+      'src/features/notifications/settings/NotificationsTab.tsx',
     ]) {
       const lineCount = fs.readFileSync(path.join(process.cwd(), entry), 'utf8').split('\n').length;
       expect(lineCount, `${entry} should stay <= 550 lines`).toBeLessThanOrEqual(550);

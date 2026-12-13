@@ -8,13 +8,15 @@ import { useAppWorkspace } from './AppWorkspaceContext';
 import { AcpDrawer, AcpFocusModal, SessionCascadeModal } from '@features/agent';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import { AppUpdateModal } from '../components/AppUpdateModal';
-import { ArtifactFocusModal } from '@features/artifacts';
-import { ArtifactGraphForkModal } from '@features/artifacts';
-import { ArtifactLiveApprovalModal } from '@features/artifacts';
-import { CommandPaletteModal } from '../components/CommandPaletteModal';
+import {
+  ArtifactFocusModal,
+  ArtifactGraphForkModal,
+  ArtifactLiveApprovalModal,
+} from '@features/artifacts';
+import { CommandPaletteModal } from '@features/search';
 import { ConfirmModal } from '@shared/ui/ConfirmModal';
-import { HitlTray } from '../components/HitlTray';
-import { NotificationCenterDrawer } from '../components/NotificationCenterDrawer';
+import { HitlTray } from '@features/hitl';
+import { NotificationCenterDrawer } from '@features/notifications';
 import { SettingsModal } from '../components/SettingsModal';
 import { WidgetConfigModal } from '../components/WidgetConfigModal';
 

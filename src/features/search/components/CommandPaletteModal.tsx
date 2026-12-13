@@ -5,15 +5,15 @@ import {
   searchCommandPalette,
   type CommandPaletteGroupId,
   type CommandPaletteItem,
-} from '../canvas-runtime/commandPalette';
+} from '../model/commandPalette';
 import {
   createWorkspaceContentSearchController,
   mergeCommandPaletteContentMatches,
   type WorkspaceContentSearchController,
-} from '../canvas-runtime/workspaceContentSearch';
+} from '../model/workspaceContentSearch';
 import type { WorkspaceSearchMatchRange } from '@contracts';
 import { useI18n } from '@shared/i18n';
-import '../styles/command-palette.css';
+import './command-palette.css';
 
 export interface CommandPaletteModalProps {
   open: boolean;
