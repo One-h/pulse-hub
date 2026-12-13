@@ -5,18 +5,18 @@ import { estimateGraphNodeSize } from '@features/artifacts';
 import { drawRichNodeBlocksPreview } from '@features/artifacts';
 import type { GraphVideoThemePalette } from '@features/artifacts';
 import { layoutRichDocument } from '@features/artifacts';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
   computeRequiredClosedShapeHeight,
   normalizeSketchBlock,
   type SketchBlock,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import {
   resolveConnectorPoints,
   resolveShapeBox,
   type ShapeBox,
-} from '../src/components/schema-blocks/sketchLayout';
+} from '../src/features/widgets/renderers/schema-blocks/sketchLayout';
 import { I18nProvider } from '@shared/i18n';
 
 function makeReproSketch(overrides?: Partial<SketchBlock>): SketchBlock {

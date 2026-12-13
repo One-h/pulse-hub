@@ -12,13 +12,19 @@ import {
 } from '@platform/events/hostEvents';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import type { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
-import { resolveWidgetConfig } from '../canvas-runtime/configSchema';
+import {
+  resolveWidgetConfig,
+  runLogicInSandbox,
+  runToContextInSandbox,
+  verifyWidgetInSandbox,
+  type PersistWidgetStateFn,
+  type PulseFeedStore,
+  type WidgetRuntimeStore,
+} from '@features/widgets';
 import {
   loadPulseTopologyEnabled,
   savePulseTopologyEnabled,
 } from '../canvas-runtime/pulseTopology';
-import { verifyWidgetInSandbox } from '../canvas-runtime/SandboxVerifier';
-import { runLogicInSandbox, runToContextInSandbox } from '../canvas-runtime/WorkerHost';
 import type {
   AcpRoutingHistoryEntry,
   BusEvent,
@@ -40,13 +46,10 @@ import {
   useIsomorphicLayoutEffect,
   type AppCoordinator,
 } from '@app/appCoordinator';
-import type { PulseFeedStore } from '../state/pulseFeedStore';
-import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DetectedAcpAgent } from '@features/agent';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '@features/settings';
 import type { DesignTokens } from '@shared/theme/tokens';
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from '@platform/runtime';
 
 export const DEFAULT_HUB_SYNC_COALESCE_MS = 120;

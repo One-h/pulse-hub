@@ -7,12 +7,11 @@ import {
   type LocaleDictionary,
   type ResolvedLocale,
 } from '@shared/i18n';
-import { WidgetGallery } from '../../../components/WidgetGallery'; // TODO(#378)
+import { ExtensionsTab, WidgetGallery } from '@features/widgets';
 import { AgentTab } from '../../../components/settings/AgentTab'; // TODO(#378)
 import { AppearanceTab } from './AppearanceTab';
 import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';
-import { ExtensionsTab } from '../../../components/settings/ExtensionsTab'; // TODO(#378)
 import type {
   SettingsTab,
   SettingsTabDescriptor,

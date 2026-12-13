@@ -7,7 +7,11 @@ import {
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
 import { useCoordinatorEvent, type AppCoordinator } from '@app/appCoordinator';
 import type { ViewportStore } from '../state/viewportStore';
-import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
+import {
+  useWidgetActions,
+  useWidgetStore,
+  type WidgetRuntimeStore,
+} from '@features/widgets';
 import type { DesktopStateDto } from '@features/settings';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import { isTauriRuntime } from '@platform/runtime';
@@ -21,9 +25,7 @@ import { useArtifactLive } from '@features/artifacts';
 import { useArtifactSourceFiles } from '@features/artifacts';
 import { useCanvasCrud } from './canvas/useCanvasCrud';
 import { useCanvasViewport } from './canvas/useCanvasViewport';
-import { useWidgetActions } from './canvas/useWidgetActions';
 import { useWidgetLayouts } from './canvas/useWidgetLayouts';
-import { useWidgetStore } from './canvas/useWidgetStore';
 
 export interface UseCanvasStateParams {
   initialCanvases: CanvasInfo[];

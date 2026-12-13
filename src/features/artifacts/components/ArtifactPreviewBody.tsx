@@ -1,17 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
-import { resolvePackageHtml } from '../../../canvas-runtime/HtmlSandboxProtocol'; // TODO(#378)
-import type { ActionExecutionOutcome } from '../../../canvas-runtime/aiActionRuntime'; // TODO(#378)
+import {
+  EMPTY_WIDGET_STATE,
+  HtmlSandboxCard,
+  resolvePackageHtml,
+  SchemaCard,
+  useWidgetState,
+  type ActionAdoptSignal,
+  type ActionExecutionOutcome,
+} from '@features/widgets';
 import { toPlainRecord, type WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
-import type { ActionAdoptSignal } from '../../../hooks/useCardAiActions'; // TODO(#378)
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '@shared/i18n';
-import { EMPTY_WIDGET_STATE, useWidgetState } from '../../../state/widgetRuntimeStore'; // TODO(#378)
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { ArtifactGraphCard } from '../graph/components/ArtifactGraphCard';
-import { HtmlSandboxCard } from '../../../components/HtmlSandboxCard'; // TODO(#378)
 import { RichArtifactView } from '../rich/components/RichArtifactView';
-import { SchemaCard } from '../../../components/SchemaCard'; // TODO(#378)
 import './artifact-card.css';
 
 export interface ArtifactPreviewBodyProps {

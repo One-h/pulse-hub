@@ -17,9 +17,12 @@ import type {
   WidgetPackage,
   WidgetPermissions,
 } from '@contracts';
-import type { ActionExecutionResult } from '../../canvas-runtime/aiActionRuntime';
+import {
+  actionRequiresConfirm,
+  resolveActionKind,
+  type ActionExecutionResult,
+} from '@shared/lib/widgetAction';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
-import { actionRequiresConfirm, resolveActionKind } from '../../canvas-runtime/aiActionRuntime';
 import { upsertCanvasLayoutMap } from '../../canvas-runtime/canvasSync';
 import { sanitizeViewportState, type ViewportState } from '../../canvas-runtime/Viewport';
 

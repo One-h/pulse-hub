@@ -7,7 +7,7 @@ import {
   executePreviewAction,
   validateBusPublishTopic,
 } from '@platform/preview/browserPreview';
-import { HtmlSandboxPool, MAX_ACTIVE_HTML_SANDBOXES } from '../src/canvas-runtime/HtmlSandboxPool';
+import { HtmlSandboxPool, MAX_ACTIVE_HTML_SANDBOXES } from '../src/features/widgets/sandbox/HtmlSandboxPool';
 import {
   buildHtmlSandboxSrcdoc,
   HTML_SANDBOX_ATTRIBUTE,
@@ -16,12 +16,12 @@ import {
   resolvePackageHtml,
   sanitizeSandboxStatePatch,
   scanHtmlSandboxStatic,
-} from '../src/canvas-runtime/HtmlSandboxProtocol';
+} from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
 import {
   verifyWidgetInSandbox,
   type SandboxRuntimeAdapter,
-} from '../src/canvas-runtime/SandboxVerifier';
-import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
+} from '../src/features/widgets/sandbox/SandboxVerifier';
+import { HtmlSandboxCard } from '../src/features/widgets/renderers/HtmlSandboxCard';
 import type { SandboxVerifyRequest } from '@contracts';
 import {
   DEFAULT_DESKTOP_SETTINGS,

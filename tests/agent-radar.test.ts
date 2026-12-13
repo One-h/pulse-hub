@@ -4,12 +4,12 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import { SchemaCard } from '../src/components/SchemaCard';
-import type { SchemaBlock, TabsBlock } from '../src/components/schemaBlocks';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
+import type { SchemaBlock, TabsBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import type { BusEvent, WidgetManifest } from '@contracts';
 import { THEME_LIST } from '@shared/theme/tokens';
-import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runAgentRadarLogic(

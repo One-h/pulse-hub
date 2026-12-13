@@ -11,7 +11,7 @@ import {
   hasArtifactLiveProposal,
 } from '@features/artifacts';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { ArtifactLiveProposal, CanvasLayoutItem } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';

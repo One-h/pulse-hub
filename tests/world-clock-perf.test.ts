@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileLogicModule } from '../src/canvas-runtime/logicCompiler';
-import { LOGIC_TIMEOUT_MS } from '../src/canvas-runtime/WorkerHost';
+import { compileLogicModule } from '../src/features/widgets/sandbox/logicCompiler';
+import { LOGIC_TIMEOUT_MS } from '../src/features/widgets/sandbox/WorkerHost';
 
 interface WorldClockZoneRow {
   zone: string;

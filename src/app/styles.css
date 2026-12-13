@@ -2,6 +2,4 @@
 @import '../shared/theme/base.css';
 @import './hud.css';
 @import '../styles/canvas.css';
-@import '../styles/widget-frame.css';
-@import '../styles/schema-card.css';
 @import '../styles/agent-drawer.css';

@@ -30,8 +30,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
-import type { WidgetRuntimeStore } from '../../../../state/widgetRuntimeStore'; // TODO(#378)
-import { computeNextWidgetLayout } from '../../../../widgets/builtinCatalog'; // TODO(#378)
+import { computeNextWidgetLayout, type WidgetRuntimeStore } from '@features/widgets';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 

@@ -1,5 +1,10 @@
-import type { SchemaTone, SketchStyle } from '../../../../../components/schemaBlocks'; // TODO(#378)
-import { normalizeBarChartBlock, normalizeCalloutBlock, normalizeTone } from '../../../../../components/schemaBlocks'; // TODO(#378)
+import {
+  normalizeBarChartBlock,
+  normalizeCalloutBlock,
+  normalizeTone,
+  type SchemaTone,
+  type SketchStyle,
+} from '@features/widgets';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { clamp01, easeInOutCubic, easeOutCubic, lerp } from '../graphVideo/motion';
 import {

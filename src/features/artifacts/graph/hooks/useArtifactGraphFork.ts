@@ -9,7 +9,7 @@ import {
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
 import type { WidgetBundleDto } from '../../../../canvas-runtime/canvasSync'; // TODO(#378)
 import { getDictionary } from '@shared/i18n';
-import type { WidgetRuntimeStore } from '../../../../state/widgetRuntimeStore'; // TODO(#378)
+import type { WidgetRuntimeStore } from '@features/widgets';
 import type { CreateAcpSessionCardInput } from '../../../../hooks/useAcpSessions'; // TODO(#378)
 import type { ShowToastFn } from '@shared/hooks/useToast';
 

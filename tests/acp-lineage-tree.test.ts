@@ -21,7 +21,7 @@ import {
 } from '../src/canvas-runtime/pulseTopology';
 import { DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type {
   AcpSessionCardRecord,
   AcpSessionStatus,

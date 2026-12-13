@@ -9,9 +9,9 @@ const LRU_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { useState } from 'react';
       import ReactDOM from 'react-dom/client';
-      import { CanvasCard } from '/src/components/CanvasCard.tsx';
+      import { CanvasCard } from '/src/features/widgets/renderers/CanvasCard.tsx';
       import { THEMES } from '/src/shared/theme/tokens.ts';
-      import { BUILTIN_WIDGET_CATALOG } from '/src/widgets/builtinCatalog.ts';
+      import { BUILTIN_WIDGET_CATALOG } from '/src/features/widgets/catalog/builtinCatalog.ts';
 
       const radar = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.pulse-radar');
       const focus = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.focus-clock');

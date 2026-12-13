@@ -2,16 +2,16 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ActionConfirmModal } from '../src/components/ActionConfirmModal';
+import { ActionConfirmModal } from '../src/features/widgets/frame/ActionConfirmModal';
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
-import { CanvasCard } from '../src/components/CanvasCard';
+import { CanvasCard } from '../src/features/widgets/renderers/CanvasCard';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
+import { HtmlSandboxCard } from '../src/features/widgets/renderers/HtmlSandboxCard';
 import { HudToast } from '@shared/ui/HudToast';
-import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
-import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
-import { WidgetGallery } from '../src/components/WidgetGallery';
+import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
+import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
+import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   SettingsModal,
@@ -25,7 +25,7 @@ import {
 } from '@shared/lib/developerMode';
 import { formatErrorFeedback, normalizeErrorToastInput } from '@shared/lib/errorFeedback';
 import { THEMES } from '@shared/theme/tokens';
-import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
 
 const BANNED_DEFAULT_JARGON = [
   'canvas-worker',

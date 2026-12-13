@@ -1,4 +1,4 @@
-import type { SchemaBlock } from '../../../../../components/schemaBlocks'; // TODO(#378)
+import type { SchemaBlock } from '@features/widgets';
 import type { ResolvedLocale } from '@shared/i18n';
 import type {
   GraphVideoEncoderMode,

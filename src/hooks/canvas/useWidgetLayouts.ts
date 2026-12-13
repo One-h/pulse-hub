@@ -22,7 +22,11 @@ import {
   type WidgetBundleDto,
 } from '../../canvas-runtime/canvasSync';
 import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
-import { evaluateWidgetConfigReadiness } from '../../canvas-runtime/configSchema';
+import {
+  computeNextWidgetLayout,
+  evaluateWidgetConfigReadiness,
+  type WidgetRuntimeStore,
+} from '@features/widgets';
 import type {
   CanvasLayoutItem,
   DesktopSettings,
@@ -31,8 +35,6 @@ import type {
 } from '@contracts';
 import { getCurrentLocale, getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { AppCoordinator } from '@app/appCoordinator';
-import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import { computeNextWidgetLayout } from '../../widgets/builtinCatalog';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 

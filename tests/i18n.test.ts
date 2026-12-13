@@ -2,8 +2,8 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '@features/desktop';
@@ -24,7 +24,7 @@ import {
   resolveWidgetName,
   resolveWidgetNotificationPreset,
 } from '@shared/i18n';
-import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults, getBuiltinWidgetCatalog } from '../src/widgets/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults, getBuiltinWidgetCatalog } from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import { THEMES } from '@shared/theme/tokens';
 

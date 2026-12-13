@@ -1,5 +1,5 @@
 import React from 'react';
-import { globalHtmlSandboxPool } from '../../../canvas-runtime/HtmlSandboxPool'; // TODO(#378)
+import { globalHtmlSandboxPool } from '@features/widgets';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';

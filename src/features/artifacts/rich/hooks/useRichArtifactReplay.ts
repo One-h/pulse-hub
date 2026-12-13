@@ -20,7 +20,7 @@ import {
   type RichReplayControllerState,
   type RichReplaySpeed,
 } from '../model/richReplay';
-import type { RichReplayMotionSignal } from '../../../../components/schemaBlocks'; // TODO(#378)
+import type { RichReplayMotionSignal } from '@features/widgets';
 import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta } from '@contracts';
 import { queryPrefersReducedMotion } from '../../graph/hooks/useGraphLiveMotion';
 

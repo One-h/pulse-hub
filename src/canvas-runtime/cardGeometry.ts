@@ -9,7 +9,7 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
-import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
+import { actionRequiresConfirm, resolveActionKind } from '@features/widgets';
 
 export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
 export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;

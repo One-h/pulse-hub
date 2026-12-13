@@ -5,7 +5,7 @@ import {
   buildHtmlSandboxSrcdoc,
   HTML_SANDBOX_ATTRIBUTE,
   resolvePackageHtml,
-} from '../../src/canvas-runtime/HtmlSandboxProtocol';
+} from '../../src/features/widgets/sandbox/HtmlSandboxProtocol';
 import type { WidgetManifest } from '@contracts';
 import { THEMES } from '@shared/theme/tokens';
 import { browserIt } from '../helpers/browserTestHarness';

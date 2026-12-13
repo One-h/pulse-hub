@@ -60,7 +60,7 @@ describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Cont
   it('sets grab cursor on .hybrid-canvas-root, crosshair on marquee, and pointer pass-through on stage in CSS', () => {
     const css = [
       fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
-      fs.readFileSync(path.join(process.cwd(), 'src/styles/widget-frame.css'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'src/features/widgets/frame/widget-frame.css'), 'utf8'),
     ].join('\n');
 
     const rootBlock = css.match(/\.hybrid-canvas-root\s*\{[^}]*\}/)?.[0] ?? '';

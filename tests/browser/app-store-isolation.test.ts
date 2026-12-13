@@ -19,14 +19,14 @@ const STORE_ISOLATION_HARNESS_HTML = `<!doctype html>
       import { AppModals } from '/src/app/AppModals.tsx';
       import { CanvasWorkspace } from '/src/components/CanvasWorkspace.tsx';
       import { HybridCanvas } from '/src/components/HybridCanvas.tsx';
-      import { WidgetCardFrame } from '/src/components/WidgetCardFrame.tsx';
+      import { WidgetCardFrame } from '/src/features/widgets/frame/WidgetCardFrame.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
       import { AppRuntimeProvider } from '/src/app/AppRuntimeProvider.tsx';
       import { AppWorkspaceProvider, useAppWorkspace } from '/src/app/AppWorkspaceContext.tsx';
-      import { createPulseFeedStore } from '/src/state/pulseFeedStore.ts';
-      import { createWidgetRuntimeStore } from '/src/state/widgetRuntimeStore.ts';
+      import { createPulseFeedStore } from '/src/features/widgets/model/pulseFeedStore.ts';
+      import { createWidgetRuntimeStore } from '/src/features/widgets/model/widgetRuntimeStore.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 
       window.__isolationCounters = {

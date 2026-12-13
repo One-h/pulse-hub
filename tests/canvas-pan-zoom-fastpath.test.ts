@@ -272,7 +272,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
     expect(stageHtml).toContain(toCssTransform({ offsetX: 24, offsetY: -12, scale: 0.42 }));
 
     const widgetFrameSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/WidgetCardFrame.tsx'),
+      path.join(process.cwd(), 'src/features/widgets/frame/WidgetCardFrame.tsx'),
       'utf8',
     );
     const acpCardSrc = fs.readFileSync(

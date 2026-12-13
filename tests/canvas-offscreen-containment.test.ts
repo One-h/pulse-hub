@@ -195,11 +195,11 @@ describe('L1: Viewport Buffer Offscreen Culling & CSS Containment Contracts', ()
       'utf8',
     );
     const aiActionCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/card-ai-action.css'),
+      path.join(process.cwd(), 'src/features/widgets/ai-actions/card-ai-action.css'),
       'utf8',
     );
     const vizCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/schema-rich-blocks-viz.css'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schema-rich-blocks-viz.css'),
       'utf8',
     );
     expect(acpCss).not.toContain('backdrop-filter');

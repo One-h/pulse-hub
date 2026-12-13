@@ -32,7 +32,7 @@ import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { useI18n } from '@shared/i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
-import type { WidgetAlertHighlight } from './WidgetCardFrame';
+import type { WidgetAlertHighlight } from '@features/widgets';
 import '../styles/canvas-minimap.css';
 import '../styles/canvas-offscreen-perf.css';
 import '../styles/canvas-zones.css';

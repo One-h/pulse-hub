@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
 import { CanvasSyncCoordinator } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
-import { globalCanvasWorkerPool } from '../../../canvas-runtime/CanvasWorkerPool'; // TODO(#378)
-import { globalHtmlSandboxPool } from '../../../canvas-runtime/HtmlSandboxPool'; // TODO(#378)
+import { globalCanvasWorkerPool, globalHtmlSandboxPool } from '@features/widgets';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
 import {
   getDictionary,

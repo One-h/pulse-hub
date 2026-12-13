@@ -3,15 +3,15 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import { SchemaCard } from '../src/components/SchemaCard';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
+import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   formatLogEntriesForCopy,
   sanitizeMarkdownUrl,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   validateImageSource,
-} from '../src/components/schemaBlocks';
+} from '../src/features/widgets/renderers/schemaBlocks';
 import type { WidgetPermissions } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
@@ -419,15 +419,15 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
 
   it('maintains 0 FPS static rendering contract and full theme/override CSS token bindings', () => {
     const schemaCardSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/SchemaCard.tsx'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/SchemaCard.tsx'),
       'utf8',
     );
     const schemaBlocksSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/schemaBlocks.ts'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schemaBlocks.ts'),
       'utf8',
     );
     const stylesCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/schema-card.css'),
+      path.join(process.cwd(), 'src/features/widgets/renderers/schema-card.css'),
       'utf8',
     );
 

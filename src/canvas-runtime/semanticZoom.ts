@@ -1,4 +1,4 @@
-import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlocks';
+import { normalizeCalloutBlock, type ConfigReadinessResult, type SchemaBlock } from '@features/widgets';
 import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
@@ -11,7 +11,6 @@ import {
 } from './acpSessionTimeline';
 import { getArtifactKindBadgeLabel, getArtifactLiveStatus } from '@features/artifacts';
 import { extractGraphSnapshotFromState } from '@features/artifacts';
-import type { ConfigReadinessResult } from './configSchema';
 import {
   computeCenterOnBoxViewport,
   FIT_MIN_SCALE,

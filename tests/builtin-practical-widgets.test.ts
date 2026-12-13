@@ -2,11 +2,11 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
-import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { scanHtmlSandboxStatic } from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
+import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { BottomDock } from '../src/components/BottomDock';
-import { sanitizeSvgMarkup } from '../src/components/SvgCard';
-import { WidgetGallery } from '../src/components/WidgetGallery';
+import { sanitizeSvgMarkup } from '../src/features/widgets/renderers/SvgCard';
+import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import type { BusEvent } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import {
@@ -15,7 +15,7 @@ import {
   extractConfigDefaults,
   getBuiltinWidgetCatalog,
   groupCatalogByCategory,
-} from '../src/widgets/builtinCatalog';
+} from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 const REMOVED_WIDGET_IDS = [
