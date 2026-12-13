@@ -11,11 +11,14 @@ import {
 import { CanvasCard } from '../src/components/CanvasCard';
 import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
 import { HudToast } from '@shared/ui/HudToast';
-import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { WidgetGallery } from '../src/components/WidgetGallery';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import {
+  DEFAULT_DESKTOP_SETTINGS,
+  SettingsModal,
+  type SettingsModalProps,
+} from '@features/settings';
 import {
   DEVELOPER_MODE_STORAGE_KEY,
   DeveloperModeContext,

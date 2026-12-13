@@ -6,7 +6,7 @@ import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-run
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { AcpTimelineView } from '@features/agent';
 import { BottomDock } from '../src/components/BottomDock';
-import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
+import { FramelessTitleBar } from '@features/desktop';
 import { EMPTY_HITL_SNAPSHOT, HitlTray } from '@features/hitl';
 import { HudToast } from '@shared/ui/HudToast';
 import { InfoTip } from '@shared/ui/InfoTip';

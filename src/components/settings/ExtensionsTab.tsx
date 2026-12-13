@@ -14,7 +14,7 @@ import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { formatWidgetPermissionNotice } from '@shared/i18n/uiCopy';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { SharedResolversSection } from './SharedResolversSection';
-import type { SettingsTabContext } from './types';
+import type { SettingsTabContext } from '@features/settings';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   runtime,

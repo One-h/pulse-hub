@@ -17,7 +17,7 @@ import {
   type AcpRuntimeStore,
   type AcpSessionRuntimeState,
 } from '@features/agent';
-import { openExternalUrl, sanitizeExternalUrl } from '../canvas-runtime/externalLinks';
+import { openExternalUrl, sanitizeExternalUrl } from '../model/externalLinks';
 import type {
   AcpSessionCardRecord,
   AppUpdateState,

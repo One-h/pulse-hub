@@ -99,7 +99,7 @@ describe('L1: Platform Layer Command & Boundary Parity (Issue #371)', () => {
     }
 
     const desktopSettingsSrc = fs.readFileSync(
-      path.join(srcRoot, 'hooks', 'useDesktopSettings.ts'),
+      path.join(srcRoot, 'features', 'settings', 'hooks', 'useDesktopSettings.ts'),
       'utf8',
     );
     expect(desktopSettingsSrc).not.toMatch(/export\s+function\s+isTauriRuntime\b/);

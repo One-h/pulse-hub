@@ -4,14 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { isBlockedUiOverlayTarget } from '../src/canvas-runtime/canvasInteraction';
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationCenterDrawer } from '@features/notifications';
 import { AppHudHeader } from '@app/AppHudHeader';
-import { SettingsModal } from '../src/components/SettingsModal';
 import type {
   AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
   NotificationHistoryEntry,
 } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
 const SAMPLE_HISTORY: NotificationHistoryEntry[] = [

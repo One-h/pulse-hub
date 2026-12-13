@@ -10,7 +10,7 @@ import {
   computeTargetInnerExtent,
   EdgeDrawerResizeHandle,
   getInwardResizeHandleSpec,
-} from '../src/components/EdgeDrawerResizeHandle';
+} from '@features/desktop';
 import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { EDGE_DIRECTIONS } from '@features/settings';

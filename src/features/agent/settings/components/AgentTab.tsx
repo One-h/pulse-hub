@@ -12,7 +12,10 @@ import './agent-default-cwd.css';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { CanvasObserverSection } from './CanvasObserverSection';
 import { clearDefaultCwd, pickAndApplyDefaultCwd } from './defaultCwdPicker';
-import { copyMcpConfigToClipboard, type SettingsTabContext } from '../../../../components/settings/types'; // TODO(#378)
+import {
+  copyMcpConfigToClipboard,
+  type SettingsTabContext,
+} from '@features/settings';
 
 const DEFAULT_ACP_PERMISSION_OPTIONS: readonly DefaultAcpPermissionMode[] = [
   'ask',

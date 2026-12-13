@@ -20,7 +20,7 @@ import {
   topicMatchesPattern,
 } from '@features/notifications';
 import { HybridCanvas } from '../src/components/HybridCanvas';
-import { SettingsModal } from '../src/components/SettingsModal';
+import { SettingsModal } from '@features/settings';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { I18nProvider } from '@shared/i18n';

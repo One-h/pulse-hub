@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
   isSafeExternalUrl,
-  isTauriDesktopRuntime,
-  openExternalUrl,
-} from '../../canvas-runtime/externalLinks';
+  isTauriDesktopRuntimeFromBridge as isTauriDesktopRuntime,
+  openExternalUrlFromBridge as openExternalUrl,
+} from '../lib/externalUrl';
 import { useI18n, type LocaleDictionary } from '../i18n';
 import {
   parseSafeMarkdown,

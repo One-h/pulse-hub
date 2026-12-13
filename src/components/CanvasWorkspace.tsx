@@ -26,7 +26,7 @@ import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
 import { useAppWorkspace } from '@app/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';
-import { EdgeDrawerResizeHandle } from './EdgeDrawerResizeHandle';
+import { EdgeDrawerResizeHandle } from '@features/desktop';
 import { HybridCanvas } from './HybridCanvas';
 
 export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {

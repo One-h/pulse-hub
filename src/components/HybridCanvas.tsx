@@ -74,7 +74,7 @@ import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
-import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
+import { useEdgeAdaptedCanvas } from '@features/desktop';
 import { useI18n } from '@shared/i18n';
 import {
   useCommittedViewport,

@@ -19,7 +19,7 @@ import {
   searchWorkspaceContent,
 } from '../model/workspaceContentSearch';
 import { computeRenderedBox } from '../../../canvas-runtime/cardGeometry'; // TODO(#378)
-import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
+import type { SettingsTab } from '@features/settings';
 import type {
   AcpSessionCardRecord,
   CanvasInfo,
