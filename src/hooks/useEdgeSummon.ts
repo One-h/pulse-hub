@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { resizeEdgeDrawer, summonEdge } from '@platform/api/desktop';
+import { isTauriRuntime } from '@platform/runtime';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '../i18n';
 import {
@@ -7,15 +8,7 @@ import {
   getEdgeDirectionMeta,
   type DesktopStateDto,
 } from '../theme/desktopConfig';
-import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
-
-interface EdgeDrawerResizeDto {
-  edge: EdgeDirection;
-  sizePercent: number;
-  innerWidth: number;
-  innerHeight: number;
-}
 
 export interface UseEdgeSummonParams {
   activeEdge: EdgeDirection | null;
@@ -73,7 +66,7 @@ export function useEdgeSummon({
       }
 
       try {
-        await invoke('summon_edge', { edge });
+        await summonEdge(edge);
         setSettingsOpen(false);
         await refreshDesktopState();
       } catch (err) {
@@ -119,7 +112,7 @@ export function useEdgeSummon({
         return previewPercent;
       }
       try {
-        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+        const res = await resizeEdgeDrawer({
           edge,
           sizePx,
           persist: false,
@@ -139,7 +132,7 @@ export function useEdgeSummon({
         return;
       }
       try {
-        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+        const res = await resizeEdgeDrawer({
           edge,
           sizePx,
           persist: true,
@@ -159,7 +152,7 @@ export function useEdgeSummon({
         return;
       }
       try {
-        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+        const res = await resizeEdgeDrawer({
           edge,
           sizePercent: nextPercent,
           persist: true,

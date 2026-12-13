@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  deleteSecret,
+  importWidgetZip,
+  listSecretKeys,
+  previewWidgetZip,
+  setSecret,
+} from '@platform/api/widgets';
 import type { WidgetPackage } from '@contracts';
 import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
 import { resolveWidgetName, useI18n } from '../../i18n';
@@ -40,7 +46,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   const loadSecrets = useCallback(async () => {
     if (!runtime) return;
     try {
-      const list = await invoke<string[]>('list_secret_keys');
+      const list = await listSecretKeys();
       setSecretKeys(list);
     } catch {
       // Ignore outside Tauri
@@ -57,7 +63,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
     const v = secretValue.trim();
     if (!k || !v || !runtime) return;
     try {
-      await invoke('set_secret', { key: k, value: v });
+      await setSecret({ key: k, value: v });
       setKeyName('');
       setSecretValue('');
       onNotify(ext.secretSavedToast(k));
@@ -75,7 +81,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
 
   const handleDeleteSecret = async (k: string) => {
     if (!runtime) return;
-    await invoke('delete_secret', { key: k });
+    await deleteSecret(k);
     onNotify(ext.secretDeletedToast(k));
     await loadSecrets();
     onSecretsChanged?.();
@@ -89,7 +95,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
     try {
       const buf = await file.arrayBuffer();
       const bytes = Array.from(new Uint8Array(buf));
-      const pkg = await invoke<WidgetPackage>('preview_widget_zip', { bytes });
+      const pkg = await previewWidgetZip(bytes);
       setPendingBytes(bytes);
       setPreviewPkg(pkg);
     } catch (err) {
@@ -101,7 +107,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
     if (!pendingBytes || !runtime) return;
     setBusy(true);
     try {
-      await invoke('import_widget_zip', {
+      await importWidgetZip({
         bytes: pendingBytes,
         canvasId: desktopSettings.activeCanvasId,
       });

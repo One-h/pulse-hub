@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  activateArtifactLive,
+  pauseArtifactLive,
+  promoteArtifact,
+  refreshArtifactLive,
+  setArtifactFeedbackEnabled,
+} from '@platform/api/artifacts';
+import { upsertPreviewCustomPackage } from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   applyPreviewArtifactLiveActivation,
   applyPreviewArtifactLivePause,
   applyPreviewArtifactPromote,
   buildPreviewArtifactLiveEvent,
 } from '../../canvas-runtime/artifactDeliverables';
-import { upsertPreviewCustomPackage } from '../../canvas-runtime/browserPreview';
-import type { NotificationRule, WidgetPackage } from '@contracts';
+import type { WidgetPackage } from '@contracts';
 import { toPlainRecord, type WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
 const LIVE_PULSE_DURATION_MS = 700;
@@ -109,7 +115,7 @@ export function useArtifactLive({
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
-          const updatedPkg = await invoke<WidgetPackage>('widget_activate_artifact_live', {
+          const updatedPkg = await activateArtifactLive({
             widgetId,
             enableFeedback,
           });
@@ -158,7 +164,7 @@ export function useArtifactLive({
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
-          await invoke<NotificationRule[]>('widget_set_artifact_feedback_enabled', {
+          await setArtifactFeedbackEnabled({
             widgetId,
             enabled,
           });
@@ -193,9 +199,7 @@ export function useArtifactLive({
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
-          const updatedPkg = await invoke<WidgetPackage>('widget_pause_artifact_live', {
-            widgetId,
-          });
+          const updatedPkg = await pauseArtifactLive(widgetId);
           replaceBundlePackage(widgetId, updatedPkg);
           await loadWidgets();
           await coordinator.refreshNotificationData();
@@ -222,7 +226,7 @@ export function useArtifactLive({
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
-          await invoke<boolean>('widget_refresh_artifact_live', { widgetId });
+          await refreshArtifactLive(widgetId);
         } else {
           const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
           previewRefreshSeqRef.current[widgetId] = seq;
@@ -250,7 +254,7 @@ export function useArtifactLive({
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
-          const updatedPkg = await invoke<WidgetPackage>('widget_promote_artifact', { widgetId });
+          const updatedPkg = await promoteArtifact(widgetId);
           replaceBundlePackage(widgetId, updatedPkg);
           await loadWidgets();
         } else {

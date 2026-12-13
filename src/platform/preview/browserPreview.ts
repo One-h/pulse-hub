@@ -1,10 +1,10 @@
-import radarManifest from '../../widgets/com.pulsehub.pulse-radar/manifest.json';
-import radarLogicJs from '../../widgets/com.pulsehub.pulse-radar/logic.js?raw';
-import radarViewJs from '../../widgets/com.pulsehub.pulse-radar/view.js?raw';
-import metricsManifest from '../../widgets/com.pulsehub.service-metrics/manifest.json';
-import metricsLogicJs from '../../widgets/com.pulsehub.service-metrics/logic.js?raw';
-import metricsViewJs from '../../widgets/com.pulsehub.service-metrics/view.js?raw';
-import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '../demo/previewData';
+import radarManifest from '../../../widgets/com.pulsehub.pulse-radar/manifest.json';
+import radarLogicJs from '../../../widgets/com.pulsehub.pulse-radar/logic.js?raw';
+import radarViewJs from '../../../widgets/com.pulsehub.pulse-radar/view.js?raw';
+import metricsManifest from '../../../widgets/com.pulsehub.service-metrics/manifest.json';
+import metricsLogicJs from '../../../widgets/com.pulsehub.service-metrics/logic.js?raw';
+import metricsViewJs from '../../../widgets/com.pulsehub.service-metrics/view.js?raw';
+import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from './previewData';
 import type {
   BusEvent,
   CanvasInfo,
@@ -17,11 +17,11 @@ import type {
   WidgetPackage,
   WidgetPermissions,
 } from '@contracts';
-import type { ActionExecutionResult } from './aiActionRuntime';
-import type { WidgetBundleDto } from './canvasSync';
-import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
-import { upsertCanvasLayoutMap } from './canvasSync';
-import { sanitizeViewportState, type ViewportState } from './Viewport';
+import type { ActionExecutionResult } from '../../canvas-runtime/aiActionRuntime';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
+import { actionRequiresConfirm, resolveActionKind } from '../../canvas-runtime/aiActionRuntime';
+import { upsertCanvasLayoutMap } from '../../canvas-runtime/canvasSync';
+import { sanitizeViewportState, type ViewportState } from '../../canvas-runtime/Viewport';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
 const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';

@@ -22,7 +22,7 @@ import {
 import { computeFitToViewViewport } from '../src/canvas-runtime/Viewport';
 import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { buildDefaultPreviewDrawerRecord } from '../src/hooks/acp/acpPreviewRuntime';
+import { buildDefaultPreviewDrawerRecord } from '@platform/preview/acpPreviewRuntime';
 
 function makeAcpCard(
   sessionId: string,
@@ -137,7 +137,7 @@ describe('Issue #156: Default ACP Card Height (440px) & Dynamic Vertical Slot St
     // Ensure scattered hardcoded h: 280 ACP defaults were eliminated
     for (const relPath of [
       'src/canvas-runtime/acpSessionTimeline.ts',
-      'src/hooks/acp/acpPreviewRuntime.ts',
+      'src/platform/preview/acpPreviewRuntime.ts',
       'src/components/AcpDrawer.tsx',
       'src/hooks/acp/useAcpSessionActions.ts',
     ]) {

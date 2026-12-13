@@ -19,13 +19,13 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import {
   buildInitialPreviewRuntimeMap,
-  isAcpTauriRuntime,
   loadPreviewDrawerSession,
   loadPreviewRecentCwds,
   loadPreviewSessions,
   savePreviewDrawerSession,
   savePreviewSessions,
-} from './acp/acpPreviewRuntime';
+} from '@platform/preview/acpPreviewRuntime';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpRecordPatch, UseAcpSessionsParams, UseAcpSessionsResult } from './acp/acpTypes';
 import { useAcpEventStream } from './acp/useAcpEventStream';
 import { useAcpSessionActions } from './acp/useAcpSessionActions';
@@ -103,13 +103,13 @@ export function useAcpSessions({
   onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
   const initialDefaultPermMode = defaultToAcpPermissionMode(defaultPermissionMode);
-  const initialDefaultCwd = isAcpTauriRuntime() ? '' : '~/workspace/pulse-hub';
+  const initialDefaultCwd = isTauriRuntime() ? '' : '~/workspace/pulse-hub';
 
   const [sessions, setSessions] = useState<AcpSessionCardRecord[]>(() =>
-    isAcpTauriRuntime() ? [] : loadPreviewSessions(),
+    isTauriRuntime() ? [] : loadPreviewSessions(),
   );
   const [drawerSession, setDrawerSession] = useState<AcpSessionCardRecord | null>(() =>
-    isAcpTauriRuntime()
+    isTauriRuntime()
       ? null
       : loadPreviewDrawerSession(
           defaultEngine,
@@ -120,7 +120,7 @@ export function useAcpSessions({
         ),
   );
   const [acpRuntimeStore] = useState(() => {
-    const initialMap = isAcpTauriRuntime()
+    const initialMap = isTauriRuntime()
       ? { [ACP_DRAWER_SESSION_ID]: createInitialAcpRuntimeState('idle') }
       : buildInitialPreviewRuntimeMap(
           defaultEngine,
@@ -139,7 +139,7 @@ export function useAcpSessions({
   });
   const [defaultCwd, setDefaultCwd] = useState<string>(initialDefaultCwd);
   const [recentCwds, setRecentCwds] = useState<string[]>(() =>
-    isAcpTauriRuntime() ? [] : loadPreviewRecentCwds(),
+    isTauriRuntime() ? [] : loadPreviewRecentCwds(),
   );
   const [focusSessionId, setFocusSessionIdRaw] = useState<string | null>(null);
   const focusSessionIdRef = useRef<string | null>(focusSessionId);
@@ -217,7 +217,7 @@ export function useAcpSessions({
             updatedAt: Date.now(),
           };
           drawerSessionRef.current = next;
-          if (!isAcpTauriRuntime()) {
+          if (!isTauriRuntime()) {
             savePreviewDrawerSession(next);
           }
           return next;
@@ -234,7 +234,7 @@ export function useAcpSessions({
         });
         if (!changed) return prev;
         sessionsRef.current = next;
-        if (!isAcpTauriRuntime()) {
+        if (!isTauriRuntime()) {
           savePreviewSessions(next);
         }
         return next;

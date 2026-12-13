@@ -11,7 +11,7 @@ import {
   loadPreviewViewportsByCanvas,
   removePreviewViewport,
   savePreviewViewport,
-} from '../src/canvas-runtime/browserPreview';
+} from '@platform/preview/browserPreview';
 import { isFitToViewShortcut } from '../src/canvas-runtime/canvasShortcuts';
 import {
   computeAcpCardRenderedBox,

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { readAcpAttachmentPreview } from '@platform/api/acp';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import {
   cacheAttachmentPreviewUrl,
@@ -9,7 +10,6 @@ import {
   isSafeImagePreviewUrl,
   isSafeRasterImageMime,
 } from '../canvas-runtime/acpAttachments';
-import { isAcpTauriRuntime } from '../hooks/acp/acpPreviewRuntime';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
@@ -30,13 +30,11 @@ const DraftImageThumb: React.FC<{ attachment: AcpPromptAttachment }> = React.mem
         setSrc(cached);
         return;
       }
-      if (!isAcpTauriRuntime() || !attachment.path) {
+      if (!isTauriRuntime() || !attachment.path) {
         return;
       }
       let cancelled = false;
-      void invoke<string>('acp_read_attachment_preview', {
-        args: { path: attachment.path },
-      })
+      void readAcpAttachmentPreview(attachment.path)
         .then((url) => {
           if (cancelled || !isSafeImagePreviewUrl(url)) return;
           cacheAttachmentPreviewUrl(attachment, url, false);

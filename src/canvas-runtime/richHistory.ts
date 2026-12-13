@@ -1,10 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
-import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
-import { isTauriRuntime } from '../hooks/useDesktopSettings';
+import { readRichArtifactHistoryMeta, readRichArtifactStep } from '@platform/api/rich';
 import {
   getPreviewRichHistoryMeta,
   readPreviewRichStepSnapshot,
-} from './browserPreview';
+} from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
+import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 
 /**
  * Fetch step metadata (`totalSteps`, `steps[]` without heavy snapshots) for a `kind: "rich"` artifact.
@@ -18,9 +18,7 @@ export async function fetchRichArtifactHistoryMeta(
 
   if (isTauriRuntime()) {
     try {
-      return await invoke<RichArtifactHistoryMeta>('artifact_rich_history_meta', {
-        args: { artifactId: cleanId },
-      });
+      return await readRichArtifactHistoryMeta({ artifactId: cleanId });
     } catch {
       return null;
     }
@@ -41,11 +39,9 @@ export async function fetchRichArtifactStepSnapshot(
 
   if (isTauriRuntime()) {
     try {
-      return await invoke<RichArtifactStepSnapshot>('artifact_rich_step_read', {
-        args: {
-          artifactId: cleanId,
-          upToSeq: typeof upToSeq === 'number' ? upToSeq : null,
-        },
+      return await readRichArtifactStep({
+        artifactId: cleanId,
+        upToSeq: typeof upToSeq === 'number' ? upToSeq : null,
       });
     } catch {
       return null;

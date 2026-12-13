@@ -14,6 +14,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@contracts': path.resolve(rootDir, 'src/contracts'),
+      '@platform': path.resolve(rootDir, 'src/platform'),
     },
   },
   define: {

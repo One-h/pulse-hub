@@ -1,11 +1,15 @@
-import { invoke } from '@tauri-apps/api/core';
+import {
+  getOsNotificationPermission,
+  requestOsNotificationPermission as requestOsNotificationPermissionApi,
+  sendTestOsNotificationCommand,
+} from '@platform/api/notifications';
+import { isTauriRuntime } from '@platform/runtime';
 import type {
   NotificationSettings,
   OsNotificationPermissionInfo,
   OsNotificationPermissionState,
   OsNotificationTestResult,
 } from '@contracts';
-import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { DEFAULT_NOTIFICATION_SETTINGS } from './notificationRules';
 
 export interface BrowserNotificationApi {
@@ -69,11 +73,13 @@ export async function checkOsNotificationPermission(
   deps: OsNotificationAdapterDeps = {},
 ): Promise<OsNotificationPermissionInfo> {
   const isTauri = deps.isTauri ?? isTauriRuntime;
-  const invokeFn = deps.invokeFn ?? invoke;
 
   if (isTauri()) {
     try {
-      return await invokeFn<OsNotificationPermissionInfo>('get_os_notification_permission');
+      if (deps.invokeFn) {
+        return await deps.invokeFn<OsNotificationPermissionInfo>('get_os_notification_permission');
+      }
+      return await getOsNotificationPermission();
     } catch {
       return {
         state: 'unknown',
@@ -105,11 +111,15 @@ export async function requestOsNotificationPermission(
   deps: OsNotificationAdapterDeps = {},
 ): Promise<OsNotificationPermissionInfo> {
   const isTauri = deps.isTauri ?? isTauriRuntime;
-  const invokeFn = deps.invokeFn ?? invoke;
 
   if (isTauri()) {
     try {
-      return await invokeFn<OsNotificationPermissionInfo>('request_os_notification_permission');
+      if (deps.invokeFn) {
+        return await deps.invokeFn<OsNotificationPermissionInfo>(
+          'request_os_notification_permission',
+        );
+      }
+      return await requestOsNotificationPermissionApi();
     } catch {
       return {
         state: 'unknown',
@@ -152,10 +162,15 @@ export async function sendTestOsNotification(
   deps: OsNotificationAdapterDeps = {},
 ): Promise<OsNotificationTestResult> {
   const isTauri = deps.isTauri ?? isTauriRuntime;
-  const invokeFn = deps.invokeFn ?? invoke;
 
   if (isTauri()) {
-    return invokeFn<OsNotificationTestResult>('send_test_os_notification', {
+    if (deps.invokeFn) {
+      return deps.invokeFn<OsNotificationTestResult>('send_test_os_notification', {
+        title: params.title ?? null,
+        body: params.body ?? null,
+      });
+    }
+    return sendTestOsNotificationCommand({
       title: params.title ?? null,
       body: params.body ?? null,
     });

@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { searchWorkspaceContent as searchWorkspaceContentApi } from '@platform/api/search';
+import { isTauriRuntime } from '@platform/runtime';
 import type {
   AcpSessionCardRecord,
   AcpTimelineItem,
@@ -10,7 +11,6 @@ import type {
   WorkspaceSearchMatchRange,
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
-import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from './acpSessionTimeline';
 import { getArtifactKindBadgeLabel, isArchivedArtifact } from './artifactDeliverables';
@@ -723,12 +723,10 @@ export async function searchWorkspaceContent(
   );
 
   if (isTauriRuntime()) {
-    return invoke<WorkspaceSearchHit[]>('search_workspace_content', {
-      args: {
-        query: trimmed,
-        canvasId: params.canvasId ?? null,
-        limit,
-      },
+    return searchWorkspaceContentApi({
+      query: trimmed,
+      canvasId: params.canvasId ?? null,
+      limit,
     });
   }
 

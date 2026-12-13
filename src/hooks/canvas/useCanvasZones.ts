@@ -1,5 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  deleteCanvasZone,
+  listCanvasZones,
+  upsertCanvasZone,
+} from '@platform/api/canvas';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   collectZoneCardGeometries,
   computeEmptyZoneAtViewportCenter,
@@ -24,7 +29,6 @@ import type {
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary } from '../../i18n';
 import { useCoordinatorEvent, type AppCoordinator } from '../../state/appCoordinator';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
 export const PREVIEW_ZONES_BY_CANVAS_KEY = 'pulse-hub:preview:zones-by-canvas';
@@ -121,7 +125,7 @@ export function useCanvasZones({
       }
       const seq = ++loadSeqRef.current;
       try {
-        const rawList = await invoke<unknown>('list_canvas_zones', { canvasId: cid });
+        const rawList = await listCanvasZones(cid);
         if (seq !== loadSeqRef.current) return;
         if (desktopSettingsRef.current.activeCanvasId !== cid) return;
         const list = normalizeCanvasZoneList(rawList, cid);
@@ -175,7 +179,7 @@ export function useCanvasZones({
         return normalized;
       }
       try {
-        const rawSaved = await invoke<unknown>('upsert_canvas_zone', { zone: normalized });
+        const rawSaved = await upsertCanvasZone(normalized);
         const saved = normalizeCanvasZone(rawSaved, normalized.canvasId ?? 'default');
         if (!saved) {
           return normalized;
@@ -206,7 +210,7 @@ export function useCanvasZones({
         return;
       }
       try {
-        await invoke<boolean>('delete_canvas_zone', { id: zoneId });
+        await deleteCanvasZone(zoneId);
       } catch {
         // Ignore transient delete errors after optimistic removal
       }

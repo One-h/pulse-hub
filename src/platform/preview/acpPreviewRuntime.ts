@@ -30,10 +30,6 @@ export const PREVIEW_ACP_DRAWER_KEY = 'pulse-hub:preview:acp-drawer';
 export const PREVIEW_ACP_RECENT_CWDS_KEY = 'pulse-hub:preview:acp-recent-cwds';
 export const PREVIEW_ACP_EVENT_NAME = 'pulse-hub:preview-acp-event';
 
-export function isAcpTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
 export function loadPreviewSessions(): AcpSessionCardRecord[] {
   try {
     const raw = window.localStorage.getItem(PREVIEW_ACP_SESSIONS_KEY);

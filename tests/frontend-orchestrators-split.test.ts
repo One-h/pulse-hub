@@ -14,14 +14,14 @@ import {
   emitPreviewPermissionModeChange,
   hydratePreviewSessionDefaults,
   toDispatchedPulseEvent,
-} from '../src/hooks/acp/acpPreviewRuntime';
+} from '@platform/preview/acpPreviewRuntime';
 import { shouldApplyHydratedSnapshot } from '../src/hooks/acp/useAcpSessionLoader';
 import {
   buildConfigReevalEvent,
   cleanupDeletedCanvasSettings,
   extractBundleStatesAndConfigs,
   formatActionResponseSummary,
-} from '../src/hooks/canvas/canvasPreviewStorage';
+} from '@platform/preview/canvasPreviewStorage';
 import { measureViewportSafeMetrics } from '../src/hooks/canvas/useCanvasViewport';
 import { useAcpSessions } from '../src/hooks/useAcpSessions';
 import { useCanvasState } from '../src/hooks/useCanvasState';

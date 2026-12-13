@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platform/api/desktop';
+import { isTauriRuntime } from '@platform/runtime';
 import { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
 import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
 import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
@@ -17,7 +18,6 @@ import {
   getEdgeDirectionMeta,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
-  type DesktopStateDto,
   type EdgeHotkeysStatus,
 } from '../theme/desktopConfig';
 import {
@@ -29,10 +29,6 @@ import {
 } from '../theme/tokens';
 import type { AppCoordinator } from '../state/appCoordinator';
 import type { ShowToastFn } from './useToast';
-
-export function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 export interface UseDesktopSettingsParams {
   initialCanvases: CanvasInfo[];
@@ -153,7 +149,7 @@ export function useDesktopSettings({
     setDocumentHidden(false);
     setNativeWindowHidden(false);
     if (isTauriRuntime()) {
-      void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+      void setWindowHidden(false).catch(() => {});
     }
   }, []);
 
@@ -165,7 +161,7 @@ export function useDesktopSettings({
         setNativeWindowHidden(false);
       }
       if (isTauriRuntime()) {
-        void invoke('set_window_hidden', { hidden }).catch(() => {});
+        void setWindowHidden(hidden).catch(() => {});
       }
     };
     const onWindowFocus = () => {
@@ -186,7 +182,7 @@ export function useDesktopSettings({
     const sync = canvasSyncRef.current;
     const reqSeq = sync?.nextSettingsSeq() ?? 0;
     try {
-      const dto = await invoke<DesktopStateDto>('get_desktop_state');
+      const dto = await getDesktopState();
       if (!sync || sync.isLatestSettingsSeq(reqSeq)) {
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(dto.settings) : dto.settings;
         commitDesktopSettingsState(resolved, desktopSettingsRef.current.activeCanvasId ?? 'default');
@@ -203,7 +199,7 @@ export function useDesktopSettings({
       if (dto.windowHidden && hasDomFocus) {
         setDocumentHidden(false);
         setNativeWindowHidden(false);
-        void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+        void setWindowHidden(false).catch(() => {});
         return { ...dto, windowHidden: false };
       }
       setNativeWindowHidden(dto.windowHidden);
@@ -277,7 +273,7 @@ export function useDesktopSettings({
       }
 
       try {
-        const saved = await invoke<DesktopSettings>('update_desktop_settings', { settings: next });
+        const saved = await updateDesktopSettings(next);
         const sync = canvasSyncRef.current;
         const prevCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;

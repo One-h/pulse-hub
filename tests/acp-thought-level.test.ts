@@ -12,7 +12,7 @@ import {
   buildDefaultPreviewDrawerRecord,
   buildPreviewSessionCardRecord,
   hydratePreviewSessionDefaults,
-} from '../src/hooks/acp/acpPreviewRuntime';
+} from '@platform/preview/acpPreviewRuntime';
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';

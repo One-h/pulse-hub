@@ -1,6 +1,24 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import type { AcpSessionCardRecord, AcpTimelinePage, DefaultAcpPermissionMode } from '@contracts';
+import {
+  getAcpDrawerSession,
+  getAcpSessionSnapshot,
+  getAcpSessionTimelinePage,
+  getDefaultAcpCwd,
+  listAcpSessions,
+  listRecentAcpCwds,
+  takeAcpAutoResumeNotice,
+  updateAcpSessionConfig,
+} from '@platform/api/acp';
+import {
+  hasSavedPreviewDrawerSession,
+  hydratePreviewSessionDefaults,
+  loadPreviewDrawerSession,
+  loadPreviewRecentCwds,
+  loadPreviewSessions,
+  savePreviewDrawerSession,
+} from '@platform/preview/acpPreviewRuntime';
+import { isTauriRuntime } from '@platform/runtime';
+import type { AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
 import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -10,20 +28,9 @@ import {
   isAcpObserverSessionId,
   prependEarlierTimelinePage,
   type AcpSessionRuntimeState,
-  type AcpSessionTimelineSnapshot,
 } from '../../canvas-runtime/acpSessionTimeline';
 import { getDictionary } from '../../i18n';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
-import {
-  hasSavedPreviewDrawerSession,
-  hydratePreviewSessionDefaults,
-  isAcpTauriRuntime,
-  loadPreviewDrawerSession,
-  loadPreviewRecentCwds,
-  loadPreviewSessions,
-  savePreviewDrawerSession,
-} from './acpPreviewRuntime';
-import type { AcpAutoResumeNotice } from './acpTypes';
 
 export function shouldApplyHydratedSnapshot(
   cur: AcpSessionRuntimeState | undefined,
@@ -114,7 +121,7 @@ export function useAcpSessionLoader({
     }
     const inheritedPermMode = defaultToAcpPermissionMode(defaultPermissionModeRef.current);
     const inheritedAutoDeliver = Boolean(defaultAutoDeliverArtifactsRef.current);
-    if (!isAcpTauriRuntime()) {
+    if (!isTauriRuntime()) {
       const local = hydratePreviewSessionDefaults(loadPreviewSessions());
       const localDrawerBase = loadPreviewDrawerSession(
         defaultEngineRef.current,
@@ -171,18 +178,16 @@ export function useAcpSessionLoader({
 
     try {
       const [records, cwd, recents, rawDrawerRec, autoResumeNotice] = await Promise.all([
-        invoke<AcpSessionCardRecord[]>('acp_list_sessions'),
-        invoke<string>('acp_default_cwd').catch(() => ''),
-        invoke<string[]>('acp_list_recent_cwds').catch(() => []),
-        invoke<AcpSessionCardRecord | null>('acp_get_drawer_session', {
-          args: {
-            canvasId: resolvedCanvasId,
-            engine: defaultEngineRef.current,
-            permissionMode: inheritedPermMode,
-            autoDeliverArtifacts: inheritedAutoDeliver,
-          },
+        listAcpSessions(),
+        getDefaultAcpCwd().catch(() => ''),
+        listRecentAcpCwds().catch(() => []),
+        getAcpDrawerSession({
+          canvasId: resolvedCanvasId,
+          engine: defaultEngineRef.current,
+          permissionMode: inheritedPermMode,
+          autoDeliverArtifacts: inheritedAutoDeliver,
         }).catch(() => null),
-        invoke<AcpAutoResumeNotice | null>('acp_take_auto_resume_notice').catch(() => null),
+        takeAcpAutoResumeNotice().catch(() => null),
       ]);
       if (
         autoResumeNotice &&
@@ -282,9 +287,7 @@ export function useAcpSessionLoader({
           needHydrate.map(async (rec) => {
             hydratedOnceRef.current.add(rec.sessionId);
             try {
-              return await invoke<AcpSessionTimelineSnapshot>('acp_get_session_snapshot', {
-                sessionId: rec.sessionId,
-              });
+              return await getAcpSessionSnapshot(rec.sessionId);
             } catch {
               return null;
             }
@@ -337,7 +340,7 @@ export function useAcpSessionLoader({
   loadSessionsRef.current = loadSessions;
 
   useEffect(() => {
-    if (deferInitialTauriLoad && isAcpTauriRuntime()) {
+    if (deferInitialTauriLoad && isTauriRuntime()) {
       return;
     }
     void loadSessions();
@@ -345,7 +348,7 @@ export function useAcpSessionLoader({
 
   // Allow browser preview harnesses to reload seeded ACP session additions dynamically
   useEffect(() => {
-    if (isAcpTauriRuntime() || typeof window === 'undefined') {
+    if (isTauriRuntime() || typeof window === 'undefined') {
       return;
     }
     const onPreviewSessionsUpdated = () => {
@@ -374,7 +377,7 @@ export function useAcpSessionLoader({
       const shouldSyncAutoDeliver =
         !drawerAutoDeliverOverriddenRef.current &&
         isFresh &&
-        (globalAutoDeliverChanged || (!isAcpTauriRuntime() && !hasSavedPreviewDrawerSession()));
+        (globalAutoDeliverChanged || (!isTauriRuntime() && !hasSavedPreviewDrawerSession()));
       const nextPerm = shouldSyncPerm ? inheritedPerm : prev.permissionMode;
       const nextAutoDeliver = shouldSyncAutoDeliver
         ? inheritedAutoDeliver
@@ -395,18 +398,16 @@ export function useAcpSessionLoader({
       };
       drawerSessionRef.current = next;
       if (
-        isAcpTauriRuntime() &&
+        isTauriRuntime() &&
         shouldSyncAutoDeliver &&
         Boolean(prev.autoDeliverArtifacts) !== nextAutoDeliver
       ) {
-        void invoke<AcpSessionCardRecord>('acp_update_session_config', {
-          args: {
-            sessionId: ACP_DRAWER_SESSION_ID,
-            autoDeliverArtifacts: nextAutoDeliver,
-          },
+        void updateAcpSessionConfig({
+          sessionId: ACP_DRAWER_SESSION_ID,
+          autoDeliverArtifacts: nextAutoDeliver,
         }).catch(() => {});
       }
-      if (!isAcpTauriRuntime() && hasSavedPreviewDrawerSession()) {
+      if (!isTauriRuntime() && hasSavedPreviewDrawerSession()) {
         savePreviewDrawerSession(next);
       }
       return next;
@@ -427,7 +428,7 @@ export function useAcpSessionLoader({
       if (!cur || !cur.hasMoreHistory || cur.loadingEarlierHistory || cur.oldestTimelineSeq == null) {
         return false;
       }
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         return false;
       }
       const beforeSeq = cur.oldestTimelineSeq;
@@ -435,12 +436,10 @@ export function useAcpSessionLoader({
       runtimeRef.current = { ...runtimeRef.current, [sessionId]: loadingState };
       acpRuntimeStore.set(sessionId, loadingState);
       try {
-        const page = await invoke<AcpTimelinePage>('acp_get_session_timeline_page', {
-          args: {
-            sessionId,
-            beforeSeq,
-            limit: ACP_TIMELINE_PAGE_LIMIT,
-          },
+        const page = await getAcpSessionTimelinePage({
+          sessionId,
+          beforeSeq,
+          limit: ACP_TIMELINE_PAGE_LIMIT,
         });
         const target = runtimeRef.current[sessionId];
         if (target) {

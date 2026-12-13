@@ -1,8 +1,8 @@
 import React, { useCallback } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { toggleWindowVisibility } from '@platform/api/desktop';
+import { isTauriRuntime } from '@platform/runtime';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { isTauriRuntime } from '../hooks/useDesktopSettings';
 import { resolveWidgetName } from '../i18n';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { AcpDrawer } from './AcpDrawer';
@@ -435,7 +435,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onDeleteCanvas={(id) => void canvas.handleDeleteCanvas(id)}
         onToggleWindowVisibility={() => {
           if (isTauriRuntime()) {
-            void invoke('toggle_window_visibility');
+            void toggleWindowVisibility();
           }
         }}
         onChangeAgentPref={handleChangeAgentPref}

@@ -1,5 +1,20 @@
 import { useCallback, useRef } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  cancelAcpSession,
+  removeQueuedAcpPrompt,
+  respondAcpPermission,
+  runQueuedAcpPrompt,
+  setAcpSessionModel,
+  setAcpSessionPermissionMode,
+  setAcpSessionThoughtLevel,
+  updateAcpSessionConfig,
+} from '@platform/api/acp';
+import {
+  emitPreviewPermissionDecision,
+  emitPreviewPermissionModeChange,
+  runPreviewForceQueuedPrompt,
+} from '@platform/preview/acpPreviewRuntime';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord } from '@contracts';
 import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
@@ -15,17 +30,9 @@ import {
 } from '../../canvas-runtime/acpSessionTimeline';
 import { getDictionary } from '../../i18n';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
-import {
-  emitPreviewPermissionDecision,
-  emitPreviewPermissionModeChange,
-  isAcpTauriRuntime,
-  runPreviewForceQueuedPrompt,
-} from './acpPreviewRuntime';
 import type {
   AcpDispatchBackendPromptFn,
-  AcpModelSetResult,
   AcpRecordPatch,
-  AcpThoughtLevelSetResult,
   RunQueuedPromptOptions,
   SendAcpPromptOptions,
 } from './acpTypes';
@@ -83,7 +90,7 @@ export function useAcpTurnActions({
       const sourceLabel = opts.sourceLabel;
       const wirePrompt =
         opts.wireText?.trim() || (clean ? buildCardWirePrompt(sessionId, clean) : '');
-      if (isAcpTauriRuntime()) {
+      if (isTauriRuntime()) {
         suppressAutoQueueRef.current.delete(sessionId);
         await dispatchBackendPromptRef.current(
           sessionId,
@@ -112,7 +119,7 @@ export function useAcpTurnActions({
       syncRecordState(sessionId, {
         status: 'running',
         lastError: null,
-        ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
+        ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
 
       await dispatchBackendPromptRef.current(
@@ -167,7 +174,7 @@ export function useAcpTurnActions({
   const cancelTurn = useCallback(
     async (sessionId: string) => {
       suppressAutoQueueRef.current.add(sessionId);
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         cancelledPreviewRef.current.add(sessionId);
         clearPreviewTimers(sessionId);
         handleStreamEvent({
@@ -180,7 +187,7 @@ export function useAcpTurnActions({
       }
 
       try {
-        await invoke<boolean>('acp_cancel_session', { sessionId });
+        await cancelAcpSession(sessionId);
       } catch (err) {
         showToast(
           `${getDictionary().toasts.acpCancelFailed}：${err instanceof Error ? err.message : String(err)}`,
@@ -193,7 +200,7 @@ export function useAcpTurnActions({
 
   const respondPermission = useCallback(
     async (sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         if (decision === 'allow_session') {
           if (sessionId === ACP_DRAWER_SESSION_ID) {
             drawerPermOverriddenRef.current = true;
@@ -212,9 +219,7 @@ export function useAcpTurnActions({
       }
 
       try {
-        await invoke<void>('acp_respond_permission', {
-          args: { sessionId, requestId, decision },
-        });
+        await respondAcpPermission({ sessionId, requestId, decision });
       } catch (err) {
         showToast(
           `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
@@ -235,7 +240,7 @@ export function useAcpTurnActions({
         return;
       }
 
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         syncRecordState(sessionId, { modelId: cleanModel, model: cleanModel });
         if (currentRec) {
           recordAcpEngineRuntimePreferences({
@@ -249,9 +254,7 @@ export function useAcpTurnActions({
       }
 
       try {
-        const res = await invoke<AcpModelSetResult>('acp_set_session_model', {
-          args: { sessionId, modelId: cleanModel },
-        });
+        const res = await setAcpSessionModel({ sessionId, modelId: cleanModel });
         const nextModel = res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId);
         syncRecordState(sessionId, {
           modelId: nextModel,
@@ -290,7 +293,7 @@ export function useAcpTurnActions({
         return;
       }
 
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         syncRecordState(sessionId, { thoughtLevel: cleanLevel });
         if (currentRec) {
           recordAcpEngineRuntimePreferences({
@@ -304,9 +307,7 @@ export function useAcpTurnActions({
       }
 
       try {
-        const res = await invoke<AcpThoughtLevelSetResult>('acp_set_session_thought_level', {
-          args: { sessionId, thoughtLevel: cleanLevel },
-        });
+        const res = await setAcpSessionThoughtLevel({ sessionId, thoughtLevel: cleanLevel });
         const nextLevel =
           res.currentThoughtLevel ??
           (res.supported ? cleanLevel : currentRec?.thoughtLevel ?? null);
@@ -340,7 +341,7 @@ export function useAcpTurnActions({
       }
       syncRecordState(sessionId, { permissionMode });
 
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         const cur = runtimeRef.current[sessionId];
         const pending = getPendingPermissions(cur);
         if (pending.length > 0 && permissionMode !== 'ask') {
@@ -350,9 +351,7 @@ export function useAcpTurnActions({
       }
 
       try {
-        await invoke<boolean>('acp_set_session_permission_mode', {
-          args: { sessionId, permissionMode },
-        });
+        await setAcpSessionPermissionMode({ sessionId, permissionMode });
       } catch (err) {
         showToast(
           `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
@@ -371,16 +370,14 @@ export function useAcpTurnActions({
       }
       syncRecordState(sessionId, { autoDeliverArtifacts });
 
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         return;
       }
 
       try {
-        const updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
-          args: {
-            sessionId,
-            autoDeliverArtifacts,
-          },
+        const updated = await updateAcpSessionConfig({
+          sessionId,
+          autoDeliverArtifacts,
         });
         syncRecordState(sessionId, {
           autoDeliverArtifacts: Boolean(updated.autoDeliverArtifacts),
@@ -404,16 +401,14 @@ export function useAcpTurnActions({
         paused: observerPaused,
       });
 
-      if (!isAcpTauriRuntime()) {
+      if (!isTauriRuntime()) {
         return;
       }
 
       try {
-        const updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
-          args: {
-            sessionId,
-            observerPaused,
-          },
+        const updated = await updateAcpSessionConfig({
+          sessionId,
+          observerPaused,
         });
         syncRecordState(sessionId, {
           observerPaused: Boolean(updated.observerPaused),
@@ -435,7 +430,7 @@ export function useAcpTurnActions({
   const runQueuedPrompt = useCallback(
     async (sessionId: string, index: number, options?: RunQueuedPromptOptions) => {
       const force = Boolean(options?.force);
-      if (isAcpTauriRuntime()) {
+      if (isTauriRuntime()) {
         if (force) {
           if (forceSwitchInFlightRef.current.has(sessionId)) {
             return;
@@ -444,7 +439,7 @@ export function useAcpTurnActions({
         }
         suppressAutoQueueRef.current.delete(sessionId);
         try {
-          await invoke<unknown>('acp_run_queued_prompt', {
+          await runQueuedAcpPrompt({
             sessionId,
             index,
             ...(force ? { force: true } : {}),
@@ -520,7 +515,7 @@ export function useAcpTurnActions({
       syncRecordState(sessionId, {
         status: 'running',
         lastError: null,
-        ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
+        ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
       await dispatchBackendPromptRef.current(
         sessionId,
@@ -546,8 +541,8 @@ export function useAcpTurnActions({
 
   const removeQueuedPrompt = useCallback(
     (sessionId: string, index: number) => {
-      if (isAcpTauriRuntime()) {
-        void invoke<unknown>('acp_remove_queued_prompt', { sessionId, index }).catch((err) => {
+      if (isTauriRuntime()) {
+        void removeQueuedAcpPrompt({ sessionId, index }).catch((err) => {
           showToast(err instanceof Error ? err.message : String(err), 'error');
         });
         return;

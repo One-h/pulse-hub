@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
+import { loadPreviewCanvases } from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
 import { zoomViewportAt } from '../canvas-runtime/Viewport';
 import type { SettingsTab } from '../components/SettingsModal';
 import type { EdgeDirection, LocalePreference } from '@contracts';
@@ -19,7 +20,7 @@ import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilit
 import { useCardAiActions } from '../hooks/useCardAiActions';
 import { useCommandPalette } from '../hooks/useCommandPalette';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { isTauriRuntime, useDesktopSettings } from '../hooks/useDesktopSettings';
+import { useDesktopSettings } from '../hooks/useDesktopSettings';
 import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '../hooks/useHitlInbox';
 import { useNotifications } from '../hooks/useNotifications';
