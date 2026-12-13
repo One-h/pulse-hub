@@ -1,13 +1,13 @@
-use crate::bus::EventBus;
-use crate::error::BusError;
+use super::{build_artifact_live_logic_js, build_artifact_static_logic_js, ArtifactService};
+use core_bus::{BusError, EventBus};
+use hub_app::AppError;
 use serde_json::{json, Map, Value};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use widget_pkg::{
-    build_artifact_live_logic_js, build_artifact_static_logic_js, contains_control_chars,
-    ArtifactLiveStatus, ArtifactReloadStatus, ArtifactSourceReloadResult, WidgetArtifactKind,
-    WidgetPackage, MAX_PACKAGE_BYTES,
+    contains_control_chars, ArtifactLiveStatus, ArtifactReloadStatus, ArtifactSourceReloadResult,
+    WidgetArtifactKind, WidgetPackage, MAX_PACKAGE_BYTES,
 };
 
 /// Maximum allowed artifact source file size (2 MB per AGENTS.md package limit).
@@ -449,30 +449,30 @@ fn build_reloaded_html_state(
     Value::Object(state)
 }
 
-impl EventBus {
+impl ArtifactService {
     /// Re-read a `markdown` or `html` artifact's `sourcePath` from disk on demand.
     /// Updates SQLite snapshot, version, and baseline only when the content actually changed.
     /// When the source file is missing or invalid, preserves the cached SQLite snapshot untouched.
-    pub fn reload_artifact_from_source(
+    pub fn reload_from_source(
         &self,
         widget_id: &str,
-    ) -> Result<ArtifactSourceReloadResult, BusError> {
+    ) -> Result<ArtifactSourceReloadResult, AppError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         let mut artifact = pkg.manifest.artifact.clone().ok_or_else(|| {
-            BusError::InvalidArtifactSource(format!(
+            AppError::Bus(BusError::InvalidArtifactSource(format!(
                 "widget '{widget_id}' is not a deliverable artifact"
-            ))
+            )))
         })?;
 
         if !is_file_backed_artifact_kind(artifact.kind) {
-            return Err(BusError::InvalidArtifactSource(format!(
+            return Err(AppError::Bus(BusError::InvalidArtifactSource(format!(
                 "artifact '{widget_id}' kind '{}' does not support source file reload",
                 artifact.kind.as_str()
-            )));
+            ))));
         }
 
         let Some(source_path) = artifact.source_path.clone() else {
@@ -537,7 +537,7 @@ impl EventBus {
             }
         };
 
-        let existing_state_rec = self.store().get_widget_state(widget_id)?;
+        let existing_state_rec = self.store.get_widget_state(widget_id)?;
         let existing_state = existing_state_rec.map(|r| r.state);
 
         let unchanged = match artifact.source_hash.as_deref() {
@@ -615,12 +615,12 @@ impl EventBus {
             });
         }
 
-        let now_ms = Self::now_ms();
-        self.store().upsert_widget(&pkg, now_ms)?;
-        self.store()
+        let now_ms = EventBus::now_ms();
+        self.store.upsert_widget(&pkg, now_ms)?;
+        self.store
             .save_widget_state(widget_id, &next_state, now_ms)?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,
@@ -649,10 +649,10 @@ impl EventBus {
     }
 
     /// Batch on-demand sync for visible file-backed artifact cards (e.g. on window focus).
-    pub fn sync_artifact_sources(
+    pub fn sync_sources(
         &self,
         widget_ids: &[String],
-    ) -> Result<Vec<ArtifactSourceReloadResult>, BusError> {
+    ) -> Result<Vec<ArtifactSourceReloadResult>, AppError> {
         let mut results = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for wid in widget_ids.iter().take(MAX_SYNC_BATCH_WIDGETS) {
@@ -660,11 +660,11 @@ impl EventBus {
             if trimmed.is_empty() || !seen.insert(trimmed.to_string()) {
                 continue;
             }
-            match self.reload_artifact_from_source(trimmed) {
+            match self.reload_from_source(trimmed) {
                 Ok(res) => results.push(res),
-                Err(BusError::WidgetNotFound(_)) | Err(BusError::InvalidArtifactSource(_)) => {
-                    continue
-                }
+                Err(AppError::Bus(
+                    BusError::WidgetNotFound(_) | BusError::InvalidArtifactSource(_),
+                )) => continue,
                 Err(err) => return Err(err),
             }
         }

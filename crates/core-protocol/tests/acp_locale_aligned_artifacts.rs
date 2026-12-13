@@ -278,7 +278,12 @@ async fn mid_session_locale_switch_injects_concise_delta_without_restarting_proc
         )
         .expect("seed zh-CN locale");
 
-    let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        "http://127.0.0.1:1/mcp".into(),
+        "tok".into(),
+    );
     pool.set_engine_command_override("claude", "node", vec![script.to_string_lossy().to_string()]);
 
     let mut rec = common::make_acp_card(
@@ -467,7 +472,12 @@ async fn mid_session_locale_switch_injects_concise_delta_without_restarting_proc
 async fn mcp_canvas_context_exposes_app_locale_and_deliver_graph_tools_are_language_neutral() {
     let dir = create_temp_dir("pulse-hub-mcp-locale");
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(bus.clone(), dir.join("exports"), "tok".into());
+    let mcp = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        "tok".into(),
+    );
 
     // Seed a visible AI-readable widget so we can verify both summary & detail modes
     let pkg = WidgetPackage {

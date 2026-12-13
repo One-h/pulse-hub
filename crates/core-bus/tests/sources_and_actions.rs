@@ -146,7 +146,7 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let (_, bus) = in_memory_bus_with_secrets(&[
+    let (store, bus) = in_memory_bus_with_secrets(&[
         ("admin_tok", "MUST_NOT_LEAK"),
         ("repo_tok", "tok-alpha-123"),
     ]);
@@ -194,7 +194,7 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
         ..sample_widget("com.pulsehub.tpl-http", "Templated HTTP")
     };
 
-    bus.store()
+    store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert widget");
 
@@ -290,7 +290,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
         assert!(status.success(), "git init failed in {}", dir.display());
     }
 
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
@@ -333,7 +333,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
         ..sample_widget("com.pulsehub.git-tpl", "Git Template Test")
     };
 
-    bus.store()
+    store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert");
     bus.schedule_widget_sources(&pkg)
@@ -401,7 +401,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
 
 #[tokio::test]
 async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately() {
-    let (_, bus) = in_memory_bus();
+    let (_store, bus) = in_memory_bus();
     bus.set_agent_probe_roots_for_test(Some(ProbeRoots::empty()));
     let mut rx = bus.subscribe();
 
@@ -549,7 +549,7 @@ async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
     use serde_json::Value;
     use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
 
     let mut pkg = sample_widget("com.pulsehub.ws-context", "WS Context");
     pkg.manifest.default_size = WidgetSize { w: 300, h: 160 };
@@ -558,7 +558,7 @@ async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
         "export function onEvent(e, s) { return s; } export function toContext(s) { return { sum: s.n }; }".into(),
     );
     pkg.view_js = "export default function render() { return {}; }".into();
-    bus.store()
+    store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("seed widget");
 
@@ -675,12 +675,11 @@ async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
     assert!(eval_res.has_to_context);
     assert_eq!(eval_res.context, Some(json!({ "sum": 99 })));
 
-    assert!(bus
-        .store()
+    assert!(store
         .delete_widget(&pkg.manifest.id)
         .expect("delete widget"));
     assert_eq!(
-        bus.store()
+        store
             .get_widget_ai_readable(&pkg.manifest.id)
             .expect("permission row deleted"),
         None
@@ -714,7 +713,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
     std::fs::set_permissions(&fake_gh, std::fs::Permissions::from_mode(0o755))
         .expect("chmod fake-gh");
 
-    let (_, bus) = in_memory_bus();
+    let (_store, bus) = in_memory_bus();
     // Simulate a macOS Finder/Dock .app launch whose inherited PATH only contains /usr/bin:/bin
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
@@ -773,7 +772,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
 async fn local_command_enforces_permissions_and_publishes_structured_errors_on_not_found() {
     use std::ffi::OsString;
 
-    let (_, bus) = in_memory_bus();
+    let (_store, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,
@@ -890,7 +889,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
     let sneaky_link = bin_dir.join("sneaky-cli");
     std::os::unix::fs::symlink("/bin/sh", &sneaky_link).expect("symlink /bin/sh");
 
-    let (_, bus) = in_memory_bus();
+    let (_store, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,

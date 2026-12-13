@@ -181,6 +181,7 @@ rl.on('line', (line) => {
 
     let (store, bus) = test_bus();
     let pool = AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:1/mcp".to_string(),
         "test-token".to_string(),
@@ -265,7 +266,7 @@ rl.on('line', (line) => {
         .expect("read sqlite")
         .expect("row exists");
     assert_eq!(persisted.title, "Fix ACP Status Badges");
-    let live = bus
+    let live = pool
         .acp_state()
         .get_live_session(sid_auto)
         .expect("live session exists");

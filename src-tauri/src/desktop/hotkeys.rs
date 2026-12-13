@@ -1,3 +1,4 @@
+use super::detect_system_locale;
 use super::edge_summon::trigger_edge_summon;
 use super::window_state::{load_or_default_settings, toggle_main_window};
 use crate::state::AppContext;
@@ -5,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 use tracing::{info, warn};
-use widget_pkg::{detect_system_locale, normalize_hotkey_spec, DesktopSettings, EdgeDirection};
+use widget_pkg::{normalize_hotkey_spec, DesktopSettings, EdgeDirection};
 
 fn update_hotkey_status(
     ctx: &AppContext,

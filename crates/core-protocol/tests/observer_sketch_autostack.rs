@@ -104,6 +104,7 @@ fn observer_and_main_prompts_prefer_rich_sketch_stack_and_restrict_graph_in_both
 async fn mcp_deliver_and_rich_patch_accept_stack_sketch_without_explicit_coordinates() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-mcp-sketch-autostack"),
         "tok".into(),

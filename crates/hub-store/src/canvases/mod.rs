@@ -5,11 +5,12 @@ pub use zones::validate_canvas_zone_color;
 use crate::error::StoreError;
 use crate::StateStore;
 use hub_contracts::{
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, ResolvedLocale,
+    DEFAULT_CANVAS_ID,
 };
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
-use widget_pkg::{detect_system_locale, WidgetManifest};
+use widget_pkg::WidgetManifest;
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -354,6 +355,16 @@ impl StateStore {
     }
 
     pub fn load_desktop_settings(&self) -> Result<DesktopSettings, StoreError> {
+        self.load_desktop_settings_with(|| ResolvedLocale::EnUs)
+    }
+
+    pub fn load_desktop_settings_with<F>(
+        &self,
+        system_fallback: F,
+    ) -> Result<DesktopSettings, StoreError>
+    where
+        F: FnOnce() -> ResolvedLocale,
+    {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
@@ -365,9 +376,7 @@ impl StateStore {
         match raw {
             Some(json_str) => {
                 let parsed: DesktopSettings = serde_json::from_str(&json_str)?;
-                Ok(parsed
-                    .normalized_with(detect_system_locale)
-                    .unwrap_or_default())
+                Ok(parsed.normalized_with(system_fallback).unwrap_or_default())
             }
             None => Ok(DesktopSettings::default()),
         }
@@ -378,7 +387,19 @@ impl StateStore {
         settings: &DesktopSettings,
         now_ms: i64,
     ) -> Result<DesktopSettings, StoreError> {
-        let normalized = settings.clone().normalized_with(detect_system_locale)?;
+        self.save_desktop_settings_with(settings, now_ms, || ResolvedLocale::EnUs)
+    }
+
+    pub fn save_desktop_settings_with<F>(
+        &self,
+        settings: &DesktopSettings,
+        now_ms: i64,
+        system_fallback: F,
+    ) -> Result<DesktopSettings, StoreError>
+    where
+        F: FnOnce() -> ResolvedLocale,
+    {
+        let normalized = settings.clone().normalized_with(system_fallback)?;
         if self.get_canvas(&normalized.active_canvas_id)?.is_none() {
             return Err(StoreError::InvalidCanvas(format!(
                 "canvas '{}' does not exist",

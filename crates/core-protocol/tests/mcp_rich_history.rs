@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 async fn mcp_deliver_and_rich_patch_record_step_history_diffs_and_restore_by_up_to_seq() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-mcp-rich-history"),
         "tok".into(),
@@ -152,7 +153,7 @@ async fn mcp_deliver_and_rich_patch_record_step_history_diffs_and_restore_by_up_
     assert_eq!(c4.get("stepSeq").and_then(Value::as_u64), Some(4));
 
     let (canonical_id, pkg) =
-        resolve_rich_artifact_widget(&bus, "arch-evolution-329").expect("resolve rich widget");
+        resolve_rich_artifact_widget(&store, "arch-evolution-329").expect("resolve rich widget");
     let meta = store
         .get_rich_history_meta(&canonical_id, &pkg.manifest.id)
         .expect("get meta");

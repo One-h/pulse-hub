@@ -428,6 +428,7 @@ rl.on('line', (line) => {{
         .expect("seed fallback session");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),

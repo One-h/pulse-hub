@@ -201,7 +201,12 @@ async fn injects_auto_deliver_guidance_on_initial_turn_and_hot_toggles_mid_sessi
             1000,
         )
         .expect("seed deterministic en-US locale");
-    let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        "http://127.0.0.1:1/mcp".into(),
+        "tok".into(),
+    );
     pool.set_engine_command_override("claude", "node", vec![script.to_string_lossy().to_string()]);
 
     // Session starts with auto_deliver_artifacts = false
@@ -437,7 +442,12 @@ async fn mcp_acp_spawn_inherits_global_setting_and_acp_list_read_expose_auto_del
     let dir = create_temp_dir("pulse-hub-mcp-auto-deliver");
     let cwd = dir.to_string_lossy().to_string();
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(bus.clone(), dir.join("exports"), "tok".into());
+    let mcp = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        "tok".into(),
+    );
 
     // 1. Default DesktopSettings.autoDeliverCanvasArtifacts == false
     let resp_inherit_false = call_mcp_tool(

@@ -28,8 +28,8 @@ fn make_service(root: &std::path::Path) -> (WidgetService, EventBus, AppPaths) {
     std::fs::create_dir_all(&paths.acp_attachments_dir).expect("acp attachments dir");
     let store = StateStore::open_in_memory().expect("open store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let service = WidgetService::new(bus.clone(), paths.clone());
+    let bus = EventBus::new(store.clone(), proxy);
+    let service = WidgetService::new(store, bus.clone(), paths.clone());
     (service, bus, paths)
 }
 
@@ -130,7 +130,7 @@ async fn install_writes_disk_mirror_for_regular_widget_and_places_next_slot() {
         .expect("install widget");
 
     assert_eq!(installed.manifest.id, "com.pulsehub.radar");
-    assert!(bus
+    assert!(service
         .store()
         .get_widget("com.pulsehub.radar")
         .expect("get widget")
@@ -148,7 +148,7 @@ async fn install_writes_disk_mirror_for_regular_widget_and_places_next_slot() {
         .join("com.pulsehub.radar/view.js")
         .is_file());
 
-    let layouts = bus
+    let layouts = service
         .store()
         .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
         .expect("layouts");
@@ -226,7 +226,7 @@ async fn install_and_upsert_skip_disk_mirror_for_artifact_widgets() {
 #[tokio::test]
 async fn delete_cleans_mirror_and_owned_artifact_idempotently_without_touching_external_files() {
     let root = make_temp_root("delete-idempotent");
-    let (service, bus, paths) = make_service(&root);
+    let (service, _bus, paths) = make_service(&root);
 
     // 1. Regular widget with disk mirror -> delete cleans SQLite + disk mirror, and second delete is a clean no-op
     let regular = make_regular_widget("com.pulsehub.cleanup-regular");
@@ -247,7 +247,7 @@ async fn delete_cleans_mirror_and_owned_artifact_idempotently_without_touching_e
         .expect("delete regular");
     assert!(deleted);
     assert!(!mirror_dir.exists());
-    assert!(bus
+    assert!(service
         .store()
         .get_widget(&regular.manifest.id)
         .expect("get")

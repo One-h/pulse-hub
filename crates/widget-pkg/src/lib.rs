@@ -5,13 +5,9 @@ pub mod manifest;
 pub mod package;
 pub mod resolvers;
 pub mod sources;
-mod system_locale;
 
 // 迁移期兼容，由 #370 删除
 pub use hub_contracts::*;
-
-// 待迁出（由 #369 迁往所属领域）：detect_system_locale
-pub use system_locale::detect_system_locale;
 
 pub use config::{
     collect_source_config_keys, is_color_config_field, is_safe_css_color, is_secret_config_field,
@@ -27,15 +23,14 @@ pub use config::{
 pub use error::WidgetPkgError;
 pub use layout::{compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry};
 pub use manifest::{
-    artifact_feedback_rule_id, build_artifact_live_logic_js, build_artifact_static_logic_js,
-    build_widget_context_summary, expand_tilde_path, is_artifact_feedback_rule_for_widget,
-    is_artifact_feedback_rule_id, render_ai_prompt_template, resolve_action_cwd,
-    sanitize_json_for_prompt, validate_ai_result_target, validate_bus_publish_topic, ActionSpec,
-    AiResultTarget, ArtifactAcpFeedbackProposal, ArtifactLiveProposal, RendererKind,
-    ResolvedArtifactAcpFeedback, WidgetArtifactMeta, WidgetConfigFieldI18n, WidgetLocaleBundle,
-    WidgetManifest, WidgetNotificationPresetI18n, WidgetPermissions, WidgetSize,
-    ARTIFACT_FEEDBACK_RULE_ID_PREFIX, DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
-    MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT,
+    artifact_feedback_rule_id, build_widget_context_summary, ensure_template_forbids_secrets,
+    format_scalar_or_json, is_artifact_feedback_rule_for_widget, is_artifact_feedback_rule_id,
+    resolve_non_secret_config_string, sanitize_json_for_prompt, validate_ai_result_target,
+    validate_bus_publish_topic, ActionSpec, AiResultTarget, ArtifactAcpFeedbackProposal,
+    ArtifactLiveProposal, RendererKind, ResolvedArtifactAcpFeedback, WidgetArtifactMeta,
+    WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest, WidgetNotificationPresetI18n,
+    WidgetPermissions, WidgetSize, ARTIFACT_FEEDBACK_RULE_ID_PREFIX, DANGEROUS_STATE_SEGMENTS,
+    DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC, MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT,
 };
 pub use package::{
     scan_sandbox_code, ArtifactSourceReloadResult, SandboxVerifyRequest, WidgetPackage,

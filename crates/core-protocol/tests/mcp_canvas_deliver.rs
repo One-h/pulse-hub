@@ -1,6 +1,6 @@
 mod common;
 
-use common::test_mcp_server;
+use common::{test_mcp_server, test_mcp_server_with_store};
 use core_protocol::*;
 use serde_json::{json, Value};
 use widget_pkg::{
@@ -109,7 +109,7 @@ async fn tools_list_exposes_canvas_deliver_and_default_prompt_stays_within_three
 
 #[tokio::test]
 async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let mut rx = bus.subscribe();
 
     // 1. Markdown artifact
@@ -135,8 +135,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
     assert_eq!(md_out["version"], 1);
     assert_eq!(md_out["updated"], false);
 
-    let md_pkg = bus
-        .store()
+    let md_pkg = store
         .get_widget("com.pulsehub.artifact.arch-rfc-v1")
         .expect("get md pkg")
         .expect("md pkg exists");
@@ -151,8 +150,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
     assert_eq!(md_meta.kind, WidgetArtifactKind::Markdown);
     assert_eq!(md_meta.version, 1);
 
-    let md_state = bus
-        .store()
+    let md_state = store
         .get_widget_state("com.pulsehub.artifact.arch-rfc-v1")
         .expect("get md state")
         .expect("md state exists");
@@ -181,8 +179,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
     )
     .await;
     assert!(html_resp.error.is_none(), "html err: {:?}", html_resp.error);
-    let html_pkg = bus
-        .store()
+    let html_pkg = store
         .get_widget("com.pulsehub.artifact.interactive-report")
         .expect("get html pkg")
         .expect("html pkg exists");
@@ -223,8 +220,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
     )
     .await;
     assert!(pr_resp.error.is_none(), "pr err: {:?}", pr_resp.error);
-    let pr_pkg = bus
-        .store()
+    let pr_pkg = store
         .get_widget("com.pulsehub.artifact.pr-174")
         .expect("get pr pkg")
         .expect("pr pkg exists");
@@ -234,8 +230,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
         pr_meta.source_url.as_deref(),
         Some("https://github.com/One-h/pulse-hub/pull/174")
     );
-    let pr_state = bus
-        .store()
+    let pr_state = store
         .get_widget_state("com.pulsehub.artifact.pr-174")
         .expect("get pr state")
         .expect("pr state exists");
@@ -265,8 +260,7 @@ async fn delivers_all_four_kinds_with_strict_validation_context_and_broadcasts()
     )
     .await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
-    let rich_pkg = bus
-        .store()
+    let rich_pkg = store
         .get_widget("com.pulsehub.artifact.perf-audit")
         .expect("get rich pkg")
         .expect("rich pkg exists");
@@ -370,8 +364,7 @@ async fn rejects_unsafe_html_and_forbidden_source_urls() {
 
 #[tokio::test]
 async fn places_adjacent_to_source_session_and_preserves_layout_on_versioned_update() {
-    let (mcp, bus) = test_mcp_server();
-    let store = bus.store();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     // Create a second canvas and an ACP session on it
     store

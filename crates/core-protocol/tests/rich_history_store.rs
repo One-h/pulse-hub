@@ -1,11 +1,41 @@
 mod common;
 
-use common::{in_memory_bus, in_memory_store, sample_widget};
+use common::{in_memory_bus, in_memory_store};
+use core_protocol::ArtifactService;
+use hub_app::AppPaths;
 use serde_json::json;
 use widget_pkg::{
-    ArtifactLiveStatus, CanvasLayoutItem, WidgetArtifactKind, WidgetArtifactMeta,
-    MAX_RICH_HISTORY_STEPS,
+    ArtifactLiveStatus, CanvasLayoutItem, RendererKind, WidgetArtifactKind, WidgetArtifactMeta,
+    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, MAX_RICH_HISTORY_STEPS,
 };
+
+fn sample_widget(id: &str, name: &str) -> WidgetPackage {
+    WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: id.into(),
+            name: name.into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 280, h: 160 },
+            topics: vec![],
+            sources: vec![],
+            resolvers: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+            artifact: None,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    }
+}
 
 #[test]
 fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
@@ -214,7 +244,13 @@ fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete()
         .expect("step 2");
 
     // Archive preserves rich step history
-    bus.archive_artifact_widget(&widget_id)
+    let artifact_service = ArtifactService::new(
+        store.clone(),
+        bus,
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
+    artifact_service
+        .archive(&widget_id)
         .expect("archive widget");
     let after_archive = store
         .get_rich_history_meta(artifact_id, &widget_id)

@@ -19,9 +19,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Notify};
 use tracing::{debug, warn};
 use widget_pkg::{
-    detect_system_locale, is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus,
-    AcpTimelineEntry, AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale,
-    WidgetArtifactKind, ACP_OBSERVER_SESSION_PREFIX,
+    is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus, AcpTimelineEntry,
+    AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale, WidgetArtifactKind,
+    ACP_OBSERVER_SESSION_PREFIX,
 };
 
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
@@ -1227,7 +1227,7 @@ impl AcpSessionPool {
         if !settings.enabled || should_skip_session(session_id) {
             return None;
         }
-        if let Some(live) = self.bus.acp_state().get_live_session(session_id) {
+        if let Some(live) = self.acp_state.get_live_session(session_id) {
             if live.archived || !live.visible {
                 return None;
             }
@@ -1239,8 +1239,7 @@ impl AcpSessionPool {
             ));
         }
         if let Ok(Some(rec)) = self
-            .bus
-            .store()
+            .store
             .get_acp_session_with_timeline_limit(session_id, 0)
         {
             if rec.archived || rec.archived_at.is_some() || !rec.visible {
@@ -1259,7 +1258,7 @@ impl AcpSessionPool {
     /// Return whether the sidecar visual observer is actively attached to a main session
     /// (used to keep the main session's turn prompt lighter when the companion handles live cards).
     pub(super) fn is_observer_active_for_session(&self, session_id: &str) -> bool {
-        let Ok(settings) = self.bus.store().load_desktop_settings() else {
+        let Ok(settings) = self.store.load_desktop_settings() else {
             return false;
         };
         self.is_main_session_eligible_for_observer(session_id, &settings.canvas_observer)
@@ -1272,8 +1271,7 @@ impl AcpSessionPool {
         session_id: &str,
     ) -> Option<AcpObserverSessionStatusSnapshot> {
         let paused = self
-            .bus
-            .acp_state()
+            .acp_state
             .get_live_session(session_id)
             .map(|m| m.observer_paused)
             .unwrap_or(false);
@@ -1312,8 +1310,7 @@ impl AcpSessionPool {
             return;
         }
         let base_seq = self
-            .bus
-            .acp_state()
+            .acp_state
             .get_live_timeline_since(main_session_id, 0)
             .ok()
             .and_then(|items| {
@@ -1387,7 +1384,7 @@ impl AcpSessionPool {
         {
             return;
         }
-        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let settings = self.store.load_desktop_settings().unwrap_or_default();
         let obs_cfg = settings.canvas_observer;
 
         let Some((main_engine, _canvas_id, _cwd, eligible)) =
@@ -1699,7 +1696,7 @@ impl AcpSessionPool {
         };
         handle.spawn(async move {
             loop {
-                let settings = pool.bus.store().load_desktop_settings().unwrap_or_default();
+                let settings = pool.store.load_desktop_settings().unwrap_or_default();
                 let obs_cfg = settings.canvas_observer;
 
                 let (next_wait, wake, action) = {
@@ -1797,8 +1794,7 @@ impl AcpSessionPool {
                 return;
             };
             let main_engine = self
-                .bus
-                .acp_state()
+                .acp_state
                 .get_live_session(main_session_id)
                 .map(|m| m.engine)
                 .unwrap_or_else(|| "claude".to_string());
@@ -1871,9 +1867,9 @@ impl AcpSessionPool {
         };
         let _serial = dispatch_lock.lock().await;
 
-        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let settings = self.store.load_desktop_settings().unwrap_or_default();
         let obs_cfg = settings.canvas_observer;
-        let locale: ResolvedLocale = settings.locale.resolve_with(detect_system_locale);
+        let locale: ResolvedLocale = settings.locale.resolve_with(|| (self.locale_detector)());
 
         let Some((main_engine, canvas_id, cwd, eligible)) =
             self.is_main_session_eligible_for_observer(main_session_id, &obs_cfg)
@@ -1907,8 +1903,7 @@ impl AcpSessionPool {
         };
 
         let raw_entries = self
-            .bus
-            .acp_state()
+            .acp_state
             .get_live_timeline_since(main_session_id, prev_seq)
             .unwrap_or_default();
 
@@ -1951,8 +1946,7 @@ impl AcpSessionPool {
             })
         {
             if let Ok(turn_entries) = self
-                .bus
-                .acp_state()
+                .acp_state
                 .get_live_timeline_since(main_session_id, turn_base_seq)
             {
                 if let Some(final_assistant) = turn_entries.into_iter().rev().find(|entry| {
@@ -1986,15 +1980,14 @@ impl AcpSessionPool {
         }
 
         let existing_artifacts_summary = build_existing_artifacts_summary_for_session(
-            self.bus.store(),
+            &self.store,
             main_session_id,
             &secret_plaintexts,
         );
 
         let target_status_str = terminal_status
             .or_else(|| {
-                self.bus
-                    .acp_state()
+                self.acp_state
                     .get_live_session(main_session_id)
                     .map(|m| m.status)
             })
@@ -2351,11 +2344,7 @@ impl AcpSessionPool {
                 }
             }
         }
-        if let Ok(records) = self
-            .bus
-            .store()
-            .list_acp_sessions_with_timeline_limit(None, 0)
-        {
+        if let Ok(records) = self.store.list_acp_sessions_with_timeline_limit(None, 0) {
             for rec in records {
                 if normalize_engine_id(&rec.engine).unwrap_or(rec.engine.as_str()) == normalized
                     && (!rec.available_models.is_empty()

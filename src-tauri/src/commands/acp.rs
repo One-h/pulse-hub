@@ -6,6 +6,7 @@ use crate::state::{
     AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
     AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
+use core_bus::expand_tilde_path;
 use core_protocol::{
     decode_base64, detect_available_agents, prepare_attachment_from_local_path,
     read_managed_image_preview_data_url, save_managed_attachment_bytes, AcpArchiveSessionParams,
@@ -20,8 +21,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use widget_pkg::{
-    expand_tilde_path, AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult,
-    AcpTimelineEntry, AcpTimelinePage, CascadeArtifactsPolicy, ACP_MAX_ATTACHMENTS_PER_PROMPT,
+    AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult, AcpTimelineEntry,
+    AcpTimelinePage, CascadeArtifactsPolicy, ACP_MAX_ATTACHMENTS_PER_PROMPT,
     ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 

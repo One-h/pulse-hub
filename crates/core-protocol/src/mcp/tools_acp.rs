@@ -3,10 +3,10 @@ use crate::acp::{
     detect_available_agents, AcpArchiveSessionParams, AcpDeleteSessionParams, AcpListForMcpParams,
     AcpReadForMcpParams, AcpSpawnParams,
 };
-use core_bus::normalize_engine_id;
+use core_bus::{expand_tilde_path, normalize_engine_id};
 use serde_json::{json, Value};
 use std::path::Path;
-use widget_pkg::{expand_tilde_path, normalize_acp_permission_mode, CascadeArtifactsPolicy};
+use widget_pkg::{normalize_acp_permission_mode, CascadeArtifactsPolicy};
 
 impl McpServer {
     pub(super) fn acp_spawn_tool_definition() -> Value {

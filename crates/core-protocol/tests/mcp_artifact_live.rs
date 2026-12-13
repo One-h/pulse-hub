@@ -1,8 +1,9 @@
 mod common;
 
 use axum::{routing::get, Json, Router};
-use common::test_mcp_server;
-use core_protocol::{JsonRpcRequest, JsonRpcResponse, McpServer};
+use common::{test_mcp_server, test_mcp_server_with_store};
+use core_protocol::{ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer};
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -62,7 +63,7 @@ async fn mcp_does_not_expose_unapproved_artifact_activation_or_promotion_tools()
 
 #[tokio::test]
 async fn rejects_unsafe_live_proposals_during_canvas_deliver() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     let cases: Vec<(&str, Value)> = vec![
         (
@@ -208,10 +209,7 @@ async fn rejects_unsafe_live_proposals_during_canvas_deliver() {
         );
         let widget_id = format!("com.pulsehub.artifact.reject-{}", label.replace('_', "-"));
         assert!(
-            bus.store()
-                .get_widget(&widget_id)
-                .expect("query store")
-                .is_none(),
+            store.get_widget(&widget_id).expect("query store").is_none(),
             "rejected artifact '{label}' must not be persisted"
         );
     }
@@ -219,7 +217,12 @@ async fn rejects_unsafe_live_proposals_during_canvas_deliver() {
 
 #[tokio::test]
 async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_zip_roundtrip() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
+    let artifact_svc = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
 
     let hits = Arc::new(AtomicUsize::new(0));
     let hits_for_route = hits.clone();
@@ -299,8 +302,7 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
     assert_eq!(out["hasLiveProposal"], true);
     let widget_id = out["widgetId"].as_str().expect("widgetId").to_string();
 
-    let landed = bus
-        .store()
+    let landed = store
         .get_widget(&widget_id)
         .expect("get widget")
         .expect("widget exists");
@@ -327,8 +329,8 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
 
     // 2. Desktop user explicitly approves -> activate_artifact_live grants permissions & immediately polls
     let mut rx = bus.subscribe();
-    let activated = bus
-        .activate_artifact_live(&widget_id)
+    let activated = artifact_svc
+        .activate_live(&widget_id, true)
         .expect("activate live artifact");
     assert_eq!(
         activated.manifest.artifact.as_ref().map(|a| a.live_status),
@@ -358,8 +360,8 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
 
     // 3. Manual refresh triggers an immediate pull
     let hits_before_refresh = hits.load(Ordering::SeqCst);
-    assert!(bus
-        .refresh_artifact_live(&widget_id)
+    assert!(artifact_svc
+        .refresh_live(&widget_id)
         .expect("refresh live artifact"));
     let _refreshed = timeout(Duration::from_secs(3), async {
         loop {
@@ -373,8 +375,8 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
     .expect("timed out waiting for manual refresh event");
 
     // 4. Pause revokes active sources & returns to static while keeping liveProposal
-    let paused = bus
-        .pause_artifact_live(&widget_id)
+    let paused = artifact_svc
+        .pause_live(&widget_id)
         .expect("pause live artifact");
     assert_eq!(bus.active_source_task_count(&widget_id), 0);
     assert!(paused.manifest.sources.is_empty());
@@ -385,13 +387,13 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
     assert!(paused_art.live_proposal.is_some());
 
     // Re-activate after pause, then promote to permanent widget
-    let reactivated = bus
-        .activate_artifact_live(&widget_id)
+    let reactivated = artifact_svc
+        .activate_live(&widget_id, true)
         .expect("reactivate after pause");
     assert_eq!(reactivated.manifest.sources.len(), 1);
     assert_eq!(bus.active_source_task_count(&widget_id), 1);
 
-    let promoted = bus.promote_artifact(&widget_id).expect("promote artifact");
+    let promoted = artifact_svc.promote(&widget_id).expect("promote artifact");
     assert!(
         promoted.manifest.artifact.is_none(),
         "promoted widget must clear temporary artifact marker"
@@ -416,7 +418,12 @@ async fn delivers_zero_permission_http_poll_activates_pauses_and_promotes_with_z
 
 #[tokio::test]
 async fn supports_local_command_and_push_proposals_and_prevents_silent_privilege_escalation() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
+    let artifact_svc = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
 
     // 1. Push-only proposal: zero permissions required, lands pending_approval, activates cleanly
     let push_resp = call_tool(
@@ -447,8 +454,8 @@ async fn supports_local_command_and_push_proposals_and_prevents_silent_privilege
         .expect("widgetId")
         .to_string();
 
-    let push_active = bus
-        .activate_artifact_live(&push_wid)
+    let push_active = artifact_svc
+        .activate_live(&push_wid, true)
         .expect("activate push artifact");
     assert!(push_active.manifest.permissions.commands.is_empty());
     assert!(push_active.manifest.permissions.network.is_empty());
@@ -458,7 +465,8 @@ async fn supports_local_command_and_push_proposals_and_prevents_silent_privilege
         vec!["jobs.migration.progress".to_string()]
     );
     assert!(
-        !bus.refresh_artifact_live(&push_wid)
+        !artifact_svc
+            .refresh_live(&push_wid)
             .expect("refresh push-only returns false"),
         "push-only artifact has no pull sources"
     );
@@ -503,8 +511,8 @@ async fn supports_local_command_and_push_proposals_and_prevents_silent_privilege
 
     // Activate v1
     let mut rx = bus.subscribe();
-    let v1_active = bus
-        .activate_artifact_live(&cmd_wid)
+    let v1_active = artifact_svc
+        .activate_live(&cmd_wid, true)
         .expect("activate local_command artifact");
     assert_eq!(
         v1_active.manifest.permissions.commands,
@@ -606,8 +614,7 @@ async fn supports_local_command_and_push_proposals_and_prevents_silent_privilege
         "escalated artifact must immediately stop active background pollers"
     );
 
-    let v3_pkg = bus
-        .store()
+    let v3_pkg = store
         .get_widget(&cmd_wid)
         .expect("get v3")
         .expect("v3 exists");

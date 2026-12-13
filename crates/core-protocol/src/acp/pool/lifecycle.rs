@@ -1,17 +1,19 @@
 use super::super::host::AcpHostKey;
+use super::super::live_state::AcpLiveStore;
 use super::super::protocol::infer_turn_finished_status;
 use super::super::session::AcpSessionClient;
 use super::super::types::{
     AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec,
     AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
+use super::super::{AcpPermissionDelta, AcpToolCallDelta};
 use super::session::{ActiveClientHandle, ManagedAcpSession};
 use super::AcpSessionPool;
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
     find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
 };
-use core_bus::{normalize_engine_id, AcpPermissionDelta, AcpToolCallDelta, EventBus};
+use core_bus::{normalize_engine_id, EventBus};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::Path;
@@ -29,14 +31,14 @@ use widget_pkg::{
 
 impl AcpSessionPool {
     fn apply_protocol_title_update(
+        acp_state: &AcpLiveStore,
         bus: &EventBus,
         session: &ManagedAcpSession,
         raw_title: &str,
         now_ms: i64,
     ) -> Option<String> {
         let applied = session.try_apply_protocol_title(raw_title)?;
-        bus.acp_state()
-            .update_title(&session.session_id, &applied, now_ms);
+        acp_state.update_title(&session.session_id, &applied, now_ms);
         bus.publish(
             "hub.acp.updated",
             json!({
@@ -317,26 +319,26 @@ impl AcpSessionPool {
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
-        let _ = self.bus.store().update_acp_session_remote_id(
+        let _ = self.store.update_acp_session_remote_id(
             &session.session_id,
             Some(&snap.remote_session_id),
             now,
         );
-        let _ = self.bus.store().update_acp_session_model(
+        let _ = self.store.update_acp_session_model(
             &session.session_id,
             final_model.as_deref(),
             &persisted_models,
             final_switch_supported.unwrap_or(true),
             now,
         );
-        let _ = self.bus.store().update_acp_session_thought_level(
+        let _ = self.store.update_acp_session_thought_level(
             &session.session_id,
             final_thought_level.as_deref(),
             &final_thought_levels,
             final_thought_supported,
             now,
         );
-        let _ = self.bus.store().update_acp_session_prompt_capabilities(
+        let _ = self.store.update_acp_session_prompt_capabilities(
             &session.session_id,
             Some(&prompt_caps),
             now,
@@ -362,34 +364,35 @@ impl AcpSessionPool {
 
         let started_ts = EventBus::now_ms();
         if self
-            .bus
-            .acp_state()
+            .acp_state
             .get_live_session(&session.session_id)
             .is_none()
         {
             let meta = self.build_live_meta(session, true, None);
-            self.bus.acp_state().register_session(meta);
+            self.acp_state.register_session(meta);
         } else {
-            self.bus
-                .acp_state()
+            self.acp_state
                 .set_connected(&session.session_id, true, started_ts);
         }
         let client_model = client.model();
-        self.bus.acp_state().update_remote_meta(
+        self.acp_state.update_remote_meta(
             &session.session_id,
             client.remote_session_id().as_deref(),
             final_model.as_deref().or(client_model.as_deref()),
             started_ts,
         );
-        self.bus
-            .acp_state()
+        self.acp_state
             .set_permission_mode(&session.session_id, perm_mode, started_ts);
 
         let initial_protocol_title = client.capabilities_snapshot().title.or(snap.title.clone());
         if let Some(ref proto_title) = initial_protocol_title {
-            if let Some(applied_title) =
-                Self::apply_protocol_title_update(&self.bus, session, proto_title, started_ts)
-            {
+            if let Some(applied_title) = Self::apply_protocol_title_update(
+                &self.acp_state,
+                &self.bus,
+                session,
+                proto_title,
+                started_ts,
+            ) {
                 self.emit_event(
                     &session.session_id,
                     &engine,
@@ -406,6 +409,8 @@ impl AcpSessionPool {
         let fwd_pool = self.clone();
         let fwd_session = session.clone();
         let fwd_client = client_arc.clone();
+        let fwd_store = self.store.clone();
+        let fwd_acp_state = self.acp_state.clone();
         let fwd_bus = self.bus.clone();
         let pool_events_tx = self.events_tx.clone();
         let seq_counter = self.event_seq.clone();
@@ -446,18 +451,10 @@ impl AcpSessionPool {
                         if let Ok(mut buf) = fwd_session.turn_text.lock() {
                             buf.push_str(text);
                         }
-                        fwd_bus.acp_state().append_text_chunk(
-                            &fwd_session.session_id,
-                            text,
-                            now_ms,
-                        );
+                        fwd_acp_state.append_text_chunk(&fwd_session.session_id, text, now_ms);
                     }
                     AcpEvent::ThoughtChunk { text } => {
-                        fwd_bus.acp_state().append_thought_chunk(
-                            &fwd_session.session_id,
-                            text,
-                            now_ms,
-                        );
+                        fwd_acp_state.append_thought_chunk(&fwd_session.session_id, text, now_ms);
                     }
                     AcpEvent::ToolCall {
                         tool_call_id,
@@ -471,7 +468,7 @@ impl AcpSessionPool {
                     } => {
                         let title_explicit =
                             title != "tool" && tool_call_id.as_deref() != Some(title.as_str());
-                        fwd_bus.acp_state().record_tool_call(
+                        fwd_acp_state.record_tool_call(
                             &fwd_session.session_id,
                             AcpToolCallDelta {
                                 tool_call_id: tool_call_id.clone(),
@@ -495,7 +492,7 @@ impl AcpSessionPool {
                         raw_input,
                         options,
                     } => {
-                        fwd_bus.acp_state().record_permission_request(
+                        fwd_acp_state.record_permission_request(
                             &fwd_session.session_id,
                             AcpPermissionDelta {
                                 request_id: request_id.clone(),
@@ -508,6 +505,8 @@ impl AcpSessionPool {
                             now_ms,
                         );
                         Self::sync_status(
+                            &fwd_store,
+                            &fwd_acp_state,
                             &fwd_bus,
                             &pool_events_tx,
                             &seq_counter,
@@ -530,7 +529,7 @@ impl AcpSessionPool {
                         decision,
                         ..
                     } => {
-                        fwd_bus.acp_state().record_permission_resolved(
+                        fwd_acp_state.record_permission_resolved(
                             &fwd_session.session_id,
                             request_id,
                             *decision,
@@ -540,6 +539,8 @@ impl AcpSessionPool {
                             && fwd_session.current_status() == AcpSessionStatus::Waiting
                         {
                             Self::sync_status(
+                                &fwd_store,
+                                &fwd_acp_state,
                                 &fwd_bus,
                                 &pool_events_tx,
                                 &seq_counter,
@@ -551,7 +552,7 @@ impl AcpSessionPool {
                         }
                     }
                     AcpEvent::ModelUpdated { model } => {
-                        fwd_bus.acp_state().update_remote_meta(
+                        fwd_acp_state.update_remote_meta(
                             &fwd_session.session_id,
                             None,
                             Some(model),
@@ -560,6 +561,7 @@ impl AcpSessionPool {
                     }
                     AcpEvent::TitleUpdated { title } => {
                         let Some(applied_title) = Self::apply_protocol_title_update(
+                            &fwd_acp_state,
                             &fwd_bus,
                             &fwd_session,
                             title,
@@ -595,7 +597,7 @@ impl AcpSessionPool {
                     } => {
                         if let Some(flag) = auto_deliver_artifacts {
                             fwd_session.set_auto_deliver_artifacts(*flag);
-                            fwd_bus.acp_state().set_auto_deliver_artifacts(
+                            fwd_acp_state.set_auto_deliver_artifacts(
                                 &fwd_session.session_id,
                                 *flag,
                                 now_ms,
@@ -603,7 +605,7 @@ impl AcpSessionPool {
                         }
                         if let Some(flag) = observer_paused {
                             fwd_session.set_observer_paused(*flag);
-                            fwd_bus.acp_state().set_observer_paused(
+                            fwd_acp_state.set_observer_paused(
                                 &fwd_session.session_id,
                                 *flag,
                                 now_ms,
@@ -613,7 +615,7 @@ impl AcpSessionPool {
                             if let Ok(mut g) = fwd_session.prompt_capabilities.lock() {
                                 *g = Some(pc.clone());
                             }
-                            let _ = fwd_bus.store().update_acp_session_prompt_capabilities(
+                            let _ = fwd_store.update_acp_session_prompt_capabilities(
                                 &fwd_session.session_id,
                                 Some(pc),
                                 now_ms,
@@ -623,7 +625,7 @@ impl AcpSessionPool {
                             if let Ok(mut g) = fwd_session.remote_session_id.lock() {
                                 *g = Some(rid.clone());
                             }
-                            let _ = fwd_bus.store().update_acp_session_remote_id(
+                            let _ = fwd_store.update_acp_session_remote_id(
                                 &fwd_session.session_id,
                                 Some(rid),
                                 now_ms,
@@ -659,7 +661,7 @@ impl AcpSessionPool {
                                 .lock()
                                 .ok()
                                 .and_then(|g| *g);
-                            let _ = fwd_bus.store().update_acp_session_model(
+                            let _ = fwd_store.update_acp_session_model(
                                 &fwd_session.session_id,
                                 cur_mid.as_deref(),
                                 &cur_avail,
@@ -694,7 +696,7 @@ impl AcpSessionPool {
                             }
                             let (cur_tl, cur_tl_avail, cur_tl_sup) =
                                 fwd_session.current_thought_level_state();
-                            let _ = fwd_bus.store().update_acp_session_thought_level(
+                            let _ = fwd_store.update_acp_session_thought_level(
                                 &fwd_session.session_id,
                                 cur_tl.as_deref(),
                                 &cur_tl_avail,
@@ -702,7 +704,7 @@ impl AcpSessionPool {
                                 now_ms,
                             );
                         }
-                        fwd_bus.acp_state().update_remote_meta(
+                        fwd_acp_state.update_remote_meta(
                             &fwd_session.session_id,
                             remote_session_id.as_deref(),
                             model_id.as_deref(),
@@ -712,15 +714,11 @@ impl AcpSessionPool {
                             if let Ok(mut g) = fwd_session.permission_mode.lock() {
                                 *g = *pm;
                             }
-                            fwd_bus.acp_state().set_permission_mode(
-                                &fwd_session.session_id,
-                                *pm,
-                                now_ms,
-                            );
+                            fwd_acp_state.set_permission_mode(&fwd_session.session_id, *pm, now_ms);
                         }
                     }
                     AcpEvent::Error { message } => {
-                        fwd_bus.acp_state().record_error(
+                        fwd_acp_state.record_error(
                             &fwd_session.session_id,
                             message,
                             message,
@@ -728,7 +726,7 @@ impl AcpSessionPool {
                         );
                     }
                     AcpEvent::TurnFinished { .. } => {
-                        fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+                        fwd_acp_state.flush_session(&fwd_session.session_id);
                     }
                     AcpEvent::PermissionApproved { .. }
                     | AcpEvent::StatusChanged { .. }
@@ -790,6 +788,8 @@ impl AcpSessionPool {
                             )
                         };
                         Self::sync_status(
+                            &fwd_store,
+                            &fwd_acp_state,
                             &fwd_bus,
                             &pool_events_tx,
                             &seq_counter,
@@ -806,8 +806,7 @@ impl AcpSessionPool {
                             },
                         );
                         if !was_cancelled && next_status != AcpSessionStatus::Error {
-                            let _ = fwd_bus
-                                .store()
+                            let _ = fwd_store
                                 .reset_acp_session_auto_resume_attempts(&fwd_session.session_id);
                         }
                         settled_status = Some(next_status);
@@ -824,14 +823,12 @@ impl AcpSessionPool {
                 }
 
                 if should_flush_timeline {
-                    fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+                    fwd_acp_state.flush_session(&fwd_session.session_id);
                 }
             }
             let disconnect_ts = EventBus::now_ms();
-            fwd_bus
-                .acp_state()
-                .set_connected(&fwd_session.session_id, false, disconnect_ts);
-            fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+            fwd_acp_state.set_connected(&fwd_session.session_id, false, disconnect_ts);
+            fwd_acp_state.flush_session(&fwd_session.session_id);
 
             {
                 let mut guard = fwd_session.client.lock().await;
@@ -850,6 +847,8 @@ impl AcpSessionPool {
                     AcpSessionStatus::Running | AcpSessionStatus::Waiting
                 ) {
                     Self::sync_status(
+                        &fwd_store,
+                        &fwd_acp_state,
                         &fwd_bus,
                         &pool_events_tx,
                         &seq_counter,
@@ -905,13 +904,12 @@ impl AcpSessionPool {
         if let Ok(mut g) = session.interactive_permissions.lock() {
             *g = acp_permission_mode_is_interactive(desired_mode);
         }
-        self.bus.acp_state().set_permission_mode(
-            &info.session_id,
-            desired_mode,
-            EventBus::now_ms(),
-        );
+        self.acp_state
+            .set_permission_mode(&info.session_id, desired_mode, EventBus::now_ms());
         let _ = self.ensure_started(&session).await?;
         Self::sync_status(
+            &self.store,
+            &self.acp_state,
             &self.bus,
             &self.events_tx,
             &self.event_seq,
@@ -939,11 +937,7 @@ impl AcpSessionPool {
                 }
             }
         }
-        if let Ok(records) = self
-            .bus
-            .store()
-            .list_acp_sessions_with_timeline_limit(None, 0)
-        {
+        if let Ok(records) = self.store.list_acp_sessions_with_timeline_limit(None, 0) {
             let live_guard = self.sessions.lock().await;
             for rec in records {
                 if rec.session_id == ACP_DRAWER_SESSION_ID
@@ -968,14 +962,14 @@ impl AcpSessionPool {
     ) -> Result<AcpSpawnOutcome, AcpError> {
         let _gate = self.spawn_gate.lock().await;
 
-        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let settings = self.store.load_desktop_settings().unwrap_or_default();
         let limit = settings.max_concurrent_acp_sessions.max(1) as usize;
         let running = self.active_running_session_count().await;
         if running >= limit {
             return Err(AcpError::ConcurrencyLimitReached { running, limit });
         }
 
-        let store = self.bus.store();
+        let store = &self.store;
         let mut occupied: Vec<RenderedBox> = Vec::new();
         let mut max_z: i32 = 0;
 
@@ -1147,15 +1141,14 @@ impl AcpSessionPool {
         session.set_status_state(initial_status, None);
 
         let live_meta = self.build_live_meta(&session, false, Some(&params.canvas_id));
-        self.bus.acp_state().register_session(live_meta);
+        self.acp_state.register_session(live_meta);
 
         if let Some(ref prompt_text) = initial_prompt {
             let mut ts = session.turn_state.lock().await;
             session.begin_turn_locked(&mut ts);
             drop(ts);
             let _ = self
-                .bus
-                .store()
+                .store
                 .reset_acp_session_auto_resume_attempts(&session_id);
             let source = AcpDispatchSource {
                 kind: "acp_spawn".to_string(),
@@ -1248,7 +1241,7 @@ impl AcpSessionPool {
         &self,
         params: AcpDrawerEnsureParams,
     ) -> Result<AcpSessionCardRecord, AcpError> {
-        let store = self.bus.store();
+        let store = &self.store;
         let settings = store.load_desktop_settings().unwrap_or_default();
         let now = EventBus::now_ms();
 
@@ -1264,7 +1257,7 @@ impl AcpSessionPool {
             })
             .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
 
-        self.bus.acp_state().flush_session(ACP_DRAWER_SESSION_ID);
+        self.acp_state.flush_session(ACP_DRAWER_SESSION_ID);
         let mut record = match store
             .get_acp_session(ACP_DRAWER_SESSION_ID)
             .map_err(|e| AcpError::Rpc(e.to_string()))?
@@ -1410,9 +1403,9 @@ impl AcpSessionPool {
 
         let connected = session.is_connected().await;
         let meta = self.build_live_meta(&session, connected, Some(&record.canvas_id));
-        self.bus.acp_state().register_session(meta);
+        self.acp_state.register_session(meta);
 
-        if let Ok(page) = self.bus.acp_state().get_timeline_page(
+        if let Ok(page) = self.acp_state.get_timeline_page(
             ACP_DRAWER_SESSION_ID,
             None,
             DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{test_mcp_server, StubVerifier};
+use common::{test_mcp_server, test_mcp_server_with_store, StubVerifier};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
 use core_protocol::*;
 use serde_json::json;
@@ -12,7 +12,7 @@ use widget_pkg::{
 
 #[tokio::test]
 async fn mcp_write_verify_list_export_and_delete_guardrail() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
             schema_version: "1.0".into(),
@@ -65,7 +65,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
         })
         .await;
     assert!(write_resp.error.is_none());
-    assert_eq!(bus.store().list_widgets().expect("list").len(), 1);
+    assert_eq!(store.list_widgets().expect("list").len(), 1);
 
     // 3. Export .pulsewidget
     let export_resp = mcp
@@ -99,14 +99,14 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
         })
         .await;
     assert!(delete_ok.error.is_none());
-    assert!(bus.store().list_widgets().expect("list").is_empty());
+    assert!(store.list_widgets().expect("list").is_empty());
 }
 
 #[tokio::test]
 async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_feeds_bus_sample() {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     bus.publish(
         "ci.build",
         json!({ "build": 77, "status": "ok" }),
@@ -130,6 +130,7 @@ async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_fee
         },
     });
     let mcp = McpServer::with_verifier(
+        store,
         bus,
         std::env::temp_dir().join("pulse-hub-test-exports"),
         "mcp-tok".into(),
@@ -331,7 +332,7 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
 
 #[tokio::test]
 async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let mut rx = bus.subscribe();
 
     for i in 1..=4 {
@@ -363,7 +364,7 @@ async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
             view_js: "export function render() { return false; }".into(),
             view_html: None,
         };
-        bus.store()
+        store
             .upsert_widget(&pkg, EventBus::now_ms())
             .expect("upsert");
     }
@@ -386,7 +387,7 @@ async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
             resp.error
         );
 
-        let layouts = bus.store().list_layouts().expect("layouts");
+        let layouts = store.list_layouts().expect("layouts");
         assert_eq!(layouts.len(), 4);
 
         // Verify zero outer bounding-box overlap between any two cards
@@ -416,7 +417,7 @@ async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
 
 #[tokio::test]
 async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     let pkg_plain = WidgetPackage {
         manifest: WidgetManifest {
@@ -483,10 +484,10 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
         view_html: None,
     };
 
-    bus.store()
+    store
         .upsert_widget(&pkg_plain, EventBus::now_ms())
         .expect("upsert plain");
-    bus.store()
+    store
         .upsert_widget(&pkg_actions, EventBus::now_ms())
         .expect("upsert actioned");
 
@@ -636,10 +637,7 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
     assert_eq!(overlap_sc["renderedBoxes"][0]["renderedBox"]["y"], 100.0);
     assert_eq!(overlap_sc["renderedBoxes"][1]["renderedBox"]["x"], 140.0);
     assert_eq!(overlap_sc["renderedBoxes"][1]["renderedBox"]["y"], 140.0);
-    let persisted = bus
-        .store()
-        .list_layouts_for_canvas("default")
-        .expect("persisted");
+    let persisted = store.list_layouts_for_canvas("default").expect("persisted");
     assert_eq!(
         persisted
             .iter()
@@ -687,7 +685,7 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
 
 #[tokio::test]
 async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
             schema_version: "1.0".into(),
@@ -767,8 +765,7 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
     let bytes = std::fs::read(&zip_path).expect("read exported zip");
     let restored = WidgetPackage::import_zip_bytes(&bytes).expect("reimport html zip");
     assert_eq!(restored, pkg);
-    assert!(bus
-        .store()
+    assert!(store
         .get_widget("com.pulsehub.html-mcp")
         .expect("db")
         .is_some());

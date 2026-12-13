@@ -1,7 +1,149 @@
+use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use widget_pkg::is_forbidden_shell;
+use widget_pkg::{
+    contains_control_chars, ensure_template_forbids_secrets, is_forbidden_shell,
+    is_secret_config_field, parse_template_tokens, resolve_non_secret_config_string, ActionSpec,
+    TemplateToken, WidgetPkgError,
+};
+
+const CWD_CONFIG_KEYS: &[&str] = &[
+    "cwd",
+    "workingDir",
+    "workDir",
+    "repoPath",
+    "projectPath",
+    "workspacePath",
+];
+
+pub fn expand_tilde_path(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+            return home;
+        }
+    } else if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+            return Path::new(&home).join(rest).to_string_lossy().to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+fn resolve_cwd_candidate(raw: &str, base_global: &str) -> String {
+    let expanded = expand_tilde_path(raw);
+    if expanded.is_empty() || expanded == "." {
+        return base_global.to_string();
+    }
+    let path = Path::new(&expanded);
+    if path.is_relative() {
+        Path::new(base_global)
+            .join(path)
+            .to_string_lossy()
+            .to_string()
+    } else {
+        expanded
+    }
+}
+
+/// Resolve the effective working directory (`cwd`) for an `ai_prompt` action:
+/// 1. Explicit `action.cwd` (with optional `{{config:...}}` placeholders)
+/// 2. Card-configured working directory (`cwd`, `workingDir`, `workDir`, `repoPath`, `projectPath`, `workspacePath`, or `format: "directory"|"cwd"`)
+/// 3. Global default working directory (`DesktopSettings.defaultCwd`) or runtime fallback directory.
+pub fn resolve_action_cwd(
+    action: &ActionSpec,
+    config_schema: &Value,
+    effective_config: &Map<String, Value>,
+    global_default_cwd: Option<&str>,
+    fallback_cwd: &str,
+) -> Result<String, WidgetPkgError> {
+    let base_global = global_default_cwd
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            if contains_control_chars(s) {
+                Err(WidgetPkgError::InvalidManifest(
+                    "global default working directory contains forbidden control characters".into(),
+                ))
+            } else {
+                Ok(expand_tilde_path(s))
+            }
+        })
+        .transpose()?
+        .unwrap_or_else(|| expand_tilde_path(fallback_cwd));
+
+    if let Some(raw_cwd) = action.cwd.as_deref() {
+        ensure_template_forbids_secrets(raw_cwd, config_schema, &action.id, "cwd")?;
+        let tokens = parse_template_tokens(raw_cwd)?;
+        let mut buf = String::new();
+        for tok in tokens {
+            match tok {
+                TemplateToken::Literal(lit) => buf.push_str(&lit),
+                TemplateToken::Config(key) => {
+                    buf.push_str(&resolve_non_secret_config_string(
+                        config_schema,
+                        effective_config,
+                        &key,
+                    )?);
+                }
+                TemplateToken::Secret(_)
+                | TemplateToken::SecretFromConfig(_)
+                | TemplateToken::Resolver { .. }
+                | TemplateToken::SharedResolver { .. }
+                | TemplateToken::Step { .. } => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "ai_prompt action '{}' cwd cannot reference secrets or resolver variables",
+                        action.id
+                    )));
+                }
+            }
+        }
+        if contains_control_chars(&buf) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "ai_prompt action '{}' resolved cwd contains control characters",
+                action.id
+            )));
+        }
+        let trimmed = buf.trim();
+        if !trimmed.is_empty() {
+            return Ok(resolve_cwd_candidate(trimmed, &base_global));
+        }
+    }
+
+    for key in CWD_CONFIG_KEYS {
+        if is_secret_config_field(config_schema, key) {
+            continue;
+        }
+        if let Some(Value::String(raw_val)) = effective_config.get(*key) {
+            let trimmed = raw_val.trim();
+            if !trimmed.is_empty() && !contains_control_chars(trimmed) {
+                return Ok(resolve_cwd_candidate(trimmed, &base_global));
+            }
+        }
+    }
+
+    if let Some(props) = config_schema.get("properties").and_then(Value::as_object) {
+        for (key, spec) in props {
+            let fmt = spec.get("format").and_then(Value::as_str);
+            if matches!(fmt, Some("directory" | "cwd"))
+                && !is_secret_config_field(config_schema, key)
+            {
+                if let Some(Value::String(raw_val)) = effective_config.get(key) {
+                    let trimmed = raw_val.trim();
+                    if !trimmed.is_empty() && !contains_control_chars(trimmed) {
+                        return Ok(resolve_cwd_candidate(trimmed, &base_global));
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(base_global)
+}
 
 /// Resolved executable target and enriched child `PATH` for a `local_command` data source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,5 +539,63 @@ mod tests {
             parse_pathext_extensions(Some(OsStr::new(".EXE;cmd;.BAT;"))),
             vec![".EXE", ".cmd", ".BAT"]
         );
+    }
+
+    #[test]
+    fn resolves_action_cwd_inheritance_chain() {
+        let config_schema = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "repoPath": { "type": "string", "default": "." },
+                "apiSecret": { "type": "string", "format": "secret" }
+            }
+        });
+        let action: ActionSpec = serde_json::from_value(serde_json::json!({
+            "id": "summarize",
+            "label": "Summarize",
+            "kind": "ai_prompt",
+            "promptTemplate": "Hello",
+            "cwd": "{{config:repoPath}}"
+        }))
+        .expect("action");
+
+        let cfg_repo = widget_pkg::resolve_effective_config(
+            &config_schema,
+            Some(
+                &serde_json::json!({ "repoPath": "/Users/dev/my-app", "apiSecret": "secret_name" }),
+            ),
+        );
+        let resolved_repo = resolve_action_cwd(
+            &action,
+            &config_schema,
+            &cfg_repo,
+            Some("/Users/dev/global"),
+            "/tmp",
+        )
+        .expect("resolve explicit repoPath");
+        assert_eq!(resolved_repo, "/Users/dev/my-app");
+
+        let cfg_dot = widget_pkg::resolve_effective_config(&config_schema, None);
+        let resolved_dot = resolve_action_cwd(
+            &action,
+            &config_schema,
+            &cfg_dot,
+            Some("/Users/dev/global"),
+            "/tmp",
+        )
+        .expect("resolve dot to global");
+        assert_eq!(resolved_dot, "/Users/dev/global");
+
+        let mut no_cwd_action = action;
+        no_cwd_action.cwd = None;
+        let inherited = resolve_action_cwd(
+            &no_cwd_action,
+            &config_schema,
+            &cfg_repo,
+            Some("/Users/dev/global"),
+            "/tmp",
+        )
+        .expect("inherit card config cwd");
+        assert_eq!(inherited, "/Users/dev/my-app");
     }
 }

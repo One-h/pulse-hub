@@ -166,7 +166,7 @@ impl EventBus {
         widgets: &[WidgetPackage],
     ) -> SharedResolverSummary {
         let status = self
-            .resolvers
+            .resolvers()
             .shared_status(&spec.id, spec.failure_threshold);
         let has_sensitive_vars = spec.has_sensitive_vars();
         let exported_var_names = spec.exported_var_names();
@@ -216,7 +216,7 @@ impl EventBus {
         spec: SharedResolverSpec,
     ) -> Result<SharedResolverSummary, BusError> {
         let saved = self.store().upsert_shared_resolver(&spec, Self::now_ms())?;
-        self.resolvers.reset_shared(&saved.id);
+        self.resolvers().reset_shared(&saved.id);
 
         let widgets = self.store().list_widgets()?;
         if self.resolve_runtime_handle().is_ok() {
@@ -248,7 +248,7 @@ impl EventBus {
     /// Delete a workspace shared resolver and immediately wipe any cached values in RAM.
     pub fn delete_shared_resolver(&self, id: &str) -> Result<bool, BusError> {
         let deleted = self.store().delete_shared_resolver(id)?;
-        self.resolvers.remove_shared(id);
+        self.resolvers().remove_shared(id);
         if deleted {
             self.publish(
                 HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
@@ -269,7 +269,7 @@ impl EventBus {
             .store()
             .get_shared_resolver(id)?
             .ok_or_else(|| BusError::SharedResolverNotFound(id.to_string()))?;
-        self.resolvers.reset_shared(id);
+        self.resolvers().reset_shared(id);
 
         let widgets = self.store().list_widgets()?;
         if self.resolve_runtime_handle().is_ok() {
@@ -326,7 +326,7 @@ impl EventBus {
 
         let known_secrets = self.collect_shared_resolver_secret_plaintexts(&spec);
         let result = self
-            .resolvers
+            .resolvers()
             .test_shared_once(self, &spec, &known_secrets, update_saved_cache)
             .await;
 
@@ -519,7 +519,7 @@ impl EventBus {
         let now = Self::now_ms();
         let saved_shared = self.store().upsert_shared_resolver(&shared_spec, now)?;
         self.store().upsert_widget(&pkg, now)?;
-        self.resolvers
+        self.resolvers()
             .reset_resolver(widget_id, private_resolver_id);
 
         if self.resolve_runtime_handle().is_ok() {

@@ -5,11 +5,12 @@ use core_bus::EventBus;
 use hub_app::{
     ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput, WidgetService,
 };
+use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use widget_pkg::{
-    contains_control_chars, detect_system_locale, RichArtifactHistoryMeta,
-    RichArtifactStepSnapshot, WidgetArtifactKind, WidgetPackage,
+    contains_control_chars, ResolvedLocale, RichArtifactHistoryMeta, RichArtifactStepSnapshot,
+    WidgetArtifactKind, WidgetPackage,
 };
 
 #[derive(Debug, Clone)]
@@ -48,7 +49,7 @@ pub struct RichPatchOutcome {
 /// exact `manifest.artifact.artifact_id` match). Rejects non-artifact widgets and non-`rich` kinds
 /// with a clear error message.
 pub fn resolve_rich_artifact_widget(
-    bus: &EventBus,
+    store: &StateStore,
     raw_artifact_id: &str,
 ) -> Result<(String, WidgetPackage), McpError> {
     let trimmed = raw_artifact_id.trim();
@@ -59,7 +60,6 @@ pub fn resolve_rich_artifact_widget(
         ));
     }
 
-    let store = bus.store();
     let slug = sanitize_artifact_slug(trimmed)?;
     let candidate_widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{slug}");
     let pkg = match store.get_widget(&candidate_widget_id)? {
@@ -98,30 +98,42 @@ pub fn resolve_rich_artifact_widget(
 /// Application service orchestrating Rich Brief artifacts: resolution, step history, and patching.
 #[derive(Clone)]
 pub struct RichService {
+    store: StateStore,
+    #[allow(dead_code)]
     bus: EventBus,
     widget_service: Arc<WidgetService>,
+    locale_detector: Arc<dyn Fn() -> ResolvedLocale + Send + Sync>,
 }
 
 impl RichService {
-    pub fn new(bus: EventBus, widget_service: Arc<WidgetService>) -> Self {
+    pub fn new(store: StateStore, bus: EventBus, widget_service: Arc<WidgetService>) -> Self {
         Self {
+            store,
             bus,
             widget_service,
+            locale_detector: Arc::new(|| ResolvedLocale::EnUs),
         }
+    }
+
+    pub fn with_locale_detector<F>(mut self, detector: F) -> Self
+    where
+        F: Fn() -> ResolvedLocale + Send + Sync + 'static,
+    {
+        self.locale_detector = Arc::new(detector);
+        self
     }
 
     pub fn resolve_widget(
         &self,
         raw_artifact_id: &str,
     ) -> Result<(String, WidgetPackage), McpError> {
-        resolve_rich_artifact_widget(&self.bus, raw_artifact_id)
+        resolve_rich_artifact_widget(&self.store, raw_artifact_id)
     }
 
     pub fn history_meta(&self, artifact_id: &str) -> Result<RichArtifactHistoryMeta, McpError> {
         let (canonical_id, pkg) = self.resolve_widget(artifact_id)?;
         Ok(self
-            .bus
-            .store()
+            .store
             .get_rich_history_meta(&canonical_id, &pkg.manifest.id)?)
     }
 
@@ -132,8 +144,7 @@ impl RichService {
     ) -> Result<RichArtifactStepSnapshot, McpError> {
         let (canonical_id, pkg) = self.resolve_widget(artifact_id)?;
         Ok(self
-            .bus
-            .store()
+            .store
             .read_rich_step_snapshot(&canonical_id, &pkg.manifest.id, up_to_seq)?)
     }
 
@@ -155,7 +166,7 @@ impl RichService {
         }
         let widget_id = pkg.manifest.id.clone();
 
-        let store = self.bus.store();
+        let store = &self.store;
         let existing_state = store
             .get_widget_state(&widget_id)?
             .map(|rec| rec.state)
@@ -266,9 +277,9 @@ impl RichService {
         );
 
         let app_locale = store
-            .load_desktop_settings()?
+            .load_desktop_settings_with(|| (self.locale_detector)())?
             .locale
-            .resolve_with(detect_system_locale);
+            .resolve_with(|| (self.locale_detector)());
         let reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
 
         Ok(RichPatchOutcome {

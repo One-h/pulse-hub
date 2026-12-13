@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tracing::info;
 use uuid::Uuid;
-use widget_pkg::{detect_system_locale, AcpDispatchSource, AcpSessionStatus};
+use widget_pkg::{AcpDispatchSource, AcpSessionStatus};
 
 /// Maximum automatic restarts per interrupted turn before requiring explicit user
 /// intervention or a normal completed turn to reset the counter.
@@ -71,7 +71,7 @@ impl AcpSessionPool {
             return 0;
         }
 
-        let initial_settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let initial_settings = self.store.load_desktop_settings().unwrap_or_default();
         if !initial_settings.auto_resume_acp_sessions_on_restart {
             info!(
                 candidate_count = candidates.len(),
@@ -101,7 +101,7 @@ impl AcpSessionPool {
                     return started_count;
                 }
 
-                let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+                let settings = self.store.load_desktop_settings().unwrap_or_default();
                 if !settings.auto_resume_acp_sessions_on_restart {
                     self.record_auto_resume_batch(&notice_batch);
                     return started_count;
@@ -129,7 +129,7 @@ impl AcpSessionPool {
                 tokio::pin!(settled);
                 settled.as_mut().enable();
 
-                let Ok(Some(rec)) = self.bus.store().get_acp_session(&candidate.session_id) else {
+                let Ok(Some(rec)) = self.store.get_acp_session(&candidate.session_id) else {
                     break;
                 };
                 if rec.session_id == ACP_DRAWER_SESSION_ID
@@ -174,8 +174,7 @@ impl AcpSessionPool {
                 }
 
                 let claimed = self
-                    .bus
-                    .store()
+                    .store
                     .try_claim_acp_session_auto_resume(
                         &candidate.session_id,
                         MAX_AUTO_RESUME_ATTEMPTS,
@@ -198,16 +197,16 @@ impl AcpSessionPool {
                         || !ts.queue.is_empty()
                     {
                         let _ = self
-                            .bus
-                            .store()
+                            .store
                             .reset_acp_session_auto_resume_attempts(&candidate.session_id);
                         break;
                     }
                     session.begin_turn_locked(&mut ts);
                 }
 
-                let resume_prompt =
-                    build_auto_resume_prompt(settings.locale.resolve_with(detect_system_locale));
+                let resume_prompt = build_auto_resume_prompt(
+                    settings.locale.resolve_with(|| (self.locale_detector)()),
+                );
                 let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
                 let (engine, _, _) = session.snapshot_meta();
 
@@ -224,6 +223,8 @@ impl AcpSessionPool {
                     Vec::new(),
                 );
                 Self::sync_status(
+                    &self.store,
+                    &self.acp_state,
                     &self.bus,
                     &self.events_tx,
                     &self.event_seq,

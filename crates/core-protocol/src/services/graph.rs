@@ -1,16 +1,17 @@
 use crate::acp::{detect_available_agents, AcpSessionPool, AcpSpawnParams};
 use crate::mcp::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
 use crate::mcp::McpError;
-use core_bus::{normalize_engine_id, EventBus};
+use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_app::Origin;
+use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use widget_pkg::{
     build_graph_widget_state, build_truncated_fork_context, contains_control_chars,
-    expand_tilde_path, validate_graph_branch_id, validate_graph_identifier, GraphArtifactSnapshot,
-    GraphBranchMeta, GraphForkResult, GraphOp, GraphOpRecord, GraphProjection, WidgetArtifactKind,
-    WidgetPackage, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
+    validate_graph_branch_id, validate_graph_identifier, GraphArtifactSnapshot, GraphBranchMeta,
+    GraphForkResult, GraphOp, GraphOpRecord, GraphProjection, WidgetArtifactKind, WidgetPackage,
+    DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
 };
 
 #[derive(Debug, Clone)]
@@ -66,20 +67,25 @@ pub struct GraphMcpReadOutcome {
 /// incremental patching, step projection, and MCP/Tauri reads.
 #[derive(Clone)]
 pub struct GraphService {
+    store: StateStore,
     bus: EventBus,
     acp_pool: Arc<AcpSessionPool>,
 }
 
 impl GraphService {
-    pub fn new(bus: EventBus, acp_pool: Arc<AcpSessionPool>) -> Self {
-        Self { bus, acp_pool }
+    pub fn new(store: StateStore, bus: EventBus, acp_pool: Arc<AcpSessionPool>) -> Self {
+        Self {
+            store,
+            bus,
+            acp_pool,
+        }
     }
 
     pub fn resolve_widget(
         &self,
         raw_artifact_id: &str,
     ) -> Result<(String, WidgetPackage), McpError> {
-        resolve_graph_artifact_widget(&self.bus, raw_artifact_id)
+        resolve_graph_artifact_widget(&self.store, raw_artifact_id)
     }
 
     pub fn read_snapshot(
@@ -93,14 +99,16 @@ impl GraphService {
             Some(raw) => Some(validate_graph_branch_id(raw)?),
             None => None,
         };
-        let store = self.bus.store();
-        let mut snapshot = store.get_graph_snapshot(&canonical_id, validated_branch.as_deref())?;
+        let mut snapshot = self
+            .store
+            .get_graph_snapshot(&canonical_id, validated_branch.as_deref())?;
         if let Some(up_to) = up_to_seq {
             let target_branch = validated_branch
                 .as_deref()
                 .unwrap_or(snapshot.active_branch_id.as_str());
             let projection: GraphProjection =
-                store.project_graph_at_step(&canonical_id, target_branch, Some(up_to))?;
+                self.store
+                    .project_graph_at_step(&canonical_id, target_branch, Some(up_to))?;
             snapshot.projection = projection;
         } else if snapshot.branches.is_empty() {
             snapshot.active_branch_id = DEFAULT_GRAPH_BRANCH_ID.to_string();
@@ -109,7 +117,7 @@ impl GraphService {
     }
 
     pub async fn fork(&self, params: ArtifactGraphForkParams) -> Result<GraphForkResult, McpError> {
-        fork_artifact_graph(&self.bus, &self.acp_pool, params).await
+        fork_artifact_graph(&self.store, &self.bus, &self.acp_pool, params).await
     }
 
     pub fn patch(&self, input: GraphPatchInput) -> Result<GraphPatchOutcome, McpError> {
@@ -135,14 +143,19 @@ impl GraphService {
             input.explicit_session_id.or(input.caller_session_id)
         };
 
-        let store = self.bus.store();
+        let store = &self.store;
         let actor = match input.explicit_actor {
             Some(a) => Some(a),
             None => match session_id.as_deref() {
                 Some(sid) => store
                     .get_acp_session(sid)?
                     .map(|rec| rec.title)
-                    .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
+                    .or_else(|| {
+                        self.acp_pool
+                            .acp_state()
+                            .get_live_session(sid)
+                            .map(|m| m.title)
+                    }),
                 None => None,
             },
         };
@@ -162,7 +175,7 @@ impl GraphService {
         let end_seq = appended.last().map_or(0, |r| r.seq);
 
         let snapshot = store.get_graph_snapshot(&canonical_artifact_id, Some(&input.branch_id))?;
-        let summary = read_existing_graph_summary(&self.bus, &widget_id);
+        let summary = read_existing_graph_summary(store, &widget_id);
         let source_path = pkg
             .manifest
             .artifact
@@ -268,7 +281,7 @@ impl GraphService {
     ) -> Result<GraphMcpReadOutcome, McpError> {
         let (canonical_artifact_id, pkg) = self.resolve_widget(raw_artifact_id)?;
         let widget_id = pkg.manifest.id;
-        let store = self.bus.store();
+        let store = &self.store;
         if store
             .get_graph_branch(&canonical_artifact_id, branch_id)?
             .is_none()
@@ -310,7 +323,7 @@ impl GraphService {
         source_path: Option<&str>,
         now_ms: i64,
     ) -> Result<(Value, Vec<String>), McpError> {
-        let store = self.bus.store();
+        let store = &self.store;
         store.ensure_graph_branch(
             artifact_id,
             DEFAULT_GRAPH_BRANCH_ID,
@@ -345,7 +358,7 @@ impl GraphService {
 
 /// Resolve a Living Graph widget package by `artifactId` (exact metadata match or deterministic widget ID).
 pub fn resolve_graph_artifact_widget(
-    bus: &EventBus,
+    store: &StateStore,
     raw_artifact_id: &str,
 ) -> Result<(String, WidgetPackage), McpError> {
     let trimmed = raw_artifact_id.trim();
@@ -354,7 +367,6 @@ pub fn resolve_graph_artifact_widget(
             "missing or invalid 'artifactId'".into(),
         ));
     }
-    let store = bus.store();
     let slug = sanitize_artifact_slug(trimmed)?;
     let candidate_widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{slug}");
     let pkg = match store.get_widget(&candidate_widget_id)? {
@@ -389,8 +401,8 @@ pub fn resolve_graph_artifact_widget(
     Ok((artifact_meta.artifact_id.clone(), pkg))
 }
 
-fn read_existing_graph_summary(bus: &EventBus, widget_id: &str) -> Option<String> {
-    bus.store()
+fn read_existing_graph_summary(store: &StateStore, widget_id: &str) -> Option<String> {
+    store
         .get_widget_state(widget_id)
         .ok()
         .flatten()
@@ -406,11 +418,12 @@ fn read_existing_graph_summary(bus: &EventBus, widget_id: &str) -> Option<String
 /// spawn a linked ACP session card with the truncated context snapshot, and switch the graph's
 /// active branch to the newly created fork.
 pub async fn fork_artifact_graph(
+    store: &StateStore,
     bus: &EventBus,
     acp_pool: &AcpSessionPool,
     params: ArtifactGraphForkParams,
 ) -> Result<GraphForkResult, McpError> {
-    let (canonical_artifact_id, pkg) = resolve_graph_artifact_widget(bus, &params.artifact_id)?;
+    let (canonical_artifact_id, pkg) = resolve_graph_artifact_widget(store, &params.artifact_id)?;
     let widget_id = pkg.manifest.id.clone();
     let from_branch = validate_graph_branch_id(&params.from_branch)?;
     let focus_node_id = match params
@@ -427,7 +440,6 @@ pub async fn fork_artifact_graph(
         None => None,
     };
 
-    let store = bus.store();
     let source_branch = store
         .get_graph_branch(&canonical_artifact_id, &from_branch)?
         .ok_or_else(|| {
@@ -601,7 +613,7 @@ pub async fn fork_artifact_graph(
 
     let snapshot =
         store.get_graph_snapshot(&canonical_artifact_id, Some(&updated_branch.branch_id))?;
-    let summary = read_existing_graph_summary(bus, &widget_id);
+    let summary = read_existing_graph_summary(store, &widget_id);
     let source_path = pkg
         .manifest
         .artifact

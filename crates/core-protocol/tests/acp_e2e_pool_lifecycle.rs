@@ -4,20 +4,22 @@ use common::{
     create_temp_dir, in_memory_bus, make_acp_card, make_node_session_spec, node_agent_config,
     spawn_mcp_http_server,
 };
-use core_bus::EventBus;
-use core_protocol::{run_acp_prompt_once, AcpEvent, AcpRunOutcome, AcpSessionPool};
+use core_bus::{resolve_action_cwd, EventBus};
+use core_protocol::{
+    render_ai_prompt_template, run_acp_prompt_once, AcpEvent, AcpRunOutcome, AcpSessionPool,
+};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use widget_pkg::{
-    render_ai_prompt_template, resolve_action_cwd, AcpPermissionDecision, AcpPermissionMode,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineItem, ActionSpec, RendererKind,
-    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+    AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineItem, ActionSpec, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions,
+    WidgetSize,
 };
 
 #[tokio::test]
 async fn e2e_acp_pool_runs_concurrent_multi_engine_sessions_with_permissions_and_bus_sync() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut bus_rx = bus.subscribe();
 
     let base_dir = create_temp_dir("pulse-hub-acp-pool-multi");
@@ -114,6 +116,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store,
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -255,7 +258,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn e2e_acp_pool_cancels_and_destroys_sessions_independently() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-acp-cancel");
 
     let cancellable_agent_js = r#"
@@ -298,6 +301,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -403,8 +407,13 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
     let mut bus_rx = bus.subscribe();
 
     let token = "e2e-card-ai-tok".to_string();
-    let (addr, _server_task) =
-        spawn_mcp_http_server(bus.clone(), tmp_root.join("exports"), token.clone()).await;
+    let (addr, _server_task) = spawn_mcp_http_server(
+        store.clone(),
+        bus.clone(),
+        tmp_root.join("exports"),
+        token.clone(),
+    )
+    .await;
 
     let action: ActionSpec = serde_json::from_value(json!({
         "id": "summarize_changes",
@@ -718,6 +727,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -903,6 +913,7 @@ rl.on('line', (line) => {
     }
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),

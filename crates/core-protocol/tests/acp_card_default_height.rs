@@ -1,6 +1,6 @@
 mod common;
 
-use common::test_mcp_server;
+use common::test_mcp_server_with_store;
 use core_bus::EventBus;
 use core_protocol::*;
 use serde_json::json;
@@ -68,14 +68,14 @@ fn consecutive_default_height_acp_slots_stack_without_overlap_or_voids() {
 
 #[tokio::test]
 async fn mcp_acp_spawn_uses_440_default_height_and_preserves_persisted_legacy_card_heights() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let tmp_dir =
         std::env::temp_dir().join(format!("pulse-hub-test-issue-156-{}", EventBus::now_ms()));
     std::fs::create_dir_all(&tmp_dir).expect("mkdir");
     let cwd_str = tmp_dir.to_string_lossy().to_string();
 
     // Seed an existing persisted legacy 280px ACP card in SQLite at (60, 80)
-    bus.store()
+    store
         .upsert_acp_session(&AcpSessionCardRecord {
             session_id: "acp-legacy-280".into(),
             canvas_id: DEFAULT_CANVAS_ID.into(),
@@ -169,8 +169,7 @@ async fn mcp_acp_spawn_uses_440_default_height_and_preserves_persisted_legacy_ca
     assert_eq!(spawned_boxes[3].y, 420.0);
 
     // Persisted legacy card still retains its original 280px height
-    let stored = bus
-        .store()
+    let stored = store
         .list_acp_sessions(Some(DEFAULT_CANVAS_ID))
         .expect("list sessions");
     let legacy = stored
@@ -197,8 +196,7 @@ async fn mcp_acp_spawn_uses_440_default_height_and_preserves_persisted_legacy_ca
         .await;
     assert!(auto_resp.error.is_none());
 
-    let arranged = bus
-        .store()
+    let arranged = store
         .list_acp_sessions(Some(DEFAULT_CANVAS_ID))
         .expect("list arranged");
     let arranged_legacy = arranged

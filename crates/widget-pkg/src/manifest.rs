@@ -24,7 +24,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -210,16 +209,7 @@ pub enum AiResultTarget {
     TopicOnly,
 }
 
-const CWD_CONFIG_KEYS: &[&str] = &[
-    "cwd",
-    "workingDir",
-    "workDir",
-    "repoPath",
-    "projectPath",
-    "workspacePath",
-];
-
-const DANGEROUS_STATE_SEGMENTS: &[&str] = &["__proto__", "constructor", "prototype"];
+pub const DANGEROUS_STATE_SEGMENTS: &[&str] = &["__proto__", "constructor", "prototype"];
 
 /// Validate `resultTarget` for `ai_prompt` actions (`state`, `state.<path>`, `preview`, `panel`, `clipboard`, `topic`).
 pub fn validate_ai_result_target(
@@ -266,7 +256,7 @@ pub fn validate_ai_result_target(
     }
 }
 
-fn ensure_template_forbids_secrets(
+pub fn ensure_template_forbids_secrets(
     template: &str,
     config_schema: &Value,
     action_id: &str,
@@ -317,24 +307,7 @@ fn ensure_template_forbids_secrets(
     Ok(())
 }
 
-pub fn expand_tilde_path(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed == "~" {
-        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-            return home;
-        }
-    } else if let Some(rest) = trimmed
-        .strip_prefix("~/")
-        .or_else(|| trimmed.strip_prefix("~\\"))
-    {
-        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-            return Path::new(&home).join(rest).to_string_lossy().to_string();
-        }
-    }
-    trimmed.to_string()
-}
-
-fn format_scalar_or_json(val: &Value) -> String {
+pub fn format_scalar_or_json(val: &Value) -> String {
     match val {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
@@ -342,26 +315,6 @@ fn format_scalar_or_json(val: &Value) -> String {
         Value::Number(n) => n.to_string(),
         other => serde_json::to_string_pretty(other).unwrap_or_default(),
     }
-}
-
-fn lookup_dot_path<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
-    let mut cur = root;
-    for seg in path.split('.') {
-        if seg.is_empty() || DANGEROUS_STATE_SEGMENTS.contains(&seg) {
-            return None;
-        }
-        match cur {
-            Value::Object(map) => {
-                cur = map.get(seg)?;
-            }
-            Value::Array(arr) => {
-                let idx = seg.parse::<usize>().ok()?;
-                cur = arr.get(idx)?;
-            }
-            _ => return None,
-        }
-    }
-    Some(cur)
 }
 
 /// Redact secret config fields and truncate inline raster `data:image/*` blobs before passing
@@ -397,7 +350,7 @@ pub fn sanitize_json_for_prompt(value: &Value, config_schema: Option<&Value>) ->
     }
 }
 
-fn resolve_non_secret_config_string(
+pub fn resolve_non_secret_config_string(
     config_schema: &Value,
     effective_config: &Map<String, Value>,
     key: &str,
@@ -422,117 +375,6 @@ fn resolve_non_secret_config_string(
         )));
     }
     Ok(rendered)
-}
-
-fn resolve_cwd_candidate(raw: &str, base_global: &str) -> String {
-    let expanded = expand_tilde_path(raw);
-    if expanded.is_empty() || expanded == "." {
-        return base_global.to_string();
-    }
-    let path = Path::new(&expanded);
-    if path.is_relative() {
-        Path::new(base_global)
-            .join(path)
-            .to_string_lossy()
-            .to_string()
-    } else {
-        expanded
-    }
-}
-
-/// Resolve the effective working directory (`cwd`) for an `ai_prompt` action:
-/// 1. Explicit `action.cwd` (with optional `{{config:...}}` placeholders)
-/// 2. Card-configured working directory (`cwd`, `workingDir`, `workDir`, `repoPath`, `projectPath`, `workspacePath`, or `format: "directory"|"cwd"`)
-/// 3. Global default working directory (`DesktopSettings.defaultCwd`) or runtime fallback directory.
-pub fn resolve_action_cwd(
-    action: &ActionSpec,
-    config_schema: &Value,
-    effective_config: &Map<String, Value>,
-    global_default_cwd: Option<&str>,
-    fallback_cwd: &str,
-) -> Result<String, WidgetPkgError> {
-    let base_global = global_default_cwd
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            if contains_control_chars(s) {
-                Err(WidgetPkgError::InvalidManifest(
-                    "global default working directory contains forbidden control characters".into(),
-                ))
-            } else {
-                Ok(expand_tilde_path(s))
-            }
-        })
-        .transpose()?
-        .unwrap_or_else(|| expand_tilde_path(fallback_cwd));
-
-    if let Some(raw_cwd) = action.cwd.as_deref() {
-        ensure_template_forbids_secrets(raw_cwd, config_schema, &action.id, "cwd")?;
-        let tokens = parse_template_tokens(raw_cwd)?;
-        let mut buf = String::new();
-        for tok in tokens {
-            match tok {
-                TemplateToken::Literal(lit) => buf.push_str(&lit),
-                TemplateToken::Config(key) => {
-                    buf.push_str(&resolve_non_secret_config_string(
-                        config_schema,
-                        effective_config,
-                        &key,
-                    )?);
-                }
-                TemplateToken::Secret(_)
-                | TemplateToken::SecretFromConfig(_)
-                | TemplateToken::Resolver { .. }
-                | TemplateToken::SharedResolver { .. }
-                | TemplateToken::Step { .. } => {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
-                        "ai_prompt action '{}' cwd cannot reference secrets or resolver variables",
-                        action.id
-                    )));
-                }
-            }
-        }
-        if contains_control_chars(&buf) {
-            return Err(WidgetPkgError::InvalidManifest(format!(
-                "ai_prompt action '{}' resolved cwd contains control characters",
-                action.id
-            )));
-        }
-        let trimmed = buf.trim();
-        if !trimmed.is_empty() {
-            return Ok(resolve_cwd_candidate(trimmed, &base_global));
-        }
-    }
-
-    for key in CWD_CONFIG_KEYS {
-        if is_secret_config_field(config_schema, key) {
-            continue;
-        }
-        if let Some(Value::String(raw_val)) = effective_config.get(*key) {
-            let trimmed = raw_val.trim();
-            if !trimmed.is_empty() && !contains_control_chars(trimmed) {
-                return Ok(resolve_cwd_candidate(trimmed, &base_global));
-            }
-        }
-    }
-
-    if let Some(props) = config_schema.get("properties").and_then(Value::as_object) {
-        for (key, spec) in props {
-            let fmt = spec.get("format").and_then(Value::as_str);
-            if matches!(fmt, Some("directory" | "cwd"))
-                && !is_secret_config_field(config_schema, key)
-            {
-                if let Some(Value::String(raw_val)) = effective_config.get(key) {
-                    let trimmed = raw_val.trim();
-                    if !trimmed.is_empty() && !contains_control_chars(trimmed) {
-                        return Ok(resolve_cwd_candidate(trimmed, &base_global));
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(base_global)
 }
 
 /// Build a concise, secret-redacted card context summary (`{{toContext}}` / `{{context}}`)
@@ -664,117 +506,6 @@ pub fn build_widget_context_summary(
     }
 
     lines.join("\n")
-}
-
-/// Render an `ai_prompt` action's `promptTemplate` in a single pass with card context,
-/// state fields, non-secret config values, and resolved `cwd`.
-pub fn render_ai_prompt_template(
-    template: &str,
-    manifest: &WidgetManifest,
-    state: &Value,
-    config_schema: &Value,
-    effective_config: &Map<String, Value>,
-    cwd: &str,
-    payload: Option<&Value>,
-) -> Result<String, WidgetPkgError> {
-    if template.trim().is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(
-            "ai_prompt promptTemplate cannot be empty".into(),
-        ));
-    }
-    if template.contains('\0') {
-        return Err(WidgetPkgError::InvalidManifest(
-            "ai_prompt promptTemplate contains null byte".into(),
-        ));
-    }
-    ensure_template_forbids_secrets(template, config_schema, "runtime", "promptTemplate")?;
-
-    let clean_state = sanitize_json_for_prompt(state, None);
-    let clean_payload = payload.map(|p| sanitize_json_for_prompt(p, None));
-    let mut cached_context: Option<String> = None;
-
-    let mut out = String::with_capacity(template.len());
-    let mut cursor = 0;
-
-    while let Some(rel_start) = template[cursor..].find("{{") {
-        let start = cursor + rel_start;
-        out.push_str(&template[cursor..start]);
-
-        let rest = &template[start + 2..];
-        let Some(rel_end) = rest.find("}}") else {
-            out.push_str(&template[start..]);
-            cursor = template.len();
-            break;
-        };
-
-        let raw_expr = &rest[..rel_end];
-        let expr = raw_expr.trim();
-        let next_cursor = start + 2 + rel_end + 2;
-
-        if expr.starts_with("secret:") {
-            return Err(WidgetPkgError::InvalidManifest(
-                "ai_prompt promptTemplate cannot reference {{secret:...}} placeholders".into(),
-            ));
-        } else if expr == "cwd" {
-            out.push_str(cwd);
-        } else if expr == "widget.id" {
-            out.push_str(&manifest.id);
-        } else if expr == "widget.name" {
-            out.push_str(&manifest.name);
-        } else if expr == "widget.renderer" {
-            out.push_str(manifest.renderer.as_str());
-        } else if expr == "toContext" || expr == "context" {
-            let ctx_str = cached_context.get_or_insert_with(|| {
-                build_widget_context_summary(
-                    manifest,
-                    state,
-                    config_schema,
-                    effective_config,
-                    cwd,
-                    payload,
-                )
-            });
-            out.push_str(ctx_str);
-        } else if expr == "state" {
-            out.push_str(
-                &serde_json::to_string_pretty(&clean_state).unwrap_or_else(|_| "{}".into()),
-            );
-        } else if let Some(path) = expr.strip_prefix("state.") {
-            if let Some(found) = lookup_dot_path(&clean_state, path) {
-                out.push_str(&format_scalar_or_json(found));
-            }
-        } else if let Some(key) = expr
-            .strip_prefix("config:")
-            .or_else(|| expr.strip_prefix("config."))
-        {
-            out.push_str(&resolve_non_secret_config_string(
-                config_schema,
-                effective_config,
-                key.trim(),
-            )?);
-        } else if expr == "payload" {
-            if let Some(p) = &clean_payload {
-                out.push_str(&serde_json::to_string_pretty(p).unwrap_or_else(|_| "{}".into()));
-            }
-        } else if let Some(path) = expr.strip_prefix("payload.") {
-            if let Some(p) = &clean_payload {
-                if let Some(found) = lookup_dot_path(p, path) {
-                    out.push_str(&format_scalar_or_json(found));
-                }
-            }
-        } else {
-            // Preserve unknown `{{...}}` literally (e.g. JSON or code examples inside instructions)
-            out.push_str(&template[start..next_cursor]);
-        }
-
-        cursor = next_cursor;
-    }
-
-    if cursor < template.len() {
-        out.push_str(&template[cursor..]);
-    }
-
-    Ok(out)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -1580,204 +1311,6 @@ impl WidgetArtifactMeta {
         }
         Ok(())
     }
-}
-
-fn artifact_meta_context_snippet(
-    meta: &WidgetArtifactMeta,
-    title: &str,
-    summary: Option<&str>,
-) -> Result<String, WidgetPkgError> {
-    let meta_json = serde_json::to_string(&serde_json::json!({
-        "artifactId": meta.artifact_id,
-        "kind": meta.kind.as_str(),
-        "version": meta.version,
-        "title": title,
-        "sourceSessionId": meta.source_session_id,
-        "sourceUrl": meta.source_url,
-        "sourcePath": meta.source_path,
-        "sourceMtimeMs": meta.source_mtime_ms,
-        "sourceHash": meta.source_hash,
-        "sourceManaged": meta.source_managed,
-        "summary": summary,
-        "liveStatus": meta.live_status.as_str(),
-    }))?;
-
-    Ok(format!(
-        r#"const ARTIFACT_META = {meta_json};
-
-export function toContext(state) {{
-  const safeState = state && typeof state === 'object' ? state : {{}};
-  const base = {{
-    artifactId: ARTIFACT_META.artifactId,
-    kind: ARTIFACT_META.kind,
-    version: ARTIFACT_META.version,
-    liveStatus: ARTIFACT_META.liveStatus,
-    title: typeof safeState.title === 'string' && safeState.title.trim() ? safeState.title : ARTIFACT_META.title,
-    sourceSessionId: ARTIFACT_META.sourceSessionId ?? null,
-    sourceUrl: ARTIFACT_META.sourceUrl ?? null,
-    sourcePath: ARTIFACT_META.sourcePath ?? null,
-    summary: ARTIFACT_META.summary ?? (typeof safeState.subtitle === 'string' ? safeState.subtitle : null),
-  }};
-  if (ARTIFACT_META.kind === 'markdown') {{
-    const blocks = Array.isArray(safeState.blocks) ? safeState.blocks : [];
-    const mdBlock = blocks.find((b) => b && b.type === 'markdown' && typeof b.content === 'string');
-    return {{ ...base, markdown: mdBlock ? mdBlock.content : '' }};
-  }}
-  if (ARTIFACT_META.kind === 'pr') {{
-    return {{ ...base, pr: safeState.pr ?? null, badge: safeState.badge ?? null }};
-  }}
-  if (ARTIFACT_META.kind === 'html') {{
-    return {{ ...base, state: safeState }};
-  }}
-  if (ARTIFACT_META.kind === 'graph') {{
-    const g = safeState.graph && typeof safeState.graph === 'object' ? safeState.graph : null;
-    const proj = g && g.projection && typeof g.projection === 'object' ? g.projection : null;
-    return {{
-      ...base,
-      activeBranchId: g ? g.activeBranchId ?? 'main' : 'main',
-      branches: g && Array.isArray(g.branches) ? g.branches.map((b) => ({{ branchId: b.branchId, title: b.title, forkedFromBranch: b.forkedFromBranch ?? null, forkedFromSeq: b.forkedFromSeq ?? null }})) : [],
-      stepSeq: proj ? proj.stepSeq ?? 0 : 0,
-      totalSteps: proj ? proj.totalSteps ?? 0 : 0,
-      groups: proj && Array.isArray(proj.groups) ? proj.groups.map((grp) => ({{ id: grp.id, title: grp.title }})) : [],
-      nodes: proj && Array.isArray(proj.nodes) ? proj.nodes.map((n) => ({{ id: n.id, title: n.title, status: n.status, groupId: n.groupId ?? null, summary: n.summary ?? null, evidence: n.evidence ?? null, fileRef: n.fileRef ?? null }})) : [],
-      edges: proj && Array.isArray(proj.edges) ? proj.edges.map((e) => ({{ from: e.from, to: e.to, kind: e.kind, label: e.label ?? null }})) : [],
-      milestones: proj && Array.isArray(proj.milestones) ? proj.milestones.map((m) => ({{ seq: m.seq, title: m.title }})) : [],
-    }};
-  }}
-  return {{
-    ...base,
-    badge: safeState.badge ?? null,
-    blocks: Array.isArray(safeState.blocks) ? safeState.blocks : [],
-  }};
-}}"#
-    ))
-}
-
-/// Build the default inert `logic.js` for a static or pending-approval artifact card.
-pub fn build_artifact_static_logic_js(
-    meta: &WidgetArtifactMeta,
-    title: &str,
-    summary: Option<&str>,
-) -> Result<String, WidgetPkgError> {
-    let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
-    Ok(format!(
-        r#"export function onEvent(_event, state) {{
-  return state;
-}}
-
-{ctx_snippet}
-"#
-    ))
-}
-
-/// Build the sandboxed `logic.js` for an activated live artifact card.
-/// Uses `proposal.logic_js` when supplied (after static scanning), otherwise falls back
-/// to a safe general-purpose mapper that updates SchemaCard/PR/Markdown/HTML state on events.
-pub fn build_artifact_live_logic_js(
-    meta: &WidgetArtifactMeta,
-    title: &str,
-    summary: Option<&str>,
-    proposal: &ArtifactLiveProposal,
-) -> Result<String, WidgetPkgError> {
-    if let Some(custom) = proposal
-        .logic_js
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        crate::package::scan_sandbox_code("liveProposal.logicJs", custom)?;
-        if custom.contains("toContext") {
-            return Ok(custom.to_string());
-        }
-        let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
-        return Ok(format!("{custom}\n\n{ctx_snippet}\n"));
-    }
-
-    let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
-    Ok(format!(
-        r#"function mapLiveTone(raw) {{
-  const key = String(raw || '').trim().toLowerCase();
-  if (['merged', 'approved', 'pass', 'passed', 'passing', 'success', 'ok', 'healthy', 'done'].includes(key)) return 'success';
-  if (['fail', 'failed', 'failing', 'failure', 'error', 'closed', 'rejected', 'changes_requested', 'down'].includes(key)) return 'danger';
-  if (['running', 'pending', 'queued', 'in_progress', 'review', 'warning', 'degraded'].includes(key)) return 'warning';
-  if (['draft', 'wip', 'idle'].includes(key)) return 'muted';
-  return 'accent';
-}}
-
-export function onEvent(event, state) {{
-  const safeState = state && typeof state === 'object' ? {{ ...state }} : {{}};
-  const payload = event && event.payload !== undefined ? event.payload : null;
-  const ts = event && typeof event.ts === 'number' ? event.ts : Date.now();
-  safeState.lastUpdatedAt = ts;
-  safeState.livePulseTs = ts;
-
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {{
-    safeState.liveData = payload;
-    return safeState;
-  }}
-
-  if (ARTIFACT_META.kind === 'html') {{
-    return {{ ...safeState, ...payload, liveData: payload, lastUpdatedAt: ts, livePulseTs: ts }};
-  }}
-
-  if (typeof payload.title === 'string' && payload.title.trim()) {{
-    safeState.title = payload.title.trim();
-  }}
-  if (typeof payload.subtitle === 'string' && payload.subtitle.trim()) {{
-    safeState.subtitle = payload.subtitle.trim();
-  }}
-  if (typeof payload.badge === 'string' && payload.badge.trim()) {{
-    safeState.badge = payload.badge.trim();
-  }}
-  if (typeof payload.badgeTone === 'string' && payload.badgeTone.trim()) {{
-    safeState.badgeTone = payload.badgeTone.trim();
-  }}
-  if (typeof payload.footer === 'string' && payload.footer.trim()) {{
-    safeState.footer = payload.footer.trim();
-  }}
-  if (Array.isArray(payload.blocks) && payload.blocks.length > 0) {{
-    safeState.blocks = payload.blocks;
-  }}
-
-  if (ARTIFACT_META.kind === 'markdown' && typeof payload.markdown === 'string' && payload.markdown.trim()) {{
-    safeState.blocks = [{{ type: 'markdown', content: payload.markdown }}];
-  }}
-
-  if (ARTIFACT_META.kind === 'pr') {{
-    const prevPr = safeState.pr && typeof safeState.pr === 'object' ? {{ ...safeState.pr }} : {{}};
-    const nextStateRaw = typeof payload.state === 'string' ? payload.state : (typeof payload.status === 'string' ? payload.status : null);
-    if (nextStateRaw) {{
-      prevPr.status = nextStateRaw;
-      if (!payload.badge) {{
-        safeState.badge = nextStateRaw.toUpperCase();
-        safeState.badgeTone = mapLiveTone(nextStateRaw);
-      }}
-    }}
-    if (typeof payload.ci === 'string' && payload.ci.trim()) {{
-      prevPr.ci = payload.ci.trim();
-    }}
-    if (typeof payload.reviewDecision === 'string' && payload.reviewDecision.trim()) {{
-      prevPr.reviewDecision = payload.reviewDecision.trim();
-    }}
-    safeState.pr = prevPr;
-  }}
-
-  if (payload.status === 'error' && typeof payload.error === 'string' && payload.error.trim()) {{
-    safeState.badge = 'ERROR';
-    safeState.badgeTone = 'danger';
-    safeState.footer = payload.error.trim();
-  }} else if (!payload.badge && typeof payload.status === 'string' && payload.status.trim()) {{
-    safeState.badge = payload.status.trim().toUpperCase();
-    safeState.badgeTone = mapLiveTone(payload.status);
-  }}
-
-  safeState.liveData = payload;
-  return safeState;
-}}
-
-{ctx_snippet}
-"#
-    ))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -2591,69 +2124,5 @@ mod tests {
         let mut bad_target = m.clone();
         bad_target.actions[0].result_target = Some("state.__proto__".into());
         assert!(bad_target.validate().is_err());
-
-        // Resolves cwd inheritance: explicit/config -> card config -> global default -> fallback
-        let cfg_repo = crate::config::resolve_effective_config(
-            &m.config_schema,
-            Some(&json!({ "repoPath": "/Users/dev/my-app", "apiSecret": "secret_name" })),
-        );
-        let resolved_repo = resolve_action_cwd(
-            &parsed,
-            &m.config_schema,
-            &cfg_repo,
-            Some("/Users/dev/global"),
-            "/tmp",
-        )
-        .expect("resolve explicit repoPath");
-        assert_eq!(resolved_repo, "/Users/dev/my-app");
-
-        // Relative `.` inherits global default working dir
-        let cfg_dot = crate::config::resolve_effective_config(&m.config_schema, None);
-        let resolved_dot = resolve_action_cwd(
-            &parsed,
-            &m.config_schema,
-            &cfg_dot,
-            Some("/Users/dev/global"),
-            "/tmp",
-        )
-        .expect("resolve dot to global");
-        assert_eq!(resolved_dot, "/Users/dev/global");
-
-        // Omitted action.cwd inherits card config repoPath, then global default
-        let mut no_cwd_action = parsed.clone();
-        no_cwd_action.cwd = None;
-        let inherited_card_cwd = resolve_action_cwd(
-            &no_cwd_action,
-            &m.config_schema,
-            &cfg_repo,
-            Some("/Users/dev/global"),
-            "/tmp",
-        )
-        .expect("inherit card config cwd");
-        assert_eq!(inherited_card_cwd, "/Users/dev/my-app");
-
-        // Renders template with context, state, and non-secret config while redacting inline image blobs
-        let rendered = render_ai_prompt_template(
-            parsed.prompt_template.as_deref().unwrap(),
-            &m,
-            &json!({
-                "title": "pulse-hub",
-                "subtitle": "main",
-                "banner": format!("data:image/png;base64,{}", "A".repeat(400)),
-                "items": [{ "title": "src/App.tsx", "detail": "modified" }]
-            }),
-            &m.config_schema,
-            &cfg_repo,
-            &resolved_repo,
-            None,
-        )
-        .expect("render prompt");
-        assert!(rendered.contains("Dir=/Users/dev/my-app"));
-        assert!(rendered.contains("Card=Sample"));
-        assert!(rendered.contains("Repo=/Users/dev/my-app"));
-        assert!(rendered.contains("Title=pulse-hub"));
-        assert!(rendered.contains("src/App.tsx"));
-        assert!(!rendered.contains(&"A".repeat(400)));
-        assert!(!rendered.contains("secret_name"));
     }
 }

@@ -31,7 +31,7 @@ flowchart BT
 | Crate | 职责（只做这些） | 允许依赖的本仓 crate | 明确禁止 |
 |---|---|---|---|
 | `hub-contracts` | 所有跨进程、跨边界的 DTO（`canvas`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`artifact`、`bus`、`validation`）和这些 DTO 的纯函数校验 | 无 | 依赖任何本仓 crate；做 I/O |
-| `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（过渡期 `detect_system_locale` 等行为函数登记在下方「待迁出」清单，由 `#369` 迁出） |
+| `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出） |
 | `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排 |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
 | `hub-app`（新，目标态） | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
@@ -39,18 +39,9 @@ flowchart BT
 | `src-tauri` | Tauri IPC 适配、窗口 / 托盘 / 快捷键 / 更新器、组合根（bootstrap 中完成依赖装配） | 全部 | command 内直接编排业务 |
 | `schema-export`（bin） | 从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`（`cargo run -p schema-export -- schemas`） | `hub-contracts`、`widget-pkg` | — |
 
-### 待迁出清单（暂留 `widget-pkg`，由 `#369` 迁走）
+### 待迁出清单（`#369` 已清空）
 
-以下行为类/环境读取函数暂留 `widget-pkg`（待 `#369` 迁往所属领域，不在 `#364` 中搬迁以控制变更范围）：
-
-| 符号 | 当前位置 | 拟迁往目标 | 责任 Issue |
-|---|---|---|---|
-| `build_artifact_live_logic_js` | `crates/widget-pkg/src/manifest.rs` | Artifact / 用例域 | `#369` |
-| `build_artifact_static_logic_js` | `crates/widget-pkg/src/manifest.rs` | Artifact / 用例域 | `#369` |
-| `render_ai_prompt_template` | `crates/widget-pkg/src/manifest.rs` | AI Action / 执行域 | `#369` |
-| `resolve_action_cwd` | `crates/widget-pkg/src/manifest.rs` | AI Action / 执行域 | `#369` |
-| `expand_tilde_path` | `crates/widget-pkg/src/manifest.rs` | 路径 / 运行时工具 | `#369` |
-| `detect_system_locale` | `crates/widget-pkg/src/system_locale.rs` | 桌面 / 平台运行时 | `#369` |
+（已清空：原暂留 `widget-pkg` 的 `build_artifact_live_logic_js`、`build_artifact_static_logic_js`、`render_ai_prompt_template`、`resolve_action_cwd`、`expand_tilde_path`、`detect_system_locale` 6 个行为/环境读取函数已由 `#369` 全部迁出至对应域。）
 
 > 迁移过渡期说明：`crates/widget-pkg/src/lib.rs` 暂保留 `pub use hub_contracts::*;` 兼容 shim（由 `#370` 统一清理调用方 import 后删除）。
 
@@ -168,7 +159,7 @@ src/
 | 契约 | `#364` | 拆分 `widget-pkg` / 新建 `hub-contracts` | `#361` | 已完成 |
 | 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 已完成 |
 | 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 已完成（本 PR 落地） |
-| 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 待开工 |
+| 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 已完成（本 PR 落地） |
 | 存储与域 | `#370` | `core-protocol` 更名 `agent-workspace` | `#369` | 待开工 |
 | 前端 | `#371` | `platform` 层（API / 事件 / preview） | `#366` | 已完成 |
 | 前端 | `#372` | `features` 骨架 + 别名 + eslint 边界 | `#371` | 已完成（本 PR 落地） |

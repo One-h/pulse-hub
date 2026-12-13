@@ -179,13 +179,15 @@ async fn e2e_real_agy_loads_and_invokes_deliver_rich_patch_graph_patch_and_honor
     };
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
-    use widget_pkg::{detect_system_locale, AcpPermissionMode, DEFAULT_CANVAS_ID};
+    use widget_pkg::{AcpPermissionMode, DEFAULT_CANVAS_ID};
 
-    // 1. Verify detect_system_locale() in current environment (e.g. run with `env -u LANG -u LC_ALL -u LC_MESSAGES -u PULSE_HUB_LOCALE`)
-    let detected = detect_system_locale();
+    let detected = std::env::var("PULSE_HUB_LOCALE")
+        .or_else(|_| std::env::var("LC_ALL"))
+        .or_else(|_| std::env::var("LANG"))
+        .ok();
     eprintln!(
-        "E2E_DETECTED_LOCALE={} (LANG={:?}, LC_ALL={:?}, LC_MESSAGES={:?}, PULSE_HUB_LOCALE={:?})",
-        detected.as_str(),
+        "E2E_ENV_LOCALE={:?} (LANG={:?}, LC_ALL={:?}, LC_MESSAGES={:?}, PULSE_HUB_LOCALE={:?})",
+        detected,
         std::env::var("LANG").ok(),
         std::env::var("LC_ALL").ok(),
         std::env::var("LC_MESSAGES").ok(),
@@ -207,12 +209,18 @@ async fn e2e_real_agy_loads_and_invokes_deliver_rich_patch_graph_patch_and_honor
     let token = "tok-issue-292-agy-e2e".to_string();
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         mcp_url.clone(),
         token.clone(),
     ));
-    let server =
-        McpServer::new(bus.clone(), dir.join("exports"), token.clone()).with_acp_pool(pool.clone());
+    let server = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        token.clone(),
+    )
+    .with_acp_pool(pool.clone());
     let server_handle = tokio::spawn(async move {
         let _ = axum::serve(listener, build_mcp_router(server)).await;
     });

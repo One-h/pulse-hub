@@ -23,10 +23,10 @@ async fn run_real_agent_handshake_test(agent_id: &str) {
         return; // Skip gracefully on CI where this local CLI isn't installed
     };
 
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let token = format!("real-{agent_id}-tok");
     let export_dir = std::env::temp_dir().join(format!("pulse-hub-{agent_id}-exports"));
-    let (addr, _server_task) = spawn_mcp_http_server(bus, export_dir, token.clone()).await;
+    let (addr, _server_task) = spawn_mcp_http_server(store, bus, export_dir, token.clone()).await;
 
     let mut client = AcpClient::spawn(&AcpAgentConfig {
         command: agent.command,
@@ -109,6 +109,7 @@ rl.on('line', (line) => {
 
     let (store, bus) = in_memory_bus();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -139,7 +140,7 @@ rl.on('line', (line) => {
     pool.set_session_permission_mode(ACP_DRAWER_SESSION_ID, AcpPermissionMode::ReadOnly)
         .await
         .expect("switch to readonly");
-    let live_plan = bus
+    let live_plan = pool
         .acp_state()
         .get_live_session(ACP_DRAWER_SESSION_ID)
         .expect("live drawer");
@@ -168,7 +169,7 @@ rl.on('line', (line) => {
         .expect("reconnect ask");
     assert_eq!(info_ask.permission_mode, AcpPermissionMode::Ask);
     assert_eq!(
-        bus.acp_state()
+        pool.acp_state()
             .get_live_session(ACP_DRAWER_SESSION_ID)
             .expect("live after ask")
             .permission_mode,
@@ -311,7 +312,12 @@ rl.on('line', (line) => {{
                 100,
             )
             .expect("settings");
-        let pool = AcpSessionPool::new(bus.clone(), String::new(), "tok-drawer".into());
+        let pool = AcpSessionPool::new(
+            store.clone(),
+            bus.clone(),
+            String::new(),
+            "tok-drawer".into(),
+        );
         pool.set_engine_command_override(
             "claude",
             "node",
@@ -398,7 +404,12 @@ rl.on('line', (line) => {{
                 500,
             )
             .expect("switch active canvas in settings");
-        let pool = AcpSessionPool::new(bus.clone(), String::new(), "tok-drawer".into());
+        let pool = AcpSessionPool::new(
+            store.clone(),
+            bus.clone(),
+            String::new(),
+            "tok-drawer".into(),
+        );
         pool.set_engine_command_override(
             "claude",
             "node",
@@ -417,7 +428,7 @@ rl.on('line', (line) => {{
             "drawer history must survive restart: {:?}",
             snap_after_restart.items
         );
-        let live_meta = bus
+        let live_meta = pool
             .acp_state()
             .get_live_session(ACP_DRAWER_SESSION_ID)
             .expect("drawer hydrated in AcpLiveStore");
@@ -584,7 +595,7 @@ async fn e2e_real_agy_mcp_discovers_and_invokes_underscore_tools() {
 
     let token = "real-agy-tool-tok".to_string();
     let export_dir = std::env::temp_dir().join("pulse-hub-agy-tool-exports");
-    let (addr, server_task) = spawn_mcp_http_server(bus, export_dir, token.clone()).await;
+    let (addr, server_task) = spawn_mcp_http_server(store, bus, export_dir, token.clone()).await;
 
     let mut client = AcpClient::spawn(&AcpAgentConfig {
         command: agent.command,

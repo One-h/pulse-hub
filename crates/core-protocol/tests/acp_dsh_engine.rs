@@ -146,8 +146,8 @@ fn dsh_engine_normalization_detection_title_and_agent_monitor_aggregation() {
 async fn mcp_tool_schemas_include_dsh_and_acp_spawn_accepts_dsh_engine() {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let mcp = McpServer::new(bus, std::env::temp_dir(), "tok-dsh-schema".into());
+    let bus = EventBus::new(store.clone(), proxy);
+    let mcp = McpServer::new(store, bus, std::env::temp_dir(), "tok-dsh-schema".into());
 
     let tools_val = McpServer::tool_definitions();
     let tools = tools_val.as_array().expect("tool definitions array");
@@ -467,8 +467,13 @@ async fn mock_dsh_acp_supports_config_options_model_and_effort_switch_cancel_and
 
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok-mock".into());
+    let bus = EventBus::new(store.clone(), proxy);
+    let pool = AcpSessionPool::new(
+        store,
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok-mock".into(),
+    );
 
     // 1. Connect mock DSH session via pool
     let info = pool
@@ -663,11 +668,11 @@ async fn e2e_real_dsh_acp_handshake_mcp_config_prompt_cancel_and_resume() {
 
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     let token = "real-dsh-e2e-tok".to_string();
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
     let export_dir = std::env::temp_dir().join("pulse-hub-dsh-exports");
-    let app = build_mcp_router(McpServer::new(bus, export_dir, token.clone()));
+    let app = build_mcp_router(McpServer::new(store, bus, export_dir, token.clone()));
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });

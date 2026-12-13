@@ -1,10 +1,10 @@
 mod common;
 
 use common::{call_mcp_tool, in_memory_bus, structured_content};
-use core_bus::AcpToolCallDelta;
 use core_protocol::{
     build_auto_deliver_artifacts_guidance_for_locale, build_canvas_deliver_reply_hint,
-    AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord, JsonRpcRequest, McpServer,
+    AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord, AcpToolCallDelta, JsonRpcRequest,
+    McpServer,
 };
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -97,6 +97,7 @@ fn build_canvas_deliver_reply_hint_matches_resolved_locale() {
 async fn mcp_canvas_deliver_returns_localized_reply_hint_and_documents_role_division() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-reply-hint"),
         "tok".into(),
@@ -225,7 +226,12 @@ async fn timeline_snapshot_preserves_compact_artifact_metadata_for_bulky_deliver
     let card = common::make_acp_card(sid, DEFAULT_CANVAS_ID, "Claude · 247", "claude", "/tmp");
     store.upsert_acp_session(&card).expect("seed session");
 
-    let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        "http://127.0.0.1:1/mcp".into(),
+        "tok".into(),
+    );
     pool.register_session(AcpSessionSpec {
         session_id: sid.into(),
         canvas_id: DEFAULT_CANVAS_ID.into(),
@@ -242,7 +248,7 @@ async fn timeline_snapshot_preserves_compact_artifact_metadata_for_bulky_deliver
         "<!doctype html><html><body>{}</body></html>",
         "x".repeat(12_000)
     );
-    bus.acp_state().record_tool_call(
+    pool.acp_state().record_tool_call(
         sid,
         AcpToolCallDelta {
             tool_call_id: Some("call-deliver-1".into()),

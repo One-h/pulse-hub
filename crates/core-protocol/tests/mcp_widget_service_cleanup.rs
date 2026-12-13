@@ -46,9 +46,13 @@ async fn mcp_widget_write_creates_mirror_and_widget_delete_cleans_mirror_and_man
     std::fs::create_dir_all(&paths.export_dir).expect("export_dir");
     std::fs::create_dir_all(&paths.acp_attachments_dir).expect("acp_attachments_dir");
 
-    let (_store, bus) = in_memory_bus();
-    let widget_service = Arc::new(WidgetService::new(bus.clone(), paths.clone()));
-    let mcp = McpServer::new(bus.clone(), paths.export_dir.clone(), "tok-cleanup".into())
+    let (store, bus) = in_memory_bus();
+    let widget_service = Arc::new(WidgetService::new(
+        store.clone(),
+        bus.clone(),
+        paths.clone(),
+    ));
+    let mcp = McpServer::new(store, bus, paths.export_dir.clone(), "tok-cleanup".into())
         .with_artifacts_dir(paths.artifacts_dir.clone())
         .with_widget_service(widget_service);
 

@@ -1,8 +1,11 @@
 mod edge_summon;
 mod hotkeys;
+mod locale;
 #[cfg(test)]
 mod tests;
 mod window_state;
+
+pub use locale::detect_system_locale;
 
 #[cfg(not(target_os = "macos"))]
 pub use edge_summon::handle_window_geometry_drift;
@@ -25,14 +28,14 @@ pub use window_state::{
 
 use crate::os_notifications::OsNotificationEvalContext;
 use crate::state::AppContext;
-use core_bus::{EventBus, HitlEvent, NotificationRuleEngine};
-use core_protocol::{AcpEvent, AcpSessionEvent};
+use core_bus::{EventBus, NotificationRuleEngine};
+use core_protocol::{AcpEvent, AcpSessionEvent, HitlEvent};
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::warn;
-use widget_pkg::{detect_system_locale, NotificationTriggerEvent};
+use widget_pkg::NotificationTriggerEvent;
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
@@ -247,7 +250,7 @@ fn snapshot_window_activity(app: &AppHandle, ctx: &AppContext) -> (bool, bool) {
 }
 
 fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine: &str) -> String {
-    if let Some(meta) = ctx.bus.acp_state().get_live_session(session_id) {
+    if let Some(meta) = ctx.acp_pool.acp_state().get_live_session(session_id) {
         let trimmed = meta.title.trim();
         if !trimmed.is_empty() {
             return trimmed.to_string();
@@ -472,7 +475,7 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         warn!(error = %err, "failed to start notification action dispatcher");
     }
 
-    let mut hitl_rx = ctx.bus.hitl().subscribe_events();
+    let mut hitl_rx = ctx.hitl.subscribe_events();
     let hitl_app = handle.clone();
     if let Err(err) = ctx.bus.spawn_source(async move {
         loop {

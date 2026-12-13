@@ -1,6 +1,5 @@
 mod common;
 
-use common::test_mcp_server;
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
 use core_protocol::{
     build_default_acp_context_prompt, fork_artifact_graph, AcpSessionPool, ArtifactGraphForkParams,
@@ -47,7 +46,7 @@ async fn call_tool_err(mcp: &McpServer, id: i64, name: &str, arguments: Value) -
     resp.error.expect("expected tool error").message
 }
 
-fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str, cwd: &str) {
+fn seed_acp_session(store: &StateStore, session_id: &str, title: &str, cwd: &str) {
     let now = EventBus::now_ms();
     let rec = AcpSessionCardRecord {
         session_id: session_id.into(),
@@ -89,7 +88,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str, cwd: &str) {
         created_at: now,
         updated_at: now,
     };
-    bus.store().upsert_acp_session(&rec).expect("seed session");
+    store.upsert_acp_session(&rec).expect("seed session");
 }
 
 #[test]
@@ -188,8 +187,9 @@ async fn mcp_living_graph_deliver_patch_read_replay_and_sqlite_restart_recovery(
     ));
     let store = StateStore::open_file(&db_path).expect("open sqlite file");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-graph-exports"),
         "tok".into(),
@@ -233,8 +233,7 @@ async fn mcp_living_graph_deliver_patch_read_replay_and_sqlite_restart_recovery(
     assert_eq!(deliver["kind"], json!("graph"));
     let widget_id = deliver["widgetId"].as_str().expect("widgetId").to_string();
 
-    let stored_pkg = bus
-        .store()
+    let stored_pkg = store
         .get_widget(&widget_id)
         .expect("get widget")
         .expect("widget exists");
@@ -385,12 +384,13 @@ async fn mcp_living_graph_deliver_patch_read_replay_and_sqlite_restart_recovery(
 
 #[tokio::test]
 async fn fork_from_historical_step_isolates_future_conclusions_and_spawns_linked_acp_branch() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = common::test_mcp_server_with_store();
     let cwd = std::env::temp_dir().to_string_lossy().to_string();
-    seed_acp_session(&bus, "acp-parent-debug", "Main Debugger", &cwd);
+    seed_acp_session(&store, "acp-parent-debug", "Main Debugger", &cwd);
 
     // Build an AcpSessionPool wired to our EventBus with an inert command override (echo) so spawn succeeds in tests
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         String::new(),
         "tok".into(),
@@ -440,6 +440,7 @@ async fn fork_from_historical_step_isolates_future_conclusions_and_spawns_linked
 
     // Fork at Step 4 (right after initial 4 ops, strictly before Steps 5..6!)
     let fork_res = fork_artifact_graph(
+        &store,
         &bus,
         &pool,
         ArtifactGraphForkParams {

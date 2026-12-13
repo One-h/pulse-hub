@@ -12,6 +12,7 @@ use widget_pkg::ResolvedLocale;
 async fn mcp_deliver_and_rich_patch_normalize_aliases_and_return_non_blocking_layout_warnings() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-issue-331-mcp"),
         "tok".into(),

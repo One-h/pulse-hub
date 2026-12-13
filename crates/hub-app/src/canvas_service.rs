@@ -7,6 +7,7 @@ use crate::paths::AppPaths;
 use crate::widget_service::remove_widget_from_disk;
 use async_trait::async_trait;
 use core_bus::{CanvasDeleteOutcome, EventBus};
+use hub_store::StateStore;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -93,14 +94,16 @@ fn normalize_canvas_id(canvas_id: Option<&str>) -> &str {
 /// Unified application service governing canvases, layouts, auto-layout, zones, and viewports.
 #[derive(Clone)]
 pub struct CanvasService {
+    store: StateStore,
     bus: EventBus,
     paths: AppPaths,
     deletion_hook: Option<Arc<dyn CanvasDeletionHook>>,
 }
 
 impl CanvasService {
-    pub fn new(bus: EventBus, paths: AppPaths) -> Self {
+    pub fn new(store: StateStore, bus: EventBus, paths: AppPaths) -> Self {
         Self {
+            store,
             bus,
             paths,
             deletion_hook: None,
@@ -121,11 +124,11 @@ impl CanvasService {
     }
 
     pub fn list(&self) -> Result<Vec<CanvasInfo>, AppError> {
-        Ok(self.bus.store().list_canvases()?)
+        Ok(self.store.list_canvases()?)
     }
 
     pub fn get(&self, id: &str) -> Result<Option<CanvasInfo>, AppError> {
-        Ok(self.bus.store().get_canvas(id)?)
+        Ok(self.store.get_canvas(id)?)
     }
 
     pub fn create(&self, input: CreateCanvasInput) -> Result<CanvasInfo, AppError> {
@@ -136,7 +139,7 @@ impl CanvasService {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
             .unwrap_or_else(|| format!("canvas-{}", &Uuid::new_v4().simple().to_string()[..8]));
-        let created = self.bus.store().create_canvas(&canvas_id, &input.name)?;
+        let created = self.store.create_canvas(&canvas_id, &input.name)?;
         self.bus.publish(
             "hub.canvas.updated",
             json!({ "canvas": created }),
@@ -146,7 +149,7 @@ impl CanvasService {
     }
 
     pub fn rename(&self, input: RenameCanvasInput) -> Result<bool, AppError> {
-        let updated = self.bus.store().rename_canvas(&input.id, &input.name)?;
+        let updated = self.store.rename_canvas(&input.id, &input.name)?;
         if updated {
             self.bus.publish(
                 "hub.canvas.updated",
@@ -165,8 +168,7 @@ impl CanvasService {
         let outcome = self.bus.delete_canvas(id)?;
         if !outcome.deleted {
             let active_canvas_id = self
-                .bus
-                .store()
+                .store
                 .load_desktop_settings()
                 .map(|s| s.active_canvas_id)
                 .unwrap_or_else(|_| DEFAULT_CANVAS_ID.to_string());
@@ -190,29 +192,24 @@ impl CanvasService {
             );
         }
 
-        let mut settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let mut settings = self.store.load_desktop_settings().unwrap_or_default();
         let mut settings_dirty = false;
         if settings.active_canvas_id == id
-            || self
-                .bus
-                .store()
-                .get_canvas(&settings.active_canvas_id)?
-                .is_none()
+            || self.store.get_canvas(&settings.active_canvas_id)?.is_none()
         {
             settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
             settings_dirty = true;
         }
         for dir in EdgeDirection::ALL {
             let slot = settings.edge_summon.slot_mut(dir);
-            if slot.canvas_id == id || self.bus.store().get_canvas(&slot.canvas_id)?.is_none() {
+            if slot.canvas_id == id || self.store.get_canvas(&slot.canvas_id)?.is_none() {
                 slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
                 settings_dirty = true;
             }
         }
         let updated_settings = if settings_dirty {
             Some(
-                self.bus
-                    .store()
+                self.store
                     .save_desktop_settings(&settings, EventBus::now_ms())?,
             )
         } else {
@@ -237,14 +234,14 @@ impl CanvasService {
     }
 
     pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, AppError> {
-        Ok(self.bus.store().list_layouts()?)
+        Ok(self.store.list_layouts()?)
     }
 
     pub fn list_layouts_for_canvas(
         &self,
         canvas_id: &str,
     ) -> Result<Vec<CanvasLayoutItem>, AppError> {
-        Ok(self.bus.store().list_layouts_for_canvas(canvas_id)?)
+        Ok(self.store.list_layouts_for_canvas(canvas_id)?)
     }
 
     pub fn save_layout(&self, mut item: CanvasLayoutItem) -> Result<(), AppError> {
@@ -256,7 +253,7 @@ impl CanvasService {
         if item.canvas_id.trim().is_empty() {
             item.canvas_id = DEFAULT_CANVAS_ID.to_string();
         }
-        self.bus.store().upsert_layout(&item)?;
+        self.store.upsert_layout(&item)?;
         Ok(())
     }
 
@@ -278,9 +275,9 @@ impl CanvasService {
         let mut widget_cache: HashMap<String, Option<WidgetPackage>> = HashMap::new();
         let mut rendered_boxes = Vec::with_capacity(input.items.len());
         for item in &input.items {
-            self.bus.store().upsert_layout(item)?;
+            self.store.upsert_layout(item)?;
             if !widget_cache.contains_key(&item.widget_id) {
-                let pkg = self.bus.store().get_widget(&item.widget_id)?;
+                let pkg = self.store.get_widget(&item.widget_id)?;
                 widget_cache.insert(item.widget_id.clone(), pkg);
             }
             let pkg_ref = widget_cache.get(&item.widget_id).and_then(Option::as_ref);
@@ -305,10 +302,7 @@ impl CanvasService {
         widget_id: &str,
         origin: Origin,
     ) -> Result<bool, AppError> {
-        let removed = self
-            .bus
-            .store()
-            .remove_layout_from_canvas(canvas_id, widget_id)?;
+        let removed = self.store.remove_layout_from_canvas(canvas_id, widget_id)?;
         if removed {
             self.bus.publish(
                 "hub.layout.updated",
@@ -321,9 +315,9 @@ impl CanvasService {
 
     pub fn auto_layout(&self, input: AutoLayoutInput) -> Result<AutoLayoutResult, AppError> {
         let cid = normalize_canvas_id(input.canvas_id.as_deref()).to_string();
-        let all_widgets = self.bus.store().list_widgets()?;
-        let existing_layouts = self.bus.store().list_layouts_for_canvas(&cid)?;
-        let mut acp_sessions = self.bus.store().list_acp_sessions(Some(&cid))?;
+        let all_widgets = self.store.list_widgets()?;
+        let existing_layouts = self.store.list_layouts_for_canvas(&cid)?;
+        let mut acp_sessions = self.store.list_acp_sessions(Some(&cid))?;
         acp_sessions.retain(|s| {
             s.session_id != ACP_DRAWER_SESSION_ID && !is_acp_observer_session_id(&s.session_id)
         });
@@ -360,7 +354,7 @@ impl CanvasService {
 
         for item in &mut outcome.widgets {
             item.canvas_id = cid.clone();
-            self.bus.store().upsert_layout(item)?;
+            self.store.upsert_layout(item)?;
             let pkg = widget_map.get(item.widget_id.as_str()).copied();
             rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
         }
@@ -369,7 +363,7 @@ impl CanvasService {
         let now_ms = EventBus::now_ms();
         for item in &mut outcome.acp_sessions {
             item.canvas_id = cid.clone();
-            self.bus.store().update_acp_session_layout(item, now_ms)?;
+            self.store.update_acp_session_layout(item, now_ms)?;
             rendered_boxes.push(RenderedLayoutEntry {
                 canvas_id: cid.clone(),
                 widget_id: item.widget_id.clone(),
@@ -424,7 +418,7 @@ impl CanvasService {
         pkg: &WidgetPackage,
     ) -> Result<Option<CanvasLayoutItem>, AppError> {
         let cid = normalize_canvas_id(Some(canvas_id));
-        let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
+        let existing_layouts = self.store.list_layouts_for_canvas(cid)?;
         if existing_layouts
             .iter()
             .any(|l| l.widget_id == pkg.manifest.id)
@@ -457,20 +451,17 @@ impl CanvasService {
             z_index: next_z,
             pinned: pkg.manifest.default_pinned,
         };
-        self.bus.store().upsert_layout(&item)?;
+        self.store.upsert_layout(&item)?;
         Ok(Some(item))
     }
 
     pub fn list_zones(&self, canvas_id: Option<&str>) -> Result<Vec<CanvasZone>, AppError> {
         let cid = normalize_canvas_id(canvas_id);
-        Ok(self.bus.store().list_canvas_zones(cid)?)
+        Ok(self.store.list_canvas_zones(cid)?)
     }
 
     pub fn upsert_zone(&self, zone: &CanvasZone, origin: Origin) -> Result<CanvasZone, AppError> {
-        let saved = self
-            .bus
-            .store()
-            .upsert_canvas_zone(zone, EventBus::now_ms())?;
+        let saved = self.store.upsert_canvas_zone(zone, EventBus::now_ms())?;
         self.bus.publish(
             "hub.zones.updated",
             json!({ "canvasId": saved.canvas_id, "zone": saved }),
@@ -480,8 +471,8 @@ impl CanvasService {
     }
 
     pub fn delete_zone(&self, id: &str, origin: Origin) -> Result<bool, AppError> {
-        let existing = self.bus.store().get_canvas_zone(id)?;
-        let deleted = self.bus.store().delete_canvas_zone(id)?;
+        let existing = self.store.get_canvas_zone(id)?;
+        let deleted = self.store.delete_canvas_zone(id)?;
         if deleted {
             self.bus.publish(
                 "hub.zones.updated",
@@ -498,7 +489,7 @@ impl CanvasService {
     }
 
     pub fn list_viewports(&self) -> Result<HashMap<String, CanvasViewport>, AppError> {
-        Ok(self.bus.store().load_canvas_viewports()?)
+        Ok(self.store.load_canvas_viewports()?)
     }
 
     pub fn save_viewport(
@@ -507,8 +498,7 @@ impl CanvasService {
         viewport: CanvasViewport,
     ) -> Result<CanvasViewport, AppError> {
         Ok(self
-            .bus
-            .store()
+            .store
             .save_canvas_viewport(canvas_id, viewport, EventBus::now_ms())?)
     }
 }

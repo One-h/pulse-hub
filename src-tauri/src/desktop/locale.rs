@@ -1,7 +1,4 @@
-// 待迁出（由 #369 迁往所属领域）：detect_system_locale 含环境变量/OS 命令 I/O，
-// 暂留 widget-pkg 以避免跨 crate 行为迁移扩大本 PR 范围。
-
-use hub_contracts::desktop::{parse_locale_hint, ResolvedLocale};
+use widget_pkg::{parse_locale_hint, ResolvedLocale};
 
 fn is_neutral_posix_locale(raw: &str) -> bool {
     let lower = raw.trim().to_ascii_lowercase();

@@ -37,6 +37,11 @@ impl SandboxVerifier for StubVerifier {
 }
 
 #[allow(dead_code)]
+pub fn in_memory_store() -> StateStore {
+    StateStore::open_in_memory().expect("store")
+}
+
+#[allow(dead_code)]
 pub fn in_memory_bus() -> (StateStore, EventBus) {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
@@ -61,12 +66,13 @@ pub fn create_temp_dir(prefix: &str) -> PathBuf {
 
 #[allow(dead_code)]
 pub async fn spawn_mcp_http_server(
+    store: StateStore,
     bus: EventBus,
     export_dir: PathBuf,
     token: String,
 ) -> (SocketAddr, JoinHandle<()>) {
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
-    let app = build_mcp_router(McpServer::new(bus, export_dir, token));
+    let app = build_mcp_router(McpServer::new(store, bus, export_dir, token));
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
@@ -75,6 +81,7 @@ pub async fn spawn_mcp_http_server(
 
 #[allow(dead_code)]
 pub async fn spawn_bus_and_mcp_http_server(
+    store: StateStore,
     bus: EventBus,
     export_dir: PathBuf,
     token: String,
@@ -84,7 +91,9 @@ pub async fn spawn_bus_and_mcp_http_server(
         bus: bus.clone(),
         bearer_token: token.clone(),
     })
-    .merge(build_mcp_router(McpServer::new(bus, export_dir, token)));
+    .merge(build_mcp_router(McpServer::new(
+        store, bus, export_dir, token,
+    )));
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
@@ -125,12 +134,13 @@ pub fn spawned_session_id(resp: &JsonRpcResponse) -> String {
 
 #[allow(dead_code)]
 pub fn pool_with_node_mock(
+    store: StateStore,
     bus: EventBus,
     token: &str,
     engine: &str,
     script: &str,
 ) -> Arc<AcpSessionPool> {
-    let pool = Arc::new(AcpSessionPool::new(bus, String::new(), token.into()));
+    let pool = Arc::new(AcpSessionPool::new(store, bus, String::new(), token.into()));
     pool.set_engine_command_override(engine, "node", vec!["-e".into(), script.into()]);
     pool
 }
@@ -488,8 +498,8 @@ function execInWorker(kind, code, payload, timeoutMs) {
 }
 
 #[allow(dead_code)]
-pub fn test_mcp_server() -> (McpServer, EventBus) {
-    let (_, bus) = in_memory_bus();
+pub fn test_mcp_server_with_store() -> (StateStore, McpServer, EventBus) {
+    let (store, bus) = in_memory_bus();
     let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
     let verifier = Arc::new(StubVerifier {
         captured: Mutex::new(Vec::new()),
@@ -507,7 +517,19 @@ pub fn test_mcp_server() -> (McpServer, EventBus) {
             needs_next_frame: Some(false),
         },
     });
-    let mcp = McpServer::with_verifier(bus.clone(), export_dir, "mcp-tok".into(), verifier);
+    let mcp = McpServer::with_verifier(
+        store.clone(),
+        bus.clone(),
+        export_dir,
+        "mcp-tok".into(),
+        verifier,
+    );
+    (store, mcp, bus)
+}
+
+#[allow(dead_code)]
+pub fn test_mcp_server() -> (McpServer, EventBus) {
+    let (_store, mcp, bus) = test_mcp_server_with_store();
     (mcp, bus)
 }
 

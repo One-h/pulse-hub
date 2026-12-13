@@ -22,19 +22,24 @@ use self::observer::SidecarObserverManager;
 
 use self::session::ManagedAcpSession;
 use super::host::AcpEngineHostPool;
+use super::live_state::AcpLiveStore;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
     AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent, AcpSessionEvent,
     AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
 };
-use core_bus::{normalize_engine_id, AcpLiveSessionMeta, EventBus};
+use super::AcpLiveSessionMeta;
+use core_bus::{normalize_engine_id, EventBus};
+use hub_store::StateStore;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::{broadcast, Mutex, Notify};
-use widget_pkg::{AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem};
+use widget_pkg::{
+    AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem, ResolvedLocale,
+};
 
 type EngineCommandOverrides = Arc<StdMutex<HashMap<String, (String, Vec<String>)>>>;
 
@@ -50,7 +55,10 @@ pub struct AcpSessionPool {
     auto_resume_notice: Arc<StdMutex<Option<AcpAutoResumeNotice>>>,
     session_settled_notify: Arc<Notify>,
     shutdown_requested: Arc<AtomicBool>,
+    store: StateStore,
     bus: EventBus,
+    acp_state: Arc<AcpLiveStore>,
+    locale_detector: Arc<dyn Fn() -> ResolvedLocale + Send + Sync>,
     mcp_url: String,
     mcp_token: String,
     acp_attachments_dir: Option<PathBuf>,
@@ -60,8 +68,9 @@ pub struct AcpSessionPool {
 }
 
 impl AcpSessionPool {
-    pub fn new(bus: EventBus, mcp_url: String, mcp_token: String) -> Self {
+    pub fn new(store: StateStore, bus: EventBus, mcp_url: String, mcp_token: String) -> Self {
         let (events_tx, _) = broadcast::channel(1024);
+        let acp_state = Arc::new(AcpLiveStore::new(store.clone()));
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             host_pool: AcpEngineHostPool::new(),
@@ -73,7 +82,10 @@ impl AcpSessionPool {
             auto_resume_notice: Arc::new(StdMutex::new(None)),
             session_settled_notify: Arc::new(Notify::new()),
             shutdown_requested: Arc::new(AtomicBool::new(false)),
+            store,
             bus,
+            acp_state,
+            locale_detector: Arc::new(|| ResolvedLocale::EnUs),
             mcp_url,
             mcp_token,
             acp_attachments_dir: None,
@@ -81,6 +93,22 @@ impl AcpSessionPool {
             suppress_forwarder_turn_finished: Arc::new(AtomicBool::new(false)),
             observer_manager: Arc::new(SidecarObserverManager::default()),
         }
+    }
+
+    pub fn with_locale_detector<F>(mut self, detector: F) -> Self
+    where
+        F: Fn() -> ResolvedLocale + Send + Sync + 'static,
+    {
+        self.locale_detector = Arc::new(detector);
+        self
+    }
+
+    pub fn store(&self) -> &StateStore {
+        &self.store
+    }
+
+    pub fn acp_state(&self) -> &Arc<AcpLiveStore> {
+        &self.acp_state
     }
 
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
@@ -154,7 +182,7 @@ impl AcpSessionPool {
         attachments: Vec<AcpPromptAttachment>,
     ) {
         let ts = EventBus::now_ms();
-        self.bus.acp_state().append_user_prompt_with_attachments(
+        self.acp_state.append_user_prompt_with_attachments(
             &session.session_id,
             &display_text,
             Some(&prompt_id),
@@ -216,7 +244,10 @@ impl AcpSessionPool {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn sync_status(
+        store: &StateStore,
+        acp_state: &AcpLiveStore,
         bus: &EventBus,
         events_tx: &broadcast::Sender<AcpSessionEvent>,
         event_seq: &AtomicU64,
@@ -234,13 +265,13 @@ impl AcpSessionPool {
 
         let now_ms = EventBus::now_ms();
         let (engine, title, cwd) = session.snapshot_meta();
-        let _ = bus.store().update_acp_session_status(
+        let _ = store.update_acp_session_status(
             &session.session_id,
             status,
             error_message.as_deref(),
             now_ms,
         );
-        bus.acp_state().update_status(
+        acp_state.update_status(
             &session.session_id,
             status,
             error_message.as_deref(),
@@ -284,15 +315,13 @@ impl AcpSessionPool {
         let last_error = session.current_error();
         let now_ms = EventBus::now_ms();
         let stored = self
-            .bus
-            .store()
+            .store
             .get_acp_session_with_timeline_limit(session_id, 0)
             .ok()
             .flatten();
-        let existing = self.bus.acp_state().get_live_session(session_id);
+        let existing = self.acp_state.get_live_session(session_id);
         let active_canvas = self
-            .bus
-            .store()
+            .store
             .load_desktop_settings()
             .map(|s| s.active_canvas_id)
             .unwrap_or_else(|_| "default".to_string());
@@ -382,7 +411,7 @@ impl AcpSessionPool {
 
         let connected = session.is_connected().await;
         let meta = self.build_live_meta(&session, connected, canvas_id);
-        self.bus.acp_state().register_session(meta);
+        self.acp_state.register_session(meta);
         session.to_status_info(connected, &self.mcp_url)
     }
 
@@ -392,7 +421,7 @@ impl AcpSessionPool {
             return;
         }
         let now = EventBus::now_ms();
-        self.bus.acp_state().set_canvas_id(session_id, clean, now);
+        self.acp_state.set_canvas_id(session_id, clean, now);
         let Some(sess) = self.sessions.lock().await.get(session_id).cloned() else {
             return;
         };
@@ -401,7 +430,7 @@ impl AcpSessionPool {
         }
         let connected = sess.is_connected().await;
         let meta = self.build_live_meta(&sess, connected, Some(clean));
-        self.bus.acp_state().register_session(meta);
+        self.acp_state.register_session(meta);
     }
 
     pub fn sync_drawer_canvas_id_sync(&self, canvas_id: &str) {
@@ -410,8 +439,7 @@ impl AcpSessionPool {
             return;
         }
         let now = EventBus::now_ms();
-        self.bus
-            .acp_state()
+        self.acp_state
             .set_canvas_id(ACP_DRAWER_SESSION_ID, clean, now);
         if let Ok(guard) = self.sessions.try_lock() {
             if let Some(sess) = guard.get(ACP_DRAWER_SESSION_ID) {
@@ -423,12 +451,11 @@ impl AcpSessionPool {
     }
 
     pub async fn hydrate_from_store(&self) {
-        let Ok(records) = self.bus.store().list_acp_sessions(None) else {
+        let Ok(records) = self.store.list_acp_sessions(None) else {
             return;
         };
         let active_canvas = self
-            .bus
-            .store()
+            .store
             .load_desktop_settings()
             .ok()
             .map(|s| s.active_canvas_id)
@@ -443,18 +470,16 @@ impl AcpSessionPool {
                     if rec.canvas_id != *active_cid {
                         let now = EventBus::now_ms();
                         rec.canvas_id = active_cid.clone();
-                        let _ = self.bus.store().update_acp_session_canvas(
-                            &rec.session_id,
-                            active_cid,
-                            now,
-                        );
+                        let _ =
+                            self.store
+                                .update_acp_session_canvas(&rec.session_id, active_cid, now);
                     }
                 }
                 if rec.visible || rec.archived {
                     rec.visible = false;
                     rec.archived = false;
                     rec.archived_at = None;
-                    let _ = self.bus.store().upsert_acp_session(&rec);
+                    let _ = self.store.upsert_acp_session(&rec);
                 }
             }
             if !is_drawer
@@ -474,7 +499,7 @@ impl AcpSessionPool {
                 AcpSessionStatus::Running | AcpSessionStatus::Waiting
             ) {
                 rec.status = AcpSessionStatus::Idle;
-                let _ = self.bus.store().update_acp_session_status(
+                let _ = self.store.update_acp_session_status(
                     &rec.session_id,
                     AcpSessionStatus::Idle,
                     rec.last_error.as_deref(),
@@ -501,7 +526,7 @@ impl AcpSessionPool {
                 created_at: rec.created_at,
                 updated_at: rec.updated_at,
             };
-            self.bus.acp_state().register_session(live_meta);
+            self.acp_state.register_session(live_meta);
 
             if (!rec.visible && !is_drawer) || rec.archived || rec.archived_at.is_some() {
                 continue;
@@ -520,7 +545,7 @@ impl AcpSessionPool {
         if let Some(sess) = self.sessions.lock().await.get(session_id).cloned() {
             return Ok(sess);
         }
-        if let Ok(Some(rec)) = self.bus.store().get_acp_session(session_id) {
+        if let Ok(Some(rec)) = self.store.get_acp_session(session_id) {
             let live_meta = AcpLiveSessionMeta {
                 session_id: rec.session_id.clone(),
                 canvas_id: rec.canvas_id.clone(),
@@ -541,7 +566,7 @@ impl AcpSessionPool {
                 created_at: rec.created_at,
                 updated_at: rec.updated_at,
             };
-            self.bus.acp_state().register_session(live_meta);
+            self.acp_state.register_session(live_meta);
 
             let sess = Arc::new(ManagedAcpSession::from_record(rec));
             let mut guard = self.sessions.lock().await;

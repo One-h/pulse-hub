@@ -2,16 +2,152 @@ use crate::acp::{
     detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
     AcpRunOutcome,
 };
-use core_bus::{AgentTaskState, AiActionBackfillOutcome, BusError, EventBus};
+use core_bus::{resolve_action_cwd, AgentTaskState, AiActionBackfillOutcome, BusError, EventBus};
 use hub_app::AppError;
+use hub_store::StateStore;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use uuid::Uuid;
-use widget_pkg::{render_ai_prompt_template, resolve_action_cwd, BusEvent};
+use widget_pkg::{
+    build_widget_context_summary, ensure_template_forbids_secrets, format_scalar_or_json,
+    resolve_non_secret_config_string, sanitize_json_for_prompt, BusEvent, WidgetManifest,
+    WidgetPkgError, DANGEROUS_STATE_SEGMENTS,
+};
+
+fn lookup_dot_path<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
+    let mut cur = root;
+    for seg in path.split('.') {
+        if seg.is_empty() || DANGEROUS_STATE_SEGMENTS.contains(&seg) {
+            return None;
+        }
+        match cur {
+            Value::Object(map) => {
+                cur = map.get(seg)?;
+            }
+            Value::Array(arr) => {
+                let idx = seg.parse::<usize>().ok()?;
+                cur = arr.get(idx)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(cur)
+}
+
+/// Render an `ai_prompt` action's `promptTemplate` in a single pass with card context,
+/// state fields, non-secret config values, and resolved `cwd`.
+pub fn render_ai_prompt_template(
+    template: &str,
+    manifest: &WidgetManifest,
+    state: &Value,
+    config_schema: &Value,
+    effective_config: &Map<String, Value>,
+    cwd: &str,
+    payload: Option<&Value>,
+) -> Result<String, WidgetPkgError> {
+    if template.trim().is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(
+            "ai_prompt promptTemplate cannot be empty".into(),
+        ));
+    }
+    if template.contains('\0') {
+        return Err(WidgetPkgError::InvalidManifest(
+            "ai_prompt promptTemplate contains null byte".into(),
+        ));
+    }
+    ensure_template_forbids_secrets(template, config_schema, "runtime", "promptTemplate")?;
+
+    let clean_state = sanitize_json_for_prompt(state, None);
+    let clean_payload = payload.map(|p| sanitize_json_for_prompt(p, None));
+    let mut cached_context: Option<String> = None;
+
+    let mut out = String::with_capacity(template.len());
+    let mut cursor = 0;
+
+    while let Some(rel_start) = template[cursor..].find("{{") {
+        let start = cursor + rel_start;
+        out.push_str(&template[cursor..start]);
+
+        let rest = &template[start + 2..];
+        let Some(rel_end) = rest.find("}}") else {
+            out.push_str(&template[start..]);
+            cursor = template.len();
+            break;
+        };
+
+        let raw_expr = &rest[..rel_end];
+        let expr = raw_expr.trim();
+        let next_cursor = start + 2 + rel_end + 2;
+
+        if expr.starts_with("secret:") {
+            return Err(WidgetPkgError::InvalidManifest(
+                "ai_prompt promptTemplate cannot reference {{secret:...}} placeholders".into(),
+            ));
+        } else if expr == "cwd" {
+            out.push_str(cwd);
+        } else if expr == "widget.id" {
+            out.push_str(&manifest.id);
+        } else if expr == "widget.name" {
+            out.push_str(&manifest.name);
+        } else if expr == "widget.renderer" {
+            out.push_str(manifest.renderer.as_str());
+        } else if expr == "toContext" || expr == "context" {
+            let ctx_str = cached_context.get_or_insert_with(|| {
+                build_widget_context_summary(
+                    manifest,
+                    state,
+                    config_schema,
+                    effective_config,
+                    cwd,
+                    payload,
+                )
+            });
+            out.push_str(ctx_str);
+        } else if expr == "state" {
+            out.push_str(
+                &serde_json::to_string_pretty(&clean_state).unwrap_or_else(|_| "{}".into()),
+            );
+        } else if let Some(path) = expr.strip_prefix("state.") {
+            if let Some(found) = lookup_dot_path(&clean_state, path) {
+                out.push_str(&format_scalar_or_json(found));
+            }
+        } else if let Some(key) = expr
+            .strip_prefix("config:")
+            .or_else(|| expr.strip_prefix("config."))
+        {
+            out.push_str(&resolve_non_secret_config_string(
+                config_schema,
+                effective_config,
+                key.trim(),
+            )?);
+        } else if expr == "payload" {
+            if let Some(p) = &clean_payload {
+                out.push_str(&serde_json::to_string_pretty(p).unwrap_or_else(|_| "{}".into()));
+            }
+        } else if let Some(path) = expr.strip_prefix("payload.") {
+            if let Some(p) = &clean_payload {
+                if let Some(found) = lookup_dot_path(p, path) {
+                    out.push_str(&format_scalar_or_json(found));
+                }
+            }
+        } else {
+            // Preserve unknown `{{...}}` literally (e.g. JSON or code examples inside instructions)
+            out.push_str(&template[start..next_cursor]);
+        }
+
+        cursor = next_cursor;
+    }
+
+    if cursor < template.len() {
+        out.push_str(&template[cursor..]);
+    }
+
+    Ok(out)
+}
 
 #[derive(Debug, Clone)]
 pub struct StartWidgetAiActionInput {
@@ -80,6 +216,7 @@ pub struct WidgetAiActionStreamEvent {
 /// and result adoption/backfill.
 #[derive(Clone)]
 pub struct WidgetAiActionService {
+    store: StateStore,
     bus: EventBus,
     runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
     mcp_url: String,
@@ -88,12 +225,14 @@ pub struct WidgetAiActionService {
 
 impl WidgetAiActionService {
     pub fn new(
+        store: StateStore,
         bus: EventBus,
         runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
         mcp_url: String,
         mcp_token: String,
     ) -> Self {
         Self {
+            store,
             bus,
             runs,
             mcp_url,
@@ -110,8 +249,7 @@ impl WidgetAiActionService {
         F: Fn(WidgetAiActionStreamEvent) + Send + Sync + 'static,
     {
         let pkg = self
-            .bus
-            .store()
+            .store
             .get_widget(&input.widget_id)?
             .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(input.widget_id.clone())))?;
 
@@ -155,7 +293,7 @@ impl WidgetAiActionService {
             })?;
 
         let effective_config = self.bus.load_effective_config(&pkg)?;
-        let desktop_settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let desktop_settings = self.store.load_desktop_settings().unwrap_or_default();
 
         let cwd = resolve_action_cwd(
             &action,
@@ -172,8 +310,7 @@ impl WidgetAiActionService {
         let state_val = match input.current_state {
             Some(val) if val.is_object() => val,
             _ => self
-                .bus
-                .store()
+                .store
                 .get_widget_state(&input.widget_id)?
                 .map(|rec| rec.state)
                 .unwrap_or_else(|| json!({})),
@@ -402,8 +539,7 @@ impl WidgetAiActionService {
         input: AdoptWidgetAiActionInput,
     ) -> Result<AiActionBackfillOutcome, AppError> {
         let pkg = self
-            .bus
-            .store()
+            .store
             .get_widget(&input.widget_id)?
             .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(input.widget_id.clone())))?;
 
@@ -430,5 +566,70 @@ impl WidgetAiActionService {
             true,
             true,
         )?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_ai_prompt_template;
+    use serde_json::json;
+    use widget_pkg::{
+        resolve_effective_config, RendererKind, WidgetManifest, WidgetPermissions, WidgetSize,
+    };
+
+    #[test]
+    fn renders_ai_prompt_template_with_redacted_images_and_secrets() {
+        let manifest = WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.sample".into(),
+            name: "Sample".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec![],
+            sources: vec![],
+            resolvers: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({
+                "type": "object",
+                "properties": {
+                    "repoPath": { "type": "string", "default": "." },
+                    "apiSecret": { "type": "string", "format": "secret" }
+                }
+            }),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+            artifact: None,
+        };
+        let cfg_repo = resolve_effective_config(
+            &manifest.config_schema,
+            Some(&json!({ "repoPath": "/Users/dev/my-app", "apiSecret": "secret_name" })),
+        );
+        let rendered = render_ai_prompt_template(
+            "Dir={{cwd}}\nCard={{widget.name}}\n{{toContext}}\nRepo={{config:repoPath}}\nTitle={{state.title}}",
+            &manifest,
+            &json!({
+                "title": "pulse-hub",
+                "subtitle": "main",
+                "banner": format!("data:image/png;base64,{}", "A".repeat(400)),
+                "items": [{ "title": "src/App.tsx", "detail": "modified" }]
+            }),
+            &manifest.config_schema,
+            &cfg_repo,
+            "/Users/dev/my-app",
+            None,
+        )
+        .expect("render prompt");
+        assert!(rendered.contains("Dir=/Users/dev/my-app"));
+        assert!(rendered.contains("Card=Sample"));
+        assert!(rendered.contains("Repo=/Users/dev/my-app"));
+        assert!(rendered.contains("Title=pulse-hub"));
+        assert!(rendered.contains("src/App.tsx"));
+        assert!(!rendered.contains(&"A".repeat(400)));
+        assert!(!rendered.contains("secret_name"));
     }
 }

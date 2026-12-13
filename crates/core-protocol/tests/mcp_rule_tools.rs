@@ -667,8 +667,8 @@ async fn mcp_http_and_ws_broadcast_syncs_rules_across_reopen_and_realtime_settin
         let proxy =
             core_bus::NetworkProxy::new(Arc::new(core_bus::MemorySecretResolver::default()))
                 .expect("proxy");
-        let bus = EventBus::new(store, proxy);
-        let mcp = McpServer::new(bus.clone(), dir.join("exports"), "rule-tok".into());
+        let bus = EventBus::new(store.clone(), proxy);
+        let mcp = McpServer::new(store, bus.clone(), dir.join("exports"), "rule-tok".into());
 
         let app = build_bus_router(BusServerState {
             bus: bus.clone(),

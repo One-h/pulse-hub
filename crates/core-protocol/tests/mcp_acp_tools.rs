@@ -1,10 +1,7 @@
 mod common;
 
-use common::{make_context_test_widget, test_mcp_server};
-use core_bus::{
-    AcpLiveSessionMeta, AcpPermissionDelta, AcpToolCallDelta, EncryptedSqliteSecretResolver,
-    EventBus, NetworkProxy, StateStore,
-};
+use common::{make_context_test_widget, test_mcp_server_with_store};
+use core_bus::{EncryptedSqliteSecretResolver, EventBus, NetworkProxy, StateStore};
 use core_protocol::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -53,7 +50,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
     use std::time::Duration;
     use widget_pkg::{ActionSpec, CanvasLayoutItem, WidgetSize};
 
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let mut bus_rx = bus.subscribe();
 
     // Install a tall widget with actions (260x260 inner + 30px header + 40px action bar + 2px border = 262x332 outer box)
@@ -80,10 +77,8 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
         method: "GET".into(),
         ..ActionSpec::default()
     });
-    bus.store()
-        .upsert_widget(&tall_widget, 100)
-        .expect("upsert");
-    bus.store()
+    store.upsert_widget(&tall_widget, 100).expect("upsert");
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "default".into(),
             widget_id: "tall-monitor".into(),
@@ -218,21 +213,13 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
         "card2 should not overlap card1: {card2_outer:?} vs {card1_outer:?}"
     );
 
-    let saved1 = bus
-        .store()
-        .get_acp_session(&sid1)
-        .expect("get1")
-        .expect("some1");
+    let saved1 = store.get_acp_session(&sid1).expect("get1").expect("some1");
     assert_eq!(
         saved1.permission_mode,
         widget_pkg::AcpPermissionMode::AutoSession
     );
     assert_eq!(saved1.model.as_deref(), Some("sonnet"));
-    let saved2 = bus
-        .store()
-        .get_acp_session(&sid2)
-        .expect("get2")
-        .expect("some2");
+    let saved2 = store.get_acp_session(&sid2).expect("get2").expect("some2");
     assert_eq!(saved2.parent_session_id.as_deref(), Some(sid1.as_str()));
     assert_eq!(
         saved2.system_prompt.as_deref(),
@@ -283,7 +270,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
 
 #[tokio::test]
 async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     for (id, default_pinned) in [
         ("com.pulsehub.pinned-monitor", true),
@@ -315,7 +302,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
             view_js: "export function render() { return false; }".into(),
             view_html: None,
         };
-        bus.store()
+        store
             .upsert_widget(&pkg, EventBus::now_ms())
             .expect("upsert widget");
     }
@@ -409,10 +396,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
         assert!(arranged_ids.contains(&"com.pulsehub.stage-a"));
         assert!(arranged_ids.contains(&"com.pulsehub.stage-b"));
 
-        let persisted = bus
-            .store()
-            .list_layouts_for_canvas("default")
-            .expect("layouts");
+        let persisted = store.list_layouts_for_canvas("default").expect("layouts");
         let still_pinned = persisted
             .iter()
             .find(|l| l.widget_id == "com.pulsehub.pinned-monitor")
@@ -661,43 +645,49 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         store.upsert_acp_session(rec).expect("upsert session");
     }
 
-    // Seed timeline for sess-b-old including injected context and secret leak
-    bus.acp_state().append_user_prompt(
-        "sess-b-old",
-        "[Pulse Hub ACP Session]\nactiveCanvasId: canvas-b\nUser request:\nAudit auth using vault-secret-token-778899",
-        2100,
-    );
-    bus.acp_state()
-        .append_text_chunk("sess-b-old", "Auth check passed.\nAll good.", 2200);
-    bus.acp_state().flush_session("sess-b-old");
-
-    // Unused drawer session (disconnected + empty timeline) must stay out of acp_list
-    bus.acp_state().register_session(AcpLiveSessionMeta {
-        session_id: ACP_DRAWER_SESSION_ID.into(),
-        canvas_id: "canvas-b".into(),
-        title: "Drawer".into(),
-        engine: "claude".into(),
-        model: None,
-        permission_mode: widget_pkg::AcpPermissionMode::Ask,
-        auto_deliver_artifacts: false,
-        observer_paused: false,
-        cwd: "/workspace".into(),
-        remote_session_id: None,
-        status: AcpSessionStatus::Idle,
-        last_error: None,
-        archived: false,
-        visible: true,
-        connected: false,
-        is_drawer: true,
-        created_at: 1000,
-        updated_at: 8000,
-    });
-
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-acp-list"),
         "tok".into(),
     );
+
+    // Seed timeline for sess-b-old including injected context and secret leak
+    mcp.acp_pool().acp_state().append_user_prompt(
+        "sess-b-old",
+        "[Pulse Hub ACP Session]\nactiveCanvasId: canvas-b\nUser request:\nAudit auth using vault-secret-token-778899",
+        2100,
+    );
+    mcp.acp_pool().acp_state().append_text_chunk(
+        "sess-b-old",
+        "Auth check passed.\nAll good.",
+        2200,
+    );
+    mcp.acp_pool().acp_state().flush_session("sess-b-old");
+
+    // Unused drawer session (disconnected + empty timeline) must stay out of acp_list
+    mcp.acp_pool()
+        .acp_state()
+        .register_session(AcpLiveSessionMeta {
+            session_id: ACP_DRAWER_SESSION_ID.into(),
+            canvas_id: "canvas-b".into(),
+            title: "Drawer".into(),
+            engine: "claude".into(),
+            model: None,
+            permission_mode: widget_pkg::AcpPermissionMode::Ask,
+            auto_deliver_artifacts: false,
+            observer_paused: false,
+            cwd: "/workspace".into(),
+            remote_session_id: None,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            archived: false,
+            visible: true,
+            connected: false,
+            is_drawer: true,
+            created_at: 1000,
+            updated_at: 8000,
+        });
 
     // Verify tools/list includes acp_list and acp_read
     let tools_resp = mcp
@@ -790,7 +780,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
     );
 
     // Explicit canvasId filter + live drawer session with message now visible
-    bus.acp_state().append_user_prompt(
+    mcp.acp_pool().acp_state().append_user_prompt(
         ACP_DRAWER_SESSION_ID,
         "Compare card results across canvases",
         9500,
@@ -875,35 +865,45 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         })
         .expect("upsert");
 
-    bus.acp_state().register_session(AcpLiveSessionMeta {
-        session_id: "sess-read".into(),
-        canvas_id: "canvas-a".into(),
-        title: "Codex · UI".into(),
-        engine: "codex".into(),
-        model: Some("gpt-5-codex".into()),
-        permission_mode: widget_pkg::AcpPermissionMode::Ask,
-        auto_deliver_artifacts: false,
-        observer_paused: false,
-        cwd: "/workspace/ui".into(),
-        remote_session_id: Some("remote-99".into()),
-        status: AcpSessionStatus::Waiting,
-        last_error: None,
-        archived: false,
-        visible: true,
-        connected: true,
-        is_drawer: false,
-        created_at: 1000,
-        updated_at: 1000,
-    });
+    let mcp = McpServer::new(
+        store,
+        bus,
+        std::env::temp_dir().join("pulse-hub-test-acp-read"),
+        "tok".into(),
+    );
 
-    bus.acp_state().append_user_prompt(
+    mcp.acp_pool()
+        .acp_state()
+        .register_session(AcpLiveSessionMeta {
+            session_id: "sess-read".into(),
+            canvas_id: "canvas-a".into(),
+            title: "Codex · UI".into(),
+            engine: "codex".into(),
+            model: Some("gpt-5-codex".into()),
+            permission_mode: widget_pkg::AcpPermissionMode::Ask,
+            auto_deliver_artifacts: false,
+            observer_paused: false,
+            cwd: "/workspace/ui".into(),
+            remote_session_id: Some("remote-99".into()),
+            status: AcpSessionStatus::Waiting,
+            last_error: None,
+            archived: false,
+            visible: true,
+            connected: true,
+            is_drawer: false,
+            created_at: 1000,
+            updated_at: 1000,
+        });
+
+    mcp.acp_pool().acp_state().append_user_prompt(
         "sess-read",
         "[Pulse Hub Context]\ncanvasId: canvas-a | activeCanvasId: canvas-a | sessionId: sess-read\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask.\n\n[System Prompt]\nAlways check git diff first.\n\nUser request: Inspect git diff",
         2000,
     );
-    bus.acp_state()
+    mcp.acp_pool()
+        .acp_state()
         .append_thought_chunk("sess-read", "Checking changed files", 2100);
-    bus.acp_state().record_tool_call(
+    mcp.acp_pool().acp_state().record_tool_call(
         "sess-read",
         AcpToolCallDelta {
             tool_call_id: Some("tc-diff".into()),
@@ -918,7 +918,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         },
         2200,
     );
-    bus.acp_state().record_permission_request(
+    mcp.acp_pool().acp_state().record_permission_request(
         "sess-read",
         AcpPermissionDelta {
             request_id: "perm-write-1".into(),
@@ -934,13 +934,10 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         },
         2300,
     );
-    bus.acp_state()
-        .append_text_chunk("sess-read", "Waiting for patch confirmation.", 2400);
-
-    let mcp = McpServer::new(
-        bus.clone(),
-        std::env::temp_dir().join("pulse-hub-test-acp-read"),
-        "tok".into(),
+    mcp.acp_pool().acp_state().append_text_chunk(
+        "sess-read",
+        "Waiting for patch confirmation.",
+        2400,
     );
 
     // Default includeToolCalls = false: compact tool summary without raw input/output/locations
@@ -1016,7 +1013,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
     assert_eq!(tool_msg["locations"], json!(["src/App.tsx"]));
 
     // Permission resolution clears pendingPermissions
-    bus.acp_state().record_permission_resolved(
+    mcp.acp_pool().acp_state().record_permission_resolved(
         "sess-read",
         "perm-write-1",
         AcpPermissionDecision::AllowOnce,
@@ -1060,7 +1057,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
 #[tokio::test]
 async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_preserves_pinned_and_archived(
 ) {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
 
     let pkg = make_context_test_widget(
         "com.pulsehub.widget-a",
@@ -1071,9 +1068,7 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
         None,
         true,
     );
-    bus.store()
-        .upsert_widget(&pkg, 1000)
-        .expect("upsert widget");
+    store.upsert_widget(&pkg, 1000).expect("upsert widget");
 
     let mut active_acp = AcpSessionCardRecord {
         session_id: "acp-unpinned".into(),
@@ -1129,13 +1124,13 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
     archived_acp.x = 900.0;
     archived_acp.y = 900.0;
 
-    bus.store()
+    store
         .upsert_acp_session(&active_acp)
         .expect("upsert active acp");
-    bus.store()
+    store
         .upsert_acp_session(&pinned_acp)
         .expect("upsert pinned acp");
-    bus.store()
+    store
         .upsert_acp_session(&archived_acp)
         .expect("upsert archived acp");
 
@@ -1178,15 +1173,13 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
         let overlap_y = a.y < b.y + b.height && b.y < a.y + a.height;
         assert!(!(overlap_x && overlap_y), "cards overlapped in {strategy}");
 
-        let updated_active = bus
-            .store()
+        let updated_active = store
             .get_acp_session("acp-unpinned")
             .expect("get active")
             .expect("exists");
         assert!(updated_active.x >= 60.0 && updated_active.y >= 80.0);
 
-        let untouched_pinned = bus
-            .store()
+        let untouched_pinned = store
             .get_acp_session("acp-pinned")
             .expect("get pinned")
             .expect("exists");
@@ -1194,8 +1187,7 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
         assert_eq!(untouched_pinned.x, 24.0);
         assert_eq!(untouched_pinned.y, 64.0);
 
-        let untouched_archived = bus
-            .store()
+        let untouched_archived = store
             .get_acp_session("acp-archived")
             .expect("get archived")
             .expect("exists");
@@ -1214,7 +1206,7 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
 async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explicit_override() {
     use widget_pkg::{AcpPermissionMode, DefaultAcpPermissionMode};
 
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let tmp_dir = std::env::temp_dir().join(format!(
         "pulse-hub-test-acp-spawn-perm-{}",
         EventBus::now_ms()
@@ -1244,7 +1236,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
         .expect("sid")
         .to_string();
     assert_eq!(
-        bus.store()
+        store
             .get_acp_session(&sid_default)
             .expect("get")
             .expect("some")
@@ -1253,7 +1245,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
     );
 
     // 2. Global default = Plan -> omitted permissionMode inherits ReadOnly
-    bus.store()
+    store
         .save_desktop_settings(
             &DesktopSettings {
                 default_acp_permission_mode: DefaultAcpPermissionMode::Plan,
@@ -1284,7 +1276,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
         .expect("sid")
         .to_string();
     assert_eq!(
-        bus.store()
+        store
             .get_acp_session(&sid_plan)
             .expect("get")
             .expect("some")
@@ -1315,7 +1307,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
         .expect("sid")
         .to_string();
     assert_eq!(
-        bus.store()
+        store
             .get_acp_session(&sid_auto)
             .expect("get")
             .expect("some")
@@ -1324,7 +1316,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
     );
 
     // 4. Global default = AutoAllow -> omitted inherits AutoSession; explicit "ask" overrides
-    bus.store()
+    store
         .save_desktop_settings(
             &DesktopSettings {
                 default_acp_permission_mode: DefaultAcpPermissionMode::AutoAllow,
@@ -1355,7 +1347,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
         .expect("sid")
         .to_string();
     assert_eq!(
-        bus.store()
+        store
             .get_acp_session(&sid_auto_inh)
             .expect("get")
             .expect("some")
@@ -1385,7 +1377,7 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
         .expect("sid")
         .to_string();
     assert_eq!(
-        bus.store()
+        store
             .get_acp_session(&sid_ask)
             .expect("get")
             .expect("some")
@@ -1401,7 +1393,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     use std::time::Duration;
     use widget_pkg::{ActionSpec, CanvasLayoutItem, WidgetSize};
 
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let mut rx = bus.subscribe();
     let tmp_dir =
         std::env::temp_dir().join(format!("pulse-hub-test-acp-lineage-{}", EventBus::now_ms()));
@@ -1431,7 +1423,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     assert_eq!(parent_out["layout"]["y"], 80.0);
 
     // Move parent to custom coordinates (120, 140) to prove children anchor to parent's real position
-    bus.store()
+    store
         .update_acp_session_layout(
             &CanvasLayoutItem {
                 canvas_id: DEFAULT_CANVAS_ID.into(),
@@ -1545,7 +1537,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     );
 
     // Test right-blocked fallback on a separate canvas with an unrelated widget occupying parent's right slot
-    bus.store()
+    store
         .create_canvas("ops", "Ops")
         .expect("create ops canvas");
     let ops_parent_resp = mcp
@@ -1595,10 +1587,10 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
         method: "GET".into(),
         ..ActionSpec::default()
     });
-    bus.store()
+    store
         .upsert_widget(&blocker_widget, 100)
         .expect("upsert widget");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "ops".into(),
             widget_id: "ops-blocker".into(),
@@ -1728,7 +1720,7 @@ async fn mcp_acp_list_hides_persisted_empty_drawer_without_live_cache() {
         })
         .expect("persist empty drawer");
 
-    let mcp = McpServer::new(bus, std::env::temp_dir(), "tok-drawer-sqlite".into());
+    let mcp = McpServer::new(store, bus, std::env::temp_dir(), "tok-drawer-sqlite".into());
     let resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),

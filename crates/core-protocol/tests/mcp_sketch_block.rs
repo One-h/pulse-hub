@@ -98,6 +98,7 @@ fn make_all_7_shapes_payload() -> Value {
 async fn canvas_deliver_and_rich_patch_persist_and_normalize_sketch_block() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-mcp-sketch-rich"),
         "tok".into(),
@@ -197,6 +198,7 @@ async fn canvas_deliver_and_rich_patch_persist_and_normalize_sketch_block() {
 async fn canvas_graph_patch_embeds_and_normalizes_sketch_blocks_in_nodes() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-mcp-sketch-graph"),
         "tok".into(),

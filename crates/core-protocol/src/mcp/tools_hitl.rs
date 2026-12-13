@@ -105,7 +105,7 @@ impl McpServer {
         if let Some(body) = extract_hitl_fallback_body(&args) {
             req.body = body;
         }
-        let result = self.bus.hitl().ask(req).await?;
+        let result = self.hitl.ask(req).await?;
         Ok(serde_json::to_value(result)?)
     }
 
@@ -115,7 +115,7 @@ impl McpServer {
         if let Some(body) = extract_hitl_fallback_body(&args) {
             req.body = body;
         }
-        let card = self.bus.hitl().present(req)?;
+        let card = self.hitl.present(req)?;
         Ok(json!({
             "ok": true,
             "cardId": card.card_id,

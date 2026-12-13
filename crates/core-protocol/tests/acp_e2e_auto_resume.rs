@@ -243,6 +243,7 @@ rl.on('line', (line) => {
     let (store, bus) = file_bus(&db_path);
     let mut bus_rx = bus.subscribe();
     let pool = AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -477,7 +478,12 @@ rl.on('line', (line) => {
         store
             .upsert_acp_session(&make_card("card-off", "canvas-active", &cwd_str, 9999))
             .expect("seed disabled");
-        let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+        let pool = AcpSessionPool::new(
+            store.clone(),
+            bus,
+            "http://127.0.0.1:4820/mcp".into(),
+            "tok".into(),
+        );
         pool.hydrate_from_store().await;
         assert_eq!(pool.resume_interrupted_sessions().await, 0);
         assert!(pool.take_auto_resume_notice().is_none());
@@ -533,7 +539,12 @@ rl.on('line', (line) => {
             ))
             .expect("seed card-active-fail");
 
-        let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+        let pool = AcpSessionPool::new(
+            store.clone(),
+            bus,
+            "http://127.0.0.1:4820/mcp".into(),
+            "tok".into(),
+        );
         pool.hydrate_from_store().await;
 
         let resumed = pool.resume_interrupted_sessions().await;
@@ -609,7 +620,12 @@ rl.on('line', (line) => {
             .try_claim_acp_session_auto_resume("card-crash-loop", MAX_AUTO_RESUME_ATTEMPTS)
             .unwrap());
 
-        let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+        let pool = AcpSessionPool::new(
+            store.clone(),
+            bus,
+            "http://127.0.0.1:4820/mcp".into(),
+            "tok".into(),
+        );
         pool.hydrate_from_store().await;
         let resumed = pool.resume_interrupted_sessions().await;
         assert_eq!(resumed, 0, "crash-loop card must not auto-resume again");
@@ -701,7 +717,12 @@ rl.on('line', (line) => {
         .upsert_acp_session(&make_card("card-manual-cancel", 3000, "10"))
         .expect("seed manual-cancel");
 
-    let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    );
     pool.hydrate_from_store().await;
 
     pool.cancel_session("card-manual-cancel")

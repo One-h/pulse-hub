@@ -85,10 +85,10 @@ fn secret_service_manages_keys_without_plaintext_readback() {
 async fn settings_service_handles_desktop_fallback_and_rule_events() {
     let store = StateStore::open_in_memory().expect("open store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let settings_svc = SettingsService::new(bus.clone());
+    let bus = EventBus::new(store.clone(), proxy);
+    let settings_svc = SettingsService::new(store.clone(), bus.clone());
 
-    bus.store()
+    store
         .create_canvas("temp-canvas", "Temp Canvas")
         .expect("create temp canvas");
     let temp_desktop = DesktopSettings {
@@ -98,7 +98,7 @@ async fn settings_service_handles_desktop_fallback_and_rule_events() {
     settings_svc
         .save_desktop_settings(&temp_desktop)
         .expect("save desktop settings");
-    bus.store()
+    store
         .delete_canvas("temp-canvas")
         .expect("delete temp canvas");
     let sanitized = settings_svc.load_or_default_desktop_settings();
@@ -159,8 +159,8 @@ async fn widget_service_and_shared_resolver_service_cover_state_ai_readable_expo
 
     let store = StateStore::open_in_memory().expect("open store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let widget_svc = WidgetService::new(bus.clone(), paths.clone());
+    let bus = EventBus::new(store.clone(), proxy);
+    let widget_svc = WidgetService::new(store, bus.clone(), paths.clone());
     let shared_svc = SharedResolverService::new(bus.clone(), paths);
 
     let pkg = make_widget("com.pulsehub.svc-card");

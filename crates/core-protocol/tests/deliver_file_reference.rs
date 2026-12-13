@@ -1,16 +1,18 @@
 mod common;
 
 use common::{call_mcp_tool, create_temp_dir, in_memory_bus, structured_content};
-use core_bus::MAX_ARTIFACT_SOURCE_BYTES;
 use core_protocol::{
     build_auto_deliver_artifacts_guidance_for_locale,
-    build_auto_deliver_artifacts_guidance_with_observer_for_locale, McpServer,
+    build_auto_deliver_artifacts_guidance_with_observer_for_locale, ArtifactService, McpServer,
+    MAX_ARTIFACT_SOURCE_BYTES,
 };
+use hub_app::AppPaths;
 use serde_json::json;
 use std::path::Path;
 use widget_pkg::{ArtifactReloadStatus, RendererKind, ResolvedLocale, WidgetArtifactKind};
 
 fn make_server_with_artifacts_dir() -> (
+    core_bus::StateStore,
     McpServer,
     core_bus::EventBus,
     std::path::PathBuf,
@@ -21,15 +23,20 @@ fn make_server_with_artifacts_dir() -> (
     let artifacts_dir = root.join("artifacts");
     std::fs::create_dir_all(&export_dir).expect("create exports dir");
     std::fs::create_dir_all(&artifacts_dir).expect("create artifacts dir");
-    let (_store, bus) = in_memory_bus();
-    let mcp = McpServer::new(bus.clone(), export_dir, "tok-file-ref".into())
-        .with_artifacts_dir(artifacts_dir.clone());
-    (mcp, bus, root, artifacts_dir)
+    let (store, bus) = in_memory_bus();
+    let mcp = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        export_dir,
+        "tok-file-ref".into(),
+    )
+    .with_artifacts_dir(artifacts_dir.clone());
+    (store, mcp, bus, root, artifacts_dir)
 }
 
 #[tokio::test]
 async fn canvas_deliver_reads_local_markdown_and_html_by_source_path_without_content() {
-    let (mcp, bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
+    let (store, mcp, _bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
     let work_dir = root.join("workspace");
     std::fs::create_dir_all(&work_dir).expect("create workspace");
 
@@ -55,8 +62,7 @@ async fn canvas_deliver_reads_local_markdown_and_html_by_source_path_without_con
     assert_eq!(md_out["sourcePath"], md_path.to_string_lossy().to_string());
     assert_eq!(md_out["sourceManaged"], false);
 
-    let md_pkg = bus
-        .store()
+    let md_pkg = store
         .get_widget("com.pulsehub.artifact.perf-report")
         .expect("get md pkg")
         .expect("md pkg exists");
@@ -70,8 +76,7 @@ async fn canvas_deliver_reads_local_markdown_and_html_by_source_path_without_con
     assert!(md_meta.source_mtime_ms.is_some());
     assert!(md_meta.source_hash.is_some());
 
-    let md_state = bus
-        .store()
+    let md_state = store
         .get_widget_state("com.pulsehub.artifact.perf-report")
         .expect("get md state")
         .expect("md state exists");
@@ -108,8 +113,7 @@ async fn canvas_deliver_reads_local_markdown_and_html_by_source_path_without_con
     );
     assert_eq!(html_out["sourceManaged"], false);
 
-    let html_pkg = bus
-        .store()
+    let html_pkg = store
         .get_widget("com.pulsehub.artifact.proto-demo")
         .expect("get html pkg")
         .expect("html pkg exists");
@@ -125,7 +129,7 @@ async fn canvas_deliver_reads_local_markdown_and_html_by_source_path_without_con
 
 #[tokio::test]
 async fn content_only_delivery_writes_managed_artifact_files_and_updates_in_place() {
-    let (mcp, bus, root, artifacts_dir) = make_server_with_artifacts_dir();
+    let (store, mcp, _bus, root, artifacts_dir) = make_server_with_artifacts_dir();
 
     // 1. Markdown content-only -> writes <artifacts_dir>/default/design-notes.md
     let md_resp = call_mcp_tool(
@@ -206,8 +210,7 @@ async fn content_only_delivery_writes_managed_artifact_files_and_updates_in_plac
         "<!doctype html><html><body><h2>Managed HTML</h2></body></html>"
     );
 
-    let pkg = bus
-        .store()
+    let pkg = store
         .get_widget("com.pulsehub.artifact.ui-widget")
         .unwrap()
         .unwrap();
@@ -218,7 +221,7 @@ async fn content_only_delivery_writes_managed_artifact_files_and_updates_in_plac
 
 #[tokio::test]
 async fn rejects_missing_directory_oversized_binary_and_unsafe_source_files() {
-    let (mcp, bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
+    let (store, mcp, _bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
     let test_dir = root.join("bad-inputs");
     std::fs::create_dir_all(&test_dir).expect("create bad-inputs");
 
@@ -368,8 +371,7 @@ async fn rejects_missing_directory_oversized_binary_and_unsafe_source_files() {
     )
     .await;
     assert!(err_evil.error.is_some());
-    assert!(bus
-        .store()
+    assert!(store
         .get_widget("com.pulsehub.artifact.evil-from-file")
         .unwrap()
         .is_none());
@@ -379,7 +381,9 @@ async fn rejects_missing_directory_oversized_binary_and_unsafe_source_files() {
 
 #[tokio::test]
 async fn reload_syncs_disk_changes_and_degrades_gracefully_when_source_deleted() {
-    let (mcp, bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
+    let (store, mcp, bus, root, _artifacts_dir) = make_server_with_artifacts_dir();
+    let artifact_service =
+        ArtifactService::new(store.clone(), bus.clone(), AppPaths::from_data_dir(&root));
     let work_dir = root.join("sync");
     std::fs::create_dir_all(&work_dir).expect("create sync dir");
     let mut rx = bus.subscribe();
@@ -406,8 +410,8 @@ async fn reload_syncs_disk_changes_and_degrades_gracefully_when_source_deleted()
     while rx.try_recv().is_ok() {}
 
     // 1. Unchanged reload -> returns Unchanged, keeps v1
-    let unchanged = bus
-        .reload_artifact_from_source(widget_id)
+    let unchanged = artifact_service
+        .reload_from_source(widget_id)
         .expect("reload unchanged");
     assert_eq!(unchanged.status, ArtifactReloadStatus::Unchanged);
     assert_eq!(unchanged.version, 1);
@@ -415,13 +419,12 @@ async fn reload_syncs_disk_changes_and_degrades_gracefully_when_source_deleted()
     // 2. Edit file on disk -> reload updates SQLite snapshot, increments version, broadcasts hub.widget.updated
     let updated_md = "# Plan v2\n\nUpdated directly on disk.";
     std::fs::write(&md_path, updated_md).expect("write plan v2");
-    let reloaded = bus
-        .reload_artifact_from_source(widget_id)
+    let reloaded = artifact_service
+        .reload_from_source(widget_id)
         .expect("reload updated");
     assert_eq!(reloaded.status, ArtifactReloadStatus::Updated);
     assert_eq!(reloaded.version, 2);
-    let stored_state = bus
-        .store()
+    let stored_state = store
         .get_widget_state(widget_id)
         .expect("get state")
         .expect("state exists");
@@ -440,13 +443,12 @@ async fn reload_syncs_disk_changes_and_degrades_gracefully_when_source_deleted()
 
     // 3. Delete source file -> reload returns Missing and preserves cached SQLite snapshot
     std::fs::remove_file(&md_path).expect("remove source file");
-    let missing = bus
-        .reload_artifact_from_source(widget_id)
+    let missing = artifact_service
+        .reload_from_source(widget_id)
         .expect("reload missing");
     assert_eq!(missing.status, ArtifactReloadStatus::Missing);
     assert_eq!(missing.version, 2);
-    let preserved_state = bus
-        .store()
+    let preserved_state = store
         .get_widget_state(widget_id)
         .expect("get preserved state")
         .expect("preserved state exists");

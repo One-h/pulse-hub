@@ -18,6 +18,7 @@ use crate::acp::{
     build_mcp_generic_instructions, AcpError, AcpSessionError, AcpSessionPool, AcpSessionService,
     ACP_DRAWER_SESSION_ID,
 };
+use crate::hitl::{HitlCoordinator, HitlError};
 use crate::services::{ArtifactService, GraphService, RichService};
 use async_trait::async_trait;
 use axum::extract::State;
@@ -25,7 +26,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use core_bus::EventBus;
+use core_bus::{EventBus, StateStore};
 use hub_app::{AppError, AppPaths, CanvasService, SettingsService, WidgetService};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -182,6 +183,8 @@ pub enum McpError {
     Widget(#[from] widget_pkg::WidgetPkgError),
     #[error("acp error: {0}")]
     Acp(AcpError),
+    #[error("hitl error: {0}")]
+    Hitl(#[from] HitlError),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("io error: {0}")]
@@ -382,7 +385,9 @@ fn default_app_paths(
 
 #[derive(Clone)]
 pub struct McpServer {
+    store: StateStore,
     bus: EventBus,
+    hitl: Arc<HitlCoordinator>,
     widget_service: Arc<WidgetService>,
     has_custom_widget_service: bool,
     canvas_service: Arc<CanvasService>,
@@ -401,17 +406,24 @@ pub struct McpServer {
     context_evaluator: Arc<dyn ContextEvaluator>,
     acp_pool: Arc<AcpSessionPool>,
     acp_service: Arc<AcpSessionService>,
+    has_custom_acp_service: bool,
     acp_attachments_dir: Option<PathBuf>,
     artifacts_dir: Option<PathBuf>,
 }
 
 impl McpServer {
-    pub fn new(bus: EventBus, export_dir: PathBuf, bearer_token: String) -> Self {
+    pub fn new(
+        store: StateStore,
+        bus: EventBus,
+        export_dir: PathBuf,
+        bearer_token: String,
+    ) -> Self {
         let verifier = Arc::new(WsSandboxVerifier {
             bus: bus.clone(),
             timeout: Duration::from_secs(3),
         });
         Self::with_verifier_and_context_evaluator(
+            store,
             bus,
             export_dir,
             bearer_token,
@@ -421,12 +433,14 @@ impl McpServer {
     }
 
     pub fn with_verifier(
+        store: StateStore,
         bus: EventBus,
         export_dir: PathBuf,
         bearer_token: String,
         verifier: Arc<dyn SandboxVerifier>,
     ) -> Self {
         Self::with_verifier_and_context_evaluator(
+            store,
             bus,
             export_dir,
             bearer_token,
@@ -436,6 +450,7 @@ impl McpServer {
     }
 
     pub fn with_context_evaluator(
+        store: StateStore,
         bus: EventBus,
         export_dir: PathBuf,
         bearer_token: String,
@@ -446,6 +461,7 @@ impl McpServer {
             timeout: Duration::from_secs(3),
         });
         Self::with_verifier_and_context_evaluator(
+            store,
             bus,
             export_dir,
             bearer_token,
@@ -455,29 +471,53 @@ impl McpServer {
     }
 
     pub fn with_verifier_and_context_evaluator(
+        store: StateStore,
         bus: EventBus,
         export_dir: PathBuf,
         bearer_token: String,
         verifier: Arc<dyn SandboxVerifier>,
         context_evaluator: Arc<dyn ContextEvaluator>,
     ) -> Self {
+        let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
         let acp_pool = Arc::new(AcpSessionPool::new(
+            store.clone(),
             bus.clone(),
             String::new(),
             bearer_token.clone(),
         ));
         let paths = default_app_paths(&export_dir, None, None);
-        let widget_service = Arc::new(WidgetService::new(bus.clone(), paths.clone()));
-        let canvas_service = Arc::new(
-            CanvasService::new(bus.clone(), paths.clone()).with_deletion_hook(acp_pool.clone()),
+        let artifact_service = Arc::new(ArtifactService::new(
+            store.clone(),
+            bus.clone(),
+            paths.clone(),
+        ));
+        let widget_service = Arc::new(
+            WidgetService::new(store.clone(), bus.clone(), paths.clone())
+                .with_lifecycle_hook(artifact_service.clone()),
         );
-        let settings_service = Arc::new(SettingsService::new(bus.clone()));
-        let artifact_service = Arc::new(ArtifactService::new(bus.clone(), paths));
-        let graph_service = Arc::new(GraphService::new(bus.clone(), acp_pool.clone()));
-        let rich_service = Arc::new(RichService::new(bus.clone(), widget_service.clone()));
-        let acp_service = Arc::new(AcpSessionService::new(bus.clone(), acp_pool.clone()));
+        let canvas_service = Arc::new(
+            CanvasService::new(store.clone(), bus.clone(), paths)
+                .with_deletion_hook(acp_pool.clone()),
+        );
+        let settings_service = Arc::new(SettingsService::new(store.clone(), bus.clone()));
+        let graph_service = Arc::new(GraphService::new(
+            store.clone(),
+            bus.clone(),
+            acp_pool.clone(),
+        ));
+        let rich_service = Arc::new(RichService::new(
+            store.clone(),
+            bus.clone(),
+            widget_service.clone(),
+        ));
+        let acp_service = Arc::new(
+            AcpSessionService::new(store.clone(), bus.clone(), acp_pool.clone())
+                .with_artifact_service(artifact_service.clone()),
+        );
         Self {
+            store,
             bus,
+            hitl,
             widget_service,
             has_custom_widget_service: false,
             canvas_service,
@@ -496,13 +536,28 @@ impl McpServer {
             context_evaluator,
             acp_pool,
             acp_service,
+            has_custom_acp_service: false,
             acp_attachments_dir: None,
             artifacts_dir: None,
         }
     }
 
+    pub fn with_hitl(mut self, hitl: Arc<HitlCoordinator>) -> Self {
+        self.hitl = hitl;
+        self
+    }
+
+    pub fn hitl(&self) -> &Arc<HitlCoordinator> {
+        &self.hitl
+    }
+
     fn rebuild_acp_service(&mut self) {
-        let mut svc = AcpSessionService::new(self.bus.clone(), self.acp_pool.clone());
+        if self.has_custom_acp_service {
+            return;
+        }
+        let mut svc =
+            AcpSessionService::new(self.store.clone(), self.bus.clone(), self.acp_pool.clone())
+                .with_artifact_service(self.artifact_service.clone());
         if let Some(dir) = self
             .acp_attachments_dir
             .clone()
@@ -521,7 +576,7 @@ impl McpServer {
                 self.acp_attachments_dir.as_deref(),
             );
             self.canvas_service = Arc::new(
-                CanvasService::new(self.bus.clone(), paths)
+                CanvasService::new(self.store.clone(), self.bus.clone(), paths)
                     .with_deletion_hook(self.acp_pool.clone()),
             );
         }
@@ -534,20 +589,29 @@ impl McpServer {
                 self.artifacts_dir.as_deref(),
                 self.acp_attachments_dir.as_deref(),
             );
-            self.artifact_service = Arc::new(ArtifactService::new(self.bus.clone(), paths));
+            self.artifact_service = Arc::new(ArtifactService::new(
+                self.store.clone(),
+                self.bus.clone(),
+                paths,
+            ));
         }
         if !self.has_custom_rich_service {
             self.rich_service = Arc::new(RichService::new(
+                self.store.clone(),
                 self.bus.clone(),
                 self.widget_service.clone(),
             ));
         }
+        self.rebuild_acp_service();
     }
 
     fn rebuild_default_graph_service(&mut self) {
         if !self.has_custom_graph_service {
-            self.graph_service =
-                Arc::new(GraphService::new(self.bus.clone(), self.acp_pool.clone()));
+            self.graph_service = Arc::new(GraphService::new(
+                self.store.clone(),
+                self.bus.clone(),
+                self.acp_pool.clone(),
+            ));
         }
     }
 
@@ -562,6 +626,7 @@ impl McpServer {
     pub fn with_acp_session_service(mut self, acp_service: Arc<AcpSessionService>) -> Self {
         self.acp_pool = acp_service.acp_pool().clone();
         self.acp_service = acp_service;
+        self.has_custom_acp_service = true;
         self.rebuild_default_canvas_service();
         self.rebuild_default_graph_service();
         self
@@ -618,33 +683,52 @@ impl McpServer {
 
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.acp_attachments_dir = Some(dir.into());
-        self.rebuild_acp_service();
+        self.rebuild_default_artifact_and_rich_services();
         if !self.has_custom_widget_service {
             let paths = default_app_paths(
                 &self.export_dir,
                 self.artifacts_dir.as_deref(),
                 self.acp_attachments_dir.as_deref(),
             );
-            self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
+            self.widget_service = Arc::new(
+                WidgetService::new(self.store.clone(), self.bus.clone(), paths)
+                    .with_lifecycle_hook(self.artifact_service.clone()),
+            );
+            if !self.has_custom_rich_service {
+                self.rich_service = Arc::new(RichService::new(
+                    self.store.clone(),
+                    self.bus.clone(),
+                    self.widget_service.clone(),
+                ));
+            }
         }
         self.rebuild_default_canvas_service();
-        self.rebuild_default_artifact_and_rich_services();
         self
     }
 
     pub fn with_artifacts_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
         self.artifacts_dir = Some(dir);
+        self.rebuild_default_artifact_and_rich_services();
         if !self.has_custom_widget_service {
             let paths = default_app_paths(
                 &self.export_dir,
                 self.artifacts_dir.as_deref(),
                 self.acp_attachments_dir.as_deref(),
             );
-            self.widget_service = Arc::new(WidgetService::new(self.bus.clone(), paths));
+            self.widget_service = Arc::new(
+                WidgetService::new(self.store.clone(), self.bus.clone(), paths)
+                    .with_lifecycle_hook(self.artifact_service.clone()),
+            );
+            if !self.has_custom_rich_service {
+                self.rich_service = Arc::new(RichService::new(
+                    self.store.clone(),
+                    self.bus.clone(),
+                    self.widget_service.clone(),
+                ));
+            }
         }
         self.rebuild_default_canvas_service();
-        self.rebuild_default_artifact_and_rich_services();
         self
     }
 
@@ -822,7 +906,7 @@ impl McpServer {
                 ));
             };
             let stored = self.acp_service.get_stored_session(&target_sid, 0)?;
-            let live = self.bus.acp_state().get_live_session(&target_sid);
+            let live = self.acp_pool.acp_state().get_live_session(&target_sid);
             if stored.is_none() && live.is_none() {
                 return Err(McpError::InvalidParams(format!(
                     "observer target ACP session '{target_sid}' not found"
@@ -859,7 +943,7 @@ impl McpServer {
         };
 
         let stored = self.acp_service.get_stored_session(&sid, 0)?;
-        let live = self.bus.acp_state().get_live_session(&sid);
+        let live = self.acp_pool.acp_state().get_live_session(&sid);
 
         if stored.is_none() && live.is_none() {
             return Ok(None);

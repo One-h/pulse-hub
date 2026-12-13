@@ -1,4 +1,6 @@
 pub mod acp;
+pub mod artifact;
+pub mod hitl;
 pub mod layout;
 pub mod mcp;
 pub mod services;
@@ -34,17 +36,25 @@ pub use acp::{
     AcpCancelOutcome, AcpClient, AcpClientOptions, AcpConnectSessionParams, AcpContextDeltaFlags,
     AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams, AcpDrawerEnsureParams,
     AcpEngineCapabilitiesProbe, AcpEngineHost, AcpEngineHostPool, AcpError, AcpEvent, AcpHostKey,
-    AcpListForMcpParams, AcpModeOption, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
-    AcpPromptRunOutput, AcpQueuedPromptItem, AcpReadForMcpParams, AcpRestoreSessionParams,
-    AcpRunOutcome, AcpSendOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionClient,
-    AcpSessionConfigPatch, AcpSessionError, AcpSessionEvent, AcpSessionPool, AcpSessionService,
-    AcpSessionSpec, AcpSessionStatusInfo, AcpSessionStatusSnapshot, AcpSessionTimelineSnapshot,
-    AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord,
-    AcpUpdateSessionLayoutParams, BuiltAcpPromptBlocks, DetectedAcpAgent,
-    McpDeliveredInstructionsSnapshot, MergedAcpSession, ParsedThoughtLevelSnapshot,
-    ACP_DRAWER_SESSION_ID, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE, AUTO_RESUME_DISPATCH_KIND,
-    MAX_AUTO_RESUME_ATTEMPTS, MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
+    AcpListForMcpParams, AcpLiveSessionMeta, AcpLiveStore, AcpModeOption, AcpModelSetResult,
+    AcpObserverSessionStatusSnapshot, AcpPermissionDelta, AcpPromptRunOutput, AcpQueuedPromptItem,
+    AcpReadForMcpParams, AcpRestoreSessionParams, AcpRunOutcome, AcpSendOutcome,
+    AcpSessionCapabilitiesSnapshot, AcpSessionClient, AcpSessionConfigPatch, AcpSessionError,
+    AcpSessionEvent, AcpSessionPool, AcpSessionService, AcpSessionSpec, AcpSessionStatusInfo,
+    AcpSessionStatusSnapshot, AcpSessionTimelineSnapshot, AcpSpawnLayout, AcpSpawnOutcome,
+    AcpSpawnParams, AcpTimelineItemRecord, AcpToolCallDelta, AcpUpdateSessionLayoutParams,
+    BuiltAcpPromptBlocks, DetectedAcpAgent, McpDeliveredInstructionsSnapshot, MergedAcpSession,
+    ParsedThoughtLevelSnapshot, ACP_DRAWER_SESSION_ID, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS, MAX_OBSERVER_DELTA_CHARS,
+    OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
+pub use artifact::{
+    build_artifact_live_logic_js, build_artifact_static_logic_js, extract_artifact_export_content,
+    is_file_backed_artifact_kind, managed_extension_for_kind, read_validated_artifact_source,
+    sanitize_managed_path_segment, sha256_hex, validate_source_extension,
+    write_managed_artifact_source, ArtifactSourceFileRead, MAX_ARTIFACT_SOURCE_BYTES,
+};
+pub use hitl::{build_hitl_router, HitlCoordinator, HitlError, HitlEvent, HitlRouterState};
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,
     compute_auto_layout_for_canvas, compute_auto_layout_for_layouts, compute_card_chrome,
@@ -60,10 +70,10 @@ pub use mcp::{
     MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER, OBSERVER_ALLOWED_MCP_TOOLS,
 };
 pub use services::{
-    default_artifact_export_filename, fork_artifact_graph, resolve_graph_artifact_widget,
-    resolve_rich_artifact_widget, AdoptWidgetAiActionInput, AnalyticsService,
-    ArtifactGraphForkParams, ArtifactService, GraphMcpReadOutcome, GraphPatchInput,
-    GraphPatchOutcome, GraphService, PreparedArtifactExport, RichPatchInput, RichPatchOutcome,
-    RichService, SearchService, StartWidgetAiActionInput, StartWidgetAiActionOutcome,
-    WidgetAiActionService, WidgetAiActionStreamEvent,
+    default_artifact_export_filename, fork_artifact_graph, render_ai_prompt_template,
+    resolve_graph_artifact_widget, resolve_rich_artifact_widget, AdoptWidgetAiActionInput,
+    AnalyticsService, ArtifactGraphForkParams, ArtifactService, GraphMcpReadOutcome,
+    GraphPatchInput, GraphPatchOutcome, GraphService, PreparedArtifactExport, RichPatchInput,
+    RichPatchOutcome, RichService, SearchService, StartWidgetAiActionInput,
+    StartWidgetAiActionOutcome, WidgetAiActionService, WidgetAiActionStreamEvent,
 };

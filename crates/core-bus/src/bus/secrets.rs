@@ -255,7 +255,7 @@ impl EventBus {
                     None => !referenced_secrets.is_empty(),
                 };
                 if affected {
-                    self.resolvers.reset_shared(&sr.id);
+                    self.resolvers().reset_shared(&sr.id);
                     reset_shared_ids.push(sr.id);
                 }
             }
@@ -295,7 +295,7 @@ impl EventBus {
                 .any(|rid| reset_shared_ids.contains(rid));
 
             if uses_secret_field || uses_secret_source || uses_secret_resolver {
-                self.resolvers.reset_widget(&pkg.manifest.id);
+                self.resolvers().reset_widget(&pkg.manifest.id);
             }
             if has_runtime
                 && (uses_secret_field

@@ -1,12 +1,13 @@
 mod common;
 
-use core_bus::{AcpLiveSessionMeta, EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
 use core_protocol::{
     AcpArchiveSessionParams, AcpCreateSessionParams, AcpDeleteSessionParams, AcpListForMcpParams,
-    AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError, AcpSessionPool,
-    AcpSessionService, AcpSessionSpec, AcpUpdateSessionLayoutParams, JsonRpcRequest,
-    JsonRpcResponse, McpServer, ACP_DRAWER_SESSION_ID,
+    AcpLiveSessionMeta, AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError,
+    AcpSessionPool, AcpSessionService, AcpSessionSpec, AcpUpdateSessionLayoutParams,
+    ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer, ACP_DRAWER_SESSION_ID,
 };
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -85,7 +86,7 @@ fn make_service_and_mcp(
 ) {
     let store = StateStore::open_in_memory().expect("open in-memory store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     let attachments_dir = root.join("acp-attachments");
     let widgets_dir = root.join("widgets");
     let export_dir = root.join("exports");
@@ -96,15 +97,15 @@ fn make_service_and_mcp(
     let _ = std::fs::create_dir_all(&artifacts_dir);
 
     let pool = Arc::new(
-        AcpSessionPool::new(bus.clone(), String::new(), "svc-tok".into())
+        AcpSessionPool::new(store.clone(), bus.clone(), String::new(), "svc-tok".into())
             .with_acp_attachments_dir(attachments_dir.clone()),
     );
     let service = Arc::new(
-        AcpSessionService::new(bus.clone(), pool.clone())
+        AcpSessionService::new(store.clone(), bus.clone(), pool.clone())
             .with_acp_attachments_dir(attachments_dir)
             .with_widgets_dir(widgets_dir),
     );
-    let mcp = McpServer::new(bus.clone(), export_dir, "svc-tok".into())
+    let mcp = McpServer::new(store, bus.clone(), export_dir, "svc-tok".into())
         .with_acp_session_service(service.clone())
         .with_artifacts_dir(artifacts_dir);
     (bus, pool, service, mcp)
@@ -135,7 +136,7 @@ fn drain_acp_events(rx: &mut tokio::sync::broadcast::Receiver<BusEvent>) -> Vec<
 
 async fn deliver_and_activate_feedback_widget(
     mcp: &McpServer,
-    bus: &EventBus,
+    artifact_service: &ArtifactService,
     id: i64,
     slug: &str,
     session_id: &str,
@@ -162,7 +163,9 @@ async fn deliver_and_activate_feedback_widget(
         .as_str()
         .expect("widgetId")
         .to_string();
-    bus.activate_artifact_live(&wid).expect("activate monitor");
+    artifact_service
+        .activate_live(&wid, true)
+        .expect("activate monitor");
     wid
 }
 
@@ -174,7 +177,17 @@ async fn ui_and_mcp_archive_produce_identical_state_cascade_rules_and_events() {
     let cwd_mcp = make_temp_dir("archive-cwd-mcp");
 
     let (bus_ui, _pool_ui, svc_ui, mcp_ui) = make_service_and_mcp(&root_ui);
-    let (bus_mcp, _pool_mcp, _svc_mcp, mcp_mcp) = make_service_and_mcp(&root_mcp);
+    let (bus_mcp, _pool_mcp, svc_mcp, mcp_mcp) = make_service_and_mcp(&root_mcp);
+    let art_ui = ArtifactService::new(
+        svc_ui.store().clone(),
+        bus_ui.clone(),
+        AppPaths::from_data_dir(root_ui.as_path()),
+    );
+    let art_mcp = ArtifactService::new(
+        svc_mcp.store().clone(),
+        bus_mcp.clone(),
+        AppPaths::from_data_dir(root_mcp.as_path()),
+    );
 
     let sid = "acp-parity-arch";
     let rec_ui = make_session_record(
@@ -191,16 +204,16 @@ async fn ui_and_mcp_archive_produce_identical_state_cascade_rules_and_events() {
         cwd_mcp.to_str().unwrap(),
         AcpSessionStatus::Done,
     );
-    bus_ui.store().upsert_acp_session(&rec_ui).expect("seed ui");
-    bus_mcp
+    svc_ui.store().upsert_acp_session(&rec_ui).expect("seed ui");
+    svc_mcp
         .store()
         .upsert_acp_session(&rec_mcp)
         .expect("seed mcp");
 
     let wid_ui =
-        deliver_and_activate_feedback_widget(&mcp_ui, &bus_ui, 1, "arch-parity", sid).await;
+        deliver_and_activate_feedback_widget(&mcp_ui, &art_ui, 1, "arch-parity", sid).await;
     let wid_mcp =
-        deliver_and_activate_feedback_widget(&mcp_mcp, &bus_mcp, 1, "arch-parity", sid).await;
+        deliver_and_activate_feedback_widget(&mcp_mcp, &art_mcp, 1, "arch-parity", sid).await;
     assert_eq!(wid_ui, wid_mcp);
 
     let mut rx_ui = bus_ui.subscribe();
@@ -233,12 +246,12 @@ async fn ui_and_mcp_archive_produce_identical_state_cascade_rules_and_events() {
     let mcp_body = &mcp_resp.result.expect("result")["structuredContent"];
 
     // 1. Storage state parity
-    let stored_ui = bus_ui
+    let stored_ui = svc_ui
         .store()
         .get_acp_session(sid)
         .expect("get ui")
         .expect("ui row");
-    let stored_mcp = bus_mcp
+    let stored_mcp = svc_mcp
         .store()
         .get_acp_session(sid)
         .expect("get mcp")
@@ -257,8 +270,8 @@ async fn ui_and_mcp_archive_produce_identical_state_cascade_rules_and_events() {
         mcp_body["affectedArtifacts"]
     );
     assert_eq!(ui_outcome.affected_artifacts.count, 1);
-    let pkg_ui = bus_ui.store().get_widget(&wid_ui).unwrap().unwrap();
-    let pkg_mcp = bus_mcp.store().get_widget(&wid_mcp).unwrap().unwrap();
+    let pkg_ui = svc_ui.store().get_widget(&wid_ui).unwrap().unwrap();
+    let pkg_mcp = svc_mcp.store().get_widget(&wid_mcp).unwrap().unwrap();
     assert!(pkg_ui
         .manifest
         .artifact
@@ -276,13 +289,13 @@ async fn ui_and_mcp_archive_produce_identical_state_cascade_rules_and_events() {
 
     // 3. Feedback rules disabled parity
     assert!(
-        !bus_ui
+        !art_ui
             .list_managed_feedback_rules_for_widget(&wid_ui)
             .unwrap()[0]
             .enabled
     );
     assert!(
-        !bus_mcp
+        !art_mcp
             .list_managed_feedback_rules_for_widget(&wid_mcp)
             .unwrap()[0]
             .enabled
@@ -333,10 +346,20 @@ async fn ui_and_mcp_delete_produce_identical_state_cascade_cleanup_and_events() 
     let cwd_mcp = make_temp_dir("delete-cwd-mcp");
 
     let (bus_ui, _pool_ui, svc_ui, mcp_ui) = make_service_and_mcp(&root_ui);
-    let (bus_mcp, _pool_mcp, _svc_mcp, mcp_mcp) = make_service_and_mcp(&root_mcp);
+    let (bus_mcp, _pool_mcp, svc_mcp, mcp_mcp) = make_service_and_mcp(&root_mcp);
+    let art_ui = ArtifactService::new(
+        svc_ui.store().clone(),
+        bus_ui.clone(),
+        AppPaths::from_data_dir(root_ui.as_path()),
+    );
+    let art_mcp = ArtifactService::new(
+        svc_mcp.store().clone(),
+        bus_mcp.clone(),
+        AppPaths::from_data_dir(root_mcp.as_path()),
+    );
 
     let sid = "acp-parity-del";
-    bus_ui
+    svc_ui
         .store()
         .upsert_acp_session(&make_session_record(
             sid,
@@ -346,7 +369,7 @@ async fn ui_and_mcp_delete_produce_identical_state_cascade_cleanup_and_events() 
             AcpSessionStatus::Done,
         ))
         .expect("seed ui");
-    bus_mcp
+    svc_mcp
         .store()
         .upsert_acp_session(&make_session_record(
             sid,
@@ -357,9 +380,9 @@ async fn ui_and_mcp_delete_produce_identical_state_cascade_cleanup_and_events() 
         ))
         .expect("seed mcp");
 
-    let wid_ui = deliver_and_activate_feedback_widget(&mcp_ui, &bus_ui, 1, "del-parity", sid).await;
+    let wid_ui = deliver_and_activate_feedback_widget(&mcp_ui, &art_ui, 1, "del-parity", sid).await;
     let wid_mcp =
-        deliver_and_activate_feedback_widget(&mcp_mcp, &bus_mcp, 1, "del-parity", sid).await;
+        deliver_and_activate_feedback_widget(&mcp_mcp, &art_mcp, 1, "del-parity", sid).await;
 
     // Seed disk mirrors & session attachments on both
     std::fs::create_dir_all(root_ui.join("widgets").join(&wid_ui)).unwrap();
@@ -404,10 +427,10 @@ async fn ui_and_mcp_delete_produce_identical_state_cascade_cleanup_and_events() 
     // 1. Storage & live state deleted
     assert!(ui_del.deleted);
     assert_eq!(mcp_body["deleted"], json!(true));
-    assert!(bus_ui.store().get_acp_session(sid).unwrap().is_none());
-    assert!(bus_mcp.store().get_acp_session(sid).unwrap().is_none());
-    assert!(bus_ui.store().get_widget(&wid_ui).unwrap().is_none());
-    assert!(bus_mcp.store().get_widget(&wid_mcp).unwrap().is_none());
+    assert!(svc_ui.store().get_acp_session(sid).unwrap().is_none());
+    assert!(svc_mcp.store().get_acp_session(sid).unwrap().is_none());
+    assert!(svc_ui.store().get_widget(&wid_ui).unwrap().is_none());
+    assert!(svc_mcp.store().get_widget(&wid_mcp).unwrap().is_none());
 
     // 2. Cascade summary parity
     assert_eq!(
@@ -417,11 +440,11 @@ async fn ui_and_mcp_delete_produce_identical_state_cascade_cleanup_and_events() 
     assert_eq!(ui_del.affected_artifacts.count, 1);
 
     // 3. Feedback rules, widget disk dirs & attachments cleaned up on both
-    assert!(bus_ui
+    assert!(art_ui
         .list_managed_feedback_rules_for_widget(&wid_ui)
         .unwrap()
         .is_empty());
-    assert!(bus_mcp
+    assert!(art_mcp
         .list_managed_feedback_rules_for_widget(&wid_mcp)
         .unwrap()
         .is_empty());
@@ -463,10 +486,11 @@ async fn service_handles_create_recent_cwds_layout_restore_and_unified_state_mer
     let root = make_temp_dir("lifecycle");
     let cwd = make_temp_dir("lifecycle-cwd");
     let cwd_str = cwd.to_string_lossy().to_string();
-    let (bus, pool, service, mcp) = make_service_and_mcp(&root);
+    let (_bus, pool, service, mcp) = make_service_and_mcp(&root);
 
     // Create canvas "second"
-    bus.store()
+    service
+        .store()
         .create_canvas("second", "Second Canvas")
         .expect("create second canvas");
 
@@ -517,7 +541,7 @@ async fn service_handles_create_recent_cwds_layout_restore_and_unified_state_mer
         Some(DEFAULT_CANVAS_ID),
     )
     .await;
-    bus.acp_state().register_session(AcpLiveSessionMeta {
+    pool.acp_state().register_session(AcpLiveSessionMeta {
         session_id: "acp-svc-1".into(),
         canvas_id: DEFAULT_CANVAS_ID.into(),
         title: "Updated Runtime Title".into(),
@@ -586,11 +610,15 @@ async fn service_handles_create_recent_cwds_layout_restore_and_unified_state_mer
         })
         .expect("update layout");
     assert!(moved);
-    let stored_moved = bus.store().get_acp_session("acp-svc-1").unwrap().unwrap();
+    let stored_moved = service
+        .store()
+        .get_acp_session("acp-svc-1")
+        .unwrap()
+        .unwrap();
     assert_eq!(stored_moved.canvas_id, "second");
     assert!(stored_moved.pinned);
     assert_eq!(
-        bus.acp_state()
+        pool.acp_state()
             .get_live_session("acp-svc-1")
             .unwrap()
             .canvas_id,

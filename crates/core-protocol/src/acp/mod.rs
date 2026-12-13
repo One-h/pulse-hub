@@ -1,6 +1,7 @@
 mod attachments;
 mod client;
 mod host;
+mod live_state;
 mod permissions;
 mod pool;
 mod prompts;
@@ -17,6 +18,7 @@ pub use attachments::{
 };
 pub use client::AcpClient;
 pub use host::{resolve_shared_host_base_cwd, AcpEngineHost, AcpEngineHostPool, AcpHostKey};
+pub use live_state::{AcpLiveSessionMeta, AcpLiveStore, AcpPermissionDelta, AcpToolCallDelta};
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{
     build_existing_artifacts_summary_for_session, canonical_observer_board_artifact_id,
