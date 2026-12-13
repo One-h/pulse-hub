@@ -386,7 +386,7 @@ fn make_mux_spec(
 
 #[tokio::test]
 async fn shared_host_coalesces_concurrent_first_startup_and_passes_per_session_cwd() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let root = create_temp_dir("pulse-hub-mux-coalesce");
     let dirs: Vec<_> = (0..4)
         .map(|i| {
@@ -397,6 +397,7 @@ async fn shared_host_coalesces_concurrent_first_startup_and_passes_per_session_c
         .collect();
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "mux-tok".into(),
@@ -488,7 +489,7 @@ async fn shared_host_coalesces_concurrent_first_startup_and_passes_per_session_c
 
 #[tokio::test]
 async fn shared_host_isolates_concurrent_streaming_models_and_thought_levels_by_session_id() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let root = create_temp_dir("pulse-hub-mux-stream-iso");
     let dir_a = root.join("proj-a");
     let dir_b = root.join("proj-b");
@@ -496,6 +497,7 @@ async fn shared_host_isolates_concurrent_streaming_models_and_thought_levels_by_
     std::fs::create_dir_all(&dir_b).expect("dir_b");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -634,7 +636,7 @@ async fn shared_host_isolates_concurrent_streaming_models_and_thought_levels_by_
 
 #[tokio::test]
 async fn shared_host_isolates_permission_modes_ask_vs_auto_vs_readonly_concurrently() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let root = create_temp_dir("pulse-hub-mux-perms");
     let dir_ask = root.join("dir-ask");
     let dir_auto = root.join("dir-auto");
@@ -644,6 +646,7 @@ async fn shared_host_isolates_permission_modes_ask_vs_auto_vs_readonly_concurren
     }
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -797,6 +800,7 @@ async fn shared_host_survives_single_card_cancel_reset_archive_and_destroy() {
     }
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -936,6 +940,7 @@ async fn shared_host_crash_evicts_notifies_sessions_and_self_heals_via_session_l
     }
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -1105,7 +1110,7 @@ async fn shared_host_crash_evicts_notifies_sessions_and_self_heals_via_session_l
 #[tokio::test]
 async fn multiple_engines_each_maintain_one_independent_shared_host_and_surface_session_new_errors()
 {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let root = create_temp_dir("pulse-hub-mux-multi-engine");
     let normal_dir = root.join("normal");
     let reject_dir = root.join("reject-second");
@@ -1113,6 +1118,7 @@ async fn multiple_engines_each_maintain_one_independent_shared_host_and_surface_
     std::fs::create_dir_all(&reject_dir).expect("reject_dir");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -1220,6 +1226,7 @@ async fn shared_host_isolates_protocol_title_updates_by_session_id() {
     }
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),

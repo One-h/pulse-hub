@@ -1,7 +1,8 @@
 mod common;
 
-use common::test_mcp_server;
-use core_protocol::{JsonRpcRequest, JsonRpcResponse, McpServer};
+use common::test_mcp_server_with_store;
+use core_protocol::{ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer};
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use widget_pkg::ArtifactLiveStatus;
 
@@ -20,7 +21,7 @@ async fn call_tool(mcp: &McpServer, id: i64, name: &str, arguments: Value) -> Js
 
 #[tokio::test]
 async fn canvas_deliver_supports_live_proposal_resolvers_and_enforces_reapproval_on_change() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
 
     // 1. Unsafe resolver (undeclared host) rejected before touching SQLite
     let unsafe_resp = call_tool(
@@ -116,8 +117,7 @@ async fn canvas_deliver_supports_live_proposal_resolvers_and_enforces_reapproval
     );
 
     let widget_id = "com.pulsehub.artifact.ops-resolver-card";
-    let pending = bus
-        .store()
+    let pending = store
         .get_widget(widget_id)
         .expect("get widget")
         .expect("widget exists");
@@ -142,8 +142,13 @@ async fn canvas_deliver_supports_live_proposal_resolvers_and_enforces_reapproval
     );
 
     // 3. Explicit user activation copies resolvers & POST source into active manifest
-    let active = bus
-        .activate_artifact_live(widget_id)
+    let artifact_service = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
+    let active = artifact_service
+        .activate_live(widget_id, true)
         .expect("activate live artifact");
     assert_eq!(
         active.manifest.artifact.as_ref().expect("art").live_status,
@@ -196,8 +201,7 @@ async fn canvas_deliver_supports_live_proposal_resolvers_and_enforces_reapproval
     .await;
     assert!(update_resp.error.is_none());
 
-    let after_update = bus
-        .store()
+    let after_update = store
         .get_widget(widget_id)
         .expect("get widget")
         .expect("widget exists");

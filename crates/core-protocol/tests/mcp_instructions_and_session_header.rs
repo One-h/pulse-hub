@@ -176,12 +176,18 @@ async fn mcp_initialize_returns_session_aware_and_external_instructions_over_htt
     let mcp_url = format!("http://{addr}/mcp");
     let token = "tok-init-272".to_string();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         mcp_url.clone(),
         token.clone(),
     ));
-    let server =
-        McpServer::new(bus.clone(), dir.join("exports"), token.clone()).with_acp_pool(pool.clone());
+    let server = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        token.clone(),
+    )
+    .with_acp_pool(pool.clone());
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, build_mcp_router(server)).await;
     });
@@ -350,12 +356,18 @@ async fn mcp_tools_auto_bind_calling_session_from_header_and_respect_explicit_ov
     let mcp_url = format!("http://{addr}/mcp");
     let token = "tok-bind-272".to_string();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         mcp_url.clone(),
         token.clone(),
     ));
-    let server =
-        McpServer::new(bus.clone(), dir.join("exports"), token.clone()).with_acp_pool(pool.clone());
+    let server = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        token.clone(),
+    )
+    .with_acp_pool(pool.clone());
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, build_mcp_router(server)).await;
     });
@@ -634,7 +646,12 @@ async fn mcp_tools_auto_bind_calling_session_from_header_and_respect_explicit_ov
     );
 
     // Unknown header session does NOT bind phantom sourceSessionId on direct handle_request
-    let server_direct = McpServer::new(bus.clone(), dir.join("exports"), token.clone());
+    let server_direct = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        token.clone(),
+    );
     let phantom_resp = server_direct
         .handle_request(
             JsonRpcRequest {
@@ -890,7 +907,12 @@ async fn turns_live_canvas_and_concurrent_deltas_never_drop_changes_and_normal_t
         )
         .expect("seed zh-CN");
 
-    let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        "http://127.0.0.1:1/mcp".into(),
+        "tok".into(),
+    );
     pool.set_engine_command_override("claude", "node", vec![script.to_string_lossy().to_string()]);
 
     let mut card = make_acp_card(
@@ -1070,13 +1092,19 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
     let mcp_url = format!("http://{addr}/mcp");
     let token = "tok-e2e-272".to_string();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         mcp_url.clone(),
         token.clone(),
     ));
     pool.set_engine_command_override("claude", "node", vec![script.to_string_lossy().to_string()]);
-    let server =
-        McpServer::new(bus.clone(), dir.join("exports"), token.clone()).with_acp_pool(pool.clone());
+    let server = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        dir.join("exports"),
+        token.clone(),
+    )
+    .with_acp_pool(pool.clone());
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, build_mcp_router(server)).await;
     });

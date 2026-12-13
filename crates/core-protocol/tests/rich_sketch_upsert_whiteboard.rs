@@ -14,6 +14,7 @@ async fn sketch_auto_assigns_deterministic_block_ids_and_supports_append_items_u
 ) {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-sketch-upsert-338"),
         "tok".into(),
@@ -71,7 +72,7 @@ async fn sketch_auto_assigns_deterministic_block_ids_and_supports_append_items_u
     assert_eq!(c1["sketchBlockIds"], json!(["sketch-main"]));
 
     let (canonical_id, pkg1) =
-        resolve_rich_artifact_widget(&bus, "whiteboard-evolve-338").expect("resolve rich widget");
+        resolve_rich_artifact_widget(&store, "whiteboard-evolve-338").expect("resolve rich widget");
     let st1 = store
         .get_widget_state(&pkg1.manifest.id)
         .expect("read state")
@@ -325,6 +326,7 @@ async fn sketch_auto_assigns_deterministic_block_ids_and_supports_append_items_u
 async fn existing_artifacts_summary_caps_tail_non_connector_shapes_at_six() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-summary-cap-338"),
         "tok".into(),

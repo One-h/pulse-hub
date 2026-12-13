@@ -4,8 +4,9 @@ use crate::agent_monitor::{
     ProbeRoots,
 };
 use crate::error::BusError;
-use crate::hub_analytics::{HubAnalyticsQuery, HubAnalyticsSummary};
+use crate::hub_analytics::{AnalyticsProvider, HubAnalyticsQuery, HubAnalyticsSummary};
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 use std::time::Duration;
 use sysinfo::System;
 use tokio::task::JoinHandle;
@@ -36,8 +37,14 @@ pub fn effective_poll_interval(
 
 impl EventBus {
     pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
-        if let Ok(mut guard) = self.probe_roots_override.write() {
+        if let Ok(mut guard) = self.scheduler.probe_roots_override.write() {
             *guard = roots;
+        }
+    }
+
+    pub fn set_analytics_provider(&self, provider: Arc<dyn AnalyticsProvider>) {
+        if let Ok(mut guard) = self.scheduler.analytics_provider.write() {
+            *guard = Some(provider);
         }
     }
 
@@ -47,6 +54,7 @@ impl EventBus {
         stale_ttl_sec: Option<u64>,
     ) -> AgentMonitorSnapshot {
         let custom_roots = self
+            .scheduler
             .probe_roots_override
             .read()
             .ok()
@@ -56,7 +64,7 @@ impl EventBus {
             None => (ProbeRoots::detect_from_system(), collect_process_snapshot()),
         };
         let now_ms = Self::now_ms();
-        if let Ok(mut reg) = self.agent_registry.write() {
+        if let Ok(mut reg) = self.scheduler.agent_registry.write() {
             collect_agent_snapshot(&mut reg, engines, stale_ttl_sec, &roots, &procs, now_ms)
         } else {
             let mut empty = AgentMonitorRegistry::default();
@@ -69,8 +77,17 @@ impl EventBus {
         window_hours: u64,
         canvas_id: Option<String>,
     ) -> Result<HubAnalyticsSummary, BusError> {
+        let provider = self
+            .scheduler
+            .analytics_provider
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .ok_or_else(|| {
+                BusError::InvalidConfig("analytics provider is not configured".into())
+            })?;
         let query = HubAnalyticsQuery::new(window_hours, canvas_id, Self::now_ms());
-        Ok(self.store.query_hub_analytics(&query)?)
+        provider.query_hub_analytics(&query)
     }
 
     pub(super) async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
@@ -87,16 +104,16 @@ impl EventBus {
         if pause_when_hidden && priority != Some("high") {
             if self.is_window_hidden() {
                 while self.is_window_hidden() {
-                    self.visibility_notify.notified().await;
+                    self.scheduler.visibility_notify.notified().await;
                 }
                 return;
             }
             tokio::select! {
                 _ = tokio::time::sleep(base_interval) => {},
-                _ = self.visibility_notify.notified() => {},
+                _ = self.scheduler.visibility_notify.notified() => {},
             }
             while self.is_window_hidden() {
-                self.visibility_notify.notified().await;
+                self.scheduler.visibility_notify.notified().await;
             }
             return;
         }
@@ -104,7 +121,7 @@ impl EventBus {
         if self.is_window_hidden() && priority != Some("high") {
             tokio::select! {
                 _ = tokio::time::sleep(interval) => {},
-                _ = self.visibility_notify.notified() => {},
+                _ = self.scheduler.visibility_notify.notified() => {},
             }
         } else {
             tokio::time::sleep(interval).await;
@@ -162,7 +179,7 @@ impl EventBus {
             }
         }
 
-        if let Ok(mut guard) = self.poll_handles.write() {
+        if let Ok(mut guard) = self.scheduler.poll_handles.write() {
             guard.insert(pkg.manifest.id.clone(), handles);
         }
         Ok(())
@@ -429,7 +446,7 @@ impl EventBus {
                         failures,
                         last_error,
                     }) => {
-                        if bus.resolvers.mark_circuit_notified(&widget_id, &resolver_id) {
+                        if bus.resolvers().mark_circuit_notified(&widget_id, &resolver_id) {
                             warn!(
                                 widget_id = %widget_id,
                                 source_id = %source.id,
@@ -581,7 +598,7 @@ impl EventBus {
 
                 tokio::select! {
                     _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
-                    _ = bus.agent_notify.notified() => {},
+                    _ = bus.scheduler.agent_notify.notified() => {},
                 }
             }
         })?;
@@ -688,14 +705,14 @@ impl EventBus {
     }
 
     pub fn stop_widget_sources(&self, widget_id: &str) {
-        if let Ok(mut guard) = self.poll_handles.write() {
+        if let Ok(mut guard) = self.scheduler.poll_handles.write() {
             if let Some(handles) = guard.remove(widget_id) {
                 for handle in handles {
                     handle.abort();
                 }
             }
         }
-        self.resolvers.reset_widget(widget_id);
+        self.resolvers().reset_widget(widget_id);
     }
 
     /// Delete a canvas atomically in SQLite (cascading canvas-exclusive artifact cards and
@@ -712,7 +729,8 @@ impl EventBus {
     }
 
     pub fn active_source_task_count(&self, widget_id: &str) -> usize {
-        self.poll_handles
+        self.scheduler
+            .poll_handles
             .read()
             .ok()
             .and_then(|guard| guard.get(widget_id).map(Vec::len))

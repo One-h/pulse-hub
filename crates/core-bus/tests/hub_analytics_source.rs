@@ -713,6 +713,17 @@ async fn hub_analytics_source_schedules_publishes_and_reloads_on_config_change()
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);
 
+    struct StoreAnalyticsProvider(StateStore);
+    impl AnalyticsProvider for StoreAnalyticsProvider {
+        fn query_hub_analytics(
+            &self,
+            query: &HubAnalyticsQuery,
+        ) -> Result<HubAnalyticsSummary, BusError> {
+            self.0.query_hub_analytics(query).map_err(BusError::from)
+        }
+    }
+    bus.set_analytics_provider(Arc::new(StoreAnalyticsProvider(store.clone())));
+
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
             schema_version: "1.0".into(),

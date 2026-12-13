@@ -6,16 +6,16 @@ use super::super::types::{
 };
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
-use core_bus::{normalize_engine_id, CanvasDeleteOutcome, EventBus};
+use core_bus::{expand_tilde_path, normalize_engine_id, CanvasDeleteOutcome, EventBus};
 use serde_json::json;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tracing::info;
 use widget_pkg::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    AcpThoughtLevelSetResult, AcpTimelineItem,
+    acp_permission_mode_is_interactive, derive_default_acp_title, AcpPermissionDecision,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
+    AcpTimelineItem,
 };
 
 impl AcpSessionPool {
@@ -40,7 +40,7 @@ impl AcpSessionPool {
                 *g = AcpPermissionMode::AutoSession;
             }
             let now = EventBus::now_ms();
-            let _ = self.bus.store().update_acp_session_permission_mode(
+            let _ = self.store.update_acp_session_permission_mode(
                 session_id,
                 AcpPermissionMode::AutoSession,
                 now,
@@ -168,7 +168,7 @@ impl AcpSessionPool {
         if let Ok(mut g) = session.model_switch_supported.lock() {
             *g = next_sup;
         }
-        let _ = self.bus.store().update_acp_session_model(
+        let _ = self.store.update_acp_session_model(
             session_id,
             next_model.as_deref(),
             &avail,
@@ -177,7 +177,7 @@ impl AcpSessionPool {
         );
         let (emit_tl, emit_tl_avail, emit_tl_sup) =
             if let Some((tl, tl_avail, tl_sup)) = refreshed_thought_meta {
-                let _ = self.bus.store().update_acp_session_thought_level(
+                let _ = self.store.update_acp_session_thought_level(
                     session_id,
                     tl.as_deref(),
                     &tl_avail,
@@ -188,8 +188,7 @@ impl AcpSessionPool {
             } else {
                 (None, None, None)
             };
-        self.bus
-            .acp_state()
+        self.acp_state
             .update_remote_meta(session_id, None, next_model.as_deref(), now);
         self.emit_event(
             session_id,
@@ -309,7 +308,7 @@ impl AcpSessionPool {
         if let Ok(mut g) = session.thought_level_switch_supported.lock() {
             *g = Some(next_sup);
         }
-        let _ = self.bus.store().update_acp_session_thought_level(
+        let _ = self.store.update_acp_session_thought_level(
             session_id,
             next_level.as_deref(),
             &avail_levels,
@@ -357,12 +356,9 @@ impl AcpSessionPool {
 
         let now = EventBus::now_ms();
         let _ = self
-            .bus
-            .store()
+            .store
             .update_acp_session_permission_mode(session_id, mode, now);
-        self.bus
-            .acp_state()
-            .set_permission_mode(session_id, mode, now);
+        self.acp_state.set_permission_mode(session_id, mode, now);
 
         let client_opt = session
             .client
@@ -377,6 +373,8 @@ impl AcpSessionPool {
                 && session.current_status() == AcpSessionStatus::Waiting
             {
                 Self::sync_status(
+                    &self.store,
+                    &self.acp_state,
                     &self.bus,
                     &self.events_tx,
                     &self.event_seq,
@@ -429,8 +427,7 @@ impl AcpSessionPool {
                 *g = bounded.clone();
             }
         }
-        self.bus
-            .acp_state()
+        self.acp_state
             .sync_timeline_items(session_id, &bounded, EventBus::now_ms())
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         Ok(())
@@ -445,8 +442,7 @@ impl AcpSessionPool {
         patch: AcpSessionConfigPatch,
     ) -> Result<AcpSessionCardRecord, AcpError> {
         let existing = self
-            .bus
-            .store()
+            .store
             .get_acp_session(session_id)
             .map_err(|e| AcpError::Rpc(e.to_string()))?
             .ok_or_else(|| AcpError::SessionNotFound(session_id.to_string()))?;
@@ -542,12 +538,11 @@ impl AcpSessionPool {
             updated.prompt_capabilities = None;
         }
 
-        self.bus
-            .store()
+        self.store
             .upsert_acp_session(&updated)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         if cwd_changed {
-            let _ = self.bus.store().record_acp_recent_cwd(&next_cwd, now);
+            let _ = self.store.record_acp_recent_cwd(&next_cwd, now);
         }
 
         if let Some(sess) = self.sessions.lock().await.get(session_id).cloned() {
@@ -620,32 +615,22 @@ impl AcpSessionPool {
             }
             let connected = sess.is_connected().await;
             let meta = self.build_live_meta(&sess, connected, Some(&updated.canvas_id));
-            self.bus.acp_state().register_session(meta);
+            self.acp_state.register_session(meta);
         } else {
             if let Some(auto_deliver) = patch.auto_deliver_artifacts {
-                self.bus
-                    .acp_state()
+                self.acp_state
                     .set_auto_deliver_artifacts(session_id, auto_deliver, now);
             }
             if let Some(observer_paused) = patch.observer_paused {
-                self.bus
-                    .acp_state()
+                self.acp_state
                     .set_observer_paused(session_id, observer_paused, now);
             }
-            self.bus.acp_state().clear_session_runtime_meta(
-                session_id,
-                env_changed,
-                engine_changed,
-                now,
-            );
+            self.acp_state
+                .clear_session_runtime_meta(session_id, env_changed, engine_changed, now);
         }
 
-        self.bus.acp_state().clear_session_runtime_meta(
-            session_id,
-            env_changed,
-            engine_changed,
-            now,
-        );
+        self.acp_state
+            .clear_session_runtime_meta(session_id, env_changed, engine_changed, now);
 
         self.emit_event(
             session_id,
@@ -735,10 +720,9 @@ impl AcpSessionPool {
             sess.needs_prompt_context.store(true, Ordering::SeqCst);
             engine_opt = Some(sess.snapshot_meta().0);
         }
-        self.bus.acp_state().reset_session_timeline(session_id, now);
+        self.acp_state.reset_session_timeline(session_id, now);
         let _ = self
-            .bus
-            .store()
+            .store
             .reset_acp_session_auto_resume_attempts(session_id);
         if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
             remove_managed_session_attachments(attachments_dir, session_id);
@@ -797,13 +781,11 @@ impl AcpSessionPool {
         });
         let now = EventBus::now_ms();
         let archived = self
-            .bus
-            .store()
+            .store
             .archive_acp_session(session_id, final_tl.as_deref(), now)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         if archived.is_some() {
-            self.bus
-                .acp_state()
+            self.acp_state
                 .set_archived_state(session_id, None, false, true, now);
         }
         self.notify_observer_session_removed(session_id).await;
@@ -822,16 +804,14 @@ impl AcpSessionPool {
         }
         let now = EventBus::now_ms();
         let restored = self
-            .bus
-            .store()
+            .store
             .restore_acp_session(session_id, fallback_canvas_id, now)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         if let Some(ref rec) = restored {
             let _ = self
-                .bus
-                .store()
+                .store
                 .reset_acp_session_auto_resume_attempts(&rec.session_id);
-            self.bus.acp_state().set_archived_state(
+            self.acp_state.set_archived_state(
                 session_id,
                 Some(&rec.canvas_id),
                 true,
@@ -871,18 +851,19 @@ impl AcpSessionPool {
             false
         };
         let now = EventBus::now_ms();
-        let _ = self.bus.store().update_acp_session_remote_id(
+        let _ = self.store.update_acp_session_remote_id(
             session_id,
             session.current_remote_session_id().as_deref(),
             now,
         );
         let (engine, _, _) = session.snapshot_meta();
         self.bus.remove_in_app_acp_session(&engine, session_id);
-        self.bus
-            .acp_state()
+        self.acp_state
             .set_connected(session_id, false, EventBus::now_ms());
-        self.bus.acp_state().flush_session(session_id);
+        self.acp_state.flush_session(session_id);
         Self::sync_status(
+            &self.store,
+            &self.acp_state,
             &self.bus,
             &self.events_tx,
             &self.event_seq,
@@ -898,7 +879,7 @@ impl AcpSessionPool {
     pub async fn destroy_session(&self, session_id: &str) -> Result<bool, AcpError> {
         let removed = self.sessions.lock().await.remove(session_id);
         let Some(session) = removed else {
-            self.bus.acp_state().remove_session(session_id);
+            self.acp_state.remove_session(session_id);
             if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
                 remove_managed_session_attachments(attachments_dir, session_id);
             }
@@ -933,7 +914,7 @@ impl AcpSessionPool {
             None,
         );
         self.bus.remove_in_app_acp_session(&engine, session_id);
-        self.bus.acp_state().remove_session(session_id);
+        self.acp_state.remove_session(session_id);
         if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
             remove_managed_session_attachments(attachments_dir, session_id);
         }
@@ -963,7 +944,7 @@ impl AcpSessionPool {
                 handle.client.detach().await;
                 let now = EventBus::now_ms();
                 if let Some(rid) = session.current_remote_session_id() {
-                    let _ = self.bus.store().update_acp_session_remote_id(
+                    let _ = self.store.update_acp_session_remote_id(
                         &session.session_id,
                         Some(&rid),
                         now,
@@ -972,11 +953,12 @@ impl AcpSessionPool {
                 let (engine, _, _) = session.snapshot_meta();
                 self.bus
                     .remove_in_app_acp_session(&engine, &session.session_id);
-                self.bus
-                    .acp_state()
+                self.acp_state
                     .set_connected(&session.session_id, false, now);
-                self.bus.acp_state().flush_session(&session.session_id);
+                self.acp_state.flush_session(&session.session_id);
                 Self::sync_status(
+                    &self.store,
+                    &self.acp_state,
                     &self.bus,
                     &self.events_tx,
                     &self.event_seq,
@@ -1019,16 +1001,13 @@ impl AcpSessionPool {
             }
             let now = EventBus::now_ms();
             if let Some(rid) = session.current_remote_session_id() {
-                let _ = self.bus.store().update_acp_session_remote_id(
-                    &session.session_id,
-                    Some(&rid),
-                    now,
-                );
+                let _ =
+                    self.store
+                        .update_acp_session_remote_id(&session.session_id, Some(&rid), now);
             }
-            self.bus
-                .acp_state()
+            self.acp_state
                 .set_connected(&session.session_id, false, now);
-            self.bus.acp_state().flush_session(&session.session_id);
+            self.acp_state.flush_session(&session.session_id);
         }
         self.observer_manager.shutdown();
         let _ = self.host_pool.shutdown_all().await;
@@ -1052,8 +1031,7 @@ impl hub_app::CanvasDeletionHook for AcpSessionPool {
             }
         }
         let drawer_on_deleted = self
-            .bus
-            .acp_state()
+            .acp_state
             .get_live_session(ACP_DRAWER_SESSION_ID)
             .is_some_and(|m| m.canvas_id == canvas_id);
         if drawer_on_deleted {

@@ -23,7 +23,7 @@ fn make_text_attachment(id: &str, name: &str, path: &std::path::Path) -> AcpProm
 #[tokio::test]
 async fn force_run_queued_prompt_promotes_non_head_interrupts_and_preserves_queue_and_attachments()
 {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-acp-force-send");
     let att_first = make_text_attachment("att-1", "first.txt", &dir.join("first.txt"));
     let att_urgent = make_text_attachment("att-2", "urgent.txt", &dir.join("urgent.txt"));
@@ -103,6 +103,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store,
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -284,7 +285,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn force_run_queued_prompt_is_idempotent_under_rapid_double_clicks() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-acp-force-idempotent");
 
     let mock_agent_js = r#"
@@ -348,6 +349,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store,
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -439,7 +441,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn normal_cancel_session_still_stops_without_auto_draining_queue() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-acp-normal-cancel");
 
     let mock_agent_js = r#"
@@ -491,6 +493,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store,
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -569,7 +572,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn force_run_queued_prompt_recovers_when_agent_ignores_graceful_cancel() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-acp-force-hung");
 
     // Mock ACP agent that deliberately IGNORES `session/cancel` for HUNG_TURN,
@@ -617,6 +620,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store,
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),

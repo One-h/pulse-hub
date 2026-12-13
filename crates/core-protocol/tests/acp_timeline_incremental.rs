@@ -1,6 +1,6 @@
 mod common;
 
-use common::test_mcp_server;
+use common::test_mcp_server_with_store;
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
 use core_protocol::*;
 use serde_json::{json, Value};
@@ -160,7 +160,12 @@ async fn pool_turns_persist_incrementally_without_rewriting_timeline_json() {
         store.clone(),
         NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy"),
     );
-    let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        "http://127.0.0.1:1/mcp".into(),
+        "tok".into(),
+    );
     pool.set_engine_command_override(
         "claude",
         "python3",
@@ -209,8 +214,7 @@ async fn pool_turns_persist_incrementally_without_rewriting_timeline_json() {
 #[tokio::test]
 async fn mcp_read_list_and_pool_pagination_handle_large_timeline_and_cleanup() {
     let dir = make_temp_dir("large-mcp");
-    let (mcp, bus) = test_mcp_server();
-    let store = bus.store().clone();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let pool = mcp.acp_pool().clone();
 
     let sid = "acp-huge-1100";

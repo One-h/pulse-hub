@@ -1,7 +1,7 @@
 use serde_json::json;
 use widget_pkg::{
-    detect_system_locale, normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo,
-    AppUpdateState, AppUpdateStatus, DesktopSettings, DEFAULT_RELEASES_PAGE_URL,
+    normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
+    AppUpdateStatus, DesktopSettings, ResolvedLocale, DEFAULT_RELEASES_PAGE_URL,
     DEFAULT_UPDATER_ENDPOINT,
 };
 
@@ -20,7 +20,7 @@ fn desktop_settings_updater_fields_default_and_remain_backward_compatible() {
         "skippedUpdateVersion": " v0.2.3 "
     }))
     .expect("alias checkUpdatesEnabled must deserialize")
-    .normalized_with(detect_system_locale)
+    .normalized_with(|| ResolvedLocale::EnUs)
     .expect("normalize alias settings");
     assert!(!alias_disabled.check_updates_on_startup);
     assert_eq!(
@@ -32,7 +32,7 @@ fn desktop_settings_updater_fields_default_and_remain_backward_compatible() {
         skipped_update_version: Some("   ".into()),
         ..DesktopSettings::default()
     }
-    .normalized_with(detect_system_locale)
+    .normalized_with(|| ResolvedLocale::EnUs)
     .expect("normalize blank skipped version");
     assert_eq!(blank_skip.skipped_update_version, None);
 
@@ -40,7 +40,7 @@ fn desktop_settings_updater_fields_default_and_remain_backward_compatible() {
         skipped_update_version: Some("0.2.0\nrm -rf".into()),
         ..DesktopSettings::default()
     };
-    assert!(bad_ctrl.normalized_with(detect_system_locale).is_err());
+    assert!(bad_ctrl.normalized_with(|| ResolvedLocale::EnUs).is_err());
 }
 
 #[test]

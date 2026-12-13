@@ -150,7 +150,12 @@ async fn probe_engine_capabilities_uses_fast_path_for_live_and_stored_sessions()
         .upsert_acp_session(&stored_rec)
         .expect("seed stored session");
 
-    let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    );
     // Point command at an invalid binary to prove fast path never spawns a process.
     pool.set_engine_command_override("codex", "/nonexistent/binary", vec![]);
 
@@ -204,7 +209,7 @@ async fn probe_engine_capabilities_uses_fast_path_for_live_and_stored_sessions()
 
 #[tokio::test]
 async fn probe_engine_capabilities_cold_probes_and_reclaims_idle_host() {
-    let (_, bus) = test_bus();
+    let (store, bus) = test_bus();
     let dir = std::env::temp_dir().join(format!(
         "pulse-hub-probe-cold-{}",
         uuid::Uuid::new_v4().simple()
@@ -277,7 +282,12 @@ rl.on('line', (line) => {
 });
 "#;
 
-    let pool = AcpSessionPool::new(bus, "http://127.0.0.1:4820/mcp".into(), "tok".into());
+    let pool = AcpSessionPool::new(
+        store.clone(),
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    );
     pool.set_engine_command_override(
         "claude",
         "node",

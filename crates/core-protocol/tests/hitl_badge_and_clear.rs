@@ -1,4 +1,5 @@
 use core_bus::*;
+use core_protocol::{build_hitl_router, HitlCoordinator, HitlRouterState};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -44,10 +45,11 @@ async fn hitl_has_attention_ignores_finished_present_cards_and_recovers_orphans_
         .upsert_hitl_present_card(&legacy_done)
         .expect("seed legacy done");
 
-    // Simulate app restart by instantiating EventBus / HitlCoordinator against the same SQLite store.
+    // Simulate app restart by instantiating HitlCoordinator against the same SQLite store.
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);
-    let snap = bus.hitl().snapshot();
+    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
+    let snap = hitl.snapshot();
 
     assert_eq!(snap.pending_ask_count, 0);
     assert_eq!(snap.ephemeral_cards.len(), 2);
@@ -82,19 +84,16 @@ async fn hitl_has_attention_ignores_finished_present_cards_and_recovers_orphans_
         .all(|c| c.status != HitlPresentStatus::Running));
 
     // Both recovered cards can be dismissed individually without HitlConflict.
-    assert!(bus
-        .hitl()
+    assert!(hitl
         .dismiss_present("orphan-running-1")
         .expect("dismiss orphan"));
-    assert!(bus
-        .hitl()
+    assert!(hitl
         .dismiss_present("legacy-done-1")
         .expect("dismiss legacy done"));
-    assert!(bus.hitl().snapshot().ephemeral_cards.is_empty());
+    assert!(hitl.snapshot().ephemeral_cards.is_empty());
 
     // Live attention semantics: running + attention triggers has_attention; transitioning to success clears it.
-    let running = bus
-        .hitl()
+    let running = hitl
         .present(HitlPresentRequest {
             card_id: "live-job-1".into(),
             title: "Running migration".into(),
@@ -106,11 +105,10 @@ async fn hitl_has_attention_ignores_finished_present_cards_and_recovers_orphans_
         })
         .expect("present running");
     assert!(!running.dismissible);
-    assert!(bus.hitl().snapshot().has_attention);
+    assert!(hitl.snapshot().has_attention);
 
     // Non-running present card created with dismissible=false automatically unlocks dismissible=true.
-    let finished = bus
-        .hitl()
+    let finished = hitl
         .present(HitlPresentRequest {
             card_id: "live-job-1".into(),
             title: "Migration finished".into(),
@@ -123,7 +121,7 @@ async fn hitl_has_attention_ignores_finished_present_cards_and_recovers_orphans_
         .expect("present finished");
     assert!(finished.dismissible);
     assert!(
-        !bus.hitl().snapshot().has_attention,
+        !hitl.snapshot().has_attention,
         "completed attention card must not keep has_attention true"
     );
 }
@@ -133,19 +131,28 @@ async fn hitl_batch_clear_completed_and_clear_all_sync_sqlite_broadcast_and_http
     let store = StateStore::open_in_memory().expect("mem store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);
+    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
     let mut bus_rx = bus.subscribe();
 
     let (listener, addr) = bind_local_listener(0).await.expect("bind");
-    let app = build_bus_router(BusServerState {
-        bus: bus.clone(),
+    let hitl_ws = hitl.clone();
+    let app = build_bus_router_with_ws_sync(
+        BusServerState {
+            bus: bus.clone(),
+            bearer_token: "clear-tok".into(),
+        },
+        Some(Arc::new(move || hitl_ws.initial_ws_sync_events())),
+    )
+    .merge(build_hitl_router(HitlRouterState {
+        hitl: hitl.clone(),
         bearer_token: "clear-tok".into(),
-    });
+    }));
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
 
     // Spawn 1 active blocking ui_ask so we can confirm batch clear never silently rejects it.
-    let hitl_for_ask = bus.hitl().clone();
+    let hitl_for_ask = hitl.clone();
     let ask_task = tokio::spawn(async move {
         let req: HitlAskRequest = serde_json::from_value(json!({
             "title": "Approve release cut",
@@ -158,12 +165,12 @@ async fn hitl_batch_clear_completed_and_clear_all_sync_sqlite_broadcast_and_http
     });
 
     for _ in 0..40 {
-        if bus.hitl().snapshot().pending_ask_count == 1 {
+        if hitl.snapshot().pending_ask_count == 1 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let ask_id = bus.hitl().snapshot().pending_asks[0].request_id.clone();
+    let ask_id = hitl.snapshot().pending_asks[0].request_id.clone();
 
     // Seed 1 running (dismissible=false) + 3 completed (success/warning/error) present cards.
     for (id, status, dismissible) in [
@@ -172,19 +179,18 @@ async fn hitl_batch_clear_completed_and_clear_all_sync_sqlite_broadcast_and_http
         ("job-warn", HitlPresentStatus::Warning, false),
         ("job-err", HitlPresentStatus::Error, true),
     ] {
-        bus.hitl()
-            .present(HitlPresentRequest {
-                card_id: id.into(),
-                title: format!("Card {id}"),
-                source_agent: "codex".into(),
-                status,
-                urgency: HitlUrgency::Normal,
-                dismissible,
-                body: json!({ "blocks": [] }),
-            })
-            .expect("present card");
+        hitl.present(HitlPresentRequest {
+            card_id: id.into(),
+            title: format!("Card {id}"),
+            source_agent: "codex".into(),
+            status,
+            urgency: HitlUrgency::Normal,
+            dismissible,
+            body: json!({ "blocks": [] }),
+        })
+        .expect("present card");
     }
-    assert_eq!(bus.hitl().snapshot().ephemeral_cards.len(), 4);
+    assert_eq!(hitl.snapshot().ephemeral_cards.len(), 4);
 
     // Drain earlier bus events before asserting batch-clear broadcasts.
     while bus_rx.try_recv().is_ok() {}
@@ -284,19 +290,18 @@ async fn hitl_batch_clear_completed_and_clear_all_sync_sqlite_broadcast_and_http
         .is_empty());
 
     // Confirm the preserved pending ui_ask is still live and answerable.
-    bus.hitl()
-        .submit_ask_response(HitlAskSubmission {
-            request_id: ask_id,
-            status: HitlAskStatus::Answered,
-            choice: Some("confirm".into()),
-            values: HashMap::new(),
-            comment: None,
-        })
-        .expect("answer preserved ask");
+    hitl.submit_ask_response(HitlAskSubmission {
+        request_id: ask_id,
+        status: HitlAskStatus::Answered,
+        choice: Some("confirm".into()),
+        values: HashMap::new(),
+        comment: None,
+    })
+    .expect("answer preserved ask");
     let ask_res = timeout(Duration::from_secs(2), ask_task)
         .await
         .expect("ask join")
         .expect("ask ok");
     assert_eq!(ask_res.status, HitlAskStatus::Answered);
-    assert_eq!(bus.hitl().snapshot().total_count, 0);
+    assert_eq!(hitl.snapshot().total_count, 0);
 }

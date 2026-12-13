@@ -74,20 +74,26 @@ async fn artifact_graph_rich_search_analytics_and_ai_action_services_work_end_to
 
     let store = StateStore::open_in_memory().expect("open store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     let acp_pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         String::new(),
         "tok".into(),
     ));
-    let widget_svc = Arc::new(WidgetService::new(bus.clone(), paths.clone()));
+    let widget_svc = Arc::new(WidgetService::new(
+        store.clone(),
+        bus.clone(),
+        paths.clone(),
+    ));
 
-    let artifact_svc = ArtifactService::new(bus.clone(), paths.clone());
-    let graph_svc = GraphService::new(bus.clone(), acp_pool);
-    let rich_svc = RichService::new(bus.clone(), widget_svc.clone());
-    let search_svc = SearchService::new(bus.clone());
-    let analytics_svc = AnalyticsService::new(bus.clone());
+    let artifact_svc = ArtifactService::new(store.clone(), bus.clone(), paths.clone());
+    let graph_svc = GraphService::new(store.clone(), bus.clone(), acp_pool);
+    let rich_svc = RichService::new(store.clone(), bus.clone(), widget_svc.clone());
+    let search_svc = SearchService::new(store.clone(), bus.clone());
+    let analytics_svc = AnalyticsService::new(store.clone());
     let ai_action_svc = WidgetAiActionService::new(
+        store,
         bus.clone(),
         Arc::new(AsyncMutex::new(HashMap::new())),
         String::new(),

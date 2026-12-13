@@ -1,7 +1,7 @@
 mod common;
 
-use common::test_mcp_server;
-use core_bus::{AcpLiveSessionMeta, EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+use common::{test_mcp_server, test_mcp_server_with_store};
+use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
 use core_protocol::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -180,7 +180,7 @@ async fn mcp_tools_list_exposes_acp_archive_and_acp_delete_schemas() {
 
 #[tokio::test]
 async fn mcp_acp_archive_archives_idle_session_is_idempotent_and_broadcasts_update() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let cwd = make_temp_cwd("acp-archive-idle");
     let cwd_str = cwd.to_string_lossy().to_string();
 
@@ -191,32 +191,36 @@ async fn mcp_acp_archive_archives_idle_session_is_idempotent_and_broadcasts_upda
         &cwd_str,
         AcpSessionStatus::Done,
     );
-    bus.store().upsert_acp_session(&rec).expect("seed session");
-    bus.acp_state().register_session(AcpLiveSessionMeta {
-        session_id: rec.session_id.clone(),
-        canvas_id: rec.canvas_id.clone(),
-        title: rec.title.clone(),
-        engine: rec.engine.clone(),
-        model: None,
-        permission_mode: rec.permission_mode,
-        auto_deliver_artifacts: rec.auto_deliver_artifacts,
-        observer_paused: rec.observer_paused,
-        cwd: rec.cwd.clone(),
-        remote_session_id: None,
-        status: AcpSessionStatus::Done,
-        last_error: None,
-        archived: false,
-        visible: true,
-        connected: false,
-        is_drawer: false,
-        created_at: rec.created_at,
-        updated_at: rec.updated_at,
-    });
-    bus.acp_state()
+    store.upsert_acp_session(&rec).expect("seed session");
+    mcp.acp_pool()
+        .acp_state()
+        .register_session(AcpLiveSessionMeta {
+            session_id: rec.session_id.clone(),
+            canvas_id: rec.canvas_id.clone(),
+            title: rec.title.clone(),
+            engine: rec.engine.clone(),
+            model: None,
+            permission_mode: rec.permission_mode,
+            auto_deliver_artifacts: rec.auto_deliver_artifacts,
+            observer_paused: rec.observer_paused,
+            cwd: rec.cwd.clone(),
+            remote_session_id: None,
+            status: AcpSessionStatus::Done,
+            last_error: None,
+            archived: false,
+            visible: true,
+            connected: false,
+            is_drawer: false,
+            created_at: rec.created_at,
+            updated_at: rec.updated_at,
+        });
+    mcp.acp_pool()
+        .acp_state()
         .append_user_prompt(&rec.session_id, "Summarize release diff", 2_000);
-    bus.acp_state()
+    mcp.acp_pool()
+        .acp_state()
         .append_text_chunk(&rec.session_id, "Release diff verified.", 2_100);
-    bus.acp_state().flush_session(&rec.session_id);
+    mcp.acp_pool().acp_state().flush_session(&rec.session_id);
 
     let mut bus_rx = bus.subscribe();
 
@@ -239,8 +243,7 @@ async fn mcp_acp_archive_archives_idle_session_is_idempotent_and_broadcasts_upda
     assert_eq!(events[0].payload["canvasId"], json!(DEFAULT_CANVAS_ID));
 
     // SQLite record marked archived & hidden
-    let stored = bus
-        .store()
+    let stored = store
         .get_acp_session("acp-done-1")
         .expect("get stored")
         .expect("stored exists");
@@ -320,7 +323,7 @@ async fn mcp_acp_archive_archives_idle_session_is_idempotent_and_broadcasts_upda
 #[tokio::test]
 async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is_idempotent_on_missing(
 ) {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let cwd = make_temp_cwd("acp-delete-basic");
     let cwd_str = cwd.to_string_lossy().to_string();
 
@@ -331,12 +334,13 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
         &cwd_str,
         AcpSessionStatus::Idle,
     );
-    bus.store()
-        .upsert_acp_session(&active_rec)
-        .expect("seed active");
-    bus.acp_state()
+    store.upsert_acp_session(&active_rec).expect("seed active");
+    mcp.acp_pool()
+        .acp_state()
         .append_user_prompt(&active_rec.session_id, "Hello", 1_500);
-    bus.acp_state().flush_session(&active_rec.session_id);
+    mcp.acp_pool()
+        .acp_state()
+        .flush_session(&active_rec.session_id);
 
     let archived_rec = make_session_record(
         "acp-del-archived",
@@ -345,10 +349,10 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
         &cwd_str,
         AcpSessionStatus::Done,
     );
-    bus.store()
+    store
         .upsert_acp_session(&archived_rec)
         .expect("seed archived");
-    bus.store()
+    store
         .archive_acp_session("acp-del-archived", None, 2_000)
         .expect("archive");
 
@@ -383,8 +387,7 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
         .expect("err")
         .message
         .contains("confirmation required"));
-    assert!(bus
-        .store()
+    assert!(store
         .get_acp_session("acp-del-active")
         .expect("get")
         .is_some());
@@ -407,17 +410,19 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
     assert_eq!(body["sessionId"], json!("acp-del-active"));
     assert_eq!(body["deleted"], json!(true));
 
-    assert!(bus
-        .store()
+    assert!(store
         .get_acp_session("acp-del-active")
         .expect("get")
         .is_none());
-    assert!(bus
-        .store()
+    assert!(store
         .list_acp_timeline_entries("acp-del-active")
         .expect("timeline")
         .is_empty());
-    assert!(bus.acp_state().get_live_session("acp-del-active").is_none());
+    assert!(mcp
+        .acp_pool()
+        .acp_state()
+        .get_live_session("acp-del-active")
+        .is_none());
 
     let events = drain_acp_updated_events(&mut bus_rx);
     assert_eq!(events.len(), 1);
@@ -457,8 +462,7 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
     assert_eq!(arch_body["ok"], json!(true));
     assert_eq!(arch_body["sessionId"], json!("acp-del-archived"));
     assert_eq!(arch_body["deleted"], json!(true));
-    assert!(bus
-        .store()
+    assert!(store
         .get_acp_session("acp-del-archived")
         .expect("get")
         .is_none());
@@ -476,7 +480,7 @@ async fn mcp_acp_delete_enforces_confirmation_deletes_active_and_archived_and_is
 
 #[tokio::test]
 async fn mcp_acp_cleanup_rejects_builtin_acp_drawer() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let cwd = make_temp_cwd("acp-drawer-guard");
     let cwd_str = cwd.to_string_lossy().to_string();
 
@@ -488,9 +492,7 @@ async fn mcp_acp_cleanup_rejects_builtin_acp_drawer() {
         AcpSessionStatus::Idle,
     );
     drawer.visible = false;
-    bus.store()
-        .upsert_acp_session(&drawer)
-        .expect("seed drawer");
+    store.upsert_acp_session(&drawer).expect("seed drawer");
 
     let arch_default = call_tool(
         &mcp,
@@ -534,8 +536,7 @@ async fn mcp_acp_cleanup_rejects_builtin_acp_drawer() {
         .message
         .contains("acp-drawer"));
 
-    let still_there = bus
-        .store()
+    let still_there = store
         .get_acp_session(ACP_DRAWER_SESSION_ID)
         .expect("get drawer")
         .expect("drawer must remain in SQLite");
@@ -593,16 +594,17 @@ rl.on('line', (line) => {
         )
         .expect("save settings");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
     let token = "e2e-cleanup-token".to_string();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         String::new(),
         token.clone(),
     ));
     pool.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js.into()]);
-    let mcp =
-        McpServer::new(bus.clone(), tmp_root.join("exports"), token).with_acp_pool(pool.clone());
+    let mcp = McpServer::new(store.clone(), bus.clone(), tmp_root.join("exports"), token)
+        .with_acp_pool(pool.clone());
 
     // 1. Spawn a RUNNING session
     let spawn_running = call_tool(
@@ -684,8 +686,7 @@ rl.on('line', (line) => {
 
     // Give any cancelled background turn task a brief beat to settle and ensure it doesn't corrupt archived state
     tokio::time::sleep(Duration::from_millis(120)).await;
-    let stored_archived = bus
-        .store()
+    let stored_archived = store
         .get_acp_session(&running_sid)
         .expect("get")
         .expect("archived row");
@@ -783,12 +784,12 @@ rl.on('line', (line) => {
 
     tokio::time::sleep(Duration::from_millis(120)).await;
     assert!(pool.session_status(&waiting_sid).await.is_none());
-    assert!(bus.acp_state().get_live_session(&waiting_sid).is_none());
-    assert!(bus
-        .store()
-        .get_acp_session(&waiting_sid)
-        .expect("get")
+    assert!(mcp
+        .acp_pool()
+        .acp_state()
+        .get_live_session(&waiting_sid)
         .is_none());
+    assert!(store.get_acp_session(&waiting_sid).expect("get").is_none());
 
     let del_events = drain_acp_updated_events(&mut bus_rx);
     assert!(del_events
@@ -802,7 +803,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn mcp_acp_delete_parent_keeps_child_session_readable_in_list_and_read() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let cwd = make_temp_cwd("acp-parent-child-delete");
     let cwd_str = cwd.to_string_lossy().to_string();
 
@@ -843,7 +844,7 @@ async fn mcp_acp_delete_parent_keeps_child_session_readable_in_list_and_read() {
         .expect("child_id")
         .to_string();
 
-    bus.acp_state().append_user_prompt_with_source(
+    mcp.acp_pool().acp_state().append_user_prompt_with_source(
         &child_id,
         "Run verification task",
         Some("prompt-1"),
@@ -854,9 +855,10 @@ async fn mcp_acp_delete_parent_keeps_child_session_readable_in_list_and_read() {
         }),
         3_000,
     );
-    bus.acp_state()
+    mcp.acp_pool()
+        .acp_state()
         .append_text_chunk(&child_id, "All checks passed.", 3_100);
-    bus.acp_state().flush_session(&child_id);
+    mcp.acp_pool().acp_state().flush_session(&child_id);
 
     // Delete parent permanently
     let del_parent = call_tool(
@@ -902,8 +904,7 @@ async fn mcp_acp_delete_parent_keeps_child_session_readable_in_list_and_read() {
     );
 
     // Stored child record retains parentSessionId cleanly without corruption
-    let stored_child = bus
-        .store()
+    let stored_child = store
         .get_acp_session(&child_id)
         .expect("get child")
         .expect("child record");

@@ -15,6 +15,7 @@ async fn canvas_deliver_and_rich_patch_support_3600px_vertical_scroll_sketch_wit
 
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus,
         std::env::temp_dir().join("pulse-hub-test-vertical-scroll-sketch"),
         "tok".into(),

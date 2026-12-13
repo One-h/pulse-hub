@@ -1228,7 +1228,7 @@ fn matches_invalidation_rule(
 impl EventBus {
     /// Reset all in-memory resolver caches and circuit breakers for `widget_id`.
     pub fn reset_widget_resolvers(&self, widget_id: &str) {
-        self.resolvers.reset_widget(widget_id);
+        self.resolvers().reset_widget(widget_id);
     }
 
     /// Inspect non-sensitive status of a specific resolver on `widget_id`.
@@ -1238,7 +1238,7 @@ impl EventBus {
         resolver_id: &str,
         failure_threshold: Option<u32>,
     ) -> ResolverStatusSnapshot {
-        self.resolvers
+        self.resolvers()
             .status(widget_id, resolver_id, failure_threshold)
     }
 
@@ -1317,7 +1317,7 @@ impl EventBus {
 
             for shared_spec in &shared_specs {
                 let (vars, gen) = self
-                    .resolvers
+                    .resolvers()
                     .resolve_shared(self, shared_spec, &merged_known_secrets)
                     .await?;
                 scope.shared_resolvers.insert(shared_spec.id.clone(), vars);
@@ -1326,7 +1326,7 @@ impl EventBus {
 
             for rid in &needed_resolver_ids {
                 let (vars, gen) = self
-                    .resolvers
+                    .resolvers()
                     .resolve_for_widget(
                         self,
                         widget_id,
@@ -1395,11 +1395,11 @@ impl EventBus {
                     for (rid, is_shared) in matched_rules {
                         if is_shared {
                             if let Some(&seen_gen) = shared_generations.get(rid) {
-                                self.resolvers
+                                self.resolvers()
                                     .invalidate_shared_if_generation(rid, seen_gen);
                             }
                         } else if let Some(&seen_gen) = generations.get(rid) {
-                            self.resolvers
+                            self.resolvers()
                                 .invalidate_if_generation(widget_id, rid, seen_gen);
                         }
                     }

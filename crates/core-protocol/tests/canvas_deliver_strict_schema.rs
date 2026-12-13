@@ -1,6 +1,6 @@
 mod common;
 
-use common::test_mcp_server;
+use common::{test_mcp_server, test_mcp_server_with_store};
 use core_protocol::{JsonRpcRequest, JsonRpcResponse, McpServer};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -300,7 +300,7 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
 
 #[tokio::test]
 async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_with_nesting() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let tool = get_canvas_deliver_tool(&mcp).await;
     let input_schema = &tool["inputSchema"];
 
@@ -603,8 +603,7 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_
     let rich_resp = call_tool(&mcp, 16, "canvas_deliver", rich_args).await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
 
-    let saved_state = bus
-        .store()
+    let saved_state = store
         .get_widget_state("com.pulsehub.artifact.strict-rich-all-15")
         .expect("read rich state")
         .expect("rich state exists");
@@ -618,7 +617,7 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_
 
 #[tokio::test]
 async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let tool = get_canvas_deliver_tool(&mcp).await;
     let input_schema = &tool["inputSchema"];
 
@@ -645,8 +644,7 @@ async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
         "stringified rich failed: {:?}",
         rich_resp.error
     );
-    let rich_state = bus
-        .store()
+    let rich_state = store
         .get_widget_state("com.pulsehub.artifact.stringified-rich")
         .expect("get state")
         .expect("state exists");
@@ -676,8 +674,7 @@ async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
         "stringified pr failed: {:?}",
         pr_resp.error
     );
-    let pr_state = bus
-        .store()
+    let pr_state = store
         .get_widget_state("com.pulsehub.artifact.stringified-pr")
         .expect("get pr state")
         .expect("pr state exists");
@@ -704,8 +701,7 @@ async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
         "stringified graph failed: {:?}",
         graph_resp.error
     );
-    let snapshot = bus
-        .store()
+    let snapshot = store
         .get_graph_snapshot("stringified-graph", None)
         .expect("read graph snapshot");
     assert_eq!(snapshot.projection.nodes.len(), 1);
@@ -758,7 +754,7 @@ async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
 
 #[tokio::test]
 async fn normalizes_forgiving_pr_checklist_and_nested_rich_table_columns() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
     let tool = get_canvas_deliver_tool(&mcp).await;
     let input_schema = &tool["inputSchema"];
 
@@ -780,8 +776,7 @@ async fn normalizes_forgiving_pr_checklist_and_nested_rich_table_columns() {
         .expect("mixed PR checklist must pass strict schema");
     let pr_resp = call_tool(&mcp, 30, "canvas_deliver", pr_args).await;
     assert!(pr_resp.error.is_none(), "pr err: {:?}", pr_resp.error);
-    let pr_state = bus
-        .store()
+    let pr_state = store
         .get_widget_state("com.pulsehub.artifact.forgiving-pr-checklist")
         .expect("get pr state")
         .expect("pr state exists");
@@ -868,8 +863,7 @@ async fn normalizes_forgiving_pr_checklist_and_nested_rich_table_columns() {
     let rich_resp = call_tool(&mcp, 31, "canvas_deliver", rich_args).await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
 
-    let rich_state = bus
-        .store()
+    let rich_state = store
         .get_widget_state("com.pulsehub.artifact.forgiving-rich-tables")
         .expect("get rich state")
         .expect("rich state exists");

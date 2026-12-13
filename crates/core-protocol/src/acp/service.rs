@@ -1,4 +1,5 @@
 use super::attachments::remove_managed_session_attachments;
+use super::live_state::AcpLiveSessionMeta;
 use super::pool::{AcpObserverSessionStatusSnapshot, AcpSessionPool};
 use super::protocol::{infer_acp_engine, resolve_agent_command_for_engine};
 use super::types::{
@@ -6,10 +7,12 @@ use super::types::{
     AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo,
     AcpSessionTimelineSnapshot, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
+use crate::artifact::ArtifactService;
 use core_bus::{
-    normalize_engine_id, redact_sensitive_string, sanitize_context_value, AcpLiveSessionMeta,
-    BusError, EventBus,
+    expand_tilde_path, normalize_engine_id, redact_sensitive_string, sanitize_context_value,
+    BusError, EventBus, StateStore,
 };
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -17,14 +20,14 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 use widget_pkg::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    is_acp_observer_session_id, strip_injected_acp_prompt_context, summarize_acp_preview,
-    AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpPendingPermissionInfo,
-    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpPromptAttachment,
-    AcpReadResult, AcpReadTimelineMessage, AcpSessionCardRecord, AcpSessionStatus,
-    AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
-    AcpTimelinePage, AffectedArtifactsSummary, CanvasInfo, CanvasLayoutItem,
-    CascadeArtifactsPolicy, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    acp_permission_mode_is_interactive, derive_default_acp_title, is_acp_observer_session_id,
+    strip_injected_acp_prompt_context, summarize_acp_preview, AcpDispatchSource, AcpListResult,
+    AcpMcpSessionSummary, AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode,
+    AcpPermissionOption, AcpPromptAttachment, AcpReadResult, AcpReadTimelineMessage,
+    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult, AcpTimelineEntry,
+    AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage, AffectedArtifactsSummary, CanvasInfo,
+    CanvasLayoutItem, CascadeArtifactsPolicy, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    DEFAULT_CANVAS_ID,
 };
 
 #[derive(Debug, Error)]
@@ -197,20 +200,34 @@ pub struct AcpSessionStatusSnapshot {
 /// state merging, artifact cascades, and bus event broadcasting.
 #[derive(Clone)]
 pub struct AcpSessionService {
+    store: StateStore,
     bus: EventBus,
     acp_pool: Arc<AcpSessionPool>,
+    artifact_service: Arc<ArtifactService>,
     acp_attachments_dir: Option<PathBuf>,
     widgets_dir: Option<PathBuf>,
 }
 
 impl AcpSessionService {
-    pub fn new(bus: EventBus, acp_pool: Arc<AcpSessionPool>) -> Self {
+    pub fn new(store: StateStore, bus: EventBus, acp_pool: Arc<AcpSessionPool>) -> Self {
+        let artifact_service = Arc::new(ArtifactService::new(
+            store.clone(),
+            bus.clone(),
+            AppPaths::from_data_dir(std::env::temp_dir()),
+        ));
         Self {
+            store,
             bus,
             acp_pool,
+            artifact_service,
             acp_attachments_dir: None,
             widgets_dir: None,
         }
+    }
+
+    pub fn with_artifact_service(mut self, artifact_service: Arc<ArtifactService>) -> Self {
+        self.artifact_service = artifact_service;
+        self
     }
 
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
@@ -221,6 +238,10 @@ impl AcpSessionService {
     pub fn with_widgets_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.widgets_dir = Some(dir.into());
         self
+    }
+
+    pub fn store(&self) -> &StateStore {
+        &self.store
     }
 
     pub fn bus(&self) -> &EventBus {
@@ -431,7 +452,7 @@ impl AcpSessionService {
     }
 
     pub async fn merge_record(&self, rec: AcpSessionCardRecord) -> AcpSessionCardRecord {
-        let live_meta = self.bus.acp_state().get_live_session(&rec.session_id);
+        let live_meta = self.acp_pool.acp_state().get_live_session(&rec.session_id);
         let pool_info = self.acp_pool.session_status(&rec.session_id).await;
         Self::merge_session_state(Some(rec), live_meta, pool_info)
             .map(|m| m.record)
@@ -443,10 +464,9 @@ impl AcpSessionService {
         session_id: &str,
     ) -> Result<Option<MergedAcpSession>, AcpSessionError> {
         let stored = self
-            .bus
-            .store()
+            .store
             .get_acp_session_with_timeline_limit(session_id, 0)?;
-        let live = self.bus.acp_state().get_live_session(session_id);
+        let live = self.acp_pool.acp_state().get_live_session(session_id);
         let pool = self.acp_pool.session_status(session_id).await;
         Ok(Self::merge_session_state(stored, live, pool))
     }
@@ -457,8 +477,7 @@ impl AcpSessionService {
         timeline_limit: usize,
     ) -> Result<Option<AcpSessionCardRecord>, AcpSessionError> {
         Ok(self
-            .bus
-            .store()
+            .store
             .get_acp_session_with_timeline_limit(session_id, timeline_limit)?)
     }
 
@@ -466,18 +485,17 @@ impl AcpSessionService {
         &self,
         canvas_id: Option<&str>,
     ) -> Result<Vec<AcpSessionCardRecord>, AcpSessionError> {
-        Ok(self.bus.store().list_acp_sessions(canvas_id)?)
+        Ok(self.store.list_acp_sessions(canvas_id)?)
     }
 
     pub fn update_layout_item(&self, item: &CanvasLayoutItem) -> Result<bool, AcpSessionError> {
         Ok(self
-            .bus
-            .store()
+            .store
             .update_acp_session_layout(item, EventBus::now_ms())?)
     }
 
     fn resolve_active_canvas(&self) -> Result<CanvasInfo, AcpSessionError> {
-        let store = self.bus.store();
+        let store = &self.store;
         let settings = store.load_desktop_settings()?;
         let preferred_id = settings.active_canvas_id.trim();
         if !preferred_id.is_empty() {
@@ -500,7 +518,7 @@ impl AcpSessionService {
         args: AcpDrawerEnsureParams,
         fallback_cwd: Option<&str>,
     ) -> Result<AcpSessionCardRecord, AcpSessionError> {
-        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let settings = self.store.load_desktop_settings().unwrap_or_default();
         let cwd = args
             .cwd
             .as_deref()
@@ -549,7 +567,7 @@ impl AcpSessionService {
         &self,
         canvas_id: Option<&str>,
     ) -> Result<Vec<AcpSessionCardRecord>, AcpSessionError> {
-        let mut records = self.bus.store().list_acp_sessions(canvas_id)?;
+        let mut records = self.store.list_acp_sessions(canvas_id)?;
         records.retain(|rec| {
             rec.session_id != ACP_DRAWER_SESSION_ID && !is_acp_observer_session_id(&rec.session_id)
         });
@@ -605,7 +623,7 @@ impl AcpSessionService {
             .map(ToString::to_string)
             .unwrap_or_else(|| derive_default_acp_title(&engine, &cwd));
 
-        let store = self.bus.store();
+        let store = &self.store;
         let existing = store
             .list_acp_sessions_with_timeline_limit(Some(&canvas_id), 0)
             .unwrap_or_default();
@@ -725,7 +743,7 @@ impl AcpSessionService {
         mut params: AcpSpawnParams,
     ) -> Result<AcpSpawnOutcome, AcpSessionError> {
         if params.permission_mode.is_none() {
-            let settings = self.bus.store().load_desktop_settings()?;
+            let settings = self.store.load_desktop_settings()?;
             params.permission_mode = Some(
                 settings
                     .default_acp_permission_mode
@@ -735,11 +753,15 @@ impl AcpSessionService {
         if params.parent_label.is_none() {
             if let Some(pid) = params.parent_session_id.as_deref() {
                 params.parent_label = self
-                    .bus
-                    .store()
+                    .store
                     .get_acp_session_with_timeline_limit(pid, 0)?
                     .map(|rec| rec.title)
-                    .or_else(|| self.bus.acp_state().get_live_session(pid).map(|m| m.title));
+                    .or_else(|| {
+                        self.acp_pool
+                            .acp_state()
+                            .get_live_session(pid)
+                            .map(|m| m.title)
+                    });
             }
         }
         Ok(self.acp_pool.spawn_session_card(params).await?)
@@ -750,7 +772,7 @@ impl AcpSessionService {
         raw_source: Option<&Value>,
         default_kind: &str,
     ) -> Result<AcpDispatchSource, AcpSessionError> {
-        let store = self.bus.store();
+        let store = &self.store;
         match raw_source {
             Some(Value::String(raw)) => {
                 let trimmed = raw.trim();
@@ -828,7 +850,7 @@ impl AcpSessionService {
         &self,
         params: AcpListForMcpParams,
     ) -> Result<AcpListResult, AcpSessionError> {
-        let store = self.bus.store();
+        let store = &self.store;
         let requested_canvas_id = params
             .canvas_id
             .as_deref()
@@ -861,7 +883,7 @@ impl AcpSessionService {
         }
 
         let mut live_by_id: HashMap<String, AcpLiveSessionMeta> = HashMap::new();
-        for live in self.bus.acp_state().list_live_sessions() {
+        for live in self.acp_pool.acp_state().list_live_sessions() {
             if is_acp_observer_session_id(&live.session_id) {
                 continue;
             }
@@ -873,7 +895,7 @@ impl AcpSessionService {
         all_ids.extend(live_by_id.keys().cloned());
 
         let secret_plaintexts = self.bus.collect_all_secret_plaintexts();
-        let acp_state = self.bus.acp_state();
+        let acp_state = self.acp_pool.acp_state();
         let mut summaries: Vec<AcpMcpSessionSummary> = Vec::new();
 
         for sid in all_ids {
@@ -994,7 +1016,7 @@ impl AcpSessionService {
             .ok_or_else(|| AcpSessionError::SessionNotFound(session_id.to_string()))?
             .record;
 
-        let store = self.bus.store();
+        let store = &self.store;
         let active_canvas = self.resolve_active_canvas()?;
         let canvas_name = store
             .get_canvas(&merged.canvas_id)?
@@ -1010,14 +1032,17 @@ impl AcpSessionService {
 
         let secret_plaintexts = self.bus.collect_all_secret_plaintexts();
         let empty_schema = json!({});
-        let page = self
-            .bus
-            .acp_state()
-            .get_timeline_page(session_id, params.before_seq, limit)?;
+        let page =
+            self.acp_pool
+                .acp_state()
+                .get_timeline_page(session_id, params.before_seq, limit)?;
         let total_messages = page.total_count;
         let truncated = page.has_more;
 
-        let pending_entries = self.bus.acp_state().get_pending_permissions(session_id)?;
+        let pending_entries = self
+            .acp_pool
+            .acp_state()
+            .get_pending_permissions(session_id)?;
         let pending_permissions: Vec<AcpPendingPermissionInfo> = pending_entries
             .iter()
             .map(|entry| AcpPendingPermissionInfo {
@@ -1109,16 +1134,16 @@ impl AcpSessionService {
             ));
         }
 
-        let store = self.bus.store();
+        let store = &self.store;
         let Some(stored) = store.get_acp_session_with_timeline_limit(session_id, 0)? else {
             return Err(AcpSessionError::SessionNotFound(session_id.to_string()));
         };
 
         if stored.archived || stored.archived_at.is_some() {
             let _ = self
-                .bus
+                .artifact_service
                 .disable_feedback_rules_for_target_session(&stored.session_id, &params.origin)?;
-            let affected_artifacts = self.bus.apply_session_artifact_cascade(
+            let affected_artifacts = self.artifact_service.apply_session_artifact_cascade(
                 &stored.session_id,
                 params.cascade_artifacts,
                 &params.origin,
@@ -1136,7 +1161,7 @@ impl AcpSessionService {
             .await
             .map(|info| info.status);
         let live_status = self
-            .bus
+            .acp_pool
             .acp_state()
             .get_live_session(session_id)
             .map(|meta| meta.status);
@@ -1166,10 +1191,10 @@ impl AcpSessionService {
             .ok_or_else(|| AcpSessionError::SessionNotFound(session_id.to_string()))?;
 
         let _ = self
-            .bus
+            .artifact_service
             .disable_feedback_rules_for_target_session(&archived.session_id, &params.origin)?;
 
-        let affected_artifacts = self.bus.apply_session_artifact_cascade(
+        let affected_artifacts = self.artifact_service.apply_session_artifact_cascade(
             &archived.session_id,
             params.cascade_artifacts,
             &params.origin,
@@ -1236,9 +1261,9 @@ impl AcpSessionService {
             )));
         }
 
-        let store = self.bus.store();
+        let store = &self.store;
         let stored = store.get_acp_session_with_timeline_limit(session_id, 0)?;
-        let live = self.bus.acp_state().get_live_session(session_id);
+        let live = self.acp_pool.acp_state().get_live_session(session_id);
         let pool_status = self
             .acp_pool
             .session_status(session_id)
@@ -1298,11 +1323,11 @@ impl AcpSessionService {
         let deleted = deleted_store || had_live || live.is_some();
 
         let _ = self
-            .bus
+            .artifact_service
             .cleanup_feedback_rules_for_target_session(session_id, &params.origin)?;
 
         let affected_artifacts = if deleted {
-            self.bus.apply_session_artifact_cascade(
+            self.artifact_service.apply_session_artifact_cascade(
                 session_id,
                 params.cascade_artifacts,
                 &params.origin,
@@ -1381,7 +1406,7 @@ impl AcpSessionService {
                 "ACP session card dimensions must be > 0".into(),
             ));
         }
-        let store = self.bus.store();
+        let store = &self.store;
         let clean_canvas_id = params.canvas_id.trim();
         let existing = if clean_canvas_id.is_empty()
             || params.visible.is_none()
@@ -1431,10 +1456,14 @@ impl AcpSessionService {
             EventBus::now_ms(),
         )?;
         if updated {
-            if let Some(mut live_meta) = self.bus.acp_state().get_live_session(&params.session_id) {
+            if let Some(mut live_meta) = self
+                .acp_pool
+                .acp_state()
+                .get_live_session(&params.session_id)
+            {
                 live_meta.canvas_id = resolved_canvas_id;
                 live_meta.visible = visible;
-                self.bus.acp_state().register_session(live_meta);
+                self.acp_pool.acp_state().register_session(live_meta);
             }
         }
         Ok(updated)
@@ -1646,7 +1675,7 @@ impl AcpSessionService {
     }
 
     pub fn get_timeline(&self, session_id: &str) -> Result<Vec<AcpTimelineEntry>, AcpSessionError> {
-        Ok(self.bus.acp_state().get_timeline(session_id)?)
+        Ok(self.acp_pool.acp_state().get_timeline(session_id)?)
     }
 
     pub fn get_timeline_page(
@@ -1656,7 +1685,7 @@ impl AcpSessionService {
         limit: usize,
     ) -> Result<AcpTimelinePage, AcpSessionError> {
         Ok(self
-            .bus
+            .acp_pool
             .acp_state()
             .get_timeline_page(session_id, before_seq, limit)?)
     }
@@ -1709,7 +1738,7 @@ impl AcpSessionService {
                 permission_mode: info.permission_mode,
             },
             None => {
-                let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+                let settings = self.store.load_desktop_settings().unwrap_or_default();
                 AcpSessionStatusSnapshot {
                     connected: false,
                     command: None,
@@ -1738,7 +1767,7 @@ impl AcpSessionService {
         let engine = infer_acp_engine(&params.command, &params.args)
             .unwrap_or("custom")
             .to_string();
-        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let settings = self.store.load_desktop_settings().unwrap_or_default();
         let default_settings_cwd = settings.default_cwd;
         let cwd = params
             .cwd
@@ -1841,21 +1870,15 @@ impl AcpSessionService {
     }
 
     pub fn list_recent_cwds(&self) -> Result<Vec<String>, AcpSessionError> {
-        Ok(self.bus.store().load_acp_recent_cwds()?)
+        Ok(self.store.load_acp_recent_cwds()?)
     }
 
     pub fn record_recent_cwd(&self, cwd: &str) -> Result<Vec<String>, AcpSessionError> {
-        Ok(self
-            .bus
-            .store()
-            .record_acp_recent_cwd(cwd, EventBus::now_ms())?)
+        Ok(self.store.record_acp_recent_cwd(cwd, EventBus::now_ms())?)
     }
 
     pub fn remove_recent_cwd(&self, cwd: &str) -> Result<Vec<String>, AcpSessionError> {
-        Ok(self
-            .bus
-            .store()
-            .remove_acp_recent_cwd(cwd, EventBus::now_ms())?)
+        Ok(self.store.remove_acp_recent_cwd(cwd, EventBus::now_ms())?)
     }
 }
 

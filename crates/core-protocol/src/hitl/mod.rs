@@ -1,16 +1,45 @@
-use crate::error::BusError;
-use hub_store::StateStore;
+pub mod router;
+
+pub use router::{build_hitl_router, HitlRouterState};
+
+use core_bus::BusError;
+use hub_store::{StateStore, StoreError};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
+use thiserror::Error;
 use tokio::sync::{broadcast, oneshot};
 use uuid::Uuid;
 use widget_pkg::{
-    format_utc_timestamp_iso, now_epoch_ms, BusEvent, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskStatus, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, HitlPresentStatus, HitlUrgency,
+    format_utc_timestamp_iso, now_epoch_ms, BusEvent, ContractError, HitlAskCard, HitlAskRequest,
+    HitlAskResult, HitlAskStatus, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
+    HitlPresentCard, HitlPresentRequest, HitlPresentStatus, HitlUrgency, WidgetPkgError,
 };
+
+#[derive(Debug, Error)]
+pub enum HitlError {
+    #[error("HITL request '{0}' not found or already resolved")]
+    NotFound(String),
+    #[error("HITL operation conflict: {0}")]
+    Conflict(String),
+    #[error("validation error: {0}")]
+    Validation(#[from] WidgetPkgError),
+    #[error("storage error: {0}")]
+    Store(#[from] StoreError),
+    #[error("serialization error: {0}")]
+    Serde(#[from] serde_json::Error),
+    #[error("bus error: {0}")]
+    Bus(#[from] BusError),
+    #[error("lock poisoned")]
+    LockPoisoned,
+}
+
+impl From<ContractError> for HitlError {
+    fn from(err: ContractError) -> Self {
+        Self::Validation(err.into())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum HitlEvent {
@@ -147,6 +176,21 @@ impl HitlCoordinator {
         build_snapshot(&guard)
     }
 
+    /// Initial `hub.hitl.updated` sync events sent when a WebSocket client connects.
+    pub fn initial_ws_sync_events(&self) -> Vec<BusEvent> {
+        let initial_hitl = self.snapshot();
+        if initial_hitl.total_count > 0 {
+            vec![BusEvent {
+                topic: "hub.hitl.updated".to_string(),
+                payload: serde_json::to_value(&initial_hitl).unwrap_or_else(|_| json!({})),
+                ts: now_epoch_ms(),
+                source: "hitl:sync".to_string(),
+            }]
+        } else {
+            Vec::new()
+        }
+    }
+
     fn publish_snapshot(&self, snapshot: &HitlInboxSnapshot, source: &str) {
         let payload = serde_json::to_value(snapshot).unwrap_or_else(|_| json!({}));
         let _ = self.event_tx.send(BusEvent {
@@ -157,7 +201,7 @@ impl HitlCoordinator {
         });
     }
 
-    pub async fn ask(self: &Arc<Self>, req: HitlAskRequest) -> Result<HitlAskResult, BusError> {
+    pub async fn ask(self: &Arc<Self>, req: HitlAskRequest) -> Result<HitlAskResult, HitlError> {
         let normalized = req.normalized()?;
         let request_id = format!("ask-{}", Uuid::new_v4());
         let created_at = now_epoch_ms();
@@ -179,7 +223,7 @@ impl HitlCoordinator {
 
         let (tx, mut rx) = oneshot::channel();
         let snapshot = {
-            let mut guard = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut guard = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             self.store.insert_hitl_ask(&card, &req_json)?;
             guard.pending_asks.insert(
                 request_id.clone(),
@@ -218,7 +262,7 @@ impl HitlCoordinator {
             Err(_elapsed) => {
                 let timeout_now = now_epoch_ms();
                 let maybe_snapshot = {
-                    let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+                    let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
                     if inner.pending_asks.remove(&request_id).is_some() {
                         Some(build_snapshot(&inner))
                     } else {
@@ -283,12 +327,12 @@ impl HitlCoordinator {
     pub fn submit_ask_response(
         &self,
         submission: HitlAskSubmission,
-    ) -> Result<HitlAskResult, BusError> {
+    ) -> Result<HitlAskResult, HitlError> {
         let now = now_epoch_ms();
         let (result, tx, snap) = {
-            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             let Some(entry) = inner.pending_asks.get(&submission.request_id) else {
-                return Err(BusError::HitlNotFound(submission.request_id));
+                return Err(HitlError::NotFound(submission.request_id));
             };
 
             let result = submission.validate_against(&entry.card)?;
@@ -304,7 +348,7 @@ impl HitlCoordinator {
             let removed = inner
                 .pending_asks
                 .remove(&result.request_id)
-                .ok_or_else(|| BusError::HitlNotFound(result.request_id.clone()))?;
+                .ok_or_else(|| HitlError::NotFound(result.request_id.clone()))?;
             let snap = build_snapshot(&inner);
             (result, removed.tx, snap)
         };
@@ -314,12 +358,12 @@ impl HitlCoordinator {
         Ok(result)
     }
 
-    pub fn present(&self, req: HitlPresentRequest) -> Result<HitlPresentCard, BusError> {
+    pub fn present(&self, req: HitlPresentRequest) -> Result<HitlPresentCard, HitlError> {
         let normalized = req.normalized(|| format!("present-{}", Uuid::new_v4()))?;
         let now = now_epoch_ms();
 
         let (card, snap) = {
-            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             let created_at = inner
                 .ephemeral_cards
                 .get(&normalized.card_id)
@@ -354,15 +398,15 @@ impl HitlCoordinator {
         Ok(card)
     }
 
-    pub fn dismiss_present(&self, card_id: &str) -> Result<bool, BusError> {
+    pub fn dismiss_present(&self, card_id: &str) -> Result<bool, HitlError> {
         let now = now_epoch_ms();
         let (dismissed, maybe_snap) = {
-            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             let Some(existing) = inner.ephemeral_cards.get(card_id) else {
                 return Ok(false);
             };
             if existing.status == HitlPresentStatus::Running && !existing.dismissible {
-                return Err(BusError::HitlConflict(format!(
+                return Err(HitlError::Conflict(format!(
                     "card '{card_id}' is marked dismissible=false"
                 )));
             }
@@ -378,10 +422,10 @@ impl HitlCoordinator {
     }
 
     /// Clear all finished (`status != Running`) ephemeral present cards from memory and SQLite.
-    pub fn clear_completed_present_cards(&self) -> Result<HitlClearResult, BusError> {
+    pub fn clear_completed_present_cards(&self) -> Result<HitlClearResult, HitlError> {
         let now = now_epoch_ms();
         let (cleared_count, snapshot) = {
-            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             let before = inner.ephemeral_cards.len();
             inner
                 .ephemeral_cards
@@ -403,10 +447,10 @@ impl HitlCoordinator {
 
     /// Clear all ephemeral present cards (including stuck `running` / `dismissible=false` cards)
     /// while preserving blocking `pending_asks` so users never silently reject active approvals.
-    pub fn clear_all_present_cards(&self) -> Result<HitlClearResult, BusError> {
+    pub fn clear_all_present_cards(&self) -> Result<HitlClearResult, HitlError> {
         let now = now_epoch_ms();
         let (cleared_count, snapshot) = {
-            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let mut inner = self.inner.lock().map_err(|_| HitlError::LockPoisoned)?;
             let removed_mem = inner.ephemeral_cards.len();
             inner.ephemeral_cards.clear();
             let removed_db = self.store.dismiss_all_hitl_present_cards(now)?;

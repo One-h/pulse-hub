@@ -1,3 +1,4 @@
+use super::detect_system_locale;
 use super::edge_summon::{emit_edge_mode_changed, restore_standard_mode_if_needed};
 use super::hotkeys::{set_hotkey_recording_mode, sync_global_shortcut};
 use super::refresh_tray_menu;
@@ -9,7 +10,7 @@ use std::time::Instant;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tracing::warn;
-use widget_pkg::{detect_system_locale, DesktopSettings};
+use widget_pkg::DesktopSettings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowToggleAction {

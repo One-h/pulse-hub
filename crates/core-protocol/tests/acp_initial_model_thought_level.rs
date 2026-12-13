@@ -183,6 +183,7 @@ async fn applies_initial_model_id_and_thought_level_on_first_session_start() {
         .expect("persist initial session record");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -286,6 +287,7 @@ async fn ignores_unknown_initial_preferences_and_stays_compatible_when_omitted()
     store.upsert_acp_session(&rec_stale).expect("seed stale");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),

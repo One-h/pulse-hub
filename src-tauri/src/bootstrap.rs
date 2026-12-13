@@ -4,12 +4,13 @@ use crate::state::{
 };
 use crate::updater::AppUpdaterManager;
 use core_bus::{
-    bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
-    NetworkProxy, StateStore,
+    bind_local_listener, build_bus_router_with_ws_sync, BusServerState,
+    EncryptedSqliteSecretResolver, EventBus, NetworkProxy, StateStore,
 };
 use core_protocol::{
-    build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService, ArtifactService,
-    GraphService, McpServer, RichService, SearchService, WidgetAiActionService,
+    build_hitl_router, build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService,
+    ArtifactService, GraphService, HitlCoordinator, HitlRouterState, McpServer, RichService,
+    SearchService, WidgetAiActionService,
 };
 use hub_app::{
     AppPaths, CanvasService, CreateCanvasInput, InstallOptions, Origin, Placement, SecretService,
@@ -177,22 +178,34 @@ pub fn init_app_context() -> AppContext {
     ));
     let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
+    let bus = EventBus::with_runtime_handle(store.clone(), proxy, rt.handle().clone());
     let app_paths = AppPaths {
         widgets_dir: widgets_dir.clone(),
         artifacts_dir: artifacts_dir.clone(),
         export_dir: export_dir.clone(),
         acp_attachments_dir: acp_attachments_dir.clone(),
     };
-    let widget_service = Arc::new(WidgetService::new(bus.clone(), app_paths.clone()));
-    let seed_canvas_service = CanvasService::new(bus.clone(), app_paths.clone());
+    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
+    let artifact_service = Arc::new(ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        app_paths.clone(),
+    ));
+    let widget_service = Arc::new(
+        WidgetService::new(store.clone(), bus.clone(), app_paths.clone())
+            .with_lifecycle_hook(artifact_service.clone()),
+    );
+    let seed_canvas_service = CanvasService::new(store.clone(), bus.clone(), app_paths.clone());
     let secret_service = Arc::new(SecretService::new(bus.clone(), secrets));
-    let settings_service = Arc::new(SettingsService::new(bus.clone()));
+    let settings_service = Arc::new(
+        SettingsService::new(store.clone(), bus.clone())
+            .with_locale_detector(crate::desktop::detect_system_locale),
+    );
     let shared_resolver_service =
         Arc::new(SharedResolverService::new(bus.clone(), app_paths.clone()));
-    let artifact_service = Arc::new(ArtifactService::new(bus.clone(), app_paths.clone()));
-    let search_service = Arc::new(SearchService::new(bus.clone()));
-    let analytics_service = Arc::new(AnalyticsService::new(bus.clone()));
+    let search_service = Arc::new(SearchService::new(store.clone(), bus.clone()));
+    let analytics_service = Arc::new(AnalyticsService::new(store.clone()));
+    bus.set_analytics_provider(analytics_service.clone());
 
     let token = Uuid::new_v4().to_string();
     let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
@@ -216,35 +229,56 @@ pub fn init_app_context() -> AppContext {
 
     let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
     let acp_pool = Arc::new(
-        AcpSessionPool::new(bus.clone(), mcp_url.clone(), token.clone())
-            .with_acp_attachments_dir(acp_attachments_dir.clone()),
+        AcpSessionPool::new(store.clone(), bus.clone(), mcp_url.clone(), token.clone())
+            .with_acp_attachments_dir(acp_attachments_dir.clone())
+            .with_locale_detector(crate::desktop::detect_system_locale),
     );
     rt.block_on(async {
         acp_pool.hydrate_from_store().await;
     });
     bus.set_acp_route_deliverer(acp_pool.clone());
-    let canvas_service =
-        Arc::new(CanvasService::new(bus.clone(), app_paths).with_deletion_hook(acp_pool.clone()));
+    let canvas_service = Arc::new(
+        CanvasService::new(store.clone(), bus.clone(), app_paths)
+            .with_deletion_hook(acp_pool.clone()),
+    );
     let acp_service = Arc::new(
-        AcpSessionService::new(bus.clone(), acp_pool.clone())
+        AcpSessionService::new(store.clone(), bus.clone(), acp_pool.clone())
+            .with_artifact_service(artifact_service.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_widgets_dir(widgets_dir.clone()),
     );
-    let graph_service = Arc::new(GraphService::new(bus.clone(), acp_pool.clone()));
-    let rich_service = Arc::new(RichService::new(bus.clone(), widget_service.clone()));
+    let graph_service = Arc::new(GraphService::new(
+        store.clone(),
+        bus.clone(),
+        acp_pool.clone(),
+    ));
+    let rich_service = Arc::new(
+        RichService::new(store.clone(), bus.clone(), widget_service.clone())
+            .with_locale_detector(crate::desktop::detect_system_locale),
+    );
     let widget_ai_action_service = Arc::new(WidgetAiActionService::new(
+        store.clone(),
         bus.clone(),
         ai_action_runs,
         mcp_url.clone(),
         token.clone(),
     ));
 
-    let bus_router = build_bus_router(BusServerState {
-        bus: bus.clone(),
+    let hitl_ws = hitl.clone();
+    let bus_router = build_bus_router_with_ws_sync(
+        BusServerState {
+            bus: bus.clone(),
+            bearer_token: token.clone(),
+        },
+        Some(Arc::new(move || hitl_ws.initial_ws_sync_events())),
+    );
+    let hitl_router = build_hitl_router(HitlRouterState {
+        hitl: hitl.clone(),
         bearer_token: token.clone(),
     });
     let mcp_router = build_mcp_router(
-        McpServer::new(bus.clone(), export_dir.clone(), token.clone())
+        McpServer::new(store, bus.clone(), export_dir.clone(), token.clone())
+            .with_hitl(hitl.clone())
             .with_acp_session_service(acp_service.clone())
             .with_acp_attachments_dir(acp_attachments_dir.clone())
             .with_artifacts_dir(artifacts_dir.clone())
@@ -259,7 +293,7 @@ pub fn init_app_context() -> AppContext {
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
-    let app_router = bus_router.merge(mcp_router).layer(cors);
+    let app_router = bus_router.merge(hitl_router).merge(mcp_router).layer(cors);
 
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
     let acp_resumer = acp_pool.clone();
@@ -316,6 +350,7 @@ pub fn init_app_context() -> AppContext {
 
     AppContext {
         bus,
+        hitl,
         widget_service,
         canvas_service,
         secret_service,

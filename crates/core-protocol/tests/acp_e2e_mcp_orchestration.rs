@@ -51,9 +51,9 @@ rl.on('line', (line) => {
         .expect("save settings");
 
     let token = "e2e-limit-token".to_string();
-    let pool = pool_with_node_mock(bus.clone(), &token, "claude", mock_agent_js);
-    let mcp =
-        McpServer::new(bus.clone(), tmp_root.join("exports"), token).with_acp_pool(pool.clone());
+    let pool = pool_with_node_mock(store.clone(), bus.clone(), &token, "claude", mock_agent_js);
+    let mcp = McpServer::new(store, bus.clone(), tmp_root.join("exports"), token)
+        .with_acp_pool(pool.clone());
 
     let spawn_args = |title: &str| {
         json!({
@@ -109,8 +109,14 @@ rl.on('line', (line) => {
     store2
         .save_desktop_settings(&settings2, 100)
         .expect("save settings2");
-    let pool2 = pool_with_node_mock(bus2.clone(), "race-tok", "claude", mock_agent_js);
-    let mcp2 = McpServer::new(bus2, tmp_root.join("exports2"), "race-tok".into())
+    let pool2 = pool_with_node_mock(
+        store2.clone(),
+        bus2.clone(),
+        "race-tok",
+        "claude",
+        mock_agent_js,
+    );
+    let mcp2 = McpServer::new(store2, bus2, tmp_root.join("exports2"), "race-tok".into())
         .with_acp_pool(pool2.clone());
 
     let (p1, p2) = tokio::join!(
@@ -195,9 +201,9 @@ rl.on('line', (line) => {{
         .save_desktop_settings(&DesktopSettings::default(), 100)
         .expect("save");
     let token = "e2e-send-cancel-tok".to_string();
-    let pool = pool_with_node_mock(bus.clone(), &token, "claude", &mock_agent_js);
-    let mcp =
-        McpServer::new(bus.clone(), tmp_root.join("exports"), token).with_acp_pool(pool.clone());
+    let pool = pool_with_node_mock(store.clone(), bus.clone(), &token, "claude", &mock_agent_js);
+    let mcp = McpServer::new(store.clone(), bus.clone(), tmp_root.join("exports"), token)
+        .with_acp_pool(pool.clone());
 
     // 1. Spawn Coordinator card (idle parent)
     let parent_resp = call_mcp_tool(
@@ -378,8 +384,7 @@ rl.on('line', (line) => {{
     assert_eq!(snap_final.queued_prompts.len(), 1);
     assert_eq!(snap_final.queued_prompts[0].text, "PENDING step-4");
 
-    let persisted_rows = bus
-        .store()
+    let persisted_rows = store
         .list_acp_timeline_entries(&child_id)
         .expect("list persisted messages");
     assert!(
@@ -410,6 +415,7 @@ async fn e2e_cross_canvas_acp_pool_populates_mcp_acp_list_and_acp_read() {
 
     let token = "e2e-acp-mcp-tok".to_string();
     let (addr, _server_task) = spawn_mcp_http_server(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-e2e-acp-mcp-exports"),
         token.clone(),
@@ -562,7 +568,7 @@ rl.on('line', async (line) => {
     }
 
     let mcp_url = format!("http://{addr}/mcp");
-    let pool = Arc::new(AcpSessionPool::new(bus.clone(), mcp_url, token));
+    let pool = Arc::new(AcpSessionPool::new(store, bus.clone(), mcp_url, token));
     pool.hydrate_from_store().await;
 
     // Prompt card-claude-a first (canvas-b), then wait a moment and prompt card-codex-b (default, newer updatedAt)
@@ -663,6 +669,7 @@ rl.on('line', (line) => {
 
     let (store, bus) = in_memory_bus();
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:0/mcp".into(),
         "tok".into(),
@@ -930,9 +937,20 @@ rl.on('line', (line) => {
         )
         .expect("settings");
 
-    let pool = pool_with_node_mock(bus.clone(), "tok-sys", "claude", mock_agent_js);
-    let mcp = McpServer::new(bus.clone(), tmp_root.join("exports"), "tok-sys".into())
-        .with_acp_pool(pool.clone());
+    let pool = pool_with_node_mock(
+        store.clone(),
+        bus.clone(),
+        "tok-sys",
+        "claude",
+        mock_agent_js,
+    );
+    let mcp = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        tmp_root.join("exports"),
+        "tok-sys".into(),
+    )
+    .with_acp_pool(pool.clone());
 
     // 1. acp_spawn with systemPrompt + initialPrompt injects <=3-line default context + systemPrompt on Turn 1
     let spawn_resp = call_mcp_tool(
@@ -1064,9 +1082,14 @@ rl.on('line', (line) => {
     drop(bus);
     drop(store);
 
-    let (_reopened_store, reopened_bus) = file_bus(&db_path);
-    let reopened_pool =
-        pool_with_node_mock(reopened_bus.clone(), "tok-sys", "claude", mock_agent_js);
+    let (reopened_store, reopened_bus) = file_bus(&db_path);
+    let reopened_pool = pool_with_node_mock(
+        reopened_store,
+        reopened_bus.clone(),
+        "tok-sys",
+        "claude",
+        mock_agent_js,
+    );
     reopened_pool.hydrate_from_store().await;
     let restored = reopened_pool
         .restore_session(&sid, None)

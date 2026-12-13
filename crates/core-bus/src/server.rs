@@ -1,5 +1,4 @@
 use crate::bus::EventBus;
-use crate::error::BusError;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -9,19 +8,25 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing::info;
-use widget_pkg::{
-    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, SandboxContextResult, TopicSummary,
-    WidgetPkgError, WidgetVerifyResult,
-};
+use widget_pkg::{BusEvent, SandboxContextResult, TopicSummary, WidgetVerifyResult};
+
+pub type WsInitialSyncProvider = Arc<dyn Fn() -> Vec<BusEvent> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct BusServerState {
     pub bus: EventBus,
     pub bearer_token: String,
+}
+
+#[derive(Clone)]
+struct BusRouterState {
+    bus: EventBus,
+    bearer_token: String,
+    initial_ws_sync: Option<WsInitialSyncProvider>,
 }
 
 #[derive(Deserialize)]
@@ -35,7 +40,7 @@ struct HealthResp {
     version: &'static str,
 }
 
-fn verify_bearer(headers: &HeaderMap, expected: &str) -> bool {
+pub fn verify_bearer_header(headers: &HeaderMap, expected: &str) -> bool {
     let Some(auth) = headers.get(axum::http::header::AUTHORIZATION) else {
         return false;
     };
@@ -54,12 +59,12 @@ async fn health() -> Json<HealthResp> {
 }
 
 async fn push_topic(
-    State(state): State<BusServerState>,
+    State(state): State<BusRouterState>,
     headers: HeaderMap,
     Path(topic): Path<String>,
     Json(payload): Json<Value>,
 ) -> impl IntoResponse {
-    if !verify_bearer(&headers, &state.bearer_token) {
+    if !verify_bearer_header(&headers, &state.bearer_token) {
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({ "error": "unauthorized" })),
@@ -71,175 +76,22 @@ async fn push_topic(
 }
 
 async fn list_topics(
-    State(state): State<BusServerState>,
+    State(state): State<BusRouterState>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<TopicSummary>>, StatusCode> {
-    if !verify_bearer(&headers, &state.bearer_token) {
+    if !verify_bearer_header(&headers, &state.bearer_token) {
         return Err(StatusCode::UNAUTHORIZED);
     }
     Ok(Json(state.bus.list_topics()))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct HitlRespondBody {
-    status: HitlAskStatus,
-    #[serde(default)]
-    choice: Option<String>,
-    #[serde(default)]
-    values: HashMap<String, Value>,
-    #[serde(default)]
-    comment: Option<String>,
-}
-
-async fn list_hitl_cards(
-    State(state): State<BusServerState>,
-    headers: HeaderMap,
-) -> Result<Json<HitlInboxSnapshot>, StatusCode> {
-    if !verify_bearer(&headers, &state.bearer_token) {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
-    Ok(Json(state.bus.hitl().snapshot()))
-}
-
-async fn respond_hitl_ask(
-    State(state): State<BusServerState>,
-    headers: HeaderMap,
-    Path(request_id): Path<String>,
-    Json(body): Json<HitlRespondBody>,
-) -> impl IntoResponse {
-    if !verify_bearer(&headers, &state.bearer_token) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "unauthorized" })),
-        );
-    }
-
-    let submission = HitlAskSubmission {
-        request_id,
-        status: body.status,
-        choice: body.choice,
-        values: body.values,
-        comment: body.comment,
-    };
-
-    match state.bus.hitl().submit_ask_response(submission) {
-        Ok(result) => (
-            StatusCode::OK,
-            Json(json!({
-                "ok": true,
-                "result": result,
-                "snapshot": state.bus.hitl().snapshot(),
-            })),
-        ),
-        Err(BusError::HitlNotFound(msg)) => (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "ok": false, "error": msg })),
-        ),
-        Err(BusError::WidgetPkg(WidgetPkgError::InvalidHitl(msg))) => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "ok": false, "error": msg })),
-        ),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "ok": false, "error": err.to_string() })),
-        ),
-    }
-}
-
-async fn dismiss_hitl_present_card(
-    State(state): State<BusServerState>,
-    headers: HeaderMap,
-    Path(card_id): Path<String>,
-) -> impl IntoResponse {
-    if !verify_bearer(&headers, &state.bearer_token) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "unauthorized" })),
-        );
-    }
-
-    match state.bus.hitl().dismiss_present(&card_id) {
-        Ok(dismissed) => (
-            StatusCode::OK,
-            Json(json!({
-                "ok": true,
-                "dismissed": dismissed,
-                "snapshot": state.bus.hitl().snapshot(),
-            })),
-        ),
-        Err(BusError::HitlConflict(msg)) => (
-            StatusCode::CONFLICT,
-            Json(json!({ "ok": false, "error": msg })),
-        ),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "ok": false, "error": err.to_string() })),
-        ),
-    }
-}
-
-async fn clear_completed_hitl_present_cards(
-    State(state): State<BusServerState>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    if !verify_bearer(&headers, &state.bearer_token) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "unauthorized" })),
-        );
-    }
-
-    match state.bus.hitl().clear_completed_present_cards() {
-        Ok(result) => (
-            StatusCode::OK,
-            Json(json!({
-                "ok": true,
-                "clearedCount": result.cleared_count,
-                "snapshot": result.snapshot,
-            })),
-        ),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "ok": false, "error": err.to_string() })),
-        ),
-    }
-}
-
-async fn clear_all_hitl_present_cards(
-    State(state): State<BusServerState>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    if !verify_bearer(&headers, &state.bearer_token) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "unauthorized" })),
-        );
-    }
-
-    match state.bus.hitl().clear_all_present_cards() {
-        Ok(result) => (
-            StatusCode::OK,
-            Json(json!({
-                "ok": true,
-                "clearedCount": result.cleared_count,
-                "snapshot": result.snapshot,
-            })),
-        ),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "ok": false, "error": err.to_string() })),
-        ),
-    }
-}
-
 async fn ws_handler(
     ws: WebSocketUpgrade,
-    State(state): State<BusServerState>,
+    State(state): State<BusRouterState>,
     headers: HeaderMap,
     Query(query): Query<WsQuery>,
 ) -> impl IntoResponse {
-    let authorized = verify_bearer(&headers, &state.bearer_token)
+    let authorized = verify_bearer_header(&headers, &state.bearer_token)
         || query
             .token
             .as_deref()
@@ -248,7 +100,12 @@ async fn ws_handler(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    ws.on_upgrade(move |socket| handle_ws_socket(socket, state.bus))
+    let initial_events = state
+        .initial_ws_sync
+        .as_ref()
+        .map(|provider| provider())
+        .unwrap_or_default();
+    ws.on_upgrade(move |socket| handle_ws_socket(socket, state.bus, initial_events))
 }
 
 struct WsClientGuard {
@@ -261,7 +118,7 @@ impl Drop for WsClientGuard {
     }
 }
 
-async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
+async fn handle_ws_socket(socket: WebSocket, bus: EventBus, initial_events: Vec<BusEvent>) {
     bus.verify_broker().increment_clients();
     let _client_guard = WsClientGuard { bus: bus.clone() };
 
@@ -271,16 +128,9 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     let mut context_rx = bus.context_broker().subscribe_requests();
     let mut notif_rx = bus.notifications().subscribe_triggers();
     let mut routing_rx = bus.notifications().subscribe_routing_updates();
-    let initial_hitl = bus.hitl().snapshot();
 
     let send_task = tokio::spawn(async move {
-        if initial_hitl.total_count > 0 {
-            let sync_event = widget_pkg::BusEvent {
-                topic: "hub.hitl.updated".to_string(),
-                payload: serde_json::to_value(&initial_hitl).unwrap_or_else(|_| json!({})),
-                ts: EventBus::now_ms(),
-                source: "hitl:sync".to_string(),
-            };
+        for sync_event in initial_events {
             if let Ok(text) = serde_json::to_string(&sync_event) {
                 if sender.send(Message::Text(text.into())).await.is_err() {
                     return;
@@ -385,29 +235,24 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
 }
 
 pub fn build_bus_router(state: BusServerState) -> Router {
+    build_bus_router_with_ws_sync(state, None)
+}
+
+pub fn build_bus_router_with_ws_sync(
+    state: BusServerState,
+    initial_ws_sync: Option<WsInitialSyncProvider>,
+) -> Router {
+    let router_state = BusRouterState {
+        bus: state.bus,
+        bearer_token: state.bearer_token,
+        initial_ws_sync,
+    };
     Router::new()
         .route("/api/v1/health", get(health))
         .route("/api/v1/push/{topic}", post(push_topic))
         .route("/api/v1/topics", get(list_topics))
-        .route("/api/v1/hitl/cards", get(list_hitl_cards))
-        .route(
-            "/api/v1/hitl/ask/{request_id}/respond",
-            post(respond_hitl_ask),
-        )
-        .route(
-            "/api/v1/hitl/present/{card_id}/dismiss",
-            post(dismiss_hitl_present_card),
-        )
-        .route(
-            "/api/v1/hitl/present/clear-completed",
-            post(clear_completed_hitl_present_cards),
-        )
-        .route(
-            "/api/v1/hitl/present/clear-all",
-            post(clear_all_hitl_present_cards),
-        )
         .route("/api/v1/ws", get(ws_handler))
-        .with_state(state)
+        .with_state(router_state)
 }
 
 /// Bind strictly to `127.0.0.1` per security guardrails.

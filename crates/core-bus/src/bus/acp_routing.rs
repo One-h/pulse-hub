@@ -18,7 +18,7 @@ pub const HUB_NOTIFICATION_RULES_UPDATED_TOPIC: &str = "hub.notification.rules.u
 impl EventBus {
     /// Attach the generic ACP session delivery sink used by rule `routeToAcpSession` actions.
     pub fn set_acp_route_deliverer(&self, deliverer: Arc<dyn AcpRouteDeliverer>) {
-        if let Ok(mut guard) = self.acp_route_deliverer.write() {
+        if let Ok(mut guard) = self.route_delivery.acp_route_deliverer.write() {
             *guard = Some(deliverer);
         }
         self.ensure_acp_route_worker_started();
@@ -26,6 +26,7 @@ impl EventBus {
 
     pub(super) fn ensure_acp_route_worker_started(&self) {
         let has_deliverer = self
+            .route_delivery
             .acp_route_deliverer
             .read()
             .ok()
@@ -34,6 +35,7 @@ impl EventBus {
             return;
         }
         let handle = self
+            .scheduler
             .runtime_handle
             .read()
             .ok()
@@ -43,6 +45,7 @@ impl EventBus {
             return;
         };
         if self
+            .route_delivery
             .acp_route_worker_started
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
@@ -71,7 +74,12 @@ impl EventBus {
     }
 
     async fn execute_acp_route_dispatch(&self, dispatch: AcpRouteDispatchEvent) {
-        let deliverer = self.acp_route_deliverer.read().ok().and_then(|g| g.clone());
+        let deliverer = self
+            .route_delivery
+            .acp_route_deliverer
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
         let Some(deliverer) = deliverer else {
             self.notifications.record_acp_routing_outcome(
                 &dispatch.history_id,
@@ -131,24 +139,24 @@ impl EventBus {
         status: AgentTaskState,
         label: Option<&str>,
     ) {
-        if let Ok(mut guard) = self.agent_registry.write() {
+        if let Ok(mut guard) = self.scheduler.agent_registry.write() {
             guard.update_in_app_acp(engine_hint, session_id, status, label, Self::now_ms());
         }
-        self.agent_notify.notify_waiters();
+        self.scheduler.agent_notify.notify_waiters();
     }
 
     pub fn remove_in_app_acp_session(&self, engine_hint: &str, session_id: &str) {
-        if let Ok(mut guard) = self.agent_registry.write() {
+        if let Ok(mut guard) = self.scheduler.agent_registry.write() {
             guard.remove_in_app_acp(engine_hint, session_id);
         }
-        self.agent_notify.notify_waiters();
+        self.scheduler.agent_notify.notify_waiters();
     }
 
     pub fn clear_in_app_acp_sessions(&self) {
-        if let Ok(mut guard) = self.agent_registry.write() {
+        if let Ok(mut guard) = self.scheduler.agent_registry.write() {
             guard.clear_in_app_acp();
         }
-        self.agent_notify.notify_waiters();
+        self.scheduler.agent_notify.notify_waiters();
     }
 
     pub fn publish_acp_session_status(

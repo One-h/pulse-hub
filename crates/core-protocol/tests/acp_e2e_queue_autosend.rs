@@ -65,11 +65,12 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn e2e_queued_prompts_autosend_fifo_when_forwarder_delays_over_200ms() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue270-slow-fwd");
     let dir_str = dir.to_string_lossy().to_string();
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -227,11 +228,12 @@ async fn e2e_queued_prompts_autosend_fifo_when_forwarder_delays_over_200ms() {
 
 #[tokio::test]
 async fn e2e_queued_prompts_autosend_when_forwarder_delay_exceeds_drain_window() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue270-extreme-slow-fwd");
     let dir_str = dir.to_string_lossy().to_string();
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -320,12 +322,13 @@ async fn e2e_queued_prompts_autosend_when_forwarder_delay_exceeds_drain_window()
 
 #[tokio::test]
 async fn e2e_queued_prompts_autosend_when_turn_finished_missing_or_broadcast_lagged() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue270-no-turn-finished");
     let dir_str = dir.to_string_lossy().to_string();
 
     // Part A: `prompt()` returns Ok while no independent TurnFinished event reaches the forwarder.
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -459,6 +462,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool_burst = Arc::new(AcpSessionPool::new(
+        store,
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),
@@ -535,7 +539,7 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn e2e_queued_prompts_do_not_autosend_on_cancel_error_or_pending_permission() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue270-guards");
     let dir_str = dir.to_string_lossy().to_string();
 
@@ -632,6 +636,7 @@ rl.on('line', (line) => {
 "#;
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "test-token".into(),

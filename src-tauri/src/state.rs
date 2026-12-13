@@ -4,7 +4,7 @@ use crate::updater::AppUpdaterManager;
 use core_bus::EventBus;
 use core_protocol::{
     AcpSessionPool, AcpSessionService, AnalyticsService, ArtifactService, GraphService,
-    RichService, SearchService, WidgetAiActionService,
+    HitlCoordinator, RichService, SearchService, WidgetAiActionService,
 };
 use hub_app::{
     CanvasService, SecretService, SettingsService, SharedResolverService, WidgetService,
@@ -321,6 +321,7 @@ pub struct DesktopStateDto {
 
 pub struct AppContext {
     pub bus: EventBus,
+    pub hitl: Arc<HitlCoordinator>,
     pub widget_service: Arc<WidgetService>,
     pub canvas_service: Arc<CanvasService>,
     pub secret_service: Arc<SecretService>,

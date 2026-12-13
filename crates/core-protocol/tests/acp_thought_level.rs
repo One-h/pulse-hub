@@ -356,6 +356,7 @@ rl.on('line', (line) => {
     store.upsert_acp_session(&rec).expect("seed session record");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),
@@ -574,6 +575,7 @@ rl.on('line', (line) => {
     store.upsert_acp_session(&drawer_rec).expect("seed drawer");
 
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus,
         "http://127.0.0.1:4820/mcp".into(),
         "tok".into(),

@@ -1,7 +1,7 @@
 mod common;
 
 use async_trait::async_trait;
-use common::{make_context_test_widget, test_mcp_server};
+use common::{make_context_test_widget, test_mcp_server, test_mcp_server_with_store};
 use core_bus::{
     EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy, StateStore,
 };
@@ -16,7 +16,8 @@ use widget_pkg::{
 
 #[tokio::test]
 async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismiss_and_upsert() {
-    let (mcp, bus) = test_mcp_server();
+    let (mcp, _bus) = test_mcp_server();
+    let hitl = mcp.hitl().clone();
 
     // 1. tools/list exposes ui_ask and ui_present schemas
     let tools_resp = mcp
@@ -101,12 +102,12 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
     });
 
     for _ in 0..40 {
-        if bus.hitl().snapshot().pending_ask_count == 2 {
+        if hitl.snapshot().pending_ask_count == 2 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    let snap = bus.hitl().snapshot();
+    let snap = hitl.snapshot();
     assert_eq!(snap.pending_ask_count, 2);
     let codex_id = snap
         .pending_asks
@@ -124,28 +125,26 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
         .clone();
 
     // Dismiss claude card, answer codex card
-    bus.hitl()
-        .submit_ask_response(HitlAskSubmission {
-            request_id: claude_id,
-            status: HitlAskStatus::Dismissed,
-            choice: None,
-            values: std::collections::HashMap::new(),
-            comment: None,
-        })
-        .expect("dismiss claude");
+    hitl.submit_ask_response(HitlAskSubmission {
+        request_id: claude_id,
+        status: HitlAskStatus::Dismissed,
+        choice: None,
+        values: std::collections::HashMap::new(),
+        comment: None,
+    })
+    .expect("dismiss claude");
     let resp_b = ask_b.await.expect("join b");
     let sc_b = &resp_b.result.expect("res b")["structuredContent"];
     assert_eq!(sc_b["status"], "dismissed");
 
-    bus.hitl()
-        .submit_ask_response(HitlAskSubmission {
-            request_id: codex_id,
-            status: HitlAskStatus::Answered,
-            choice: Some("approve".into()),
-            values: std::collections::HashMap::new(),
-            comment: Some("Approved after dry run".into()),
-        })
-        .expect("answer codex");
+    hitl.submit_ask_response(HitlAskSubmission {
+        request_id: codex_id,
+        status: HitlAskStatus::Answered,
+        choice: Some("approve".into()),
+        values: std::collections::HashMap::new(),
+        comment: Some("Approved after dry run".into()),
+    })
+    .expect("answer codex");
     let resp_a = ask_a.await.expect("join a");
     let sc_a = &resp_a.result.expect("res a")["structuredContent"];
     assert_eq!(sc_a["status"], "answered");
@@ -212,21 +211,19 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
         })
         .await;
     assert!(p2.error.is_none());
-    let cards = bus.hitl().snapshot().ephemeral_cards;
+    let cards = hitl.snapshot().ephemeral_cards;
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].status, HitlPresentStatus::Success);
-    assert!(bus
-        .hitl()
-        .dismiss_present("ci-pipeline-88")
-        .expect("dismiss"));
-    assert!(bus.hitl().snapshot().ephemeral_cards.is_empty());
+    assert!(hitl.dismiss_present("ci-pipeline-88").expect("dismiss"));
+    assert!(hitl.snapshot().ephemeral_cards.is_empty());
 }
 
 #[tokio::test]
 async fn mcp_http_client_disconnect_removes_stale_ui_ask_card_from_tray() {
     use tokio::io::AsyncWriteExt;
 
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
+    let hitl = mcp.hitl().clone();
     let (listener, addr) = core_bus::bind_local_listener(0).await.expect("bind mcp");
     let app = build_mcp_router(mcp);
     tokio::spawn(async move {
@@ -260,30 +257,29 @@ async fn mcp_http_client_disconnect_removes_stale_ui_ask_card_from_tray() {
 
     // Wait until card registers in coordinator
     for _ in 0..50 {
-        if bus.hitl().snapshot().pending_ask_count == 1 {
+        if hitl.snapshot().pending_ask_count == 1 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    assert_eq!(bus.hitl().snapshot().pending_ask_count, 1);
-    let request_id = bus.hitl().snapshot().pending_asks[0].request_id.clone();
+    assert_eq!(hitl.snapshot().pending_ask_count, 1);
+    let request_id = hitl.snapshot().pending_asks[0].request_id.clone();
 
     // Simulate abrupt MCP client disconnect by dropping TCP socket before response
     drop(stream);
 
     for _ in 0..100 {
-        if bus.hitl().snapshot().pending_ask_count == 0 {
+        if hitl.snapshot().pending_ask_count == 0 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(15)).await;
     }
     assert_eq!(
-        bus.hitl().snapshot().pending_ask_count,
+        hitl.snapshot().pending_ask_count,
         0,
         "stale card should be cleanly cancelled when HTTP client disconnects"
     );
-    let (status, _) = bus
-        .store()
+    let (status, _) = store
         .get_hitl_ask_log(&request_id)
         .expect("db")
         .expect("row");
@@ -322,13 +318,13 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
 ) {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
 
     // Create secondary canvas and mark it active in desktop settings.
-    bus.store()
+    store
         .create_canvas("work-canvas", "Work Canvas")
         .expect("create work canvas");
-    bus.store()
+    store
         .save_desktop_settings(
             &DesktopSettings {
                 active_canvas_id: "work-canvas".into(),
@@ -349,13 +345,13 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         Some("export function onEvent(e, s) { return s; }"),
         true,
     );
-    bus.store()
+    store
         .upsert_widget(&legacy_pkg, 1_000)
         .expect("upsert legacy");
-    bus.store()
+    store
         .save_widget_state("com.test.legacy-note", &json!({ "body": big_note }), 2_000)
         .expect("save large state");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "work-canvas".into(),
             widget_id: "com.test.legacy-note".into(),
@@ -379,17 +375,17 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         Some("export function onEvent(e, s) { return s; } export function toContext(s) { return { openCount: s.open }; }"),
         true,
     );
-    bus.store()
+    store
         .upsert_widget(&custom_pkg, 1_100)
         .expect("upsert custom");
-    bus.store()
+    store
         .save_widget_state(
             "com.test.custom-board",
             &json!({ "open": 4, "rawHtml": "<div/>" }),
             2_500,
         )
         .expect("save custom state");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "work-canvas".into(),
             widget_id: "com.test.custom-board".into(),
@@ -413,17 +409,17 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         Some("export function onEvent(e, s) { return s; }"),
         true,
     );
-    bus.store()
+    store
         .upsert_widget(&private_pkg, 1_200)
         .expect("upsert private");
-    bus.store()
+    store
         .save_widget_state(
             "com.test.private-notes",
             &json!({ "diary": "top-secret-personal-diary" }),
             2_600,
         )
         .expect("save private state");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "work-canvas".into(),
             widget_id: "com.test.private-notes".into(),
@@ -449,10 +445,10 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         None,
         true,
     );
-    bus.store()
+    store
         .upsert_widget(&hidden_pkg, 1_300)
         .expect("upsert hidden");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "work-canvas".into(),
             widget_id: "com.test.hidden-card".into(),
@@ -475,13 +471,13 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         None,
         true,
     );
-    bus.store()
+    store
         .upsert_widget(&default_pkg, 1_400)
         .expect("upsert default");
-    bus.store()
+    store
         .save_widget_state("com.test.default-only", &json!({ "ok": true }), 1_500)
         .expect("save default state");
-    bus.store()
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "default".into(),
             widget_id: "com.test.default-only".into(),
@@ -506,6 +502,7 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         }),
     });
     let mcp = McpServer::with_context_evaluator(
+        store,
         bus,
         std::env::temp_dir().join("pulse-hub-test-exports"),
         "mcp-tok".into(),
@@ -620,7 +617,7 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
         .set_secret("gh_prod_key", "super-secret-gh-token-plaintext-9988")
         .expect("save encrypted secret");
     let proxy = NetworkProxy::new(secret_resolver).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
 
     let schema = json!({
         "type": "object",
@@ -638,8 +635,8 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
         Some("export function onEvent(e, s) { return s; } export function toContext(s, cfg) { return { repo: cfg.repo, summary: s.summary, leaked: s.rawAuth }; }"),
         true,
     );
-    bus.store().upsert_widget(&pkg, 1_000).expect("upsert");
-    bus.store()
+    store.upsert_widget(&pkg, 1_000).expect("upsert");
+    store
         .upsert_layout(&CanvasLayoutItem {
             canvas_id: "default".into(),
             widget_id: "com.test.repo-card".into(),
@@ -652,7 +649,7 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
             pinned: false,
         })
         .expect("layout");
-    bus.store()
+    store
         .save_widget_config(
             "com.test.repo-card",
             &json!({
@@ -662,7 +659,7 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
             1_200,
         )
         .expect("save config");
-    bus.store()
+    store
         .save_widget_state(
             "com.test.repo-card",
             &json!({
@@ -710,6 +707,7 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
     });
     let captured_eval = Arc::clone(&stub_eval);
     let mcp = McpServer::with_context_evaluator(
+        store,
         bus,
         std::env::temp_dir().join("pulse-hub-test-exports"),
         "mcp-tok".into(),

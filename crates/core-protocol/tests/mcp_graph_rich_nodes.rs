@@ -1,6 +1,6 @@
 mod common;
 
-use common::test_mcp_server;
+use common::test_mcp_server_with_store;
 use core_protocol::{build_auto_deliver_artifacts_guidance_for_locale, JsonRpcRequest, McpServer};
 use serde_json::{json, Value};
 use widget_pkg::{
@@ -42,7 +42,7 @@ async fn call_tool(
 
 #[tokio::test]
 async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     // 1. canvas_deliver(kind: "graph") with rich node blocks (including shorthand table columns & safe raster image)
     let deliver_out = call_tool(
@@ -278,7 +278,6 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
     );
 
     // 4. Branch fork at Step 3 strictly inherits Step 3 blocks and isolates Step 4..6 updates
-    let store = bus.store();
     let fork_branch = store
         .create_graph_fork_branch(
             "tap-commission-graph",

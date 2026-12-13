@@ -1,4 +1,4 @@
-use crate::error::BusError;
+use core_bus::BusError;
 use hub_store::{AcpTimelineSummary, StateStore};
 use serde_json::Value;
 use std::collections::HashMap;

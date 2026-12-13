@@ -3,10 +3,12 @@ use crate::error::AppError;
 use crate::origin::Origin;
 use crate::paths::AppPaths;
 use core_bus::{ActionExecutionResult, BusError, EventBus};
+use hub_store::StateStore;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use widget_pkg::{
     BusEvent, CanvasLayoutItem, TopicSummary, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
     DEFAULT_CANVAS_ID,
@@ -77,16 +79,41 @@ pub struct WidgetBundle {
     pub allow_ai_read: bool,
 }
 
+/// Cross-domain lifecycle hook notified when an artifact widget's feedback rules need
+/// disabling, synchronization, or cleanup (implemented by `ArtifactService` in `core-protocol`
+/// so `hub-app` never depends on `core-protocol`).
+pub trait WidgetLifecycleHook: Send + Sync {
+    fn on_artifact_feedback_disable(&self, widget_id: &str, source: &str) -> Result<(), AppError>;
+    fn on_artifact_feedback_sync(&self, pkg: &WidgetPackage, source: &str) -> Result<(), AppError>;
+    fn on_widget_deleted(&self, widget_id: &str, source: &str) -> Result<(), AppError>;
+}
+
 /// Unified application service governing widget installation, artifact persistence, and deletion.
 #[derive(Clone)]
 pub struct WidgetService {
+    store: StateStore,
     bus: EventBus,
     paths: AppPaths,
+    lifecycle_hook: Option<Arc<dyn WidgetLifecycleHook>>,
 }
 
 impl WidgetService {
-    pub fn new(bus: EventBus, paths: AppPaths) -> Self {
-        Self { bus, paths }
+    pub fn new(store: StateStore, bus: EventBus, paths: AppPaths) -> Self {
+        Self {
+            store,
+            bus,
+            paths,
+            lifecycle_hook: None,
+        }
+    }
+
+    pub fn with_lifecycle_hook(mut self, hook: Arc<dyn WidgetLifecycleHook>) -> Self {
+        self.lifecycle_hook = Some(hook);
+        self
+    }
+
+    pub fn store(&self) -> &StateStore {
+        &self.store
     }
 
     pub fn bus(&self) -> &EventBus {
@@ -106,7 +133,7 @@ impl WidgetService {
     ) -> Result<WidgetPackage, AppError> {
         pkg.validate()?;
         let now_ms = EventBus::now_ms();
-        self.bus.store().upsert_widget(&pkg, now_ms)?;
+        self.store.upsert_widget(&pkg, now_ms)?;
 
         // SQLite is the single source of truth; non-artifact widgets always mirror to disk,
         // while deliverable artifact widgets never write disk mirrors.
@@ -116,11 +143,13 @@ impl WidgetService {
 
         match options.placement {
             Some(Placement::NextSlot { canvas_id }) => {
-                let _ = CanvasService::new(self.bus.clone(), self.paths.clone())
-                    .place_widget(&canvas_id, &pkg)?;
+                let _ =
+                    CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
+                        .place_widget(&canvas_id, &pkg)?;
             }
             Some(Placement::Exact(layout)) => {
-                CanvasService::new(self.bus.clone(), self.paths.clone()).save_layout(layout)?;
+                CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
+                    .save_layout(layout)?;
             }
             None => {}
         }
@@ -144,21 +173,19 @@ impl WidgetService {
         let now_ms = input.now_ms.unwrap_or_else(EventBus::now_ms);
         let widget_id = input.package.manifest.id.clone();
 
-        self.bus.store().upsert_widget(&input.package, now_ms)?;
+        self.store.upsert_widget(&input.package, now_ms)?;
 
         if input.package.manifest.artifact.is_none() {
             write_widget_to_disk(&self.paths.widgets_dir, &input.package)?;
         }
 
         if let Some(ref state) = input.state {
-            self.bus
-                .store()
-                .save_widget_state(&widget_id, state, now_ms)?;
+            self.store.save_widget_state(&widget_id, state, now_ms)?;
         }
 
         let rich_step_seq = match (&input.rich_step, &input.state) {
             (Some(rich), Some(state)) => {
-                let meta = self.bus.store().append_rich_step(
+                let meta = self.store.append_rich_step(
                     &rich.artifact_id,
                     rich.note.as_deref(),
                     state,
@@ -170,7 +197,7 @@ impl WidgetService {
         };
 
         if let Some(ref layout_item) = input.layout {
-            CanvasService::new(self.bus.clone(), self.paths.clone())
+            CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
                 .save_layout(layout_item.clone())?;
         }
 
@@ -181,9 +208,9 @@ impl WidgetService {
             } => {
                 self.bus.stop_widget_sources(&widget_id);
                 if disable_feedback_rules {
-                    let _ = self
-                        .bus
-                        .disable_artifact_feedback_rules(&widget_id, input.origin.as_str())?;
+                    if let Some(ref hook) = self.lifecycle_hook {
+                        hook.on_artifact_feedback_disable(&widget_id, input.origin.as_str())?;
+                    }
                 }
             }
             ArtifactSourceSync::ActivateAndSyncRules => {
@@ -192,8 +219,9 @@ impl WidgetService {
                 } else {
                     self.bus.schedule_widget_sources(&input.package)?;
                 }
-                self.bus
-                    .sync_active_artifact_feedback_rules(&input.package, input.origin.as_str())?;
+                if let Some(ref hook) = self.lifecycle_hook {
+                    hook.on_artifact_feedback_sync(&input.package, input.origin.as_str())?;
+                }
             }
         }
 
@@ -226,14 +254,14 @@ impl WidgetService {
     /// and widget disk mirror, delete from SQLite, and publish `hub.widget.deleted`.
     pub fn delete(&self, widget_id: &str, origin: Origin) -> Result<bool, AppError> {
         self.bus.stop_widget_sources(widget_id);
-        let _ = self
-            .bus
-            .cleanup_widget_feedback_rules(widget_id, origin.as_str())?;
-        if let Some(existing) = self.bus.store().get_widget(widget_id)? {
+        if let Some(ref hook) = self.lifecycle_hook {
+            hook.on_widget_deleted(widget_id, origin.as_str())?;
+        }
+        if let Some(existing) = self.store.get_widget(widget_id)? {
             remove_managed_artifact_file_if_owned(&self.paths.artifacts_dir, &existing);
         }
         remove_widget_from_disk(&self.paths.widgets_dir, widget_id);
-        let deleted = self.bus.store().delete_widget(widget_id)?;
+        let deleted = self.store.delete_widget(widget_id)?;
         self.bus.publish(
             "hub.widget.deleted",
             json!({ "widgetId": widget_id }),
@@ -244,7 +272,7 @@ impl WidgetService {
 
     /// Schedule data sources for all already-installed widgets stored in SQLite.
     pub fn schedule_installed_widgets(&self) -> Result<usize, AppError> {
-        let existing = self.bus.store().list_widgets()?;
+        let existing = self.store.list_widgets()?;
         let count = existing.len();
         for pkg in existing {
             if let Err(err) = self.bus.schedule_widget_sources(&pkg) {
@@ -259,22 +287,22 @@ impl WidgetService {
     }
 
     pub fn list(&self) -> Result<Vec<WidgetPackage>, AppError> {
-        Ok(self.bus.store().list_widgets()?)
+        Ok(self.store.list_widgets()?)
     }
 
     pub fn get(&self, widget_id: &str) -> Result<Option<WidgetPackage>, AppError> {
-        Ok(self.bus.store().get_widget(widget_id)?)
+        Ok(self.store.get_widget(widget_id)?)
     }
 
     pub fn get_with_updated_at(
         &self,
         widget_id: &str,
     ) -> Result<Option<(WidgetPackage, i64)>, AppError> {
-        Ok(self.bus.store().get_widget_with_updated_at(widget_id)?)
+        Ok(self.store.get_widget_with_updated_at(widget_id)?)
     }
 
     pub fn get_state(&self, widget_id: &str) -> Result<Option<WidgetStateRecord>, AppError> {
-        Ok(self.bus.store().get_widget_state(widget_id)?)
+        Ok(self.store.get_widget_state(widget_id)?)
     }
 
     pub fn save_state(&self, widget_id: &str, state: &Value) -> Result<(), AppError> {
@@ -287,14 +315,12 @@ impl WidgetService {
         state: &Value,
         now_ms: i64,
     ) -> Result<(), AppError> {
-        self.bus
-            .store()
-            .save_widget_state(widget_id, state, now_ms)?;
+        self.store.save_widget_state(widget_id, state, now_ms)?;
         Ok(())
     }
 
     pub fn get_config(&self, widget_id: &str) -> Result<Option<WidgetConfigRecord>, AppError> {
-        Ok(self.bus.store().get_widget_config(widget_id)?)
+        Ok(self.store.get_widget_config(widget_id)?)
     }
 
     pub fn save_config(
@@ -344,16 +370,16 @@ impl WidgetService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or(DEFAULT_CANVAS_ID);
-        let widgets = self.bus.store().list_widgets()?;
-        let layouts = self.bus.store().list_layouts_for_canvas(cid)?;
+        let widgets = self.store.list_widgets()?;
+        let layouts = self.store.list_layouts_for_canvas(cid)?;
         let mut out = Vec::with_capacity(widgets.len());
         for pkg in widgets {
-            let state = self.bus.store().get_widget_state(&pkg.manifest.id)?;
+            let state = self.store.get_widget_state(&pkg.manifest.id)?;
             let layout = layouts
                 .iter()
                 .find(|l| l.widget_id == pkg.manifest.id)
                 .cloned();
-            let config = self.bus.store().get_widget_config(&pkg.manifest.id)?;
+            let config = self.store.get_widget_config(&pkg.manifest.id)?;
             let allow_ai_read = self.bus.is_widget_ai_readable(&pkg)?;
             out.push(WidgetBundle {
                 package: pkg,
@@ -376,8 +402,7 @@ impl WidgetService {
         export_dir: &Path,
     ) -> Result<PathBuf, AppError> {
         let pkg = self
-            .bus
-            .store()
+            .store
             .get_widget(widget_id)?
             .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
         let bytes = pkg.export_zip_bytes()?;

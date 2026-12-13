@@ -10,6 +10,7 @@ axum.workspace = true
 core-bus = { path = "../core-bus" }
 hub-app = { path = "../hub-app" }
 hub-contracts = { path = "../hub-contracts" }
+hub-store = { path = "../hub-store" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -20,4 +21,6 @@ widget-pkg = { path = "../widget-pkg" }
 
 [dev-dependencies]
 futures-util.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
 tokio-tungstenite = "0.29"

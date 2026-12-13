@@ -14,13 +14,13 @@ use widget_pkg::{RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions,
 
 #[tokio::test]
 async fn e2e_acp_subprocess_streams_updates_and_writes_widget_via_real_mcp_http() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut bus_rx = bus.subscribe();
 
     let token = "e2e-mcp-token".to_string();
     let export_dir = std::env::temp_dir().join("pulse-hub-e2e-exports");
     let (addr, _server_task) =
-        spawn_bus_and_mcp_http_server(bus.clone(), export_dir, token.clone()).await;
+        spawn_bus_and_mcp_http_server(store.clone(), bus.clone(), export_dir, token.clone()).await;
 
     // Real Node subprocess implementing ACP over stdio + calling our real HTTP MCP server
     let mock_agent_js = r#"
@@ -123,8 +123,7 @@ rl.on('line', async (line) => {
     assert_eq!(resp["stopReason"], "end_turn");
 
     // Verify widget was actually created in SQLite via real MCP HTTP call
-    let stored = bus
-        .store()
+    let stored = store
         .get_widget("com.e2e.agent-card")
         .expect("db")
         .expect("widget created by agent");
@@ -155,7 +154,7 @@ rl.on('line', async (line) => {
 
 #[tokio::test]
 async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut bus_rx = bus.subscribe();
 
     let initial_pkg = WidgetPackage {
@@ -185,7 +184,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
         view_js: "export function render(ctx, state) { ctx.clearRect(0, 0, 340, 200); return false; }".into(),
         view_html: None,
     };
-    bus.store()
+    store
         .upsert_widget(&initial_pkg, EventBus::now_ms())
         .expect("seed target widget");
     bus.publish("system.pulse", json!({ "value": 64 }), "push:http");
@@ -193,7 +192,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
     let token = "e2e-verify-token".to_string();
     let export_dir = std::env::temp_dir().join("pulse-hub-e2e-verify-exports");
     let (addr, _server_task) =
-        spawn_bus_and_mcp_http_server(bus.clone(), export_dir, token.clone()).await;
+        spawn_bus_and_mcp_http_server(store.clone(), bus.clone(), export_dir, token.clone()).await;
 
     // Connect a real WS frontend sandbox bridge backed by isolated Node Worker sandboxes
     let (mut ws_stream, _) = connect_async(format!("ws://{addr}/api/v1/ws?token={token}"))
@@ -381,8 +380,7 @@ rl.on('line', async (line) => {
     assert_eq!(resp["stopReason"], "end_turn");
 
     // Verify widget in SQLite now contains the bar-chart view.js
-    let updated = bus
-        .store()
+    let updated = store
         .get_widget("com.pulsehub.pulse-radar")
         .expect("db")
         .expect("exists");
@@ -404,7 +402,7 @@ rl.on('line', async (line) => {
 
 #[tokio::test]
 async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridge() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
 
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let builtins = [
@@ -444,13 +442,13 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
             view_js,
             view_html,
         };
-        bus.store()
+        store
             .upsert_widget(&pkg, 1_000 + idx as i64)
             .expect("seed builtin");
-        bus.store()
+        store
             .save_widget_state(id, sample_state, 2_000 + idx as i64)
             .expect("seed state");
-        bus.store()
+        store
             .upsert_layout(&widget_pkg::CanvasLayoutItem {
                 canvas_id: "default".into(),
                 widget_id: (*id).into(),
@@ -467,6 +465,7 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
 
     let token = "e2e-ctx-token".to_string();
     let (addr, _server_task) = spawn_bus_and_mcp_http_server(
+        store,
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-e2e-ctx-exports"),
         token.clone(),

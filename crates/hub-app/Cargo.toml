@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 async-trait.workspace = true
 core-bus = { path = "../core-bus" }
+hub-store = { path = "../hub-store" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

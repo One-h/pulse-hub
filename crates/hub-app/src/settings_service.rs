@@ -1,12 +1,13 @@
 use crate::error::AppError;
 use crate::origin::Origin;
 use core_bus::{EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use hub_store::StateStore;
 use serde_json::json;
+use std::sync::Arc;
 use widget_pkg::{
-    detect_system_locale, AcpRoutingHistoryEntry, BusEvent, DesktopSettings, EdgeDirection,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    ResolvedLocale, TopicSummary, DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY,
-    MAX_NOTIFICATION_HISTORY,
+    AcpRoutingHistoryEntry, BusEvent, DesktopSettings, EdgeDirection, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, NotificationTriggerEvent, ResolvedLocale, TopicSummary,
+    DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 
 /// Outcome returned by [`SettingsService::upsert_notification_rule_with_event`].
@@ -20,12 +21,26 @@ pub struct NotificationRuleUpsertOutcome {
 /// Application service governing desktop settings, notification settings, rules, and routing history.
 #[derive(Clone)]
 pub struct SettingsService {
+    store: StateStore,
     bus: EventBus,
+    locale_detector: Arc<dyn Fn() -> ResolvedLocale + Send + Sync>,
 }
 
 impl SettingsService {
-    pub fn new(bus: EventBus) -> Self {
-        Self { bus }
+    pub fn new(store: StateStore, bus: EventBus) -> Self {
+        Self {
+            store,
+            bus,
+            locale_detector: Arc::new(|| ResolvedLocale::EnUs),
+        }
+    }
+
+    pub fn with_locale_detector<F>(mut self, detector: F) -> Self
+    where
+        F: Fn() -> ResolvedLocale + Send + Sync + 'static,
+    {
+        self.locale_detector = Arc::new(detector);
+        self
     }
 
     pub fn bus(&self) -> &EventBus {
@@ -33,15 +48,16 @@ impl SettingsService {
     }
 
     pub fn load_desktop_settings(&self) -> Result<DesktopSettings, AppError> {
-        Ok(self.bus.store().load_desktop_settings()?)
+        Ok(self
+            .store
+            .load_desktop_settings_with(|| (self.locale_detector)())?)
     }
 
     /// Load desktop settings and sanitize any dangling canvas references back to `DEFAULT_CANVAS_ID`.
     pub fn load_or_default_desktop_settings(&self) -> DesktopSettings {
-        let mut settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let mut settings = self.load_desktop_settings().unwrap_or_default();
         if self
-            .bus
-            .store()
+            .store
             .get_canvas(&settings.active_canvas_id)
             .ok()
             .flatten()
@@ -52,8 +68,7 @@ impl SettingsService {
         for dir in EdgeDirection::ALL {
             let slot = settings.edge_summon.slot_mut(dir);
             if self
-                .bus
-                .store()
+                .store
                 .get_canvas(&slot.canvas_id)
                 .ok()
                 .flatten()
@@ -70,33 +85,28 @@ impl SettingsService {
         settings: &DesktopSettings,
     ) -> Result<DesktopSettings, AppError> {
         Ok(self
-            .bus
-            .store()
-            .save_desktop_settings(settings, EventBus::now_ms())?)
+            .store
+            .save_desktop_settings_with(settings, EventBus::now_ms(), || {
+                (self.locale_detector)()
+            })?)
     }
 
     pub fn resolve_locale(&self) -> ResolvedLocale {
-        self.bus
-            .store()
-            .load_desktop_settings()
+        self.load_desktop_settings()
             .unwrap_or_default()
             .locale
-            .resolve_with(detect_system_locale)
+            .resolve_with(|| (self.locale_detector)())
     }
 
     pub fn resolve_locale_strict(&self) -> Result<ResolvedLocale, AppError> {
         Ok(self
-            .bus
-            .store()
             .load_desktop_settings()?
             .locale
-            .resolve_with(detect_system_locale))
+            .resolve_with(|| (self.locale_detector)()))
     }
 
     pub fn active_canvas_id(&self) -> String {
-        self.bus
-            .store()
-            .load_desktop_settings()
+        self.load_desktop_settings()
             .ok()
             .map(|s| s.active_canvas_id)
             .filter(|s| !s.trim().is_empty())

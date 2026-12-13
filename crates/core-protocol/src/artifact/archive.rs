@@ -1,23 +1,24 @@
-use crate::bus::EventBus;
-use crate::error::BusError;
+use super::{build_artifact_static_logic_js, ArtifactService};
+use core_bus::{BusError, EventBus};
+use hub_app::{remove_managed_artifact_file_if_owned, remove_widget_from_disk, AppError};
 use serde_json::json;
 use std::collections::HashMap;
 use widget_pkg::{
-    build_artifact_static_logic_js, AffectedArtifactsSummary, ArtifactLiveStatus, CanvasLayoutItem,
-    CascadeArtifactsPolicy, WidgetPackage, WidgetPermissions, DEFAULT_CANVAS_ID,
+    AffectedArtifactsSummary, ArtifactLiveStatus, CanvasLayoutItem, CascadeArtifactsPolicy,
+    WidgetPackage, WidgetPermissions, DEFAULT_CANVAS_ID,
 };
 
-impl EventBus {
+impl ArtifactService {
     /// Archive a single deliverable artifact widget:
     /// - Stops any running live sources and resets active live status back to `static` (preserving `liveProposal`)
     /// - Records `archivedAt` and `archivedFromCanvasId` in `manifest.artifact` and `widgets.archived_at`
     /// - Marks all `canvas_layout` placements `visible = false`
     /// - Preserves `widget_states`, `widget_configs`, `artifact_graph_ops`, and `artifact_graph_branches` untouched.
-    pub fn archive_artifact_widget(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
+    pub fn archive(&self, widget_id: &str) -> Result<WidgetPackage, AppError> {
         let (pkg, hidden_layouts) =
-            self.archive_artifact_widget_inner(widget_id, Self::now_ms())?;
+            self.archive_artifact_widget_inner(widget_id, EventBus::now_ms())?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,
@@ -39,7 +40,7 @@ impl EventBus {
         now_ms: i64,
     ) -> Result<(WidgetPackage, Vec<CanvasLayoutItem>), BusError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
             .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
 
@@ -49,7 +50,7 @@ impl EventBus {
             ))
         })?;
 
-        self.stop_widget_sources(widget_id);
+        self.bus.stop_widget_sources(widget_id);
         let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.archive")?;
 
         if artifact.live_status == ArtifactLiveStatus::Active {
@@ -67,7 +68,7 @@ impl EventBus {
             pkg.logic_js = Some(static_logic_js);
         }
 
-        let existing_layouts = self.store().list_layouts_for_widget(widget_id)?;
+        let existing_layouts = self.store.list_layouts_for_widget(widget_id)?;
         let origin_canvas = artifact
             .archived_from_canvas_id
             .clone()
@@ -87,10 +88,8 @@ impl EventBus {
         pkg.manifest.artifact = Some(artifact);
 
         pkg.validate()?;
-        self.store().upsert_widget(&pkg, now_ms)?;
-        let hidden_layouts = self
-            .store()
-            .set_widget_layouts_visibility(widget_id, false)?;
+        self.store.upsert_widget(&pkg, now_ms)?;
+        let hidden_layouts = self.store.set_widget_layouts_visibility(widget_id, false)?;
 
         Ok((pkg, hidden_layouts))
     }
@@ -104,7 +103,7 @@ impl EventBus {
         mut layout: CanvasLayoutItem,
     ) -> Result<(WidgetPackage, CanvasLayoutItem), BusError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
             .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
 
@@ -125,11 +124,11 @@ impl EventBus {
             layout.canvas_id = DEFAULT_CANVAS_ID.to_string();
         }
 
-        let now_ms = Self::now_ms();
-        self.store().upsert_widget(&pkg, now_ms)?;
-        self.store().upsert_layout(&layout)?;
+        let now_ms = EventBus::now_ms();
+        self.store.upsert_widget(&pkg, now_ms)?;
+        self.store.upsert_layout(&layout)?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,
@@ -140,7 +139,7 @@ impl EventBus {
             }),
             "ui:artifact.restore",
         );
-        self.publish(
+        self.bus.publish(
             "hub.layout.updated",
             json!({
                 "canvasId": layout.canvas_id,
@@ -153,22 +152,27 @@ impl EventBus {
     }
 
     /// Permanently delete all currently archived deliverable artifacts along with their states,
-    /// configs, layouts, and Living Graph operations/branches.
-    pub fn clear_archived_artifacts(&self) -> Result<AffectedArtifactsSummary, BusError> {
-        let archived = self.store().list_archived_artifacts()?;
+    /// configs, layouts, managed files, disk mirrors, and Living Graph operations/branches.
+    pub fn clear_archived(&self, confirmed: bool) -> Result<AffectedArtifactsSummary, AppError> {
+        if !confirmed {
+            return Err(AppError::InvalidInput(
+                "clearing archived artifacts requires explicit confirmation".into(),
+            ));
+        }
+        let archived = self.store.list_archived_artifacts()?;
         let mut deleted_ids = Vec::with_capacity(archived.len());
-        for pkg in archived {
-            let wid = pkg.manifest.id;
-            self.stop_widget_sources(&wid);
-            let _ = self.cleanup_widget_feedback_rules(&wid, "ui:artifact.clear_archived")?;
-            if self.store().delete_widget(&wid)? {
-                deleted_ids.push(wid);
+        for pkg in &archived {
+            let wid = &pkg.manifest.id;
+            self.bus.stop_widget_sources(wid);
+            let _ = self.cleanup_widget_feedback_rules(wid, "ui:artifact.clear_archived")?;
+            if self.store.delete_widget(wid)? {
+                deleted_ids.push(wid.clone());
             }
         }
 
         if !deleted_ids.is_empty() {
             for wid in &deleted_ids {
-                self.publish(
+                self.bus.publish(
                     "hub.widget.deleted",
                     json!({
                         "widgetId": wid,
@@ -177,6 +181,15 @@ impl EventBus {
                     "ui:artifact.clear_archived",
                 );
             }
+        }
+
+        for pkg in &archived {
+            if deleted_ids.contains(&pkg.manifest.id) {
+                remove_managed_artifact_file_if_owned(&self.paths.artifacts_dir, pkg);
+            }
+        }
+        for wid in &deleted_ids {
+            remove_widget_from_disk(&self.paths.widgets_dir, wid);
         }
 
         Ok(AffectedArtifactsSummary {
@@ -203,7 +216,7 @@ impl EventBus {
             }),
             CascadeArtifactsPolicy::Archive => {
                 let widget_ids = self
-                    .store()
+                    .store
                     .list_artifact_widget_ids_by_source_session(session_id, false)?;
                 if widget_ids.is_empty() {
                     return Ok(AffectedArtifactsSummary {
@@ -213,7 +226,7 @@ impl EventBus {
                     });
                 }
 
-                let now_ms = Self::now_ms();
+                let now_ms = EventBus::now_ms();
                 let mut archived_ids = Vec::with_capacity(widget_ids.len());
                 let mut all_hidden_layouts = Vec::new();
                 for wid in widget_ids {
@@ -228,7 +241,7 @@ impl EventBus {
                 }
 
                 if !archived_ids.is_empty() {
-                    self.publish(
+                    self.bus.publish(
                         "hub.widget.updated",
                         json!({
                             "action": "cascade_archived",
@@ -249,7 +262,7 @@ impl EventBus {
             }
             CascadeArtifactsPolicy::Delete => {
                 let widget_ids = self
-                    .store()
+                    .store
                     .list_artifact_widget_ids_by_source_session(session_id, true)?;
                 if widget_ids.is_empty() {
                     return Ok(AffectedArtifactsSummary {
@@ -262,10 +275,10 @@ impl EventBus {
                 let mut deleted_ids = Vec::with_capacity(widget_ids.len());
                 let mut removed_canvases: Vec<(String, String)> = Vec::new();
                 for wid in widget_ids {
-                    let prev_layouts = self.store().list_layouts_for_widget(&wid)?;
-                    self.stop_widget_sources(&wid);
+                    let prev_layouts = self.store.list_layouts_for_widget(&wid)?;
+                    self.bus.stop_widget_sources(&wid);
                     let _ = self.cleanup_widget_feedback_rules(&wid, source)?;
-                    if self.store().delete_widget(&wid)? {
+                    if self.store.delete_widget(&wid)? {
                         for layout in prev_layouts {
                             removed_canvases.push((layout.canvas_id, wid.clone()));
                         }
@@ -275,7 +288,7 @@ impl EventBus {
 
                 if !deleted_ids.is_empty() {
                     for wid in &deleted_ids {
-                        self.publish(
+                        self.bus.publish(
                             "hub.widget.deleted",
                             json!({
                                 "widgetId": wid,
@@ -286,7 +299,7 @@ impl EventBus {
                         );
                     }
                     for (canvas_id, wid) in removed_canvases {
-                        self.publish(
+                        self.bus.publish(
                             "hub.layout.updated",
                             json!({
                                 "canvasId": canvas_id,
@@ -322,7 +335,7 @@ impl EventBus {
         canvas_ids.sort_unstable();
         for canvas_id in canvas_ids {
             if let Some(items) = by_canvas.get(canvas_id) {
-                self.publish(
+                self.bus.publish(
                     "hub.layout.updated",
                     json!({
                         "canvasId": canvas_id,

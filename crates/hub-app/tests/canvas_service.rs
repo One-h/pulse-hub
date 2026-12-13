@@ -31,10 +31,10 @@ fn make_services(root: &std::path::Path) -> (CanvasService, WidgetService, Event
     std::fs::create_dir_all(&paths.acp_attachments_dir).expect("acp attachments dir");
     let store = StateStore::open_in_memory().expect("open store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
-    let canvas_service = CanvasService::new(bus.clone(), paths.clone());
-    let widget_service = WidgetService::new(bus.clone(), paths.clone());
-    (canvas_service, widget_service, bus, paths)
+    let bus = EventBus::new(store.clone(), proxy);
+    let canvas_service = CanvasService::new(store.clone(), bus.clone(), paths.clone());
+    let widget_svc = WidgetService::new(store, bus.clone(), paths.clone());
+    (canvas_service, widget_svc, bus, paths)
 }
 
 fn make_regular_widget(id: &str, pinned: bool) -> WidgetPackage {
@@ -227,12 +227,14 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
         ..Default::default()
     };
     settings.edge_summon.left.canvas_id = "ops".into();
-    bus.store()
+    widget_svc
+        .store()
         .save_desktop_settings(&settings, EventBus::now_ms())
         .expect("save settings");
 
     // Seed ACP sessions on `ops` (2 non-drawer + acp-drawer) and 1 on `default`
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-ops-1",
             "ops",
@@ -243,7 +245,8 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
             false,
         ))
         .expect("seed acp-ops-1");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-ops-2",
             "ops",
@@ -254,7 +257,8 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
             true,
         ))
         .expect("seed acp-ops-2");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-drawer",
             "ops",
@@ -265,7 +269,8 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
             false,
         ))
         .expect("seed drawer");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-default-keep",
             DEFAULT_CANVAS_ID,
@@ -279,7 +284,8 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
 
     // Seed an exclusive artifact widget on `ops`
     let art = make_artifact_widget("ops-summary");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_widget(&art, 1_000)
         .expect("upsert artifact");
     canvas_svc
@@ -355,35 +361,35 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
     );
 
     // Verify ACP session records follow original controls.rs / store semantics
-    assert!(bus
+    assert!(widget_svc
         .store()
         .get_acp_session("acp-ops-1")
         .expect("get ops-1")
         .is_none());
-    assert!(bus
+    assert!(widget_svc
         .store()
         .get_acp_session("acp-ops-2")
         .expect("get ops-2")
         .is_none());
-    let drawer = bus
+    let drawer = widget_svc
         .store()
         .get_acp_session("acp-drawer")
         .expect("get drawer")
         .expect("drawer preserved");
     assert_eq!(drawer.canvas_id, DEFAULT_CANVAS_ID);
-    assert!(bus
+    assert!(widget_svc
         .store()
         .get_acp_session("acp-default-keep")
         .expect("get default")
         .is_some());
 
     // Exclusive artifact deleted, regular widget preserved
-    assert!(bus
+    assert!(widget_svc
         .store()
         .get_widget("com.pulsehub.artifact.ops-summary")
         .expect("get artifact")
         .is_none());
-    assert!(bus
+    assert!(widget_svc
         .store()
         .get_widget("com.pulsehub.ops-widget")
         .expect("get regular")
@@ -416,13 +422,19 @@ async fn canvas_crud_and_deletion_hook_handle_sessions_artifacts_and_settings() 
 #[tokio::test]
 async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
     let root = make_temp_root("layouts-auto");
-    let (canvas_svc, _widget_svc, bus, _paths) = make_services(&root);
+    let (canvas_svc, widget_svc, bus, _paths) = make_services(&root);
     let mut rx = bus.subscribe();
 
     let w1 = make_regular_widget("com.pulsehub.w1", false);
     let w2 = make_regular_widget("com.pulsehub.w2", true);
-    bus.store().upsert_widget(&w1, 100).expect("upsert w1");
-    bus.store().upsert_widget(&w2, 100).expect("upsert w2");
+    widget_svc
+        .store()
+        .upsert_widget(&w1, 100)
+        .expect("upsert w1");
+    widget_svc
+        .store()
+        .upsert_widget(&w2, 100)
+        .expect("upsert w2");
 
     // Validation rejects zero dimensions
     assert!(canvas_svc
@@ -486,7 +498,8 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
     assert_eq!(evt.source, "mcp:canvas_layout");
 
     // Seed an active ACP card + drawer + observer on default canvas, then run auto_layout
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-active",
             DEFAULT_CANVAS_ID,
@@ -497,7 +510,8 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
             false,
         ))
         .expect("seed acp-active");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-drawer",
             DEFAULT_CANVAS_ID,
@@ -508,7 +522,8 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
             false,
         ))
         .expect("seed acp-drawer");
-    bus.store()
+    widget_svc
+        .store()
         .upsert_acp_session(&make_acp_session(
             "acp-observer-1",
             DEFAULT_CANVAS_ID,
@@ -536,7 +551,7 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
     assert_eq!(auto_res.acp_sessions[0].widget_id, "acp-active");
     assert_eq!(auto_res.rendered_boxes.len(), 2);
 
-    let stored_acp = bus
+    let stored_acp = widget_svc
         .store()
         .get_acp_session("acp-active")
         .expect("get acp")

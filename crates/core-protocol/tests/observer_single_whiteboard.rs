@@ -64,12 +64,14 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
 ) {
     let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue-350-single-wb");
-    let mcp = McpServer::new(bus.clone(), dir.clone(), "tok".into());
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         String::new(),
         "tok".into(),
     ));
+    let mcp = McpServer::new(store.clone(), bus.clone(), dir.clone(), "tok".into())
+        .with_acp_pool(pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-350",
         "claude",
@@ -300,7 +302,7 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
     assert_eq!(p3["title"], json!("Round 3: 压测闭环与交付验收"));
 
     let (_, patched_pkg) =
-        resolve_rich_artifact_widget(&bus, "observer-acp-main-350").expect("resolve board");
+        resolve_rich_artifact_widget(&store, "observer-acp-main-350").expect("resolve board");
     assert_eq!(patched_pkg.manifest.name, "Round 3: 压测闭环与交付验收");
     let state3 = store
         .get_widget_state(&patched_pkg.manifest.id)
@@ -467,8 +469,14 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
 async fn main_session_exempt_from_observer_single_board_and_summary_surfaces_canonical_board() {
     let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue-350-main-exempt");
-    let mcp = McpServer::new(bus.clone(), dir.clone(), "tok".into());
-    let pool = Arc::new(AcpSessionPool::new(bus, String::new(), "tok".into()));
+    let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
+        bus.clone(),
+        String::new(),
+        "tok".into(),
+    ));
+    let mcp =
+        McpServer::new(store.clone(), bus, dir.clone(), "tok".into()).with_acp_pool(pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-exempt",
         "claude",

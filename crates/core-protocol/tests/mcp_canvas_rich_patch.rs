@@ -57,8 +57,9 @@ fn assert_strict_array_items(node: &Value, path: &str) {
 
 #[tokio::test]
 async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neutral_description() {
-    let (_store, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store,
         bus,
         std::env::temp_dir().join("pulse-hub-test-rich-patch-schema"),
         "tok".into(),
@@ -202,6 +203,7 @@ async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neut
 async fn canvas_rich_patch_supports_all_five_ops_recursive_targeting_and_top_level_metadata() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-rich-patch-ops"),
         "tok".into(),
@@ -635,6 +637,7 @@ async fn canvas_rich_patch_supports_all_five_ops_recursive_targeting_and_top_lev
 async fn canvas_rich_patch_rejects_non_rich_kinds_invalid_ops_and_stays_atomic() {
     let (store, bus) = in_memory_bus();
     let mcp = McpServer::new(
+        store.clone(),
         bus.clone(),
         std::env::temp_dir().join("pulse-hub-test-rich-patch-errors"),
         "tok".into(),

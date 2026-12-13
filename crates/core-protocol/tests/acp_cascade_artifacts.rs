@@ -1,8 +1,11 @@
 mod common;
 
 use axum::{routing::get, Json, Router};
-use common::test_mcp_server;
-use core_protocol::{compute_restore_artifact_layout, JsonRpcRequest, JsonRpcResponse, McpServer};
+use common::test_mcp_server_with_store;
+use core_protocol::{
+    compute_restore_artifact_layout, ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer,
+};
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -99,7 +102,7 @@ fn drain_topics(
 
 #[tokio::test]
 async fn mcp_tools_list_exposes_cascade_artifacts_schemas_and_rejects_archive_delete() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
     let list_resp = mcp
         .handle_rpc(JsonRpcRequest {
@@ -134,7 +137,7 @@ async fn mcp_tools_list_exposes_cascade_artifacts_schemas_and_rejects_archive_de
         &vec![json!("keep"), json!("archive"), json!("delete")]
     );
 
-    bus.store()
+    store
         .upsert_acp_session(&make_session_record(
             "acp-bad-cascade",
             DEFAULT_CANVAS_ID,
@@ -161,9 +164,9 @@ async fn mcp_tools_list_exposes_cascade_artifacts_schemas_and_rejects_archive_de
 
 #[tokio::test]
 async fn acp_archive_and_delete_default_to_keep_for_backward_compat() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, _bus) = test_mcp_server_with_store();
 
-    bus.store()
+    store
         .upsert_acp_session(&make_session_record(
             "acp-keep-session",
             DEFAULT_CANVAS_ID,
@@ -203,8 +206,7 @@ async fn acp_archive_and_delete_default_to_keep_for_backward_compat() {
     assert_eq!(archive_res["affectedArtifacts"]["count"], json!(0));
     assert_eq!(archive_res["affectedArtifacts"]["widgetIds"], json!([]));
 
-    let pkg = bus
-        .store()
+    let pkg = store
         .get_widget(&widget_id)
         .expect("get widget")
         .expect("widget still exists");
@@ -227,8 +229,7 @@ async fn acp_archive_and_delete_default_to_keep_for_backward_compat() {
     assert_eq!(delete_res["affectedArtifacts"]["action"], json!("keep"));
     assert_eq!(delete_res["affectedArtifacts"]["count"], json!(0));
 
-    let still_there = bus
-        .store()
+    let still_there = store
         .get_widget(&widget_id)
         .expect("get widget")
         .expect("artifact still preserved");
@@ -243,10 +244,10 @@ async fn acp_archive_and_delete_default_to_keep_for_backward_compat() {
 
 #[tokio::test]
 async fn acp_archive_cascade_archive_preserves_living_graph_history_and_restores_cleanly() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let mut rx = bus.subscribe();
 
-    bus.store()
+    store
         .upsert_acp_session(&make_session_record(
             "acp-graph-owner",
             DEFAULT_CANVAS_ID,
@@ -353,30 +354,30 @@ async fn acp_archive_cascade_archive_preserves_living_graph_history_and_restores
     );
 
     // Archived list returns both sorted descending
-    let archived_list = bus
-        .store()
-        .list_archived_artifacts()
-        .expect("list archived");
+    let archived_list = store.list_archived_artifacts().expect("list archived");
     assert_eq!(archived_list.len(), 2);
 
     // Graph ops and branches remain 100% intact while archived
-    let ops_while_archived = bus
-        .store()
+    let ops_while_archived = store
         .resolve_branch_lineage_ops("cascade-living-graph", "main", None)
         .expect("list graph ops");
     assert_eq!(ops_while_archived.len(), 3);
 
     // Restore the living graph artifact into a non-overlapping canvas slot
-    let archived_graph_pkg = bus
-        .store()
+    let archived_graph_pkg = store
         .get_widget(&graph_widget_id)
         .expect("get archived graph")
         .expect("exists");
     let restore_layout =
-        compute_restore_artifact_layout(bus.store(), &archived_graph_pkg, Some(DEFAULT_CANVAS_ID))
+        compute_restore_artifact_layout(&store, &archived_graph_pkg, Some(DEFAULT_CANVAS_ID))
             .expect("compute restore layout");
     assert!(restore_layout.visible);
-    let (restored_pkg, _restored_layout) = bus
+    let artifact_service = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
+    let (restored_pkg, _restored_layout) = artifact_service
         .restore_artifact_widget_with_layout(&graph_widget_id, restore_layout)
         .expect("restore graph");
     assert!(restored_pkg
@@ -418,7 +419,7 @@ async fn acp_archive_cascade_archive_preserves_living_graph_history_and_restores
 
 #[tokio::test]
 async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
 
     let hits = Arc::new(AtomicUsize::new(0));
     let hits_clone = hits.clone();
@@ -438,7 +439,7 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
         let _ = axum::serve(listener, app).await;
     });
 
-    bus.store()
+    store
         .upsert_acp_session(&make_session_record(
             "acp-live-owner",
             DEFAULT_CANVAS_ID,
@@ -479,8 +480,13 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
         .to_string();
 
     // Activate live source (simulating user desktop approval)
-    let activated = bus
-        .activate_artifact_live(&live_widget_id)
+    let artifact_service = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
+    let activated = artifact_service
+        .activate_live(&live_widget_id, true)
         .expect("activate live");
     assert_eq!(
         activated.manifest.artifact.as_ref().unwrap().live_status,
@@ -539,26 +545,19 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
     assert!(events.iter().any(|(t, _)| t == "hub.layout.updated"));
 
     // Verify both widgets, layouts, states, and graph ops/branches are purged
-    assert!(bus.store().get_widget(&live_widget_id).unwrap().is_none());
-    assert!(bus.store().get_widget(&graph_widget_id).unwrap().is_none());
-    assert!(bus
-        .store()
-        .get_widget_state(&live_widget_id)
-        .unwrap()
-        .is_none());
-    assert!(bus
-        .store()
+    assert!(store.get_widget(&live_widget_id).unwrap().is_none());
+    assert!(store.get_widget(&graph_widget_id).unwrap().is_none());
+    assert!(store.get_widget_state(&live_widget_id).unwrap().is_none());
+    assert!(store
         .list_layouts_for_widget(&live_widget_id)
         .unwrap()
         .is_empty());
-    let snapshot = bus
-        .store()
+    let snapshot = store
         .get_graph_snapshot("delete-me-graph", Some("main"))
         .unwrap();
     assert!(snapshot.branches.is_empty());
     assert!(snapshot.projection.nodes.is_empty());
-    assert!(bus
-        .store()
+    assert!(store
         .list_graph_branches("delete-me-graph")
         .unwrap()
         .is_empty());
@@ -583,9 +582,9 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
 
 #[tokio::test]
 async fn acp_delete_cascade_archive_and_clear_archived_preserves_unrelated_active_cards() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
 
-    bus.store()
+    store
         .upsert_acp_session(&make_session_record(
             "acp-del-archive-owner",
             DEFAULT_CANVAS_ID,
@@ -646,9 +645,16 @@ async fn acp_delete_cascade_archive_and_clear_archived_preserves_unrelated_activ
     assert_eq!(del_res["affectedArtifacts"]["widgetIds"], json!([owned_id]));
 
     // Clear archived removes only the archived card, leaving unrelated active card untouched
-    let cleared = bus.clear_archived_artifacts().expect("clear archived");
+    let artifact_service = ArtifactService::new(
+        store.clone(),
+        bus,
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
+    let cleared = artifact_service
+        .clear_archived(true)
+        .expect("clear archived");
     assert_eq!(cleared.count, 1);
     assert_eq!(cleared.widget_ids, vec![owned_id.clone()]);
-    assert!(bus.store().get_widget(&owned_id).unwrap().is_none());
-    assert!(bus.store().get_widget(&unrelated_id).unwrap().is_some());
+    assert!(store.get_widget(&owned_id).unwrap().is_none());
+    assert!(store.get_widget(&unrelated_id).unwrap().is_some());
 }

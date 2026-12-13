@@ -15,19 +15,20 @@ use widget_pkg::{
 
 impl EventBus {
     pub fn set_local_command_env_for_test(&self, env: Option<LocalCommandEnv>) {
-        if let Ok(mut guard) = self.local_command_env_override.write() {
+        if let Ok(mut guard) = self.scheduler.local_command_env_override.write() {
             *guard = env;
         }
     }
 
     pub fn set_local_command_timeout_for_test(&self, timeout: Option<Duration>) {
-        if let Ok(mut guard) = self.local_command_timeout_override.write() {
+        if let Ok(mut guard) = self.scheduler.local_command_timeout_override.write() {
             *guard = timeout;
         }
     }
 
     fn resolve_local_command_env(&self) -> LocalCommandEnv {
-        self.local_command_env_override
+        self.scheduler
+            .local_command_env_override
             .read()
             .ok()
             .and_then(|g| g.clone())
@@ -36,6 +37,7 @@ impl EventBus {
 
     fn resolve_local_command_timeout(&self, source_timeout_sec: Option<u64>) -> Duration {
         if let Some(override_dur) = self
+            .scheduler
             .local_command_timeout_override
             .read()
             .ok()

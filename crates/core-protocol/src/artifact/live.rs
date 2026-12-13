@@ -1,12 +1,12 @@
-use crate::bus::{EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
-use crate::error::BusError;
+use super::{build_artifact_live_logic_js, build_artifact_static_logic_js, ArtifactService};
+use core_bus::{BusError, EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use hub_app::AppError;
 use serde_json::json;
 use std::collections::HashSet;
 use widget_pkg::{
-    artifact_feedback_rule_id, build_artifact_live_logic_js, build_artifact_static_logic_js,
-    is_artifact_feedback_rule_for_widget, is_artifact_feedback_rule_id, ArtifactLiveStatus,
-    NotificationActions, NotificationRule, ResolvedArtifactAcpFeedback, RouteToAcpSessionAction,
-    WidgetPackage, WidgetPermissions,
+    artifact_feedback_rule_id, is_artifact_feedback_rule_for_widget, is_artifact_feedback_rule_id,
+    ArtifactLiveStatus, NotificationActions, NotificationRule, ResolvedArtifactAcpFeedback,
+    RouteToAcpSessionAction, WidgetPackage, WidgetPermissions,
 };
 
 fn build_managed_feedback_rule(
@@ -62,38 +62,32 @@ fn build_managed_feedback_rule(
     }
 }
 
-impl EventBus {
-    /// Activate a previously delivered artifact card's `liveProposal` after explicit user approval,
-    /// enabling any declared `acpFeedback` auto-routing rules by default.
-    pub fn activate_artifact_live(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
-        self.activate_artifact_live_with_options(widget_id, true)
-    }
-
+impl ArtifactService {
     /// Activate a previously delivered artifact card's `liveProposal` after explicit user approval.
     /// Re-validates the proposal against all `widget-pkg` static security rules, atomically writes
     /// the granted permissions/sources/actions/logicJs into SQLite, switches `liveStatus` to `active`,
     /// immediately registers + triggers background data sources, and optionally materializes/enables
     /// managed `NotificationRule` entries for `acpFeedback`.
-    pub fn activate_artifact_live_with_options(
+    pub fn activate_live(
         &self,
         widget_id: &str,
         enable_feedback: bool,
-    ) -> Result<WidgetPackage, BusError> {
+    ) -> Result<WidgetPackage, AppError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         let artifact = pkg.manifest.artifact.clone().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "widget '{widget_id}' is not a deliverable artifact"
-            ))
+            )))
         })?;
 
         let proposal = artifact.live_proposal.clone().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "artifact '{widget_id}' does not declare a liveProposal"
-            ))
+            )))
         })?;
 
         // Secondary strict static validation before granting any permissions, sources, or rules.
@@ -121,7 +115,7 @@ impl EventBus {
         let non_push_sources = proposal.non_push_sources();
         if !non_push_sources.is_empty() {
             // Ensure a Tokio runtime is available before mutating SQLite so activation stays atomic.
-            let _ = self.resolve_runtime_handle()?;
+            self.bus.ensure_runtime_handle()?;
         }
 
         let mut updated_artifact = artifact;
@@ -145,7 +139,7 @@ impl EventBus {
         // Full package parity validation before persistence.
         pkg.validate()?;
 
-        self.store().upsert_widget(&pkg, Self::now_ms())?;
+        self.store.upsert_widget(&pkg, EventBus::now_ms())?;
 
         let feedback_rule_ids = self.sync_managed_feedback_rules(
             widget_id,
@@ -154,9 +148,9 @@ impl EventBus {
             "ui:artifact.activate_live",
         )?;
 
-        self.schedule_widget_sources(&pkg)?;
+        self.bus.schedule_widget_sources(&pkg)?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,
@@ -225,37 +219,37 @@ impl EventBus {
 
     /// Quick per-card toggle to pause or resume managed `acpFeedback` rules without stopping
     /// the monitoring card's own live data collection.
-    pub fn set_artifact_feedback_enabled(
+    pub fn set_feedback_enabled(
         &self,
         widget_id: &str,
         enabled: bool,
-    ) -> Result<Vec<NotificationRule>, BusError> {
+    ) -> Result<Vec<NotificationRule>, AppError> {
         let pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         let artifact = pkg.manifest.artifact.as_ref().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "widget '{widget_id}' is not a deliverable artifact"
-            ))
+            )))
         })?;
 
         if enabled && artifact.live_status != ArtifactLiveStatus::Active {
-            return Err(BusError::InvalidCanvas(format!(
+            return Err(AppError::Bus(BusError::InvalidCanvas(format!(
                 "artifact '{widget_id}' must be active before enabling auto-feedback"
-            )));
+            ))));
         }
 
         let proposal = artifact.live_proposal.as_ref().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "artifact '{widget_id}' does not declare a liveProposal"
-            ))
+            )))
         })?;
         if proposal.acp_feedback.is_empty() {
-            return Err(BusError::InvalidCanvas(format!(
+            return Err(AppError::Bus(BusError::InvalidCanvas(format!(
                 "artifact '{widget_id}' does not declare acpFeedback rules"
-            )));
+            ))));
         }
 
         if enabled {
@@ -286,7 +280,7 @@ impl EventBus {
                 self.disable_artifact_feedback_rules(widget_id, "ui:artifact.feedback_toggle")?;
         }
 
-        self.list_managed_feedback_rules_for_widget(widget_id)
+        Ok(self.list_managed_feedback_rules_for_widget(widget_id)?)
     }
 
     /// List managed `acpFeedback` notification rules belonging to a specific artifact widget.
@@ -294,7 +288,7 @@ impl EventBus {
         &self,
         widget_id: &str,
     ) -> Result<Vec<NotificationRule>, BusError> {
-        let rules = self.notifications().list_rules()?;
+        let rules = self.bus.notifications().list_rules()?;
         Ok(rules
             .into_iter()
             .filter(|r| is_artifact_feedback_rule_for_widget(&r.id, widget_id))
@@ -314,7 +308,7 @@ impl EventBus {
 
         if candidate_rules.is_empty() {
             for rule in existing {
-                if self.notifications().delete_rule(&rule.id)? {
+                if self.bus.notifications().delete_rule(&rule.id)? {
                     changed = true;
                 }
             }
@@ -322,7 +316,7 @@ impl EventBus {
             let keep_ids: HashSet<&str> = candidate_rules.iter().map(|r| r.id.as_str()).collect();
             for rule in &existing {
                 if !keep_ids.contains(rule.id.as_str())
-                    && self.notifications().delete_rule(&rule.id)?
+                    && self.bus.notifications().delete_rule(&rule.id)?
                 {
                     changed = true;
                 }
@@ -330,20 +324,20 @@ impl EventBus {
             for rule in candidate_rules {
                 let mut next = rule.clone();
                 next.enabled = true;
-                let saved = self.notifications().save_rule(&next)?;
+                let saved = self.bus.notifications().save_rule(&next)?;
                 saved_ids.push(saved.id);
                 changed = true;
             }
         } else {
             for rule in &existing {
-                if rule.enabled && self.notifications().set_rule_enabled(&rule.id, false)? {
+                if rule.enabled && self.bus.notifications().set_rule_enabled(&rule.id, false)? {
                     changed = true;
                 }
             }
         }
 
         if changed {
-            self.publish(
+            self.bus.publish(
                 HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
                 json!({
                     "action": if enable_feedback && !candidate_rules.is_empty() { "synced" } else { "disabled" },
@@ -367,12 +361,12 @@ impl EventBus {
         let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
         let mut disabled = 0usize;
         for rule in existing {
-            if rule.enabled && self.notifications().set_rule_enabled(&rule.id, false)? {
+            if rule.enabled && self.bus.notifications().set_rule_enabled(&rule.id, false)? {
                 disabled += 1;
             }
         }
         if disabled > 0 {
-            self.publish(
+            self.bus.publish(
                 HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
                 json!({
                     "action": "disabled",
@@ -395,12 +389,12 @@ impl EventBus {
         let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
         let mut deleted = 0usize;
         for rule in existing {
-            if self.notifications().delete_rule(&rule.id)? {
+            if self.bus.notifications().delete_rule(&rule.id)? {
                 deleted += 1;
             }
         }
         if deleted > 0 {
-            self.publish(
+            self.bus.publish(
                 HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
                 json!({
                     "action": "deleted",
@@ -424,7 +418,7 @@ impl EventBus {
         if target.is_empty() {
             return Ok(0);
         }
-        let rules = self.notifications().list_rules()?;
+        let rules = self.bus.notifications().list_rules()?;
         let mut disabled = 0usize;
         for rule in rules {
             if !is_artifact_feedback_rule_id(&rule.id) || !rule.enabled {
@@ -435,12 +429,12 @@ impl EventBus {
                 .route_to_acp_session
                 .as_ref()
                 .is_some_and(|a| a.target_session_id.trim() == target);
-            if targets_session && self.notifications().set_rule_enabled(&rule.id, false)? {
+            if targets_session && self.bus.notifications().set_rule_enabled(&rule.id, false)? {
                 disabled += 1;
             }
         }
         if disabled > 0 {
-            self.publish(
+            self.bus.publish(
                 HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
                 json!({
                     "action": "disabled_for_session",
@@ -464,7 +458,7 @@ impl EventBus {
         if target.is_empty() {
             return Ok(0);
         }
-        let rules = self.notifications().list_rules()?;
+        let rules = self.bus.notifications().list_rules()?;
         let mut deleted = 0usize;
         for rule in rules {
             if !is_artifact_feedback_rule_id(&rule.id) {
@@ -475,12 +469,12 @@ impl EventBus {
                 .route_to_acp_session
                 .as_ref()
                 .is_some_and(|a| a.target_session_id.trim() == target);
-            if targets_session && self.notifications().delete_rule(&rule.id)? {
+            if targets_session && self.bus.notifications().delete_rule(&rule.id)? {
                 deleted += 1;
             }
         }
         if deleted > 0 {
-            self.publish(
+            self.bus.publish(
                 HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
                 json!({
                     "action": "deleted_for_session",
@@ -496,19 +490,19 @@ impl EventBus {
     /// Pause live refresh on an artifact card: immediately stops all running background sources,
     /// revokes active runtime permissions/sources/actions, and returns `liveStatus` to `static`
     /// while preserving `liveProposal` so the user can re-enable later.
-    pub fn pause_artifact_live(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
+    pub fn pause_live(&self, widget_id: &str) -> Result<WidgetPackage, AppError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         let mut artifact = pkg.manifest.artifact.clone().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "widget '{widget_id}' is not a deliverable artifact"
-            ))
+            )))
         })?;
 
-        self.stop_widget_sources(widget_id);
+        self.bus.stop_widget_sources(widget_id);
         let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.pause_live")?;
 
         artifact.live_status = ArtifactLiveStatus::Static;
@@ -528,9 +522,9 @@ impl EventBus {
         pkg.logic_js = Some(static_logic_js);
 
         pkg.validate()?;
-        self.store().upsert_widget(&pkg, Self::now_ms())?;
+        self.store.upsert_widget(&pkg, EventBus::now_ms())?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,
@@ -546,18 +540,18 @@ impl EventBus {
 
     /// Trigger an immediate fresh pull for an activated artifact's polling/command sources.
     /// Returns `Ok(true)` when pull sources were re-triggered, or `Ok(false)` for push-only cards.
-    pub fn refresh_artifact_live(&self, widget_id: &str) -> Result<bool, BusError> {
+    pub fn refresh_live(&self, widget_id: &str) -> Result<bool, AppError> {
         let pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         if let Some(artifact) = &pkg.manifest.artifact {
             if artifact.live_status != ArtifactLiveStatus::Active {
-                return Err(BusError::InvalidCanvas(format!(
+                return Err(AppError::Bus(BusError::InvalidCanvas(format!(
                     "artifact '{widget_id}' is not active (liveStatus: {})",
                     artifact.live_status.as_str()
-                )));
+                ))));
             }
         }
 
@@ -565,29 +559,29 @@ impl EventBus {
             return Ok(false);
         }
 
-        self.resolvers.reset_widget(widget_id);
-        self.schedule_widget_sources(&pkg)?;
+        self.bus.reset_widget_resolvers(widget_id);
+        self.bus.schedule_widget_sources(&pkg)?;
         Ok(true)
     }
 
     /// Promote an artifact card into a standard permanent widget: preserves all currently
     /// authorized sources, permissions, actions, layout, and state, and removes the temporary
     /// `manifest.artifact` marker (never silently granting unapproved `liveProposal` permissions).
-    pub fn promote_artifact(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
+    pub fn promote(&self, widget_id: &str) -> Result<WidgetPackage, AppError> {
         let mut pkg = self
-            .store()
+            .store
             .get_widget(widget_id)?
-            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+            .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
 
         let artifact = pkg.manifest.artifact.take().ok_or_else(|| {
-            BusError::InvalidCanvas(format!(
+            AppError::Bus(BusError::InvalidCanvas(format!(
                 "widget '{widget_id}' is not a deliverable artifact"
-            ))
+            )))
         })?;
 
         // Defense in depth: if the artifact had not been activated, ensure no unapproved permissions linger.
         if artifact.live_status != ArtifactLiveStatus::Active {
-            self.stop_widget_sources(widget_id);
+            self.bus.stop_widget_sources(widget_id);
             let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.promote")?;
             pkg.manifest.permissions = WidgetPermissions::default();
             pkg.manifest.sources.clear();
@@ -597,9 +591,10 @@ impl EventBus {
         }
 
         pkg.validate()?;
-        self.store().upsert_widget(&pkg, Self::now_ms())?;
+        self.store.upsert_widget(&pkg, EventBus::now_ms())?;
+        hub_app::write_widget_to_disk(&self.paths.widgets_dir, &pkg)?;
 
-        self.publish(
+        self.bus.publish(
             "hub.widget.updated",
             json!({
                 "widgetId": widget_id,

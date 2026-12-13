@@ -758,6 +758,9 @@ dependencies = [
  "futures-util",
  "hub-app",
  "hub-contracts",
+ "hub-store",
+ "reqwest 0.12.28",
+ "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1854,6 +1857,7 @@ version = "0.1.20"
 dependencies = [
  "async-trait",
  "core-bus",
+ "hub-store",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

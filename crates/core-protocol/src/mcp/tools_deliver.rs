@@ -5,25 +5,26 @@ use crate::acp::{
     collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
     normalize_artifact_slug_lossy, ACP_DRAWER_SESSION_ID, OBSERVER_DELIVER_AUTHOR,
 };
+use crate::artifact::{
+    build_artifact_live_logic_js, build_artifact_static_logic_js, managed_extension_for_kind,
+    read_validated_artifact_source, sanitize_managed_path_segment, sha256_hex,
+    write_managed_artifact_source,
+};
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, compute_rendered_layout_entry,
     find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
     RenderedBox,
 };
-use core_bus::{
-    managed_extension_for_kind, read_validated_artifact_source, sanitize_managed_path_segment,
-    sha256_hex, write_managed_artifact_source, BusError, EventBus,
-};
+use core_bus::{BusError, EventBus};
 use hub_app::{
     ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput, WidgetService,
 };
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{
-    build_artifact_live_logic_js, build_artifact_static_logic_js, contains_control_chars,
-    validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus, CanvasLayoutItem,
-    GraphOp, RendererKind, ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
-    WidgetPackage, WidgetPermissions, WidgetSize,
+    contains_control_chars, validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus,
+    CanvasLayoutItem, GraphOp, RendererKind, ResolvedLocale, WidgetArtifactKind,
+    WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
 };
 
 pub(crate) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -1174,7 +1175,7 @@ impl McpServer {
         } else if let Some(ref sid) = source_session_id {
             if sid == ACP_DRAWER_SESSION_ID {
                 self.resolve_target_canvas(None)?
-            } else if let Some(live) = self.bus.acp_state().get_live_session(sid) {
+            } else if let Some(live) = self.acp_pool.acp_state().get_live_session(sid) {
                 if let Some(session_canvas) = self.canvas_service.get(&live.canvas_id)? {
                     session_canvas
                 } else {
@@ -1674,7 +1675,12 @@ impl McpServer {
                     .acp_service
                     .get_stored_session(sid, 10)?
                     .map(|rec| rec.title)
-                    .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
+                    .or_else(|| {
+                        self.acp_pool
+                            .acp_state()
+                            .get_live_session(sid)
+                            .map(|m| m.title)
+                    }),
                 None => None,
             };
             let initial_note = content

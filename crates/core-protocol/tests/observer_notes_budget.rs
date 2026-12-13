@@ -536,8 +536,10 @@ rl.on('line', async (line) => {{
         .expect("save settings");
 
     let export_dir = tmp.join("exports");
-    let (addr, mcp_handle) = spawn_mcp_http_server(bus.clone(), export_dir, "rot-tok".into()).await;
+    let (addr, mcp_handle) =
+        spawn_mcp_http_server(store.clone(), bus.clone(), export_dir, "rot-tok".into()).await;
     let pool = Arc::new(AcpSessionPool::new(
+        store.clone(),
         bus.clone(),
         format!("http://{addr}/mcp"),
         "rot-tok".into(),

@@ -14,6 +14,6 @@ pub use graph::{
 pub use rich::{resolve_rich_artifact_widget, RichPatchInput, RichPatchOutcome, RichService};
 pub use search::SearchService;
 pub use widget_ai_action::{
-    AdoptWidgetAiActionInput, StartWidgetAiActionInput, StartWidgetAiActionOutcome,
-    WidgetAiActionService, WidgetAiActionStreamEvent,
+    render_ai_prompt_template, AdoptWidgetAiActionInput, StartWidgetAiActionInput,
+    StartWidgetAiActionOutcome, WidgetAiActionService, WidgetAiActionStreamEvent,
 };

@@ -1,11 +1,13 @@
 mod common;
 
 use async_trait::async_trait;
-use common::test_mcp_server;
+use common::{test_mcp_server, test_mcp_server_with_store};
 use core_bus::{AcpRouteDeliverer, AcpRouteDeliveryOutcome, BusError, EventBus};
 use core_protocol::{
-    build_auto_deliver_artifacts_guidance_for_locale, JsonRpcRequest, JsonRpcResponse, McpServer,
+    build_auto_deliver_artifacts_guidance_for_locale, ArtifactService, JsonRpcRequest,
+    JsonRpcResponse, McpServer,
 };
+use hub_app::AppPaths;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -71,7 +73,7 @@ async fn call_tool(mcp: &McpServer, id: i64, name: &str, arguments: Value) -> Js
     .await
 }
 
-fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str) {
+fn seed_acp_session(store: &core_bus::StateStore, session_id: &str, title: &str) {
     let now = EventBus::now_ms();
     let rec = AcpSessionCardRecord {
         session_id: session_id.to_string(),
@@ -113,9 +115,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str) {
         created_at: now,
         updated_at: now,
     };
-    bus.store()
-        .upsert_acp_session(&rec)
-        .expect("seed acp session");
+    store.upsert_acp_session(&rec).expect("seed acp session");
 }
 
 fn contains_key_recursive(val: &Value, target_key: &str) -> bool {
@@ -200,10 +200,10 @@ async fn canvas_deliver_schema_exposes_slim_acp_feedback_without_min_or_max_item
 
 #[tokio::test]
 async fn pending_approval_zero_delivery_and_validation_guardrails() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let deliverer = Arc::new(RecordingAcpDeliverer::new());
     bus.set_acp_route_deliverer(deliverer.clone());
-    seed_acp_session(&bus, "acp-watch-1", "CI Watcher");
+    seed_acp_session(&store, "acp-watch-1", "CI Watcher");
 
     // Reject > 4 acpFeedback entries
     let too_many = call_tool(
@@ -328,7 +328,7 @@ async fn pending_approval_zero_delivery_and_validation_guardrails() {
     );
 
     // Verify stored proposal normalized single object -> 1-element array with default cooldown 60
-    let pkg = bus.store().get_widget(&widget_id).unwrap().unwrap();
+    let pkg = store.get_widget(&widget_id).unwrap().unwrap();
     let proposal = pkg.manifest.artifact.unwrap().live_proposal.unwrap();
     assert_eq!(proposal.acp_feedback.len(), 1);
     assert_eq!(
@@ -339,10 +339,15 @@ async fn pending_approval_zero_delivery_and_validation_guardrails() {
 
 #[tokio::test]
 async fn atomic_activation_routing_cooldown_dedup_global_pause_and_quick_toggle() {
-    let (mcp, bus) = test_mcp_server();
+    let (store, mcp, bus) = test_mcp_server_with_store();
     let deliverer = Arc::new(RecordingAcpDeliverer::new());
     bus.set_acp_route_deliverer(deliverer.clone());
-    seed_acp_session(&bus, "acp-target-1", "Release Coordinator");
+    seed_acp_session(&store, "acp-target-1", "Release Coordinator");
+    let artifact_svc = ArtifactService::new(
+        store.clone(),
+        bus.clone(),
+        AppPaths::from_data_dir(std::env::temp_dir()),
+    );
 
     let delivered = call_tool(
         &mcp,
@@ -375,14 +380,14 @@ async fn atomic_activation_routing_cooldown_dedup_global_pause_and_quick_toggle(
         .to_string();
 
     // 1. Activate with enableFeedback = false -> read-only monitoring (0 feedback rules, 0 deliveries)
-    let ro_pkg = bus
-        .activate_artifact_live_with_options(&widget_id, false)
+    let ro_pkg = artifact_svc
+        .activate_live(&widget_id, false)
         .expect("activate read-only");
     assert_eq!(
         ro_pkg.manifest.artifact.as_ref().unwrap().live_status,
         ArtifactLiveStatus::Active
     );
-    assert!(bus
+    assert!(artifact_svc
         .list_managed_feedback_rules_for_widget(&widget_id)
         .unwrap()
         .is_empty());
@@ -396,8 +401,8 @@ async fn atomic_activation_routing_cooldown_dedup_global_pause_and_quick_toggle(
     assert_eq!(deliverer.calls.load(Ordering::SeqCst), 0);
 
     // 2. Quick-enable feedback on the active card via set_artifact_feedback_enabled(true)
-    let rules = bus
-        .set_artifact_feedback_enabled(&widget_id, true)
+    let rules = artifact_svc
+        .set_feedback_enabled(&widget_id, true)
         .expect("enable feedback");
     assert_eq!(rules.len(), 1);
     assert!(rules[0].enabled);
@@ -477,12 +482,12 @@ async fn atomic_activation_routing_cooldown_dedup_global_pause_and_quick_toggle(
     assert_eq!(dispatches[1].rendered_prompt, "Deploy d-103 failed: dns");
 
     // 4. Single-card quick pause stops feedback while keeping monitor card active
-    let paused_rules = bus
-        .set_artifact_feedback_enabled(&widget_id, false)
+    let paused_rules = artifact_svc
+        .set_feedback_enabled(&widget_id, false)
         .expect("pause per-card feedback");
     assert_eq!(paused_rules.len(), 1);
     assert!(!paused_rules[0].enabled);
-    let still_active = bus.store().get_widget(&widget_id).unwrap().unwrap();
+    let still_active = store.get_widget(&widget_id).unwrap().unwrap();
     assert_eq!(
         still_active.manifest.artifact.as_ref().unwrap().live_status,
         ArtifactLiveStatus::Active
@@ -499,9 +504,11 @@ async fn atomic_activation_routing_cooldown_dedup_global_pause_and_quick_toggle(
 
 #[tokio::test]
 async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_approval() {
-    let (mcp, bus) = test_mcp_server();
-    seed_acp_session(&bus, "acp-orig", "Original Session");
-    seed_acp_session(&bus, "acp-other", "Other Session");
+    let (store, mcp, bus) = test_mcp_server_with_store();
+    seed_acp_session(&store, "acp-orig", "Original Session");
+    seed_acp_session(&store, "acp-other", "Other Session");
+    let artifact_svc =
+        ArtifactService::new(store, bus, AppPaths::from_data_dir(std::env::temp_dir()));
 
     let base_deliver = call_tool(
         &mcp,
@@ -531,7 +538,9 @@ async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_appr
         .unwrap()
         .to_string();
 
-    bus.activate_artifact_live(&widget_id).expect("activate");
+    artifact_svc
+        .activate_live(&widget_id, true)
+        .expect("activate");
 
     // Tightening cooldown (60 -> 120) stays Active without reset
     let tightened = call_tool(
@@ -560,7 +569,7 @@ async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_appr
     let sc_tight = &tightened.result.unwrap()["structuredContent"];
     assert_eq!(sc_tight["liveStatus"], "active");
     assert_eq!(sc_tight["permissionReset"], false);
-    let synced_rules = bus
+    let synced_rules = artifact_svc
         .list_managed_feedback_rules_for_widget(&widget_id)
         .unwrap();
     assert_eq!(synced_rules[0].cooldown_sec, 120);
@@ -592,14 +601,16 @@ async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_appr
     let sc_short = &shorter.result.unwrap()["structuredContent"];
     assert_eq!(sc_short["liveStatus"], "pending_approval");
     assert_eq!(sc_short["permissionReset"], true);
-    assert!(bus
+    assert!(artifact_svc
         .list_managed_feedback_rules_for_widget(&widget_id)
         .unwrap()
         .iter()
         .all(|r| !r.enabled));
 
     // Re-activate, then Case B: changing targetSessionId must reset
-    bus.activate_artifact_live(&widget_id).expect("re-activate");
+    artifact_svc
+        .activate_live(&widget_id, true)
+        .expect("re-activate");
     let retarget = call_tool(
         &mcp,
         23,
@@ -630,7 +641,8 @@ async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_appr
     );
 
     // Re-activate, then Case C: loosening conditions (dropping a condition) must reset
-    bus.activate_artifact_live(&widget_id)
+    artifact_svc
+        .activate_live(&widget_id, true)
         .expect("re-activate 2");
     let loosened = call_tool(
         &mcp,
@@ -663,14 +675,16 @@ async fn escalating_or_loosening_acp_feedback_resets_active_card_to_pending_appr
 
 #[tokio::test]
 async fn lifecycle_cleanup_on_pause_archive_delete_widget_and_archive_delete_acp_session() {
-    let (mcp, bus) = test_mcp_server();
-    seed_acp_session(&bus, "acp-life-1", "Lifecycle Session 1");
-    seed_acp_session(&bus, "acp-life-2", "Lifecycle Session 2");
+    let (store, mcp, bus) = test_mcp_server_with_store();
+    seed_acp_session(&store, "acp-life-1", "Lifecycle Session 1");
+    seed_acp_session(&store, "acp-life-2", "Lifecycle Session 2");
+    let artifact_svc =
+        ArtifactService::new(store, bus, AppPaths::from_data_dir(std::env::temp_dir()));
 
     // Helper to deliver and activate a monitor card targeting a session
     async fn deliver_and_activate(
         mcp: &McpServer,
-        bus: &EventBus,
+        artifact_svc: &ArtifactService,
         id: i64,
         slug: &str,
         session_id: &str,
@@ -697,21 +711,45 @@ async fn lifecycle_cleanup_on_pause_archive_delete_widget_and_archive_delete_acp
             .as_str()
             .unwrap()
             .to_string();
-        bus.activate_artifact_live(&wid).expect("activate monitor");
+        artifact_svc
+            .activate_live(&wid, true)
+            .expect("activate monitor");
         wid
     }
 
-    // 1. pause_artifact_live disables rules; re-activating restores them
-    let w1 = deliver_and_activate(&mcp, &bus, 30, "life-pause", "acp-life-1").await;
-    assert!(bus.list_managed_feedback_rules_for_widget(&w1).unwrap()[0].enabled);
-    bus.pause_artifact_live(&w1).expect("pause live");
-    assert!(!bus.list_managed_feedback_rules_for_widget(&w1).unwrap()[0].enabled);
-    bus.activate_artifact_live(&w1).expect("re-activate live");
-    assert!(bus.list_managed_feedback_rules_for_widget(&w1).unwrap()[0].enabled);
+    // 1. pause_live disables rules; re-activating restores them
+    let w1 = deliver_and_activate(&mcp, &artifact_svc, 30, "life-pause", "acp-life-1").await;
+    assert!(
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w1)
+            .unwrap()[0]
+            .enabled
+    );
+    artifact_svc.pause_live(&w1).expect("pause live");
+    assert!(
+        !artifact_svc
+            .list_managed_feedback_rules_for_widget(&w1)
+            .unwrap()[0]
+            .enabled
+    );
+    artifact_svc
+        .activate_live(&w1, true)
+        .expect("re-activate live");
+    assert!(
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w1)
+            .unwrap()[0]
+            .enabled
+    );
 
-    // 2. archive_artifact_widget disables rules; widget_delete purges rules completely
-    bus.archive_artifact_widget(&w1).expect("archive artifact");
-    assert!(!bus.list_managed_feedback_rules_for_widget(&w1).unwrap()[0].enabled);
+    // 2. archive disables rules; widget_delete purges rules completely
+    artifact_svc.archive(&w1).expect("archive artifact");
+    assert!(
+        !artifact_svc
+            .list_managed_feedback_rules_for_widget(&w1)
+            .unwrap()[0]
+            .enabled
+    );
     let del_resp = call_tool(
         &mcp,
         31,
@@ -721,18 +759,26 @@ async fn lifecycle_cleanup_on_pause_archive_delete_widget_and_archive_delete_acp
     .await;
     assert!(del_resp.error.is_none());
     assert!(
-        bus.list_managed_feedback_rules_for_widget(&w1)
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w1)
             .unwrap()
             .is_empty(),
         "widget_delete must purge all managed feedback rules"
     );
 
     // 3. acp_archive disables managed feedback rules targeting that session (even with cascadeArtifacts: keep)
-    let w2 = deliver_and_activate(&mcp, &bus, 32, "life-acp-arch", "acp-life-1").await;
-    let w_other = deliver_and_activate(&mcp, &bus, 33, "life-acp-other", "acp-life-2").await;
-    assert!(bus.list_managed_feedback_rules_for_widget(&w2).unwrap()[0].enabled);
+    let w2 = deliver_and_activate(&mcp, &artifact_svc, 32, "life-acp-arch", "acp-life-1").await;
+    let w_other =
+        deliver_and_activate(&mcp, &artifact_svc, 33, "life-acp-other", "acp-life-2").await;
     assert!(
-        bus.list_managed_feedback_rules_for_widget(&w_other)
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w2)
+            .unwrap()[0]
+            .enabled
+    );
+    assert!(
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w_other)
             .unwrap()[0]
             .enabled
     );
@@ -746,11 +792,15 @@ async fn lifecycle_cleanup_on_pause_archive_delete_widget_and_archive_delete_acp
     .await;
     assert!(arch_acp.error.is_none());
     assert!(
-        !bus.list_managed_feedback_rules_for_widget(&w2).unwrap()[0].enabled,
+        !artifact_svc
+            .list_managed_feedback_rules_for_widget(&w2)
+            .unwrap()[0]
+            .enabled,
         "acp_archive must disable feedback rules pointing to archived session"
     );
     assert!(
-        bus.list_managed_feedback_rules_for_widget(&w_other)
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w_other)
             .unwrap()[0]
             .enabled,
         "unrelated session feedback rules must stay untouched"
@@ -766,23 +816,25 @@ async fn lifecycle_cleanup_on_pause_archive_delete_widget_and_archive_delete_acp
     .await;
     assert!(del_acp.error.is_none());
     assert!(
-        bus.list_managed_feedback_rules_for_widget(&w2)
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w2)
             .unwrap()
             .is_empty(),
         "acp_delete must clean up all managed feedback rules pointing to deleted session"
     );
     assert!(
-        bus.list_managed_feedback_rules_for_widget(&w_other)
+        artifact_svc
+            .list_managed_feedback_rules_for_widget(&w_other)
             .unwrap()[0]
             .enabled,
         "unrelated session feedback rules must remain active"
     );
 
     // 5. Cascade delete on session also cleans up feedback rules for its artifacts
-    let _ = bus
+    let _ = artifact_svc
         .apply_session_artifact_cascade("acp-life-2", CascadeArtifactsPolicy::Delete, "test")
         .expect("cascade delete");
-    assert!(bus
+    assert!(artifact_svc
         .list_managed_feedback_rules_for_widget(&w_other)
         .unwrap()
         .is_empty());
