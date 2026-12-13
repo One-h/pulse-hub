@@ -1,7 +1,7 @@
 mod common;
 
 use common::in_memory_store;
-use core_bus::{validate_canvas_zone_color, BusError, StateStore};
+use hub_store::{validate_canvas_zone_color, StateStore, StoreError};
 use rusqlite::Connection;
 use widget_pkg::{CanvasLayoutItem, CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 
@@ -39,7 +39,7 @@ fn canvas_zones_crud_migration_and_color_validation() {
         );
     }
     let bad_color = validate_canvas_zone_color("neon-pink");
-    assert!(matches!(bad_color, Err(BusError::InvalidCanvas(_))));
+    assert!(matches!(bad_color, Err(StoreError::InvalidCanvas(_))));
     assert!(serde_json::from_str::<CanvasZoneColor>("\"neon-pink\"").is_err());
 
     // Create two zones and verify ordering by z_index
@@ -97,14 +97,14 @@ fn canvas_zones_crud_migration_and_color_validation() {
     invalid_title.title = "   ".into();
     assert!(matches!(
         store.upsert_canvas_zone(&invalid_title, 400),
-        Err(BusError::InvalidCanvas(_))
+        Err(StoreError::InvalidCanvas(_))
     ));
 
     let mut invalid_size = z1;
     invalid_size.w = 0.0;
     assert!(matches!(
         store.upsert_canvas_zone(&invalid_size, 400),
-        Err(BusError::InvalidCanvas(_))
+        Err(StoreError::InvalidCanvas(_))
     ));
 
     // Deleting a zone must NOT delete canvas card layouts

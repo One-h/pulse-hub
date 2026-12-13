@@ -32,7 +32,7 @@ flowchart BT
 |---|---|---|---|
 | `hub-contracts` | 所有跨进程、跨边界的 DTO（`canvas`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`artifact`、`bus`、`validation`）和这些 DTO 的纯函数校验 | 无 | 依赖任何本仓 crate；做 I/O |
 | `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（过渡期 `detect_system_locale` 等行为函数登记在下方「待迁出」清单，由 `#369` 迁出） |
-| `hub-store`（新，目标态） | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排 |
+| `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排 |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
 | `hub-app`（新，目标态） | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
 | `agent-workspace`（目标态，由 `core-protocol` 更名） | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store |
@@ -167,7 +167,7 @@ src/
 | 用例层 | `#367` | 剩余直连收口 + 适配器纯度门禁 | `#365`, `#363` | 已完成 |
 | 契约 | `#364` | 拆分 `widget-pkg` / 新建 `hub-contracts` | `#361` | 已完成 |
 | 契约 | `#366` | 前端契约类型真正生成（`src/contracts`） | `#364` | 已完成 |
-| 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 待开工 |
+| 存储与域 | `#368` | `hub-store` + `user_version` 迁移 | `#367`, `#364` | 已完成（本 PR 落地） |
 | 存储与域 | `#369` | `core-bus` 瘦身 / `EventBus` 去 Service Locator | `#368` | 待开工 |
 | 存储与域 | `#370` | `core-protocol` 更名 `agent-workspace` | `#369` | 待开工 |
 | 前端 | `#371` | `platform` 层（API / 事件 / preview） | `#366` | 已完成 |

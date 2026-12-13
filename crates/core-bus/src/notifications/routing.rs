@@ -4,7 +4,7 @@ use super::evaluator::{
 };
 use super::{EngineState, NotificationRuleEngine, PendingRuleState};
 use crate::error::BusError;
-use crate::store::StateStore;
+use hub_store::StateStore;
 use tracing::warn;
 use uuid::Uuid;
 use widget_pkg::{

@@ -14,7 +14,6 @@ pub mod proxy;
 pub mod resolvers;
 pub mod server;
 pub mod shared_resolvers;
-pub mod store;
 
 pub use acp_state::{AcpLiveSessionMeta, AcpLiveStore, AcpPermissionDelta, AcpToolCallDelta};
 
@@ -44,6 +43,10 @@ pub use hub_analytics::{
     HubAnalyticsRuleStats, HubAnalyticsSummary, HubAnalyticsToolStats, HubAnalyticsTrendBucket,
     HubAnalyticsWindowMeta,
 };
+pub use hub_store::{
+    validate_canvas_zone_color, AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState,
+    StateStore, StoreError, SQLITE_BUSY_TIMEOUT_MS,
+};
 pub use notifications::{
     is_in_quiet_hours_for_minute, AcpRouteDeliverer, AcpRouteDeliveryOutcome,
     NotificationRuleEngine,
@@ -59,7 +62,3 @@ pub use proxy::{
 pub use resolvers::{ResolverEngine, ResolverStatusSnapshot};
 pub use server::{bind_local_listener, build_bus_router, BusServerState};
 pub use shared_resolvers::HUB_SHARED_RESOLVERS_UPDATED_TOPIC;
-pub use store::{
-    validate_canvas_zone_color, AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState,
-    StateStore, SQLITE_BUSY_TIMEOUT_MS,
-};

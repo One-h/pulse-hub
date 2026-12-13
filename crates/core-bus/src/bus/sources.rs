@@ -70,7 +70,7 @@ impl EventBus {
         canvas_id: Option<String>,
     ) -> Result<HubAnalyticsSummary, BusError> {
         let query = HubAnalyticsQuery::new(window_hours, canvas_id, Self::now_ms());
-        self.store.query_hub_analytics(&query)
+        Ok(self.store.query_hub_analytics(&query)?)
     }
 
     pub(super) async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
@@ -701,7 +701,7 @@ impl EventBus {
     /// Delete a canvas atomically in SQLite (cascading canvas-exclusive artifact cards and
     /// non-drawer ACP sessions) and immediately stop scheduled sources for any cascade-deleted
     /// live artifact cards.
-    pub fn delete_canvas(&self, id: &str) -> Result<crate::store::CanvasDeleteOutcome, BusError> {
+    pub fn delete_canvas(&self, id: &str) -> Result<hub_store::CanvasDeleteOutcome, BusError> {
         let outcome = self.store.delete_canvas_with_cleanup(id)?;
         if outcome.deleted {
             for widget_id in &outcome.deleted_artifact_widget_ids {

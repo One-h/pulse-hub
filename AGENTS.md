@@ -18,10 +18,10 @@
    - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`）。
    - 允许依赖：`hub-contracts`（迁移过渡期在 `lib.rs` 保留 `pub use hub_contracts::*;` 兼容 shim，由 `#370` 删除；严禁继续新增其他领域 DTO）。
    - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境。
-3. **`hub-store`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
+3. **`hub-store`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
    - 允许依赖：`hub-contracts`、`widget-pkg`。
-   - **红线**：严禁发布事件、调度或编排业务。
+   - **红线**：严禁发布事件、调度或编排业务；`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 中，禁止在其他模块或后续迁移中新增探测式迁移。
 4. **`core-bus`**
    - 职责：`EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎。
    - 允许依赖：`hub-store`、`widget-pkg`、`hub-contracts`。
@@ -121,6 +121,7 @@
     - 骨架已建好（`#372` 已落地），**新代码必须写入 `src/features/<domain>/`、`src/shared/`、`src/platform/` 或 `src/contracts/`**（其中 `src/contracts/` 仅允许由 `pnpm contracts:gen` 自动生成）；遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`widgets/`，以及已迁空的 `theme/`、`demo/`、`i18n/`）由 `pnpm legacy:check` 与 CI **冻结**，禁止新增任何文件，只允许迁出与为迁移所需的最小修改（同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码）。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
   - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（过渡期 `pub use hub_contracts::*;` 兼容 shim 由 `#370` 删除）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
+  - **SQLite 表结构变更铁律**：以后所有 SQLite 表结构变更只能以在 `crates/hub-store/src/migrations.rs` 中新增 `PRAGMA user_version` 版本化迁移的形式提交，禁止再写按列探测式迁移（`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 迁移函数中）。
 
 ---
 

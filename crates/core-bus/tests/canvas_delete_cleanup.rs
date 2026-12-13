@@ -1,7 +1,6 @@
 mod common;
 
 use common::{in_memory_bus, in_memory_store, sample_widget};
-use core_bus::BusError;
 use serde_json::json;
 use widget_pkg::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
@@ -576,7 +575,7 @@ fn delete_canvas_guards_default_and_nonexistent_canvases() {
     let err = store
         .delete_canvas_with_cleanup(DEFAULT_CANVAS_ID)
         .expect_err("default canvas cannot be deleted");
-    assert!(matches!(err, BusError::InvalidCanvas(_)));
+    assert!(matches!(err, core_bus::StoreError::InvalidCanvas(_)));
 
     let missing = store
         .delete_canvas_with_cleanup("does-not-exist")

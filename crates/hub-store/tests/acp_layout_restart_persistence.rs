@@ -1,4 +1,4 @@
-use core_bus::StateStore;
+use hub_store::StateStore;
 use std::time::{SystemTime, UNIX_EPOCH};
 use widget_pkg::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, CanvasLayoutItem, CanvasViewport,

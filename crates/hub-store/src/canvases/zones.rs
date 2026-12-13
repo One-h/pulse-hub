@@ -1,11 +1,11 @@
-use super::StateStore;
-use crate::error::BusError;
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 use rusqlite::{params, OptionalExtension};
-use widget_pkg::{CanvasZone, CanvasZoneColor, DEFAULT_CANVAS_ID};
 
-pub fn validate_canvas_zone_color(raw: &str) -> Result<CanvasZoneColor, BusError> {
+pub fn validate_canvas_zone_color(raw: &str) -> Result<CanvasZoneColor, StoreError> {
     CanvasZoneColor::parse(raw).ok_or_else(|| {
-        BusError::InvalidCanvas(format!(
+        StoreError::InvalidCanvas(format!(
             "invalid canvas zone color '{}'; expected one of blue, teal, green, orange, violet, gray",
             raw.trim()
         ))
@@ -21,7 +21,7 @@ fn normalize_canvas_id(canvas_id: &str) -> &str {
     }
 }
 
-fn map_zone_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<CanvasZone, BusError>> {
+fn map_zone_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<CanvasZone, StoreError>> {
     let id: String = r.get(0)?;
     let canvas_id: String = r.get(1)?;
     let title: String = r.get(2)?;
@@ -52,9 +52,9 @@ fn map_zone_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<CanvasZone, Bu
 }
 
 impl StateStore {
-    pub fn list_canvas_zones(&self, canvas_id: &str) -> Result<Vec<CanvasZone>, BusError> {
+    pub fn list_canvas_zones(&self, canvas_id: &str) -> Result<Vec<CanvasZone>, StoreError> {
         let cid = normalize_canvas_id(canvas_id);
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, canvas_id, title, color, x, y, w, h, z_index, collapsed, updated_at
              FROM canvas_zones
@@ -69,12 +69,12 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn get_canvas_zone(&self, id: &str) -> Result<Option<CanvasZone>, BusError> {
+    pub fn get_canvas_zone(&self, id: &str) -> Result<Option<CanvasZone>, StoreError> {
         let clean_id = id.trim();
         if clean_id.is_empty() {
             return Ok(None);
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let row = conn
             .query_row(
                 "SELECT id, canvas_id, title, color, x, y, w, h, z_index, collapsed, updated_at
@@ -94,26 +94,26 @@ impl StateStore {
         &self,
         zone: &CanvasZone,
         now_ms: i64,
-    ) -> Result<CanvasZone, BusError> {
+    ) -> Result<CanvasZone, StoreError> {
         let clean_id = zone.id.trim();
         if clean_id.is_empty() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas zone id cannot be empty".into(),
             ));
         }
         let clean_title = zone.title.trim();
         if clean_title.is_empty() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas zone title cannot be empty".into(),
             ));
         }
         if !zone.x.is_finite() || !zone.y.is_finite() {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas zone coordinates must be finite".into(),
             ));
         }
         if !zone.w.is_finite() || zone.w <= 0.0 || !zone.h.is_finite() || zone.h <= 0.0 {
-            return Err(BusError::InvalidCanvas(
+            return Err(StoreError::InvalidCanvas(
                 "canvas zone width and height must be positive finite numbers".into(),
             ));
         }
@@ -138,7 +138,7 @@ impl StateStore {
             updated_at,
         };
 
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO canvas_zones (
                 id, canvas_id, title, color, x, y, w, h, z_index, collapsed, updated_at
@@ -171,12 +171,12 @@ impl StateStore {
         Ok(normalized)
     }
 
-    pub fn delete_canvas_zone(&self, id: &str) -> Result<bool, BusError> {
+    pub fn delete_canvas_zone(&self, id: &str) -> Result<bool, StoreError> {
         let clean_id = id.trim();
         if clean_id.is_empty() {
             return Ok(false);
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM canvas_zones WHERE id = ?1", params![clean_id])?;
         Ok(affected > 0)
     }

@@ -1,12 +1,12 @@
-use super::StateStore;
-use crate::error::BusError;
-use rusqlite::{params, OptionalExtension};
-use std::collections::HashMap;
-use uuid::Uuid;
-use widget_pkg::{
+use crate::error::StoreError;
+use crate::StateStore;
+use hub_contracts::{
     AcpRouteStatus, AcpRoutingHistoryEntry, EdgeDirection, NotificationHistoryEntry,
     NotificationRule, NotificationSettings, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
+use rusqlite::{params, OptionalExtension};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 const NOTIFICATION_SETTINGS_KEY: &str = "notification_settings";
 
@@ -39,8 +39,8 @@ fn parse_edge_direction(raw: &str) -> Option<EdgeDirection> {
 }
 
 impl StateStore {
-    pub fn list_notification_rules(&self) -> Result<Vec<NotificationRule>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn list_notification_rules(&self) -> Result<Vec<NotificationRule>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn
             .prepare("SELECT rule_json FROM notification_rules ORDER BY created_at ASC, id ASC")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
@@ -52,8 +52,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn get_notification_rule(&self, id: &str) -> Result<Option<NotificationRule>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn get_notification_rule(&self, id: &str) -> Result<Option<NotificationRule>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
                 "SELECT rule_json FROM notification_rules WHERE id = ?1",
@@ -71,12 +71,12 @@ impl StateStore {
         &self,
         rule: &NotificationRule,
         now_ms: i64,
-    ) -> Result<NotificationRule, BusError> {
+    ) -> Result<NotificationRule, StoreError> {
         let mut normalized = rule.clone().normalized()?;
         if normalized.id.is_empty() {
             normalized.id = format!("rule-{}", &Uuid::new_v4().simple().to_string()[..12]);
         }
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let existing_created: Option<i64> = conn
             .query_row(
                 "SELECT created_at FROM notification_rules WHERE id = ?1",
@@ -119,8 +119,8 @@ impl StateStore {
         id: &str,
         enabled: bool,
         now_ms: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
                 "SELECT rule_json FROM notification_rules WHERE id = ?1",
@@ -142,8 +142,8 @@ impl StateStore {
         Ok(affected > 0)
     }
 
-    pub fn delete_notification_rule(&self, id: &str) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn delete_notification_rule(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM notification_rules WHERE id = ?1", params![id])?;
         let _ = conn.execute(
             "DELETE FROM notification_rule_dedup WHERE rule_id = ?1",
@@ -157,8 +157,8 @@ impl StateStore {
         rule_id: &str,
         dedup_key: &str,
         now_ms: i64,
-    ) -> Result<bool, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let expires_at: Option<i64> = conn
             .query_row(
                 "SELECT expires_at FROM notification_rule_dedup WHERE rule_id = ?1 AND dedup_key = ?2",
@@ -185,8 +185,8 @@ impl StateStore {
         dedup_key: &str,
         expires_at_ms: i64,
         now_ms: i64,
-    ) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let _ = conn.execute(
             "DELETE FROM notification_rule_dedup WHERE expires_at <= ?1",
             params![now_ms],
@@ -205,8 +205,8 @@ impl StateStore {
         &self,
         id: &str,
         fired_at_ms: i64,
-    ) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "UPDATE notification_rules SET last_fired_at = ?1 WHERE id = ?2",
             params![fired_at_ms, id],
@@ -214,8 +214,8 @@ impl StateStore {
         Ok(())
     }
 
-    pub fn load_notification_rule_last_fired(&self) -> Result<HashMap<String, i64>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn load_notification_rule_last_fired(&self) -> Result<HashMap<String, i64>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, last_fired_at FROM notification_rules WHERE last_fired_at IS NOT NULL",
         )?;
@@ -228,8 +228,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn load_notification_settings(&self) -> Result<NotificationSettings, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn load_notification_settings(&self) -> Result<NotificationSettings, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let raw: Option<String> = conn
             .query_row(
                 "SELECT value_json FROM app_settings WHERE key = ?1",
@@ -250,10 +250,10 @@ impl StateStore {
         &self,
         settings: &NotificationSettings,
         now_ms: i64,
-    ) -> Result<NotificationSettings, BusError> {
+    ) -> Result<NotificationSettings, StoreError> {
         let normalized = settings.clone().normalized()?;
         let value_json = serde_json::to_string(&normalized)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO app_settings (key, value_json, updated_at)
              VALUES (?1, ?2, ?3)
@@ -268,8 +268,8 @@ impl StateStore {
     pub fn append_notification_history(
         &self,
         entry: &NotificationHistoryEntry,
-    ) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let edge_str = entry.summon_edge.map(|d| d.as_str().to_string());
         conn.execute(
             "INSERT INTO notification_history (
@@ -307,9 +307,9 @@ impl StateStore {
     pub fn list_notification_history(
         &self,
         limit: usize,
-    ) -> Result<Vec<NotificationHistoryEntry>, BusError> {
+    ) -> Result<Vec<NotificationHistoryEntry>, StoreError> {
         let capped = limit.clamp(1, MAX_NOTIFICATION_HISTORY) as i64;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, rule_id, rule_name, topic, title, body,
                     highlight_widget_id, summon_edge, payload_preview,
@@ -342,8 +342,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn mark_notification_history_read(&self, id: Option<&str>) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn mark_notification_history_read(&self, id: Option<&str>) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = match id {
             Some(entry_id) => conn.execute(
                 "UPDATE notification_history SET read = 1 WHERE id = ?1 AND read = 0",
@@ -357,8 +357,8 @@ impl StateStore {
         Ok(affected)
     }
 
-    pub fn clear_notification_history(&self) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn clear_notification_history(&self) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM notification_history", [])?;
         Ok(affected)
     }
@@ -366,8 +366,8 @@ impl StateStore {
     pub fn append_acp_routing_history(
         &self,
         entry: &AcpRoutingHistoryEntry,
-    ) -> Result<(), BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO acp_routing_history (
                 id, rule_id, rule_name, topic, source_widget_id,
@@ -407,8 +407,8 @@ impl StateStore {
         status: AcpRouteStatus,
         error_message: Option<&str>,
         target_session_label: Option<&str>,
-    ) -> Result<Option<AcpRoutingHistoryEntry>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    ) -> Result<Option<AcpRoutingHistoryEntry>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let updated = conn.execute(
             "UPDATE acp_routing_history
              SET status = ?1,
@@ -457,9 +457,9 @@ impl StateStore {
     pub fn list_acp_routing_history(
         &self,
         limit: usize,
-    ) -> Result<Vec<AcpRoutingHistoryEntry>, BusError> {
+    ) -> Result<Vec<AcpRoutingHistoryEntry>, StoreError> {
         let capped = limit.clamp(1, MAX_ACP_ROUTING_HISTORY) as i64;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, rule_id, rule_name, topic, source_widget_id,
                     target_session_id, target_session_label, dedup_key,
@@ -492,8 +492,8 @@ impl StateStore {
         Ok(out)
     }
 
-    pub fn clear_acp_routing_history(&self) -> Result<usize, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+    pub fn clear_acp_routing_history(&self) -> Result<usize, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM acp_routing_history", [])?;
         Ok(affected)
     }

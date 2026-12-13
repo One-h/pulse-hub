@@ -1,6 +1,6 @@
-use super::StateStore;
-use crate::error::BusError;
-use crate::privacy::redact_sensitive_string;
+use crate::error::StoreError;
+use crate::redaction::redact_sensitive_string;
+use crate::StateStore;
 use rusqlite::{params, types::Value as SqlValue, Connection};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -37,7 +37,7 @@ impl StateStore {
         &self,
         query: &WorkspaceSearchQuery,
         secret_plaintexts: &[String],
-    ) -> Result<Vec<WorkspaceSearchHit>, BusError> {
+    ) -> Result<Vec<WorkspaceSearchHit>, StoreError> {
         if !query.has_minimum_length() {
             return Ok(Vec::new());
         }
@@ -57,7 +57,7 @@ impl StateStore {
             .map(str::trim)
             .filter(|s| !s.is_empty());
 
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let canvas_names = load_canvas_name_map(&conn)?;
 
         let mut scored_hits = Vec::new();
@@ -118,7 +118,7 @@ fn tokenize_query(trimmed: &str) -> Vec<String> {
     tokens
 }
 
-fn load_canvas_name_map(conn: &Connection) -> Result<HashMap<String, String>, BusError> {
+fn load_canvas_name_map(conn: &Connection) -> Result<HashMap<String, String>, StoreError> {
     let mut stmt = conn.prepare("SELECT id, name FROM canvases")?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     let mut map = HashMap::new();
@@ -141,7 +141,7 @@ fn resolve_canvas_name(canvas_names: &HashMap<String, String>, canvas_id: &str) 
 
 fn load_widget_placements_map(
     conn: &Connection,
-) -> Result<HashMap<String, Vec<(String, bool)>>, BusError> {
+) -> Result<HashMap<String, Vec<(String, bool)>>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT widget_id, canvas_id, visible
          FROM canvas_layout
@@ -198,7 +198,7 @@ fn collect_artifact_hits(
     secret_plaintexts: &[String],
     limit: usize,
     out: &mut Vec<ScoredHit>,
-) -> Result<(), BusError> {
+) -> Result<(), StoreError> {
     let placements_map = load_widget_placements_map(conn)?;
     let mut stmt = conn.prepare(
         "SELECT w.id, w.manifest_json, w.view_html, w.updated_at, ws.state_json, ws.updated_at
@@ -341,7 +341,7 @@ fn extract_artifact_searchable_text(
     artifact_id: &str,
     state: Option<&Value>,
     view_html: Option<&str>,
-) -> Result<String, BusError> {
+) -> Result<String, StoreError> {
     let mut parts: Vec<String> = Vec::new();
     match kind {
         WidgetArtifactKind::Markdown => {
@@ -864,7 +864,7 @@ fn collect_session_hits(
     secret_plaintexts: &[String],
     limit: usize,
     out: &mut Vec<ScoredHit>,
-) -> Result<(), BusError> {
+) -> Result<(), StoreError> {
     let sessions: Vec<(String, String, String, String, i64)> = match canvas_filter {
         Some(cid) => {
             let mut stmt = conn.prepare(

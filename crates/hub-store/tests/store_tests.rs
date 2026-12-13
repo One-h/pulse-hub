@@ -1,7 +1,7 @@
 mod common;
 
 use common::{in_memory_store, sample_html_widget, sample_widget};
-use core_bus::{BusError, StateStore};
+use hub_store::{StateStore, StoreError};
 use rusqlite::Connection;
 use widget_pkg::{
     AcpModelOption, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
@@ -457,7 +457,7 @@ fn multi_canvas_holds_independent_card_sets_and_delete_preserves_widgets() {
     // Deleting default canvas is forbidden
     assert!(matches!(
         store.delete_canvas(DEFAULT_CANVAS_ID),
-        Err(BusError::InvalidCanvas(_))
+        Err(StoreError::InvalidCanvas(_))
     ));
 
     // Deleting dev-ops cleans its layouts without deleting the widget packages

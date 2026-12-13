@@ -1,5 +1,5 @@
 use crate::error::BusError;
-use crate::store::StateStore;
+use hub_store::StateStore;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
