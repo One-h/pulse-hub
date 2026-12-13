@@ -21,14 +21,14 @@ import { extractCwdName, getAcpEngineMeta } from './acpSessionTimeline';
 import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,
-} from './artifactDeliverables';
+} from '@features/artifacts';
 import type { AutoLayoutStrategy } from './AutoLayout';
 import {
   getNewAcpSessionShortcutHint,
   isEditableTarget,
   type ShortcutKeyLike,
 } from './canvasShortcuts';
-import { isArtifactWidgetId, resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
+import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
 import type { SettingsTab } from '../components/SettingsModal';
 
 export type CommandPaletteGroupId =

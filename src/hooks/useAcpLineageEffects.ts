@@ -12,7 +12,7 @@ import { LINEAGE_SPAWN_REVEAL_MS } from '../canvas-runtime/acpLineageGeometry';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ResolvedLocale } from '@shared/i18n';
-import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
+import { resolveArtifactSourceInfo } from '@features/artifacts';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 const SPAWN_REVEAL_CLEANUP_BUFFER_MS = 40;

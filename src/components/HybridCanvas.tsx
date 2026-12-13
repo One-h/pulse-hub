@@ -11,9 +11,9 @@ import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   isArchivedArtifact,
-} from '../canvas-runtime/artifactDeliverables';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
+} from '@features/artifacts';
+import type { GraphForkRequestPayload } from '@features/artifacts';
+import type { ArtifactSourceUiState } from '@features/artifacts';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,

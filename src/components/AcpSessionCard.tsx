@@ -53,7 +53,7 @@ import { SemanticCardShell } from './SemanticCardShell';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
-import '../styles/artifact-locate-highlight.css';
+import '@features/artifacts';
 import '../styles/canvas-offscreen-perf.css';
 
 export interface AcpSessionCardProps {

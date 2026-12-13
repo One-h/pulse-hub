@@ -3,24 +3,24 @@ import {
   getArtifactLiveStatus,
   hasArtifactLiveProposal,
   isArchivedArtifact,
-} from '../canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import {
   isFileBackedArtifact,
   type ArtifactSourceUiState,
-} from '../canvas-runtime/artifactSourceFiles';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
+} from '@features/artifacts';
+import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { ArtifactLiveControls } from './ArtifactLiveControls';
-import { ArtifactPreviewBody } from './ArtifactPreviewBody';
+import { ArtifactLiveControls } from '@features/artifacts';
+import { ArtifactPreviewBody } from '@features/artifacts';
 import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
-} from './ArtifactSourceFileControls';
+} from '@features/artifacts';
 import '../styles/acp-focus-split.css';
 
 export interface AcpFocusArtifactPaneProps {

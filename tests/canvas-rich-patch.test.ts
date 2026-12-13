@@ -3,7 +3,7 @@ import {
   collectToolGroupArtifactRefs,
   extractTimelineArtifactRef,
 } from '../src/canvas-runtime/acpTimelineArtifactLink';
-import { parseNewArtifactDeliveryEvent } from '../src/canvas-runtime/offscreenArtifactLocate';
+import { parseNewArtifactDeliveryEvent } from '@features/artifacts';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { getDictionary } from '@shared/i18n';
 import {

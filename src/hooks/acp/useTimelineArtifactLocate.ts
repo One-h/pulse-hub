@@ -11,7 +11,7 @@ import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary } from '@shared/i18n';
-import type { ArtifactLocateTarget } from '../canvas/useOffscreenArtifactLocate';
+import type { ArtifactLocateTarget } from '@features/artifacts';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseTimelineArtifactLocateParams {

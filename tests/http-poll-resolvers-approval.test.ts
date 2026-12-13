@@ -6,8 +6,8 @@ import {
   applyPreviewArtifactLivePause,
   applyPreviewArtifactPromote,
   describeArtifactLiveProposal,
-} from '../src/canvas-runtime/artifactDeliverables';
-import { ArtifactLiveApprovalModal } from '../src/components/ArtifactLiveApprovalModal';
+} from '@features/artifacts';
+import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import type { ArtifactLiveProposal } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';

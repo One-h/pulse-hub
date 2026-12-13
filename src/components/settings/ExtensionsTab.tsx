@@ -7,7 +7,7 @@ import {
   setSecret,
 } from '@platform/api/widgets';
 import type { WidgetPackage } from '@contracts';
-import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
+import { describeArtifactLiveProposal } from '@features/artifacts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';

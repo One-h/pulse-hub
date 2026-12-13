@@ -9,8 +9,8 @@ import {
   isArtifactWidgetId,
   parseNewArtifactDeliveryEvent,
   resolveArtifactDisplayTitle,
-} from '../src/canvas-runtime/offscreenArtifactLocate';
-import { ARTIFACT_SOURCE_BAR_HEIGHT } from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
+import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
 import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/canvas-runtime/cardGeometry';
 import type { BusEvent, CanvasInfo, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

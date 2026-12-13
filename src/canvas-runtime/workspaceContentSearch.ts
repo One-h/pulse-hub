@@ -13,14 +13,14 @@ import type {
 import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from './acpSessionTimeline';
-import { getArtifactKindBadgeLabel, isArchivedArtifact } from './artifactDeliverables';
-import { extractGraphSnapshotFromState } from './artifactGraph';
+import { getArtifactKindBadgeLabel, isArchivedArtifact } from '@features/artifacts';
+import { extractGraphSnapshotFromState } from '@features/artifacts';
 import type {
   CommandPaletteItem,
   CommandPaletteSearchResult,
   CommandPaletteSection,
 } from './commandPalette';
-import { resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
+import { resolveArtifactDisplayTitle } from '@features/artifacts';
 
 export const WORKSPACE_CONTENT_SEARCH_DEBOUNCE_MS = 180;
 export const WORKSPACE_CONTENT_SEARCH_MIN_QUERY_CHARS = 2;

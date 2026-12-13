@@ -238,7 +238,7 @@ describe('L3: Living Graph Video Export 2.0 — WebCodecs Fast Offline MP4, Fall
               decodedDurationSec: number;
               decodedNonBlankPixels: number;
             }>(`(async () => {
-              const mod = await import('/src/canvas-runtime/graphVideoExport.ts');
+              const mod = await import('/src/features/artifacts/index.ts');
               const snapshot = ${JSON.stringify(snapshot)};
               const palette = mod.resolveGraphVideoPalette(document.documentElement, 'obsidian');
               const plan = mod.planGraphVideoKeyframes(snapshot, {
@@ -358,7 +358,7 @@ describe('L3: Living Graph Video Export 2.0 — WebCodecs Fast Offline MP4, Fall
               extension: string;
               size: number;
             }>(`(async () => {
-              const mod = await import('/src/canvas-runtime/graphVideoExport.ts');
+              const mod = await import('/src/features/artifacts/index.ts');
               const snapshot = ${JSON.stringify(snapshot)};
               const palette = mod.resolveGraphVideoPalette(document.documentElement, 'obsidian');
               const plan = mod.planGraphVideoKeyframes(snapshot, {
@@ -395,7 +395,7 @@ describe('L3: Living Graph Video Export 2.0 — WebCodecs Fast Offline MP4, Fall
               openVideoFrames: number;
               openEncoders: number;
             }>(`(async () => {
-              const mod = await import('/src/canvas-runtime/graphVideoExport.ts');
+              const mod = await import('/src/features/artifacts/index.ts');
               const snapshot = ${JSON.stringify(snapshot)};
               const palette = mod.resolveGraphVideoPalette(document.documentElement, 'obsidian');
               const plan = mod.planGraphVideoKeyframes(snapshot, {
@@ -480,7 +480,7 @@ describe('L3: Living Graph Video Export 2.0 — WebCodecs Fast Offline MP4, Fall
               diffEndVsMid: number;
               diffZoomOutVsFocus: number;
             }>(`(async () => {
-              const mod = await import('/src/canvas-runtime/graphVideoExport.ts');
+              const mod = await import('/src/features/artifacts/index.ts');
               const snapshot = ${JSON.stringify(snapshot)};
               const palette = mod.resolveGraphVideoPalette(document.documentElement, 'obsidian');
               const plan = mod.planGraphVideoKeyframes(snapshot, {
