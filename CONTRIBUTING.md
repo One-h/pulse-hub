@@ -1,6 +1,6 @@
 # Contributing to Pulse Hub
 
-在提交代码或 PR 前，请先阅读 [AGENTS.md](./AGENTS.md) 中的模块边界、性能红线与安全铁律。
+在提交代码或 PR 前，请先阅读 [AGENTS.md](./AGENTS.md) 与 [docs/layering.md](./docs/layering.md) 中的模块边界、分层规范、性能红线与安全铁律。
 
 ---
 
@@ -58,8 +58,8 @@
 提交信息格式：`<type>(<scope>): <summary>`
 
 - **`type`**：`feat` | `fix` | `perf` | `sec` | `refactor` | `test` | `docs` | `ci` | `chore`
-- **`scope`**：必须对应五大核心模块或通用域：
-  `widget-pkg` | `core-bus` | `core-protocol` | `canvas-runtime` | `desktop-shell` | `ci` | `docs`
+- **`scope`**：对应核心模块、目标分层 Crate 或通用域：
+  `hub-contracts` | `widget-pkg` | `hub-store` | `core-bus` | `hub-app` | `core-protocol` / `agent-workspace` | `desktop-shell` | `features` | `platform` | `canvas-runtime` | `ci` | `docs`
 
 示例：
 - `feat(core-protocol): inject local MCP server in ACP session/new`
@@ -86,7 +86,7 @@
 1. **本机提交 PR 前快速门禁（Fast Local Gate，按改动范围精准执行）**：
    - **前端 / 脚本改动**：
      - `pnpm typecheck`、`pnpm lint`、`pnpm test`（全量 L1 快速单测，`< 20s`）及 `pnpm build`；
-     - 仅当修改 Schema / 跨端契约（`crates/widget-pkg`、`schemas/`、`src/generated/`）时加跑 `pnpm schema:check`。
+     - 仅当修改 Schema / 跨端契约（`crates/hub-contracts`、`crates/widget-pkg`、`crates/schema-export`、`schemas/`、`src/contracts/`，过渡期含 `src/generated/`）时加跑 `pnpm schema:check`。
    - **Rust 改动**（仅当改动涉及 `crates/` 或 `src-tauri/` 时运行；纯前端/文档 PR 无需运行 Rust 检查）：
      - `cargo fmt --all -- --check`
      - `cargo clippy --workspace --all-targets -- -D warnings`
@@ -126,13 +126,12 @@
 ## 3. PR 规范与合入门禁
 
 1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
-2. **模块放置与防冲突规范**：
-   - **CSS**：新功能须创建独立 `src/styles/<feature>.css` 并由对应组件直接导入，禁止向单一全局大样式表（`src/styles.css`）末尾追加规则。
-   - **React 状态与画布层**：领域状态与副作用放入 `src/hooks/use<Domain>.ts`，卡片/覆盖层放入独立组件，避免向 `src/App.tsx` 与 `src/components/HybridCanvas.tsx` 堆砌非编排代码。
-   - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于 `src/components/settings/` 并在 `tabRegistry.tsx` 注册。
-   - **i18n 与协议类型**：按业务域放入 `src/i18n/types/<domain>.ts`、`src/i18n/locales/{zh-CN,en-US}/<domain>.ts` 及 `src/generated/protocol/{widget,canvas,desktop,notifications,hitl,acp}.ts`，保持 `src/i18n/{types,zh-CN,en-US}.ts` 与 `src/generated/protocol.ts` 为薄聚合入口。
+2. **模块放置与分层规范（详见 [docs/layering.md](./docs/layering.md)）**：
+   - **前端 `features/` 分层**：新代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 `src/features/<domain>/{components,hooks,model,index.ts}` 组织；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/styles.css`、`src/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
+   - **过渡期规则**：遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出和为迁移所需的最小修改；若目标骨架尚未建好（`#372` 合入前），允许暂时写在对应遗留位置（保持按域拆分），但**必须在 PR 中说明**。
+   - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于所属 `settings` 组件目录并在 `tabRegistry.tsx` 注册。
    - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
-   - **Rust `widget-pkg`**：按领域放入 `crates/widget-pkg/src/{manifest,sources,layout,desktop,package,config,hitl,error}.rs`，保持 `lib.rs` 仅作重导出根。
+   - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（过渡期禁止向 `widget-pkg` 新增其他领域 DTO）。
 3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
    - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：

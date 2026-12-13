@@ -50,7 +50,7 @@ Run, monitor, and coordinate multiple local AI agent sessions directly as intera
 - **Lineage Tracking & Family Focus**: Sessions spawned via `acp_spawn(parentSessionId)` and artifacts delivered via `canvas_deliver(sourceSessionId)` draw visual lineage edges across the canvas with one-click parent jumps and family focus.
 - **Lifecycle Guardrails & Cleanup**:
   - Configurable `maxConcurrentAcpSessions` guardrail (default `4`) to prevent runaway parallel runs.
-  - Idle agent subprocesses are automatically reaped after **10 minutes** (`0 MB` idle footprint).
+  - Each engine shares a single lazily-started multiplexed subprocess across sessions (per-turn `session/cancel` never kills the shared host), and processes are cleanly released to `0 MB` on app exit or manual disconnect in Settings.
   - Optional **Auto-Resume on Restart** (`autoResumeAcpSessionsOnRestart`) resumes interrupted running canvas sessions while leaving approval-pending tasks safely paused.
   - Recover archived sessions from the **Archived Sessions Drawer**, and choose **`cascadeArtifacts`** (`keep` / `archive` / `delete`) when archiving or deleting a session card.
 
@@ -413,7 +413,8 @@ Desktop packaging and release publication are handled by [`.github/workflows/rel
 
 Interested in the architecture, protocol contracts, or contributing?
 
-- [docs/architecture.md](./docs/architecture.md) — System architecture, module boundaries & `0 FPS` resource model
+- [docs/architecture.md](./docs/architecture.md) — System architecture, dual mainlines (Widget Canvas & Agent Workspace) & `0 FPS` resource model
+- [docs/layering.md](./docs/layering.md) — Target crate & frontend layering specification, entry adapter rules & migration tracker
 - [docs/protocol-spec.md](./docs/protocol-spec.md) — `Widget Package`, Push/Pull, MCP Tools & ACP protocol specs
 - [docs/ui-copy-guidelines.md](./docs/ui-copy-guidelines.md) — UI copywriting rules & Developer Mode disclosure tiers
 - [AGENTS.md](./AGENTS.md) — Engineering guardrails, security laws & performance budgets

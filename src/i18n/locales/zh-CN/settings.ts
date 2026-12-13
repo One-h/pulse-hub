@@ -119,7 +119,7 @@ export const zhCNSettings: SettingsLocaleMessages = {
   agentTab: {
     introBeforeCode: '选择默认 AI 助手后，可点击顶栏按钮或按 ',
     introAfterCode: ' 在命令面板快速开启对话。',
-    introTip: '开启对话时自动连接本地已安装的 AI 工具，闲置 10 分钟后会自动释放后台资源。',
+    introTip: '开启对话时自动连接本地已安装的 AI 工具并共享复用；可在下方手动断开，或随应用退出自动释放。',
     selectedBadge: '默认',
     installedBadge: '可用',
     missingBadge: '未安装',

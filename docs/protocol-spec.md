@@ -572,5 +572,5 @@ Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Age
 1. **按需拉起**：用户打开画布 ACP 浮层时，Rust `core-protocol` 以子进程方式启动用户选定的 ACP Agent（stdio JSON-RPC 2.0）。
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。
 3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget_write` 新增外部网络域名、或执行 `widget_delete`）时，Hub 弹出原生确认框，用户批准后才放行。
-4. **空闲回收**：关闭对话浮层或空闲超过 10 分钟后，优雅终止外部 Agent 子进程，保证日常运行期 Agent 侧 `0 MB` 内存与 `0 Token` 消耗。
+4. **共享进程与手动/退出释放**：按引擎维护单一共享外部 Agent 进程（首次发起对话时按需拉起，跨多会话卡与抽屉多路复用；无活跃请求时维持 `0 Token` 消耗）；单会话取消仅发送 `session/cancel` 通知，不误杀共享进程；在设置页手动断开连接或退出应用时优雅终止全部共享子进程（释放至 `0 MB` 内存）。
 5. **卡片一键 AI 动作执行（`ai_prompt`）**：点击卡片底部的 `ai_prompt` 按钮后，宿主直接基于解析后的 `cwd` 按需拉起默认 ACP Agent（同样注入本地 MCP Server），通过 `widget-ai-event` 通道流式推送进度至当前卡片并支持随时取消；完成后按 `resultTarget` / `resultTopic` 自动回填卡片状态与总线并立即回收临时子进程（维持 `0 MB` 空闲占用与静止 `0 FPS`）。
