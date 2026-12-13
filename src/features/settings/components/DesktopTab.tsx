@@ -3,9 +3,9 @@ import type { EdgeDirection } from '@contracts';
 import {
   useHotkeyRecorder,
   type ActiveHotkeyRecordingTarget,
-} from '../../hooks/useHotkeyRecorder';
+} from '../hooks/useHotkeyRecorder';
 import { resolveCanvasDisplayName, useI18n } from '@shared/i18n';
-import '../../styles/hotkey-recorder.css';
+import './hotkey-recorder.css';
 import {
   EDGE_DIRECTIONS,
   EDGE_SIZE_MAX_PERCENT,
@@ -13,7 +13,7 @@ import {
   formatHotkeyDisplay,
   getEdgeDirectionMeta,
   getHotkeyPresets,
-} from '@features/settings';
+} from '../model/desktopConfig';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { InfoTip } from '@shared/ui/InfoTip';

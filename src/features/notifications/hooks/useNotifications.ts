@@ -47,7 +47,7 @@ import {
   sendTestOsNotification,
 } from '../model/osNotifications';
 import type { PulseSignal, WidgetAlertHighlight } from '../../../components/HybridCanvas'; // TODO(#378)
-import type { SettingsTab } from '../../../components/SettingsModal'; // TODO(#378)
+import type { SettingsTab } from '@features/settings';
 import type {
   AcpRouteDispatchEvent,
   AcpRoutingHistoryEntry,

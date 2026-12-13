@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
+import { computeEdgeAdaptedLayout } from '../../../canvas-runtime/AutoLayout'; // TODO(#378)
 import type { AcpSessionCardRecord, CanvasLayoutItem, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 
 const ACP_DRAWER_WIDTH_PX = 410;
 const ACP_DRAWER_RIGHT_OFFSET_PX = 16;

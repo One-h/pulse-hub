@@ -1,18 +1,18 @@
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationsSettingsTab } from '@features/notifications';
+import { UpdatesTab } from '@features/desktop';
 import type { AcpSessionCardRecord, NotificationRule, TopicSummary } from '@contracts';
-import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
+import type { WidgetBundleDto } from '../../../canvas-runtime/canvasSync'; // TODO(#378)
 import {
   getDictionary,
   type LocaleDictionary,
   type ResolvedLocale,
 } from '@shared/i18n';
-import { WidgetGallery } from '../WidgetGallery';
-import { AgentTab } from './AgentTab';
+import { WidgetGallery } from '../../../components/WidgetGallery'; // TODO(#378)
+import { AgentTab } from '../../../components/settings/AgentTab'; // TODO(#378)
 import { AppearanceTab } from './AppearanceTab';
 import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';
-import { ExtensionsTab } from './ExtensionsTab';
-import { UpdatesTab } from './UpdatesTab';
+import { ExtensionsTab } from '../../../components/settings/ExtensionsTab'; // TODO(#378)
 import type {
   SettingsTab,
   SettingsTabDescriptor,

@@ -36,11 +36,10 @@ import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpSessionControls } from '../src/components/AcpSessionControls';
 import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
-import { SettingsModal } from '../src/components/SettingsModal';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 import {
   buildAcpSessionCardPrompt,

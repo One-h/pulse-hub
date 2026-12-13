@@ -6,7 +6,14 @@ import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { AppRuntimeProvider } from './AppRuntimeProvider';
 import { AppWorkspaceProvider, useAppWorkspace } from './AppWorkspaceContext';
+import { isTauriDesktopRuntime, openExternalUrl } from '@features/desktop';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
+import { registerExternalLinkRuntime } from '@shared/lib/externalUrl';
+
+registerExternalLinkRuntime({
+  isTauriDesktopRuntime,
+  openExternalUrl,
+});
 
 export { getHudDragRegion };
 

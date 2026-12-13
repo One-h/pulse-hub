@@ -72,7 +72,7 @@ import type { AcpComposerFocusRequest } from '../hooks/acp/useAcpFocusNavigation
 import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
-import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
+import { useEdgeAdaptedCanvas } from '@features/desktop';
 import { useI18n } from '@shared/i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import {

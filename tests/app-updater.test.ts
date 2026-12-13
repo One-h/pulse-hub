@@ -2,19 +2,18 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import { AppUpdateModal } from '../src/components/AppUpdateModal';
-import { DesktopTab } from '../src/components/settings/DesktopTab';
-import { UpdatesTab } from '../src/components/settings/UpdatesTab';
-import type { AcpSessionCardRecord, AppUpdateState } from '@contracts';
 import {
+  AppUpdateModal,
   countActiveAcpSessions,
   createInitialUpdateState,
   formatByteSize,
   formatReleasePubDate,
   shouldShowUpdateHudPill,
-} from '../src/hooks/useAppUpdater';
+  UpdatesTab,
+} from '@features/desktop';
+import type { AcpSessionCardRecord, AppUpdateState } from '@contracts';
 import { I18nProvider, getDictionary } from '@shared/i18n';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS, DesktopTab } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

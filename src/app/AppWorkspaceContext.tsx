@@ -2,14 +2,17 @@ import React, { createContext, useCallback, useContext, useMemo, useRef, useStat
 import { loadPreviewCanvases } from '@platform/preview/browserPreview';
 import { isTauriRuntime } from '@platform/runtime';
 import { zoomViewportAt } from '../canvas-runtime/Viewport';
-import type { SettingsTab } from '../components/SettingsModal';
+import {
+  useDesktopSettings,
+  type SettingsTab,
+} from '@features/settings';
 import type { EdgeDirection, LocalePreference } from '@contracts';
 import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
 import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
 import { useAcpSessions } from '../hooks/useAcpSessions';
 import { useAgentSession } from '../hooks/useAgentSession';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
-import { useAppUpdater } from '../hooks/useAppUpdater';
+import { useAppUpdater, useEdgeSummon } from '@features/desktop';
 import { useArtifactGraphFork } from '@features/artifacts';
 import { useBusEvents } from '../hooks/useBusEvents';
 import { useCanvasMinimap } from '../hooks/useCanvasMinimap';
@@ -20,8 +23,6 @@ import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilit
 import { useCardAiActions } from '../hooks/useCardAiActions';
 import { useCommandPalette } from '@features/search';
 import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
-import { useDesktopSettings } from '../hooks/useDesktopSettings';
-import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '@features/hitl';
 import { useNotifications } from '@features/notifications';
 import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';

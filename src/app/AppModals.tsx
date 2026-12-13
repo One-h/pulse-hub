@@ -8,7 +8,7 @@ import { useAppWorkspace } from './AppWorkspaceContext';
 import { AcpDrawer } from '../components/AcpDrawer';
 import { AcpFocusModal } from '../components/AcpFocusModal';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
-import { AppUpdateModal } from '../components/AppUpdateModal';
+import { AppUpdateModal } from '@features/desktop';
 import {
   ArtifactFocusModal,
   ArtifactGraphForkModal,
@@ -19,7 +19,7 @@ import { ConfirmModal } from '@shared/ui/ConfirmModal';
 import { HitlTray } from '@features/hitl';
 import { NotificationCenterDrawer } from '@features/notifications';
 import { SessionCascadeModal } from '../components/SessionCascadeModal';
-import { SettingsModal } from '../components/SettingsModal';
+import { SettingsModal } from '@features/settings';
 import { WidgetConfigModal } from '../components/WidgetConfigModal';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};

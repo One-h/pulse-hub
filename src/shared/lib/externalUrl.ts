@@ -1,6 +1,3 @@
-import { openExternalUrlCommand } from '@platform/api/desktop';
-import { isTauriRuntime } from '@platform/runtime';
-
 const MAX_EXTERNAL_URL_LEN = 8192;
 
 function hasControlChars(text: string): boolean {
@@ -11,10 +8,6 @@ function hasControlChars(text: string): boolean {
     }
   }
   return false;
-}
-
-export function isTauriDesktopRuntime(): boolean {
-  return isTauriRuntime();
 }
 
 /**
@@ -71,54 +64,40 @@ export function isSafeExternalUrl(rawUrl: string): boolean {
   return sanitizeExternalUrl(rawUrl) !== null;
 }
 
-export interface OpenExternalUrlDeps {
-  isTauri?: () => boolean;
-  invokeCommand?: (cmd: string, args: { url: string }) => Promise<unknown>;
-  windowOpen?: (url: string, target: string, features: string) => unknown;
+export interface ExternalLinkRuntimeBridge {
+  isTauriDesktopRuntime: () => boolean;
+  openExternalUrl: (rawUrl: string) => Promise<boolean>;
 }
 
+let registeredBridge: ExternalLinkRuntimeBridge | null = null;
+
 /**
- * Open a validated external URL (`http:`, `https:`, or `mailto:`).
- * - In Tauri desktop runtime: delegates to the controlled Rust `open_external_url` command.
- * - In browser preview mode: falls back to `window.open(url, '_blank', 'noopener,noreferrer')`.
- * Returns `true` when dispatched, or `false` when blocked or failed.
+ * Register the platform-backed external link opener from the app composition root
+ * so `shared/ui` components stay decoupled from `platform/` and `features/`.
  */
-export async function openExternalUrl(
-  rawUrl: string,
-  deps?: OpenExternalUrlDeps,
-): Promise<boolean> {
+export function registerExternalLinkRuntime(bridge: ExternalLinkRuntimeBridge): void {
+  registeredBridge = bridge;
+}
+
+export function isTauriDesktopRuntimeFromBridge(): boolean {
+  return registeredBridge ? registeredBridge.isTauriDesktopRuntime() : false;
+}
+
+export async function openExternalUrlFromBridge(rawUrl: string): Promise<boolean> {
+  if (registeredBridge) {
+    return registeredBridge.openExternalUrl(rawUrl);
+  }
   const safeUrl = sanitizeExternalUrl(rawUrl);
   if (!safeUrl) {
     return false;
   }
-
-  const inTauri = deps?.isTauri ? deps.isTauri() : isTauriDesktopRuntime();
-  if (inTauri) {
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
     try {
-      if (deps?.invokeCommand) {
-        await deps.invokeCommand('open_external_url', { url: safeUrl });
-      } else {
-        await openExternalUrlCommand(safeUrl);
-      }
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
       return true;
     } catch {
       return false;
     }
   }
-
-  const opener =
-    deps?.windowOpen ??
-    (typeof window !== 'undefined' && typeof window.open === 'function'
-      ? (url: string, target: string, features: string) => window.open(url, target, features)
-      : null);
-  if (!opener) {
-    return false;
-  }
-
-  try {
-    opener(safeUrl, '_blank', 'noopener,noreferrer');
-    return true;
-  } catch {
-    return false;
-  }
+  return false;
 }
