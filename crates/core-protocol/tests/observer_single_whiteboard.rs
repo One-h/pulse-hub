@@ -64,13 +64,14 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
 ) {
     let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue-350-single-wb");
-    let mcp = McpServer::new(store.clone(), bus.clone(), dir.clone(), "tok".into());
     let pool = Arc::new(AcpSessionPool::new(
         store.clone(),
         bus.clone(),
         String::new(),
         "tok".into(),
     ));
+    let mcp = McpServer::new(store.clone(), bus.clone(), dir.clone(), "tok".into())
+        .with_acp_pool(pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-350",
         "claude",
@@ -468,13 +469,14 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
 async fn main_session_exempt_from_observer_single_board_and_summary_surfaces_canonical_board() {
     let (store, bus) = in_memory_bus();
     let dir = create_temp_dir("pulse-hub-issue-350-main-exempt");
-    let mcp = McpServer::new(store.clone(), bus.clone(), dir.clone(), "tok".into());
     let pool = Arc::new(AcpSessionPool::new(
         store.clone(),
-        bus,
+        bus.clone(),
         String::new(),
         "tok".into(),
     ));
+    let mcp =
+        McpServer::new(store.clone(), bus, dir.clone(), "tok".into()).with_acp_pool(pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-exempt",
         "claude",
