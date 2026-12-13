@@ -34,22 +34,23 @@ fn build_bus_with_secret(secret_key: &str, secret_val: &str) -> (StateStore, Eve
 async fn mcp_observer_role_enforces_hard_tool_allowlist_and_forced_source_session_attribution() {
     let (store, bus) = in_memory_bus();
     let export_dir = create_temp_dir("pulse-hub-obs-mcp-isolation");
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
-        export_dir.clone(),
-        "obs-tok".into(),
-    );
-    let router = build_mcp_router(mcp.clone());
-    let _ = router;
-
-    // Seed target main session and an unrelated third-party session.
     let pool = Arc::new(AcpSessionPool::new(
         store.clone(),
         bus.clone(),
         String::new(),
         "obs-tok".into(),
     ));
+    let mcp = McpServer::new(
+        store.clone(),
+        bus.clone(),
+        export_dir.clone(),
+        "obs-tok".into(),
+    )
+    .with_acp_pool(pool.clone());
+    let router = build_mcp_router(mcp.clone());
+    let _ = router;
+
+    // Seed target main session and an unrelated third-party session.
     pool.register_session(make_node_session_spec(
         "acp-main-1",
         "claude",
