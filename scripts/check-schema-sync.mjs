@@ -117,7 +117,7 @@ const requiredSchemas = [
 for (const file of requiredSchemas) {
   const full = path.join(schemasDir, file);
   if (!fs.existsSync(full)) {
-    console.error(`Missing generated schema: ${file}. Run: cargo run -p widget-pkg --bin export_schemas -- schemas`);
+    console.error(`Missing generated schema: ${file}. Run: cargo run -p schema-export -- schemas`);
     process.exit(1);
   }
   const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));

@@ -9,6 +9,7 @@ async-trait.workspace = true
 axum.workspace = true
 core-bus = { path = "../core-bus" }
 hub-app = { path = "../hub-app" }
+hub-contracts = { path = "../hub-contracts" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

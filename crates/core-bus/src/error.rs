@@ -67,3 +67,9 @@ pub enum BusError {
     #[error("lock poisoned")]
     LockPoisoned,
 }
+
+impl From<hub_contracts::ContractError> for BusError {
+    fn from(err: hub_contracts::ContractError) -> Self {
+        Self::WidgetPkg(err.into())
+    }
+}

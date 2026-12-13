@@ -4,9 +4,9 @@ use crate::platform;
 use crate::state::AppContext;
 use tauri::{AppHandle, Emitter, State};
 use widget_pkg::{
-    AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, TopicSummary,
-    MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
+    detect_system_locale, AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
+    OsNotificationTestResult, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -170,7 +170,9 @@ pub async fn send_test_os_notification(
     title: Option<String>,
     body: Option<String>,
 ) -> Result<OsNotificationTestResult, String> {
-    let locale = desktop::load_or_default_settings(&ctx).locale.resolve();
+    let locale = desktop::load_or_default_settings(&ctx)
+        .locale
+        .resolve_with(detect_system_locale);
     let (default_title, default_body) = default_test_notification_copy(locale);
     let final_title = title
         .as_deref()

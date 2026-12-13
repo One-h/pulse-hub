@@ -10,7 +10,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinSet;
-use widget_pkg::{BusEvent, CanvasInfo, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
+use widget_pkg::{
+    detect_system_locale, BusEvent, CanvasInfo, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID,
+};
 
 const DEFAULT_CONTEXT_EVENT_LIMIT: usize = 5;
 const MAX_CONTEXT_EVENT_LIMIT: usize = 20;
@@ -332,7 +334,11 @@ impl McpServer {
     ) -> Result<Value, McpError> {
         let canvas = self.resolve_target_canvas_for_caller(requested_canvas_id, caller)?;
         let store = self.bus.store();
-        let app_locale = store.load_desktop_settings()?.locale.resolve().as_str();
+        let app_locale = store
+            .load_desktop_settings()?
+            .locale
+            .resolve_with(detect_system_locale)
+            .as_str();
         let layouts = self.canvas_service.list_layouts_for_canvas(&canvas.id)?;
 
         let mut seen_widget_ids = HashSet::new();
@@ -474,7 +480,7 @@ impl McpServer {
             .store()
             .load_desktop_settings()?
             .locale
-            .resolve()
+            .resolve_with(detect_system_locale)
             .as_str();
         let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
         let (context_val, has_custom_context) =

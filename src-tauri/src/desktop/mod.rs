@@ -32,7 +32,7 @@ use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, Subm
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::warn;
-use widget_pkg::NotificationTriggerEvent;
+use widget_pkg::{detect_system_locale, NotificationTriggerEvent};
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
@@ -46,7 +46,7 @@ const MENU_CANVAS_PREFIX: &str = "tray:canvas:";
 pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
-    let resolved_locale = settings.locale.resolve();
+    let resolved_locale = settings.locale.resolve_with(detect_system_locale);
     let is_zh = resolved_locale.is_zh();
     let is_hidden = ctx.bus.is_window_hidden();
     let canvases = ctx.bus.store().list_canvases().unwrap_or_default();
@@ -273,7 +273,9 @@ pub fn handle_hitl_event_os_notification(app: &AppHandle, event: HitlEvent) {
         Ok(s) => s,
         Err(_) => return,
     };
-    let locale = load_or_default_settings(&ctx).locale.resolve();
+    let locale = load_or_default_settings(&ctx)
+        .locale
+        .resolve_with(detect_system_locale);
     let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
     let eval_ctx = OsNotificationEvalContext {
         settings: &notif_settings,
@@ -318,7 +320,9 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
                 Ok(s) => s,
                 Err(_) => return,
             };
-            let locale = load_or_default_settings(&ctx).locale.resolve();
+            let locale = load_or_default_settings(&ctx)
+                .locale
+                .resolve_with(detect_system_locale);
             let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
             let session_title =
                 resolve_acp_session_display_title(&ctx, &event.session_id, &event.engine);
@@ -360,7 +364,9 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
                 Ok(s) => s,
                 Err(_) => return,
             };
-            let locale = load_or_default_settings(&ctx).locale.resolve();
+            let locale = load_or_default_settings(&ctx)
+                .locale
+                .resolve_with(detect_system_locale);
             let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
             let session_title =
                 resolve_acp_session_display_title(&ctx, &event.session_id, &event.engine);

@@ -1,4 +1,4 @@
-use crate::manifest::WidgetArtifactKind;
+use crate::artifact::WidgetArtifactKind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

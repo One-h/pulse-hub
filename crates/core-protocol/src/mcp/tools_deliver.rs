@@ -19,10 +19,10 @@ use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use widget_pkg::{
     build_artifact_live_logic_js, build_artifact_static_logic_js, build_graph_widget_state,
-    contains_control_chars, validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus,
-    CanvasLayoutItem, GraphOp, RendererKind, ResolvedLocale, WidgetArtifactKind,
-    WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
-    DEFAULT_GRAPH_BRANCH_ID,
+    contains_control_chars, detect_system_locale, validate_artifact_source_url,
+    ArtifactLiveProposal, ArtifactLiveStatus, CanvasLayoutItem, GraphOp, RendererKind,
+    ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
 };
 
 pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -1801,7 +1801,10 @@ impl McpServer {
             "delivered canvas artifact card via MCP"
         );
 
-        let app_locale = store.load_desktop_settings()?.locale.resolve();
+        let app_locale = store
+            .load_desktop_settings()?
+            .locale
+            .resolve_with(detect_system_locale);
         let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
 
         let mut response = json!({

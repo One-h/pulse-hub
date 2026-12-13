@@ -9,7 +9,9 @@ use core_bus::EventBus;
 use hub_app::{ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
-use widget_pkg::{contains_control_chars, ResolvedLocale, WidgetArtifactKind, WidgetPackage};
+use widget_pkg::{
+    contains_control_chars, detect_system_locale, ResolvedLocale, WidgetArtifactKind, WidgetPackage,
+};
 
 pub const MAX_RICH_PATCH_OPS: usize = 64;
 const MAX_BLOCK_TRAVERSAL_DEPTH: usize = 8;
@@ -1272,7 +1274,10 @@ impl McpServer {
             "patched rich brief artifact via MCP"
         );
 
-        let app_locale = store.load_desktop_settings()?.locale.resolve();
+        let app_locale = store
+            .load_desktop_settings()?
+            .locale
+            .resolve_with(detect_system_locale);
         let reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
 
         let mut resp = json!({

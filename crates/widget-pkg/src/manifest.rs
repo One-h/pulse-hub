@@ -3,10 +3,6 @@ use crate::config::{
     validate_config_schema_definition, validate_url_template_against_permissions, TemplateToken,
 };
 use crate::error::WidgetPkgError;
-use crate::notifications::{
-    normalize_notification_conditions, validate_dedup_key_template, ConditionMatchMode,
-    NotificationCondition, DEFAULT_ACP_PROMPT_TEMPLATE,
-};
 use crate::resolvers::{
     is_valid_resolver_ident, validate_http_body_and_content_type, validate_http_method,
     validate_invalidate_on, validate_resolvers, HttpContentType, ResolverInvalidationRule,
@@ -15,6 +11,14 @@ use crate::resolvers::{
 use crate::sources::{
     is_cloud_metadata_host, is_forbidden_shell, validate_data_source,
     validate_downstream_payload_token, DataSourceSpec,
+};
+pub use hub_contracts::artifact::{
+    validate_artifact_source_url, AffectedArtifactsSummary, ArtifactLiveStatus,
+    CascadeArtifactsPolicy, WidgetArtifactKind,
+};
+use hub_contracts::notifications::{
+    normalize_notification_conditions, validate_dedup_key_template, ConditionMatchMode,
+    NotificationCondition, NotificationPreset, DEFAULT_ACP_PROMPT_TEMPLATE,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -893,93 +897,8 @@ pub struct WidgetLocaleBundle {
     pub notification_presets: HashMap<String, WidgetNotificationPresetI18n>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum WidgetArtifactKind {
-    Markdown,
-    Html,
-    Pr,
-    Rich,
-    Graph,
-}
-
-impl WidgetArtifactKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Markdown => "markdown",
-            Self::Html => "html",
-            Self::Pr => "pr",
-            Self::Rich => "rich",
-            Self::Graph => "graph",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "markdown" => Some(Self::Markdown),
-            "html" => Some(Self::Html),
-            "pr" => Some(Self::Pr),
-            "rich" => Some(Self::Rich),
-            "graph" => Some(Self::Graph),
-            _ => None,
-        }
-    }
-}
-
 fn default_artifact_version() -> u32 {
     1
-}
-
-/// Validate an optional external artifact `sourceUrl`, strictly permitting only `http://` and `https://`.
-pub fn validate_artifact_source_url(raw: &str) -> Result<String, WidgetPkgError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || contains_control_chars(trimmed) {
-        return Err(WidgetPkgError::InvalidManifest(
-            "artifact.sourceUrl cannot be empty or contain control characters".into(),
-        ));
-    }
-    let parsed = url::Url::parse(trimmed).map_err(|e| {
-        WidgetPkgError::InvalidManifest(format!("invalid artifact.sourceUrl '{trimmed}': {e}"))
-    })?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(WidgetPkgError::InvalidManifest(format!(
-            "artifact.sourceUrl only allows http:// or https:// (got '{}')",
-            parsed.scheme()
-        )));
-    }
-    let host = parsed.host_str().unwrap_or_default().trim();
-    if host.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(format!(
-            "artifact.sourceUrl '{trimmed}' is missing a valid host"
-        )));
-    }
-    if is_cloud_metadata_host(host) {
-        return Err(WidgetPkgError::BlockedCloudMetadata(host.to_string()));
-    }
-    Ok(trimmed.to_string())
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ArtifactLiveStatus {
-    #[default]
-    Static,
-    PendingApproval,
-    Active,
-}
-
-impl ArtifactLiveStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Static => "static",
-            Self::PendingApproval => "pending_approval",
-            Self::Active => "active",
-        }
-    }
-
-    pub fn is_static(&self) -> bool {
-        matches!(self, Self::Static)
-    }
 }
 
 fn validate_live_proposal_topic(raw: &str, context: &str) -> Result<(), WidgetPkgError> {
@@ -1561,43 +1480,6 @@ impl ArtifactLiveProposal {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CascadeArtifactsPolicy {
-    #[default]
-    Keep,
-    Archive,
-    Delete,
-}
-
-impl CascadeArtifactsPolicy {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Keep => "keep",
-            Self::Archive => "archive",
-            Self::Delete => "delete",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "keep" => Some(Self::Keep),
-            "archive" => Some(Self::Archive),
-            "delete" => Some(Self::Delete),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct AffectedArtifactsSummary {
-    pub action: CascadeArtifactsPolicy,
-    pub count: usize,
-    #[serde(default)]
-    pub widget_ids: Vec<String>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetArtifactMeta {
@@ -1921,7 +1803,7 @@ pub struct WidgetManifest {
     #[serde(default)]
     pub actions: Vec<ActionSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub notification_presets: Vec<crate::notifications::NotificationPreset>,
+    pub notification_presets: Vec<NotificationPreset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub i18n: Option<HashMap<String, WidgetLocaleBundle>>,
     #[serde(default = "crate::default_true")]
@@ -2433,8 +2315,8 @@ mod tests {
 
     #[test]
     fn validates_notification_rules_presets_and_settings() {
-        use crate::desktop::EdgeDirection;
-        use crate::notifications::{
+        use hub_contracts::desktop::EdgeDirection;
+        use hub_contracts::notifications::{
             ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
             NotificationPreset, NotificationRule, NotificationSettings, OsNotificationAction,
             QuietHoursConfig,
@@ -2500,7 +2382,7 @@ mod tests {
         };
         assert!(matches!(
             bad_rule.normalized(),
-            Err(WidgetPkgError::InvalidManifest(_))
+            Err(hub_contracts::ContractError::InvalidManifest(_))
         ));
 
         // Quiet hours normalization & validation
@@ -2559,7 +2441,7 @@ mod tests {
         };
         assert!(matches!(
             invalid_acp_rule.normalized(),
-            Err(WidgetPkgError::InvalidManifest(_))
+            Err(hub_contracts::ContractError::InvalidManifest(_))
         ));
 
         let normalized_acp_rule = NotificationRule {

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+hub-contracts = { path = "../hub-contracts" }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
