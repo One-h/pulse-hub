@@ -1,5 +1,5 @@
 import type { DesktopSettings } from '@contracts';
-import { isTauriRuntime } from '../../hooks/useDesktopSettings';
+import { isTauriRuntime } from '@platform/runtime';
 import { getDictionary } from '../../i18n';
 
 export interface PickAndApplyDefaultCwdParams {

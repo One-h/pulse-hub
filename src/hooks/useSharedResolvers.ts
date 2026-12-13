@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  deleteSharedResolver as deleteSharedResolverApi,
+  listSharedResolvers,
+  promoteWidgetResolverToShared,
+  resetSharedResolver as resetSharedResolverApi,
+  saveSharedResolver as saveSharedResolverApi,
+  testSharedResolver as testSharedResolverApi,
+} from '@platform/api/sharedResolvers';
+import { isTauriRuntime } from '@platform/runtime';
 import type {
   PromoteWidgetResolverResult,
   SharedResolverSpec,
@@ -7,7 +15,6 @@ import type {
   SharedResolverTestResult,
 } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { isTauriRuntime } from './useDesktopSettings';
 
 export const PREVIEW_SHARED_RESOLVERS_KEY = 'pulse-hub:preview:shared-resolvers';
 
@@ -116,7 +123,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
     setLoading(true);
     try {
       if (isTauriRuntime()) {
-        const list = await invoke<SharedResolverSummary[]>('list_shared_resolvers');
+        const list = await listSharedResolvers();
         setSharedResolvers(list);
       } else {
         const entries = readPreviewEntries();
@@ -136,7 +143,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
   const saveSharedResolver = useCallback(
     async (spec: SharedResolverSpec): Promise<SharedResolverSummary> => {
       if (isTauriRuntime()) {
-        const saved = await invoke<SharedResolverSummary>('save_shared_resolver', { spec });
+        const saved = await saveSharedResolverApi(spec);
         await refreshSharedResolvers();
         return saved;
       }
@@ -168,7 +175,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
   const deleteSharedResolver = useCallback(
     async (id: string): Promise<boolean> => {
       if (isTauriRuntime()) {
-        const deleted = await invoke<boolean>('delete_shared_resolver', { id });
+        const deleted = await deleteSharedResolverApi(id);
         await refreshSharedResolvers();
         return deleted;
       }
@@ -184,7 +191,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
   const resetSharedResolver = useCallback(
     async (id: string): Promise<SharedResolverSummary | null> => {
       if (isTauriRuntime()) {
-        const updated = await invoke<SharedResolverSummary>('reset_shared_resolver', { id });
+        const updated = await resetSharedResolverApi(id);
         await refreshSharedResolvers();
         return updated;
       }
@@ -211,7 +218,7 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
       spec?: SharedResolverSpec;
     }): Promise<SharedResolverTestResult> => {
       if (isTauriRuntime()) {
-        const result = await invoke<SharedResolverTestResult>('test_shared_resolver', {
+        const result = await testSharedResolverApi({
           id: target.id ?? null,
           spec: target.spec ?? null,
         });
@@ -258,17 +265,14 @@ export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
   const promoteWidgetResolver = useCallback(
     async (input: PromoteWidgetResolverInput): Promise<PromoteWidgetResolverResult | null> => {
       if (isTauriRuntime()) {
-        const res = await invoke<PromoteWidgetResolverResult>(
-          'promote_widget_resolver_to_shared',
-          {
-            widgetId: input.widgetId,
-            privateResolverId: input.privateResolverId,
-            sharedId: input.sharedId,
-            name: input.name ?? null,
-            description: input.description ?? null,
-            allowedTargetHosts: input.allowedTargetHosts ?? null,
-          },
-        );
+        const res = await promoteWidgetResolverToShared({
+          widgetId: input.widgetId,
+          privateResolverId: input.privateResolverId,
+          sharedId: input.sharedId,
+          name: input.name ?? null,
+          description: input.description ?? null,
+          allowedTargetHosts: input.allowedTargetHosts ?? null,
+        });
         await refreshSharedResolvers();
         return res;
       }

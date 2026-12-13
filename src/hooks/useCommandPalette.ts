@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { listWidgetsWithState } from '@platform/api/widgets';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import {
   loadAcpCreateDefaults,
@@ -35,7 +36,6 @@ import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
 import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
 import type { LocateAcpSessionOptions } from './acp/useAcpFocusNavigation';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
-import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
 export interface UseCommandPaletteParams {
@@ -222,9 +222,7 @@ export function useCommandPalette({
     void Promise.all(
       otherCanvases.map(async (c) => {
         try {
-          const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
-            canvasId: c.id,
-          });
+          const list = await listWidgetsWithState(c.id);
           const layouts = list
             .map((b) => b.layout)
             .filter((layout): layout is CanvasLayoutItem => Boolean(layout));

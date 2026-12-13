@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { listWidgetsWithState } from '@platform/api/widgets';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   resolveTimelineArtifact,
   type ResolvedTimelineArtifact,
@@ -11,7 +12,6 @@ import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
 import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
 import { getDictionary } from '../../i18n';
 import type { ArtifactLocateTarget } from '../canvas/useOffscreenArtifactLocate';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
 export interface UseTimelineArtifactLocateParams {
@@ -80,9 +80,7 @@ export function useTimelineArtifactLocate({
 
         for (const cid of candidateCanvases) {
           try {
-            const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
-              canvasId: cid,
-            });
+            const list = await listWidgetsWithState(cid);
             const found = list.find((b) => b.package.manifest.id === resolved.widgetId);
             if (found?.layout && isLayoutVisibleOnCanvas(found.layout, cid)) {
               matchedCanvasId = cid;

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { getLinkedArtifactsForSession } from '../canvas-runtime/artifactDeliverables';
 import type { AcpSessionCardRecord, CascadeArtifactsPolicy } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { isTauriRuntime } from './useDesktopSettings';
+import { isTauriRuntime } from '@platform/runtime';
 
 export interface SessionCascadeDialogState {
   mode: 'archive' | 'delete';

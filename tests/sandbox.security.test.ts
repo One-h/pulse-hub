@@ -33,7 +33,7 @@ import {
   computeNextWidgetLayout,
   extractConfigDefaults,
 } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 function runIsolatedWorker(code: string, timeoutMs: number): Promise<{ ok: boolean; value?: unknown; error?: string }> {
   return new Promise((resolve) => {

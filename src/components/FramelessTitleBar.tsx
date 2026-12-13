@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getHostWindowControls } from '@platform/events/hostEvents';
+import { isTauriRuntime } from '@platform/runtime';
 import { getDictionary, useI18n, type ResolvedLocale } from '../i18n';
 import { isMacPlatform } from '../theme/desktopConfig';
 
@@ -27,10 +28,6 @@ export interface FramelessTitleBarProps {
 }
 
 const HIDE_DELAY_MS = 140;
-
-function hasTauriWindowRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 export function getFramelessBarLayout(platformHint?: string): FramelessBarLayout {
   const isMac = isMacPlatform(platformHint);
@@ -268,10 +265,10 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
   }, [clearHideTimer]);
 
   useEffect(() => {
-    if (!hasTauriWindowRuntime()) return;
+    if (!isTauriRuntime()) return;
     let disposed = false;
     let unlistenResize: (() => void) | undefined;
-    const win = getCurrentWindow();
+    const win = getHostWindowControls();
 
     const syncMaximized = async () => {
       try {
@@ -308,9 +305,9 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
     if (action === 'toggle-maximize' && edgeLocked) {
       return;
     }
-    const api: WindowControlApi | null = hasTauriWindowRuntime()
+    const api: WindowControlApi | null = isTauriRuntime()
       ? (() => {
-          const win = getCurrentWindow();
+          const win = getHostWindowControls();
           return {
             minimize: () => win.minimize(),
             toggleMaximize: () => win.toggleMaximize(),

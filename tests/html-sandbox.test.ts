@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   executePreviewAction,
   validateBusPublishTopic,
-} from '../src/canvas-runtime/browserPreview';
+} from '@platform/preview/browserPreview';
 import { HtmlSandboxPool, MAX_ACTIVE_HTML_SANDBOXES } from '../src/canvas-runtime/HtmlSandboxPool';
 import {
   buildHtmlSandboxSrcdoc,

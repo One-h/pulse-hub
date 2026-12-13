@@ -25,7 +25,7 @@ import {
   resolveWidgetNotificationPreset,
 } from '../src/i18n';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults, getBuiltinWidgetCatalog } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import { EMPTY_HITL_SNAPSHOT } from '../src/components/hitlHelpers';
 import { THEMES } from '../src/theme/tokens';
 

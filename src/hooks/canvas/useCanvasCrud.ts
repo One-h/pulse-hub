@@ -1,5 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  createCanvas,
+  deleteCanvas,
+  listCanvases,
+  renameCanvas,
+  switchCanvas,
+} from '@platform/api/canvas';
+import {
+  cleanupDeletedCanvasSettings,
+  persistPreviewCanvases,
+} from '@platform/preview/canvasPreviewStorage';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   type CanvasSyncCoordinator,
   createUniquePreviewCanvasId,
@@ -9,9 +20,7 @@ import { getDictionary, resolveCanvasDisplayName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { DesktopStateDto } from '../../theme/desktopConfig';
 import type { RequestConfirmFn } from '../useConfirmDialog';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
-import { cleanupDeletedCanvasSettings, persistPreviewCanvases } from './canvasPreviewStorage';
 
 export interface UseCanvasCrudParams {
   initialCanvases: CanvasInfo[];
@@ -70,7 +79,7 @@ export function useCanvasCrud({
     const sync = canvasSyncRef.current;
     const reqSeq = sync?.beginLoadCanvases() ?? 0;
     try {
-      const list = await invoke<CanvasInfo[]>('list_canvases');
+      const list = await listCanvases();
       if (sync && !sync.shouldApplyCanvasesResult(reqSeq)) {
         return;
       }
@@ -106,10 +115,8 @@ export function useCanvasCrud({
 
       try {
         const saved = sync
-          ? await sync.enqueueSwitch(switchSeq, () =>
-              invoke<DesktopSettings>('switch_canvas', { canvasId }),
-            )
-          : await invoke<DesktopSettings>('switch_canvas', { canvasId });
+          ? await sync.enqueueSwitch(switchSeq, () => switchCanvas(canvasId))
+          : await switchCanvas(canvasId);
 
         const savedCanvasId = saved?.activeCanvasId ?? 'default';
         if (!saved || (sync && !sync.commitSwitchCanvas(switchSeq, savedCanvasId))) {
@@ -169,7 +176,7 @@ export function useCanvasCrud({
       const sync = canvasSyncRef.current;
       const createGuard = sync?.beginCreateCanvas();
       try {
-        const created = await invoke<CanvasInfo>('create_canvas', { name: clean });
+        const created = await createCanvas({ name: clean });
         applyCanvases((prev) =>
           prev.some((c) => c.id === created.id) ? prev : [...prev, created],
         );
@@ -206,7 +213,7 @@ export function useCanvasCrud({
         return;
       }
       try {
-        await invoke('rename_canvas', { id: canvasId, name: clean });
+        await renameCanvas({ id: canvasId, name: clean });
         await loadCanvases();
         showToast(getDictionary().toasts.renamedCanvas(clean), 'success');
       } catch (err) {
@@ -246,7 +253,7 @@ export function useCanvasCrud({
           }
 
           try {
-            const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
+            const deleted = await deleteCanvas(canvasId);
             if (deleted) {
               removeCanvasViewport(canvasId, false);
               coordinator.emit('canvasDeleted', { canvasId });

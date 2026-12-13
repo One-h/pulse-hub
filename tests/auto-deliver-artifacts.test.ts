@@ -8,7 +8,7 @@ import {
   applyPreviewConfigPatch,
   buildPreviewSessionCardRecord,
   hydratePreviewSessionDefaults,
-} from '../src/hooks/acp/acpPreviewRuntime';
+} from '@platform/preview/acpPreviewRuntime';
 import { getDictionary } from '../src/i18n';
 import {
   buildAcpSessionCardPrompt,

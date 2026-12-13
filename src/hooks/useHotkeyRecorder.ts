@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { setHotkeyRecordingMode } from '@platform/api/desktop';
+import { isTauriRuntime } from '@platform/runtime';
 import type { EdgeDirection } from '@contracts';
 import {
   formatHeldModifiers,
   keyboardEventToHotkey,
   type HotkeyKeyboardEventLike,
 } from '../theme/desktopConfig';
-import { isTauriRuntime } from './useDesktopSettings';
 
 export type HotkeyRecordingTarget = 'global' | EdgeDirection | null;
 export type ActiveHotkeyRecordingTarget = Exclude<HotkeyRecordingTarget, null>;
@@ -63,9 +63,12 @@ export async function syncHotkeyRecordingMode(
   if (!inTauri) {
     return false;
   }
-  const runInvoke = options.invokeFn ?? ((cmd, args) => invoke(cmd, args));
   try {
-    await runInvoke('set_hotkey_recording_mode', { active });
+    if (options.invokeFn) {
+      await options.invokeFn('set_hotkey_recording_mode', { active });
+    } else {
+      await setHotkeyRecordingMode(active);
+    }
     return true;
   } catch {
     return false;

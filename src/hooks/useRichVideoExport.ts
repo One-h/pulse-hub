@@ -1,5 +1,6 @@
-import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { revealExportedMediaFile, saveExportedMediaFile } from '@platform/api/widgets';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   blobToBase64,
   GraphVideoExportCancelledError,
@@ -20,7 +21,6 @@ import {
 import type { SketchBlock, SketchStyle } from '../components/schemaBlocks';
 import type { RichArtifactStepSnapshot } from '@contracts';
 import { useI18n } from '../i18n';
-import { isTauriRuntime } from './useDesktopSettings';
 
 export type RichVideoExportPhase = 'idle' | 'exporting' | 'done' | 'error';
 
@@ -38,12 +38,6 @@ export interface RichVideoExportState {
   extension: GraphVideoExtension | null;
   errorSummary: string | null;
   errorSuggestion: string | null;
-}
-
-interface ExportedMediaFileResult {
-  path: string;
-  filename: string;
-  sizeBytes: number;
 }
 
 const INITIAL_EXPORT_STATE: RichVideoExportState = {
@@ -243,7 +237,7 @@ export function useRichVideoExport({
           if (controller.signal.aborted) {
             return;
           }
-          const saved = await invoke<ExportedMediaFileResult>('save_exported_media_file', {
+          const saved = await saveExportedMediaFile({
             filename: result.filename,
             base64Data,
           });
@@ -319,7 +313,7 @@ export function useRichVideoExport({
   const revealSavedFile = useCallback(async () => {
     if (!exportState.savedPath || !isTauriRuntime()) return;
     try {
-      await invoke('reveal_exported_media_file', { path: exportState.savedPath });
+      await revealExportedMediaFile(exportState.savedPath);
     } catch {
       setExportState((prev) => ({
         ...prev,

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { sendAcpSessionPrompt } from '@platform/api/acp';
+import { listenAcpEvent } from '@platform/events/hostEvents';
+import {
+  PREVIEW_ACP_EVENT_NAME,
+  schedulePreviewAcpTurn,
+  toDispatchedPulseEvent,
+} from '@platform/preview/acpPreviewRuntime';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '@contracts';
 import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
@@ -19,12 +25,6 @@ import {
 import { getCurrentLocale } from '../../i18n';
 import { buildAcpSessionCardPrompt } from '../../theme/agentConfig';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
-import {
-  isAcpTauriRuntime,
-  PREVIEW_ACP_EVENT_NAME,
-  schedulePreviewAcpTurn,
-  toDispatchedPulseEvent,
-} from './acpPreviewRuntime';
 import type { AcpDispatchBackendPromptFn, AcpRecordPatch } from './acpTypes';
 
 /**
@@ -348,7 +348,7 @@ export function useAcpEventStream({
       const sid = payload.sessionId;
       if (
         sid !== ACP_DRAWER_SESSION_ID &&
-        isAcpTauriRuntime() &&
+        isTauriRuntime() &&
         !sessionsRef.current.some((rec) => rec.sessionId === sid) &&
         !unknownRefreshInFlightRef.current.has(sid)
       ) {
@@ -362,7 +362,7 @@ export function useAcpEventStream({
         const cleanTitle = sanitizeAcpTitleInput(payload.title);
         if (!cleanTitle) return;
         const existingRec = findSessionRecord(sid);
-        if (!isAcpTauriRuntime() && existingRec) {
+        if (!isTauriRuntime() && existingRec) {
           const isManuallyRenamed = manuallyRenamedIdsRef?.current.has(sid) ?? false;
           const isAutoTitled = autoTitledIdsRef?.current.has(sid) ?? false;
           const defaultTitle = deriveDefaultAcpCardTitle(existingRec.engine, existingRec.cwd);
@@ -450,7 +450,7 @@ export function useAcpEventStream({
         );
       const suppressed = suppressAutoQueueRef.current.has(sid);
       const leftRunningNaturally =
-        !isAcpTauriRuntime() &&
+        !isTauriRuntime() &&
         prevState.status === 'running' &&
         (nextState.status === 'done' || nextState.status === 'idle') &&
         !cancelledReason &&
@@ -491,7 +491,7 @@ export function useAcpEventStream({
         syncRecordState(sid, {
           status: finalState.status,
           lastError: finalState.lastError,
-          ...(isAcpTauriRuntime() ? {} : { timeline: finalState.items }),
+          ...(isTauriRuntime() ? {} : { timeline: finalState.items }),
         });
       }
 
@@ -506,7 +506,7 @@ export function useAcpEventStream({
         );
       }
 
-      if (!isAcpTauriRuntime() && onEmitPulseEventsRef.current) {
+      if (!isTauriRuntime() && onEmitPulseEventsRef.current) {
         const targetRecord = sessionsRef.current.find((rec) => rec.sessionId === sid);
         const canvasId = targetRecord?.canvasId ?? activeCanvasIdRef.current;
         if (
@@ -559,13 +559,13 @@ export function useAcpEventStream({
     pushEvent: (ev: AcpStreamEventPayload) => void,
     attachments?: AcpPromptAttachment[],
   ) => {
-    if (!isAcpTauriRuntime()) {
+    if (!isTauriRuntime()) {
       schedulePreviewTurn(sessionId, displayText, pushEvent, attachments);
       return;
     }
 
     try {
-      await invoke<unknown>('acp_send_session_prompt', {
+      await sendAcpSessionPrompt({
         sessionId,
         text: wireText,
         displayText,
@@ -582,7 +582,7 @@ export function useAcpEventStream({
   };
 
   useEffect(() => {
-    if (!isAcpTauriRuntime()) {
+    if (!isTauriRuntime()) {
       const onPreviewEvent = (event: Event) => {
         const detail = (event as CustomEvent<AcpStreamEventPayload | AcpStreamEventPayload[]>).detail;
         if (!detail) return;
@@ -599,9 +599,9 @@ export function useAcpEventStream({
 
     let disposed = false;
     let unlisten: (() => void) | null = null;
-    void listen<AcpStreamEventPayload>('acp-event', (ev) => {
+    void listenAcpEvent<AcpStreamEventPayload>((payload) => {
       if (disposed) return;
-      handleStreamEvent(ev.payload);
+      handleStreamEvent(payload);
     }).then((fn) => {
       if (disposed) {
         fn();

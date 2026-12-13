@@ -1,7 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import {
+  executeWidgetAction as executeWidgetActionApi,
+  listSecretKeys,
+  saveWidgetConfig,
+  setSecret,
+  setWidgetAiReadable,
+} from '@platform/api/widgets';
+import { executePreviewAction } from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
 import { actionRequiresConfirm, resolveActionKind } from '../../canvas-runtime/aiActionRuntime';
-import { executePreviewAction } from '../../canvas-runtime/browserPreview';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
 import type { PendingActionConfirm } from '../../components/ActionConfirmModal';
 import type { ActionSpec, BusEvent } from '@contracts';
@@ -15,7 +22,6 @@ import {
 } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
-import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 import type { PersistWidgetStateFn } from './useWidgetStore';
 import {
@@ -26,7 +32,7 @@ import {
   persistPreviewConfig,
   persistPreviewSecretKey,
   persistPreviewWidgetAiRead,
-} from './canvasPreviewStorage';
+} from '@platform/preview/canvasPreviewStorage';
 
 export interface UseWidgetActionsParams {
   bundles: WidgetBundleDto[];
@@ -72,7 +78,7 @@ export function useWidgetActions({
       return keys;
     }
     try {
-      const list = await invoke<string[]>('list_secret_keys');
+      const list = await listSecretKeys();
       setSecretKeys(list);
       return list;
     } catch {
@@ -92,7 +98,7 @@ export function useWidgetActions({
         showToast(getDictionary().toasts.secretPreviewSaved(cleanKey), 'success');
         return;
       }
-      await invoke('set_secret', { key: cleanKey, value: plaintext });
+      await setSecret({ key: cleanKey, value: plaintext });
       await refreshSecretKeys();
       showToast(getDictionary().toasts.secretSaved(cleanKey), 'success');
     },
@@ -105,7 +111,7 @@ export function useWidgetActions({
       try {
         let updatedAt = Date.now();
         if (isTauriRuntime()) {
-          const saved = await invoke<{ updatedAt: number }>('save_widget_config', {
+          const saved = await saveWidgetConfig({
             widgetId,
             config: nextConfig,
           });
@@ -179,7 +185,7 @@ export function useWidgetActions({
       try {
         let resolved = allowAiRead;
         if (isTauriRuntime()) {
-          resolved = await invoke<boolean>('set_widget_ai_readable', {
+          resolved = await setWidgetAiReadable({
             widgetId,
             allowAiRead,
           });
@@ -233,7 +239,7 @@ export function useWidgetActions({
       setRunningActionKey(actionKey);
       try {
         const result: ActionExecutionResult = isTauriRuntime()
-          ? await invoke<ActionExecutionResult>('execute_widget_action', {
+          ? await executeWidgetActionApi({
               widgetId,
               actionId: action.id,
               confirmed,

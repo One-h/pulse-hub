@@ -18,7 +18,9 @@
     "baseUrl": ".",
     "paths": {
       "@contracts": ["src/contracts/index.ts"],
-      "@contracts/*": ["src/contracts/*"]
+      "@contracts/*": ["src/contracts/*"],
+      "@platform": ["src/platform/index.ts"],
+      "@platform/*": ["src/platform/*"]
     }
   },
   "include": ["src", "tests"]

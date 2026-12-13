@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { probeAcpEngineCapabilities } from '@platform/api/acp';
+import { isTauriRuntime } from '@platform/runtime';
 import type {
   AcpModelOption,
   AcpThoughtLevelOption,
@@ -10,7 +11,6 @@ import {
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
 } from '../../canvas-runtime/acpSessionTimeline';
-import { isTauriRuntime } from '../../hooks/useDesktopSettings';
 import { useI18n } from '../../i18n';
 import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
 import { normalizeCanvasObserverSettings } from '../../theme/desktopConfig';
@@ -24,12 +24,6 @@ const SUPPORTED_OBSERVER_ENGINES: ReadonlyArray<{ id: string; fallbackLabel: str
   { id: 'opencode', fallbackLabel: 'OpenCode' },
   { id: 'dsh', fallbackLabel: 'DSH' },
 ];
-
-interface ProbedCapabilitiesDto {
-  engine: string;
-  availableModels?: AcpModelOption[];
-  availableThoughtLevels?: AcpThoughtLevelOption[];
-}
 
 export interface CanvasObserverSectionProps {
   desktopSettings: DesktopSettings;
@@ -130,11 +124,9 @@ export const CanvasObserverSection: React.FC<CanvasObserverSectionProps> = ({
 
     setProbing(true);
     try {
-      const res = await invoke<ProbedCapabilitiesDto>('acp_probe_engine_capabilities', {
-        args: {
-          engine: effectiveEngine,
-          cwd: desktopSettings.defaultCwd ?? null,
-        },
+      const res = await probeAcpEngineCapabilities({
+        engine: effectiveEngine,
+        cwd: desktopSettings.defaultCwd ?? null,
       });
       setProbedByEngine((prev) => ({
         ...prev,

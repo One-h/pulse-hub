@@ -1,8 +1,8 @@
-import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
+import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
 import type { BusEvent, ResolvedLocale } from '@contracts';
-import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import { getCurrentLocale } from '../i18n';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from './builtinCatalog';
+import type { WidgetBundleDto } from '../../canvas-runtime/canvasSync';
+import { getCurrentLocale } from '../../i18n';
+import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../../widgets/builtinCatalog';
 
 export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDto[] {
   const starters = BUILTIN_WIDGET_CATALOG.filter((entry) => entry.starter);

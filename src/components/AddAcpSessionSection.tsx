@@ -16,7 +16,7 @@ import {
 import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
 import { isMacPlatform } from '../canvas-runtime/commandPalette';
 import type { AcpPermissionMode, AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
-import { isAcpTauriRuntime } from '../hooks/acp/acpPreviewRuntime';
+import { isTauriRuntime as checkTauriRuntime } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '../i18n';
@@ -183,7 +183,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const currentEngineDraft = draftPerEngine[engineKey] ?? { modelId: '', thoughtLevel: '' };
   const selectedModelId = currentEngineDraft.modelId;
   const selectedThoughtLevel = currentEngineDraft.thoughtLevel;
-  const isTauriRuntime = isAcpTauriRuntime();
+  const isTauriRuntime = checkTauriRuntime();
 
   const selectedDetectedAgent = useMemo(
     () =>

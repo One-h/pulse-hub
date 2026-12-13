@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { probeAcpEngineCapabilities } from '@platform/api/acp';
+import { isTauriRuntime as isPlatformTauriRuntime } from '@platform/runtime';
 import {
   recordAcpEngineRuntimePreferences,
   resolveEnginePreferenceKey,
@@ -9,7 +10,6 @@ import {
   type StorageLike,
 } from '../canvas-runtime/acpCreateDefaults';
 import type { AcpModelOption, AcpThoughtLevelOption } from '@contracts';
-import { isAcpTauriRuntime } from './acp/acpPreviewRuntime';
 
 export const ACP_ENGINE_CAPABILITIES_PROBE_DEBOUNCE_MS = 60;
 
@@ -48,8 +48,8 @@ export interface AcpEngineCapabilitiesProbeCoordinatorOptions {
   onStateChange?: (state: EngineCapabilitiesProbeState) => void;
 }
 
-const defaultProbeInvoke: AcpProbeInvokeFn = (cmd, payload) =>
-  invoke<AcpEngineCapabilitiesProbeDto>(cmd, payload);
+const defaultProbeInvoke: AcpProbeInvokeFn = (_cmd, payload) =>
+  probeAcpEngineCapabilities(payload.args);
 
 /**
  * Pure eligibility predicate for auto-probing capabilities on engine selection/switch.
@@ -287,7 +287,7 @@ export function useAcpEngineCapabilitiesProbe({
   probeInvoke,
   onDefaultsUpdated,
 }: UseAcpEngineCapabilitiesProbeOptions): UseAcpEngineCapabilitiesProbeResult {
-  const runtimeIsTauri = isTauriRuntime ?? isAcpTauriRuntime();
+  const runtimeIsTauri = isTauriRuntime ?? isPlatformTauriRuntime();
   const cwdRef = useRef(cwd);
   cwdRef.current = cwd;
   const onDefaultsUpdatedRef = useRef(onDefaultsUpdated);

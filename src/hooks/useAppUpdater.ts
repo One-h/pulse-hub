@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import {
+  checkAppUpdate,
+  downloadAndInstallAppUpdate,
+  getAppUpdateState,
+  restartToApplyUpdate,
+  skipAppUpdateVersion,
+} from '@platform/api/updater';
+import {
+  listenAppUpdateProgress,
+  listenAppUpdateStateChanged,
+  listenOpenAppUpdateModal,
+} from '@platform/events/hostEvents';
+import { isTauriRuntime } from '@platform/runtime';
 import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
 import { openExternalUrl, sanitizeExternalUrl } from '../canvas-runtime/externalLinks';
 import type {
   AcpSessionCardRecord,
-  AppUpdateProgress,
   AppUpdateState,
   DesktopSettings,
   ResolvedLocale,
 } from '@contracts';
 import { getDictionary } from '../i18n';
 import { useAcpStatusVersion, type AcpRuntimeStore } from '../state/acpRuntimeStore';
-import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
 declare const __APP_VERSION__: string | undefined;
@@ -231,7 +240,7 @@ export function useAppUpdater({
 
     const hydrate = async () => {
       try {
-        const initial = await invoke<AppUpdateState | null>('get_app_update_state');
+        const initial = await getAppUpdateState();
         if (!disposed && isValidAppUpdateState(initial)) {
           setUpdateState(initial);
         }
@@ -240,21 +249,21 @@ export function useAppUpdater({
       }
 
       try {
-        const unState = await listen<AppUpdateState>('app-update-state-changed', (ev) => {
-          if (!disposed && isValidAppUpdateState(ev.payload)) {
-            setUpdateState(ev.payload);
+        const unState = await listenAppUpdateStateChanged((payload) => {
+          if (!disposed && isValidAppUpdateState(payload)) {
+            setUpdateState(payload);
           }
         });
-        const unProgress = await listen<AppUpdateProgress>('app-update-progress', (ev) => {
-          if (!disposed && ev.payload && typeof ev.payload === 'object') {
+        const unProgress = await listenAppUpdateProgress((payload) => {
+          if (!disposed && payload && typeof payload === 'object') {
             setUpdateState((prev) => ({
               ...prev,
               status: prev.status === 'ready_to_restart' ? prev.status : 'downloading',
-              progress: ev.payload,
+              progress: payload,
             }));
           }
         });
-        const unOpen = await listen<boolean>('open-app-update-modal', () => {
+        const unOpen = await listenOpenAppUpdateModal(() => {
           if (!disposed) {
             setDismissedSessionVersion(null);
             setModalOpen(true);
@@ -339,7 +348,7 @@ export function useAppUpdater({
         error: null,
       }));
       try {
-        const next = await invoke<AppUpdateState | null>('check_app_update');
+        const next = await checkAppUpdate();
         if (!isValidAppUpdateState(next)) {
           return null;
         }
@@ -384,7 +393,7 @@ export function useAppUpdater({
       return;
     }
     try {
-      const next = await invoke<AppUpdateState | null>('download_and_install_app_update');
+      const next = await downloadAndInstallAppUpdate();
       if (isValidAppUpdateState(next)) {
         setUpdateState(next);
       }
@@ -408,7 +417,7 @@ export function useAppUpdater({
     }
     setRestarting(true);
     try {
-      await invoke('restart_to_apply_update');
+      await restartToApplyUpdate();
     } catch (err) {
       setRestarting(false);
       const rawMsg = err instanceof Error ? err.message : String(err);
@@ -430,7 +439,7 @@ export function useAppUpdater({
       const dict = getDictionary(resolvedLocaleRef.current).updater;
       if (tauriMode) {
         try {
-          await invoke<DesktopSettings>('skip_app_update_version', { version: clean });
+          await skipAppUpdateVersion(clean);
           await onUpdateDesktopSettings((prev) => ({
             ...prev,
             skippedUpdateVersion: clean,
@@ -455,7 +464,7 @@ export function useAppUpdater({
     const dict = getDictionary(resolvedLocaleRef.current).updater;
     if (tauriMode) {
       try {
-        await invoke<DesktopSettings>('skip_app_update_version', { version: null });
+        await skipAppUpdateVersion(null);
       } catch {
         // Fallback to settings patch
       }

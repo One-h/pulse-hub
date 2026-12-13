@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { loadPreviewHitlSnapshot } from '../canvas-runtime/browserPreview';
+import {
+  clearAllPresentCards,
+  clearCompletedPresentCards,
+  dismissHitlPresentCard,
+  listHitlCards,
+  submitHitlResponse,
+} from '@platform/api/hitl';
+import { loadPreviewHitlSnapshot } from '@platform/preview/browserPreview';
+import { isTauriRuntime } from '@platform/runtime';
 import {
   applyPreviewAskSubmission,
   applyPreviewClearAllPresents,
@@ -12,14 +19,11 @@ import {
   isHitlStaleError,
 } from '../components/hitlHelpers';
 import type {
-  HitlAskResult,
   HitlAskSubmission,
-  HitlClearResult,
   HitlInboxSnapshot,
 } from '@contracts';
 import { getDictionary } from '../i18n';
 import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
-import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
 export interface UseHitlInboxParams {
@@ -69,7 +73,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
   const refreshHitlSnapshot = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
-      const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+      const latest = await listHitlCards();
       applyHitlSnapshot(latest);
     } catch {
       // Ignore transient refresh errors; live bus updates will reconcile.
@@ -106,8 +110,8 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
       setHitlBusyId(submission.requestId);
       try {
         if (isTauriRuntime()) {
-          await invoke<HitlAskResult>('submit_hitl_response', { submission });
-          const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          await submitHitlResponse(submission);
+          const latest = await listHitlCards();
           applyHitlSnapshot(latest);
         } else {
           applyHitlSnapshot(applyPreviewAskSubmission(hitlSnapshotRef.current, submission));
@@ -140,8 +144,8 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
       setHitlBusyId(cardId);
       try {
         if (isTauriRuntime()) {
-          await invoke<boolean>('dismiss_hitl_present_card', { cardId });
-          const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          await dismissHitlPresentCard(cardId);
+          const latest = await listHitlCards();
           applyHitlSnapshot(latest);
         } else {
           applyHitlSnapshot(applyPreviewDismissPresent(hitlSnapshotRef.current, cardId));
@@ -167,7 +171,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
     setHitlBusyId(HITL_BULK_BUSY_ID);
     try {
       const result = isTauriRuntime()
-        ? await invoke<HitlClearResult>('clear_completed_present_cards')
+        ? await clearCompletedPresentCards()
         : applyPreviewClearCompletedPresents(hitlSnapshotRef.current);
       applyHitlSnapshot(result.snapshot);
       const { toasts } = getDictionary();
@@ -190,7 +194,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
     setHitlBusyId(HITL_BULK_BUSY_ID);
     try {
       const result = isTauriRuntime()
-        ? await invoke<HitlClearResult>('clear_all_present_cards')
+        ? await clearAllPresentCards()
         : applyPreviewClearAllPresents(hitlSnapshotRef.current);
       applyHitlSnapshot(result.snapshot);
       const { toasts } = getDictionary();

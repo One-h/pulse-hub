@@ -1,4 +1,4 @@
-import { validateActionUrlPermissions } from '../canvas-runtime/browserPreview';
+import { validateActionUrlPermissions } from '@platform/preview/browserPreview';
 import { sanitizeCssColor } from '../canvas-runtime/configSchema';
 import type { WidgetPermissions } from '@contracts';
 export {

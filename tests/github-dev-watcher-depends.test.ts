@@ -7,7 +7,7 @@ import {
   extractConfigDefaults,
   getBuiltinWidgetCatalog,
 } from '../src/widgets/builtinCatalog';
-import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
+import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 
 interface NormalizedIssue {
   number: number;
