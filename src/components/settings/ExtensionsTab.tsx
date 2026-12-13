@@ -7,14 +7,14 @@ import {
   setSecret,
 } from '@platform/api/widgets';
 import type { WidgetPackage } from '@contracts';
-import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
+import { describeArtifactLiveProposal } from '@features/artifacts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { formatWidgetPermissionNotice } from '@shared/i18n/uiCopy';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 import { SharedResolversSection } from './SharedResolversSection';
-import type { SettingsTabContext } from './types';
+import type { SettingsTabContext } from '@features/settings';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   runtime,

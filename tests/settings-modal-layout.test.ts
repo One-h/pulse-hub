@@ -3,8 +3,11 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { SettingsModal, type SettingsTab } from '../src/components/SettingsModal';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import {
+  DEFAULT_DESKTOP_SETTINGS,
+  SettingsModal,
+  type SettingsTab,
+} from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
 const ALL_TABS: SettingsTab[] = [
@@ -72,7 +75,10 @@ describe('L1: SettingsModal Wide Split-Pane & Internal Scroll Contract', () => {
   });
 
   it('locks wide responsive modal dimensions, pins header/sidebar, keeps nav labels single-line, and configures internal body scroll in CSS', () => {
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/settings.css'), 'utf8');
+    const css = fs.readFileSync(
+      path.join(process.cwd(), 'src/features/settings/components/settings.css'),
+      'utf8',
+    );
 
     const modalCardBlock = css.match(/\.modal-card-settings\s*\{[^}]*\}/)?.[0] ?? '';
     expect(modalCardBlock).toMatch(/width:\s*min\(1040px,\s*90vw\)/);

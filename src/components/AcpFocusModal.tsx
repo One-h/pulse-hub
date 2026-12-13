@@ -14,8 +14,8 @@ import {
   getPendingPermissions,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
+import type { GraphForkRequestPayload } from '@features/artifacts';
+import type { ArtifactSourceUiState } from '@features/artifacts';
 import { useI18n } from '@shared/i18n';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpFocusLinkedArtifacts } from '../hooks/acp/useAcpFocusLinkedArtifacts';

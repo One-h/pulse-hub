@@ -9,9 +9,9 @@ import {
 } from '@shared/i18n';
 import { isToolFailedStatus, isToolRunningStatus } from './acp-timeline/metadata';
 import type { AcpTimelineItem } from './acp-timeline/types';
-import { isArchivedArtifact } from './artifactDeliverables';
+import { isArchivedArtifact } from '@features/artifacts';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
-import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from './offscreenArtifactLocate';
+import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from '@features/artifacts';
 
 export type TimelineArtifactToolKind =
   | 'canvas_deliver'

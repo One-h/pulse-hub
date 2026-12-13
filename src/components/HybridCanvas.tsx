@@ -11,9 +11,9 @@ import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   isArchivedArtifact,
-} from '../canvas-runtime/artifactDeliverables';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
+} from '@features/artifacts';
+import type { GraphForkRequestPayload } from '@features/artifacts';
+import type { ArtifactSourceUiState } from '@features/artifacts';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -51,7 +51,7 @@ import {
   type ViewportCullingTarget,
 } from '../canvas-runtime/viewportCulling';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../canvas-runtime/wheelGestureLock';
-import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
+import type { MonitorFeedbackPillState } from '@features/notifications';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -72,7 +72,7 @@ import type { AcpComposerFocusRequest } from '../hooks/acp/useAcpFocusNavigation
 import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
-import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
+import { useEdgeAdaptedCanvas } from '@features/desktop';
 import { useI18n } from '@shared/i18n';
 import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import {

@@ -8,7 +8,7 @@ import {
   isArtifactFeedbackRuleForWidget,
   isArtifactFeedbackRuleId,
   normalizeAcpFeedbackList,
-} from '../src/canvas-runtime/monitorFeedback';
+} from '@features/notifications';
 import type { AcpRoutingHistoryEntry, AcpSessionCardRecord, WidgetPackage } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

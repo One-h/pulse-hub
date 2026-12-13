@@ -3,16 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCommandPaletteItems,
-  searchCommandPalette,
-} from '../src/canvas-runtime/commandPalette';
-import {
   buildContentMatchItems,
+  CommandPaletteModal,
   createWorkspaceContentSearchController,
   mergeCommandPaletteContentMatches,
+  searchCommandPalette,
   searchPreviewWorkspaceContent,
   WORKSPACE_CONTENT_SEARCH_DEBOUNCE_MS,
-} from '../src/canvas-runtime/workspaceContentSearch';
-import { CommandPaletteModal } from '../src/components/CommandPaletteModal';
+} from '@features/search';
 import type {
   AcpSessionCardRecord,
   CanvasInfo,

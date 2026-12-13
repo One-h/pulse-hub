@@ -6,8 +6,8 @@ import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-run
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { BottomDock } from '../src/components/BottomDock';
-import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
-import { HitlTray } from '../src/components/HitlTray';
+import { FramelessTitleBar } from '@features/desktop';
+import { EMPTY_HITL_SNAPSHOT, HitlTray } from '@features/hitl';
 import { HudToast } from '@shared/ui/HudToast';
 import { InfoTip } from '@shared/ui/InfoTip';
 import type { BusEvent, WidgetManifest } from '@contracts';
@@ -26,7 +26,6 @@ import {
 } from '@shared/i18n';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults, getBuiltinWidgetCatalog } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
-import { EMPTY_HITL_SNAPSHOT } from '../src/components/hitlHelpers';
 import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

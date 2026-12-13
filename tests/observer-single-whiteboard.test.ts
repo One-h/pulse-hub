@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { RichArtifactView } from '../src/components/RichArtifactView';
+import { RichArtifactView } from '@features/artifacts';
 import { createHubSystemEventDispatcher } from '../src/hooks/useBusEvents';
 import { I18nProvider } from '@shared/i18n';
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AcpSessionRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
+import { ArtifactFocusModal } from '@features/artifacts';
 import type { AcpSessionCardRecord } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import {

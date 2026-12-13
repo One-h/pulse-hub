@@ -10,9 +10,8 @@ import {
   resolvePlatformAssetNames,
   runGenerateLatestCli,
 } from '../scripts/generate-updater-latest.mjs';
-import { AppUpdateModal } from '../src/components/AppUpdateModal';
+import { AppUpdateModal, createInitialUpdateState } from '@features/desktop';
 import type { AppUpdateState } from '@contracts';
-import { createInitialUpdateState } from '../src/hooks/useAppUpdater';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

@@ -3,7 +3,7 @@ import {
   applyPreviewArtifactLiveActivation,
   applyPreviewArtifactLivePause,
   describeArtifactLiveProposal,
-} from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import type { ArtifactLiveProposal, SharedResolverSummary, WidgetPackage } from '@contracts';
 
 const WORKSPACE_SHARED: SharedResolverSummary[] = [

@@ -7,7 +7,7 @@ import {
   getFramelessBarLayout,
   performWindowControl,
   type WindowControlApi,
-} from '../src/components/FramelessTitleBar';
+} from '@features/desktop';
 import { I18nProvider } from '@shared/i18n';
 
 describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {

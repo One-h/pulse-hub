@@ -8,7 +8,7 @@ import {
   GRAPH_READABLE_MIN_SCALE,
   projectGraphAtStep,
   shouldDefaultToReadableGraphMode,
-} from '../src/canvas-runtime/artifactGraph';
+} from '@features/artifacts';
 import {
   computeSketchDisplayLayout,
   computeSketchPngExportSize,

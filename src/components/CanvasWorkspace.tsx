@@ -4,7 +4,7 @@ import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
   deriveMonitorFeedbackPillState,
   type MonitorFeedbackPillState,
-} from '../canvas-runtime/monitorFeedback';
+} from '@features/notifications';
 import type { ProjectedMinimapCard } from '../canvas-runtime/minimapGeometry';
 import type {
   AcpPermissionDecision,
@@ -23,7 +23,7 @@ import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks
 import { useAppWorkspace } from '@app/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';
-import { EdgeDrawerResizeHandle } from './EdgeDrawerResizeHandle';
+import { EdgeDrawerResizeHandle } from '@features/desktop';
 import { HybridCanvas } from './HybridCanvas';
 
 export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {

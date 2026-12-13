@@ -4,12 +4,12 @@ import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   deriveSessionArtifactsCollapseState,
-} from '../src/canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import { computeUnifiedAutoLayout } from '../src/canvas-runtime/AutoLayout';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
-} from '../src/canvas-runtime/commandPalette';
+} from '@features/search';
 import { collectMinimapCards } from '../src/canvas-runtime/minimapGeometry';
 import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

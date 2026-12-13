@@ -13,16 +13,13 @@ import {
   getArtifactLiveStatus,
   hasArtifactLiveProposal,
   isSafeArtifactUrl,
-} from '../canvas-runtime/artifactDeliverables';
+} from '@features/artifacts';
 import {
   isFileBackedArtifact,
   type ArtifactSourceUiState,
-} from '../canvas-runtime/artifactSourceFiles';
+} from '@features/artifacts';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import '../styles/artifact-card.css';
-import '../styles/archived-artifacts.css';
-import '../styles/artifact-locate-highlight.css';
+import type { GraphForkRequestPayload } from '@features/artifacts';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
 import '../styles/canvas-offscreen-perf.css';
@@ -64,19 +61,18 @@ import type { TargetWidgetContext } from '@features/agent';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
-import { ArtifactGraphCard } from './ArtifactGraphCard';
-import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
-import { MonitorFeedbackPill } from './MonitorFeedbackPill';
+import { ArtifactGraphCard } from '@features/artifacts';
+import { MonitorFeedbackPill, type MonitorFeedbackPillState } from '@features/notifications';
 import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
-} from './ArtifactSourceFileControls';
+} from '@features/artifacts';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { CardResizeHandles } from './CardResizeHandles';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { PinToggleButton } from './PinToggleButton';
-import { RichArtifactView } from './RichArtifactView';
+import { RichArtifactView } from '@features/artifacts';
 import { SchemaCard } from './SchemaCard';
 import { SemanticCardShell } from './SemanticCardShell';
 import { SvgCard } from './SvgCard';

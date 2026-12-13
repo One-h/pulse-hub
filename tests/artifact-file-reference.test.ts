@@ -5,8 +5,8 @@ import {
   collectVisibleFileBackedWidgetIds,
   extractSourceFilename,
   resolveArtifactExportFilename,
-} from '../src/canvas-runtime/artifactSourceFiles';
-import { ArtifactFocusModal } from '../src/components/ArtifactFocusModal';
+} from '@features/artifacts';
+import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type { CanvasLayoutItem } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';

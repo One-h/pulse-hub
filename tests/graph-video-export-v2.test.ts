@@ -18,7 +18,7 @@ import {
   sliceSampledPath,
   WEBCODECS_H264_CODECS_HD,
   WEBCODECS_H264_CODECS_SD,
-} from '../src/canvas-runtime/graphVideoExport';
+} from '@features/artifacts';
 import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';

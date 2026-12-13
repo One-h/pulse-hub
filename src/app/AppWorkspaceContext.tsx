@@ -2,28 +2,29 @@ import React, { createContext, useCallback, useContext, useMemo, useRef, useStat
 import { loadPreviewCanvases } from '@platform/preview/browserPreview';
 import { isTauriRuntime } from '@platform/runtime';
 import { zoomViewportAt } from '../canvas-runtime/Viewport';
-import type { SettingsTab } from '../components/SettingsModal';
+import {
+  useDesktopSettings,
+  type SettingsTab,
+} from '@features/settings';
 import type { EdgeDirection, LocalePreference } from '@contracts';
 import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
 import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
 import { useAcpSessions } from '../hooks/useAcpSessions';
 import { useAgentSession } from '../hooks/useAgentSession';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
-import { useAppUpdater } from '../hooks/useAppUpdater';
-import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
+import { useAppUpdater, useEdgeSummon } from '@features/desktop';
+import { useArtifactGraphFork } from '@features/artifacts';
 import { useBusEvents } from '../hooks/useBusEvents';
 import { useCanvasMinimap } from '../hooks/useCanvasMinimap';
 import { useCanvasState } from '../hooks/useCanvasState';
 import { useCanvasZones } from '../hooks/canvas/useCanvasZones';
-import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifactLocate';
+import { useOffscreenArtifactLocate } from '@features/artifacts';
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
-import { useCommandPalette } from '../hooks/useCommandPalette';
+import { useCommandPalette } from '@features/search';
 import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
-import { useDesktopSettings } from '../hooks/useDesktopSettings';
-import { useEdgeSummon } from '../hooks/useEdgeSummon';
-import { useHitlInbox } from '../hooks/useHitlInbox';
-import { useNotifications } from '../hooks/useNotifications';
+import { useHitlInbox } from '@features/hitl';
+import { useNotifications } from '@features/notifications';
 import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
 import { useSharedResolvers } from '../hooks/useSharedResolvers';
 import { useToast, type ShowToastFn, type ToastState } from '@shared/hooks/useToast';

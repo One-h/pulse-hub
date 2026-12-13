@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getSettingsTabGroups,
   SETTINGS_TAB_REGISTRY,
-} from '../src/components/settings/tabRegistry';
+} from '@features/settings';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
 
 describe('L1: Modular Auto-Discovery & Registry Contracts', () => {
