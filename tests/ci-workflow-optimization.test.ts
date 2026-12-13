@@ -247,6 +247,7 @@ describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mj
     expect([...names].sort()).toEqual([
       'core-bus',
       'core-protocol',
+      'hub-app',
       'hub-contracts',
       'pulse-hub',
       'schema-export',
