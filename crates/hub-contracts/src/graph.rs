@@ -1,7 +1,7 @@
 use crate::acp::AcpSessionCardRecord;
-use crate::config::contains_control_chars;
-use crate::error::WidgetPkgError;
-use crate::manifest::validate_artifact_source_url;
+use crate::artifact::validate_artifact_source_url;
+use crate::error::ContractError;
+use crate::validation::contains_control_chars;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -536,7 +536,7 @@ pub fn validate_graph_identifier(
     raw: &str,
     field: &str,
     max_len: usize,
-) -> Result<String, WidgetPkgError> {
+) -> Result<String, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed.len() > max_len
@@ -545,14 +545,14 @@ pub fn validate_graph_identifier(
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':'))
     {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "invalid graph {field} '{raw}' (must be 1..={max_len} ASCII identifier chars [a-zA-Z0-9._:-])"
         )));
     }
     Ok(trimmed.to_string())
 }
 
-pub fn validate_graph_branch_id(raw: &str) -> Result<String, WidgetPkgError> {
+pub fn validate_graph_branch_id(raw: &str) -> Result<String, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_GRAPH_BRANCH_ID_LEN
@@ -561,7 +561,7 @@ pub fn validate_graph_branch_id(raw: &str) -> Result<String, WidgetPkgError> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "invalid graph branchId '{raw}' (must be 1..={MAX_GRAPH_BRANCH_ID_LEN} ASCII chars [a-zA-Z0-9._-])"
         )));
     }
@@ -573,15 +573,15 @@ pub fn validate_graph_text(
     field: &str,
     max_len: usize,
     allow_newlines: bool,
-) -> Result<String, WidgetPkgError> {
+) -> Result<String, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "graph {field} cannot be empty"
         )));
     }
     if trimmed.chars().count() > max_len {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "graph {field} exceeds maximum length of {max_len} chars"
         )));
     }
@@ -591,12 +591,12 @@ pub fn validate_graph_text(
         contains_control_chars(trimmed)
     };
     if bad_ctrl {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "graph {field} contains forbidden control characters"
         )));
     }
     if contains_raw_html(trimmed) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "graph {field} cannot contain raw HTML or script markup"
         )));
     }
@@ -608,7 +608,7 @@ fn validate_optional_graph_text(
     field: &str,
     max_len: usize,
     allow_newlines: bool,
-) -> Result<Option<String>, WidgetPkgError> {
+) -> Result<Option<String>, ContractError> {
     match raw {
         None => Ok(None),
         Some(val) if val.trim().is_empty() => Ok(None),
@@ -621,13 +621,13 @@ fn validate_optional_graph_text(
     }
 }
 
-fn validate_group_tone(raw: Option<&str>) -> Result<Option<String>, WidgetPkgError> {
+fn validate_group_tone(raw: Option<&str>) -> Result<Option<String>, ContractError> {
     let Some(tone) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
     match GraphGroupTone::parse(tone) {
         Some(parsed) => Ok(Some(parsed.as_str().to_string())),
-        None => Err(WidgetPkgError::InvalidManifest(format!(
+        None => Err(ContractError::InvalidManifest(format!(
             "unsupported graph group tone '{tone}' (expected one of: {})",
             GraphGroupTone::ALL_STRS.join(", ")
         ))),
@@ -650,32 +650,32 @@ fn is_dangerous_svg_path(path_lower: &str) -> bool {
 /// - Allows safe `blob:` object URLs (`http(s)://`, `tauri://`, `null/`)
 /// - Allows controlled local raster assets (`/assets/*`, `./assets/*`, `asset://localhost/*`)
 /// - Allows valid `http://` / `https://` URLs via `validate_artifact_source_url` (blocking `.svg`/`.svgz`).
-pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, WidgetPkgError> {
+pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} media src cannot be empty"
         )));
     }
     if contains_control_chars(trimmed) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} media src contains forbidden control characters"
         )));
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("javascript:") || lower.starts_with("vbscript:") {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} media src uses forbidden script URL scheme"
         )));
     }
     if lower.starts_with("data:") {
         if lower.starts_with("data:image/svg+xml") {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src blocks data:image/svg+xml"
             )));
         }
         let Some((header, payload)) = trimmed.split_once(',') else {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src has malformed data URL"
             )));
         };
@@ -687,12 +687,12 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
                     .is_some_and(|rest| rest.starts_with(';'))
         });
         if !allowed_prefix {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src only allows raster data:image/* URLs"
             )));
         }
         if payload.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src has empty data:image payload"
             )));
         }
@@ -701,12 +701,12 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
                 b.is_ascii_alphanumeric()
                     || matches!(b, b'+' | b'/' | b'=' | b' ' | b'\t' | b'\r' | b'\n')
             }) {
-                return Err(WidgetPkgError::InvalidManifest(format!(
+                return Err(ContractError::InvalidManifest(format!(
                     "{context} media src has invalid base64 payload"
                 )));
             }
         } else if payload.contains('<') || payload.contains('>') {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src contains unsafe characters in data payload"
             )));
         }
@@ -724,7 +724,7 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
             || rest_lower.starts_with("tauri://")
             || rest_lower.starts_with("null/");
         if rest.is_empty() || unsafe_chars || !valid_origin {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src has invalid blob URL"
             )));
         }
@@ -740,7 +740,7 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
             || !has_safe_raster_ext(&lower)
             || is_dangerous_svg_path(&lower)
         {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src has unsafe or non-raster local asset path"
             )));
         }
@@ -755,7 +755,7 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
             || !has_safe_raster_ext(path_clean)
             || is_dangerous_svg_path(path_clean)
         {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} media src has unsafe or non-raster asset:// path"
             )));
         }
@@ -774,7 +774,7 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
         .next()
         .unwrap_or("");
     if is_dangerous_svg_path(path_only) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} media src blocks remote SVG image URL"
         )));
     }
@@ -857,21 +857,21 @@ fn validate_and_normalize_single_graph_block(
     context: &str,
     depth: usize,
     total_count: &mut usize,
-) -> Result<(), WidgetPkgError> {
+) -> Result<(), ContractError> {
     if depth > MAX_GRAPH_NODE_BLOCK_DEPTH {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} exceeds max block nesting depth of {MAX_GRAPH_NODE_BLOCK_DEPTH}"
         )));
     }
     *total_count += 1;
     if *total_count > MAX_GRAPH_NODE_TOTAL_BLOCKS {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} exceeds max total nested blocks limit of {MAX_GRAPH_NODE_TOTAL_BLOCKS}"
         )));
     }
 
     let Some(obj) = block.as_object_mut() else {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} must be a JSON object"
         )));
     };
@@ -882,12 +882,12 @@ fn validate_and_normalize_single_graph_block(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            WidgetPkgError::InvalidManifest(format!("{context} missing non-empty 'type' string"))
+            ContractError::InvalidManifest(format!("{context} missing non-empty 'type' string"))
         })?
         .to_string();
 
     if !RICH_BLOCK_TYPES.contains(&block_type.as_str()) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} has unsupported block type '{block_type}' (allowed: {})",
             RICH_BLOCK_TYPES.join(", ")
         )));
@@ -900,12 +900,10 @@ fn validate_and_normalize_single_graph_block(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
-                WidgetPkgError::InvalidManifest(format!(
-                    "{context} 'id' must be a non-empty string"
-                ))
+                ContractError::InvalidManifest(format!("{context} 'id' must be a non-empty string"))
             })?;
         if id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(id) {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "{context} 'id' exceeds {MAX_GRAPH_ID_LEN} chars or contains control characters"
             )));
         }
@@ -925,7 +923,7 @@ fn validate_and_normalize_single_graph_block(
                 .get("src")
                 .and_then(serde_json::Value::as_str)
                 .ok_or_else(|| {
-                    WidgetPkgError::InvalidManifest(format!(
+                    ContractError::InvalidManifest(format!(
                         "{context} (image) missing required string 'src'"
                     ))
                 })?;
@@ -936,7 +934,7 @@ fn validate_and_normalize_single_graph_block(
             for endpoint_key in ["before", "after"] {
                 if let Some(ep) = obj.get_mut(endpoint_key).filter(|v| !v.is_null()) {
                     let ep_obj = ep.as_object_mut().ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context} (media_compare.{endpoint_key}) must be an object"
                         ))
                     })?;
@@ -944,7 +942,7 @@ fn validate_and_normalize_single_graph_block(
                         .get("src")
                         .and_then(serde_json::Value::as_str)
                         .ok_or_else(|| {
-                            WidgetPkgError::InvalidManifest(format!(
+                            ContractError::InvalidManifest(format!(
                                 "{context} (media_compare.{endpoint_key}) missing string 'src'"
                             ))
                         })?;
@@ -957,13 +955,13 @@ fn validate_and_normalize_single_graph_block(
             }
             if let Some(items_val) = obj.get_mut("items").filter(|v| !v.is_null()) {
                 let items = items_val.as_array_mut().ok_or_else(|| {
-                    WidgetPkgError::InvalidManifest(format!(
+                    ContractError::InvalidManifest(format!(
                         "{context} (media_compare.items) must be an array"
                     ))
                 })?;
                 for (idx, item) in items.iter_mut().enumerate() {
                     let item_obj = item.as_object_mut().ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context}.items[{idx}] must be an object"
                         ))
                     })?;
@@ -971,7 +969,7 @@ fn validate_and_normalize_single_graph_block(
                         .get("src")
                         .and_then(serde_json::Value::as_str)
                         .ok_or_else(|| {
-                            WidgetPkgError::InvalidManifest(format!(
+                            ContractError::InvalidManifest(format!(
                                 "{context}.items[{idx}] missing string 'src'"
                             ))
                         })?;
@@ -985,7 +983,7 @@ fn validate_and_normalize_single_graph_block(
             for key in ["children", "blocks"] {
                 if let Some(val) = obj.get_mut(key).filter(|v| !v.is_null()) {
                     let arr = val.as_array_mut().ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context} ({block_type}.{key}) must be an array"
                         ))
                     })?;
@@ -1002,14 +1000,14 @@ fn validate_and_normalize_single_graph_block(
         }
         "tabs" => {
             let tabs_val = obj.get_mut("tabs").ok_or_else(|| {
-                WidgetPkgError::InvalidManifest(format!("{context} (tabs) missing 'tabs' array"))
+                ContractError::InvalidManifest(format!("{context} (tabs) missing 'tabs' array"))
             })?;
             let tabs_arr = tabs_val.as_array_mut().ok_or_else(|| {
-                WidgetPkgError::InvalidManifest(format!("{context} (tabs) 'tabs' must be an array"))
+                ContractError::InvalidManifest(format!("{context} (tabs) 'tabs' must be an array"))
             })?;
             for (t_idx, tab) in tabs_arr.iter_mut().enumerate() {
                 let tab_obj = tab.as_object_mut().ok_or_else(|| {
-                    WidgetPkgError::InvalidManifest(format!(
+                    ContractError::InvalidManifest(format!(
                         "{context}.tabs[{t_idx}] must be an object"
                     ))
                 })?;
@@ -1019,12 +1017,12 @@ fn validate_and_normalize_single_graph_block(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context}.tabs[{t_idx}] missing non-empty 'id'"
                         ))
                     })?;
                 if tab_id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(tab_id) {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "{context}.tabs[{t_idx}] has invalid 'id'"
                     )));
                 }
@@ -1034,12 +1032,12 @@ fn validate_and_normalize_single_graph_block(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context}.tabs[{t_idx}] missing non-empty 'label'"
                         ))
                     })?;
                 if tab_label.len() > MAX_GRAPH_TITLE_LEN || contains_control_chars(tab_label) {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "{context}.tabs[{t_idx}] has invalid 'label'"
                     )));
                 }
@@ -1047,7 +1045,7 @@ fn validate_and_normalize_single_graph_block(
                     .get_mut("blocks")
                     .and_then(serde_json::Value::as_array_mut)
                     .ok_or_else(|| {
-                        WidgetPkgError::InvalidManifest(format!(
+                        ContractError::InvalidManifest(format!(
                             "{context}.tabs[{t_idx}] missing 'blocks' array"
                         ))
                     })?;
@@ -1079,12 +1077,12 @@ fn validate_and_normalize_single_graph_block(
 pub fn validate_and_normalize_graph_node_blocks(
     raw_blocks: &[serde_json::Value],
     context: &str,
-) -> Result<Vec<serde_json::Value>, WidgetPkgError> {
+) -> Result<Vec<serde_json::Value>, ContractError> {
     if raw_blocks.is_empty() {
         return Ok(Vec::new());
     }
     if raw_blocks.len() > MAX_GRAPH_NODE_BLOCKS {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} exceeds maximum of {MAX_GRAPH_NODE_BLOCKS} top-level blocks (got {})",
             raw_blocks.len()
         )));
@@ -1102,12 +1100,10 @@ pub fn validate_and_normalize_graph_node_blocks(
     }
 
     let serialized_bytes = serde_json::to_vec(&normalized)
-        .map_err(|e| {
-            WidgetPkgError::InvalidManifest(format!("{context} serialization error: {e}"))
-        })?
+        .map_err(|e| ContractError::InvalidManifest(format!("{context} serialization error: {e}")))?
         .len();
     if serialized_bytes > MAX_GRAPH_NODE_BLOCKS_BYTES {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context} blocks payload size ({serialized_bytes} B) exceeds maximum of {MAX_GRAPH_NODE_BLOCKS_BYTES} B"
         )));
     }
@@ -1115,7 +1111,7 @@ pub fn validate_and_normalize_graph_node_blocks(
     Ok(normalized)
 }
 
-pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPkgError> {
+pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, ContractError> {
     match op {
         GraphOp::UpsertGroup { id, title, tone } => Ok(GraphOp::UpsertGroup {
             id: validate_graph_identifier(id, "group.id", MAX_GRAPH_ID_LEN)?,
@@ -1136,7 +1132,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
             blocks,
         } => {
             if tags.len() > MAX_GRAPH_TAGS {
-                return Err(WidgetPkgError::InvalidManifest(format!(
+                return Err(ContractError::InvalidManifest(format!(
                     "graph node '{id}' exceeds maximum of {MAX_GRAPH_TAGS} tags"
                 )));
             }
@@ -1281,7 +1277,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 && clean_reason.is_none()
                 && clean_blocks.is_none()
             {
-                return Err(WidgetPkgError::InvalidManifest(format!(
+                return Err(ContractError::InvalidManifest(format!(
                     "update_node '{clean_id}' must specify at least one field to update"
                 )));
             }
@@ -1309,7 +1305,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
             let clean_from = validate_graph_identifier(from, "edge.from", MAX_GRAPH_ID_LEN)?;
             let clean_to = validate_graph_identifier(to, "edge.to", MAX_GRAPH_ID_LEN)?;
             if clean_from == clean_to {
-                return Err(WidgetPkgError::InvalidManifest(format!(
+                return Err(ContractError::InvalidManifest(format!(
                     "graph edge cannot self-loop on node '{clean_from}'"
                 )));
             }
@@ -1346,14 +1342,14 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
     }
 }
 
-pub fn validate_graph_ops_batch(ops: &[GraphOp]) -> Result<Vec<GraphOp>, WidgetPkgError> {
+pub fn validate_graph_ops_batch(ops: &[GraphOp]) -> Result<Vec<GraphOp>, ContractError> {
     if ops.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "graph patch 'ops' must contain at least 1 operation".into(),
         ));
     }
     if ops.len() > MAX_GRAPH_PATCH_OPS {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "graph patch 'ops' exceeds single-batch limit of {MAX_GRAPH_PATCH_OPS} operations"
         )));
     }

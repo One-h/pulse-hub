@@ -1,5 +1,5 @@
-use crate::config::contains_control_chars;
-use crate::error::WidgetPkgError;
+use crate::error::ContractError;
+use crate::validation::contains_control_chars;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,12 +56,12 @@ pub struct RichStepDiff {
     pub added_shape_ids: Vec<String>,
 }
 
-pub fn sanitize_rich_step_note(raw: Option<&str>) -> Result<Option<String>, WidgetPkgError> {
+pub fn sanitize_rich_step_note(raw: Option<&str>) -> Result<Option<String>, ContractError> {
     let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
     if trimmed.len() > MAX_RICH_NOTE_LEN || contains_control_chars(trimmed) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "rich step note exceeds {MAX_RICH_NOTE_LEN} chars or contains control characters"
         )));
     }

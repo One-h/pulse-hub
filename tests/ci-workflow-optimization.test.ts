@@ -244,7 +244,14 @@ describe('L1: Release Cache Warm Skip Guard (scripts/check-release-cache-warm.mj
     const names = discoverWorkspaceCrateNames(rootToml, (memberTomlPath) =>
       fs.readFileSync(path.join(REPO_ROOT, memberTomlPath), 'utf8'),
     );
-    expect([...names].sort()).toEqual(['core-bus', 'core-protocol', 'pulse-hub', 'widget-pkg']);
+    expect([...names].sort()).toEqual([
+      'core-bus',
+      'core-protocol',
+      'hub-contracts',
+      'pulse-hub',
+      'schema-export',
+      'widget-pkg',
+    ]);
   });
 
   it('always warms on workflow_dispatch regardless of git diff', () => {

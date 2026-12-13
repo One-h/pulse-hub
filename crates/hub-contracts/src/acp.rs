@@ -1,5 +1,5 @@
-use crate::layout::default_canvas_id;
-use crate::WidgetPkgError;
+use crate::canvas::{compute_acp_card_chrome, default_canvas_id, RenderedBox};
+use crate::error::ContractError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -271,9 +271,9 @@ pub fn infer_attachment_mime_from_name(name: &str) -> String {
 /// Validate a batch of ACP prompt attachments against count, size, and safe raster image rules.
 pub fn validate_acp_prompt_attachments(
     attachments: &[AcpPromptAttachment],
-) -> Result<(), WidgetPkgError> {
+) -> Result<(), ContractError> {
     if attachments.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "too many attachments: {} exceeds maximum of {}",
             attachments.len(),
             ACP_MAX_ATTACHMENTS_PER_PROMPT
@@ -281,23 +281,23 @@ pub fn validate_acp_prompt_attachments(
     }
     for att in attachments {
         if att.id.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "attachment id cannot be empty".into(),
             ));
         }
         if att.name.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "attachment name cannot be empty".into(),
             ));
         }
         if att.mime_type.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "attachment '{}' mimeType cannot be empty",
                 att.name
             )));
         }
         if att.size_bytes == 0 {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "attachment '{}' cannot be empty",
                 att.name
             )));
@@ -307,13 +307,13 @@ pub fn validate_acp_prompt_attachments(
                 if !is_safe_raster_image_mime(&att.mime_type)
                     || is_dangerous_image_type(&att.mime_type, &att.name)
                 {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "unsupported or unsafe image attachment '{}' ({})",
                         att.name, att.mime_type
                     )));
                 }
                 if att.size_bytes > ACP_MAX_IMAGE_ATTACHMENT_BYTES {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "image attachment '{}' ({} bytes) exceeds {} byte limit",
                         att.name, att.size_bytes, ACP_MAX_IMAGE_ATTACHMENT_BYTES
                     )));
@@ -321,7 +321,7 @@ pub fn validate_acp_prompt_attachments(
             }
             AcpAttachmentKind::File => {
                 if att.size_bytes > ACP_MAX_FILE_ATTACHMENT_BYTES {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "file attachment '{}' ({} bytes) exceeds {} byte limit",
                         att.name, att.size_bytes, ACP_MAX_FILE_ATTACHMENT_BYTES
                     )));
@@ -1035,28 +1035,39 @@ pub fn derive_default_acp_title(engine: &str, cwd: &str) -> String {
 }
 
 impl AcpSessionCardRecord {
-    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+    pub fn validate(&self) -> Result<(), ContractError> {
         if self.session_id.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "acp sessionId cannot be empty".into(),
             ));
         }
         if self.engine.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "acp engine cannot be empty".into(),
             ));
         }
         if self.cwd.trim().is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "acp cwd cannot be empty".into(),
             ));
         }
         if self.w == 0 || self.h == 0 {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "acp session card dimensions must be > 0".into(),
             ));
         }
         Ok(())
+    }
+}
+
+/// Compute the real outer `.acp-session-card` bounding box from content `w`/`h` and card chrome.
+pub fn compute_acp_card_rendered_box(record: &AcpSessionCardRecord) -> RenderedBox {
+    let chrome = compute_acp_card_chrome();
+    RenderedBox {
+        x: record.x,
+        y: record.y,
+        width: f64::from(record.w) + chrome.border_px,
+        height: f64::from(record.h.max(140)) + chrome.total_height(),
     }
 }
 

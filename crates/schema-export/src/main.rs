@@ -1,32 +1,53 @@
+use hub_contracts::acp::{
+    AcpAttachmentKind, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
+    AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpPromptAttachment, AcpPromptCapabilities, AcpReadResult, AcpReadTimelineMessage,
+    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult,
+    AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage,
+};
+use hub_contracts::artifact::{
+    AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactLiveStatus, ArtifactReloadStatus,
+    CascadeArtifactsPolicy, WidgetArtifactKind,
+};
+use hub_contracts::bus::{
+    BusEvent, SandboxContextRequest, SandboxContextResult, WidgetConfigRecord, WidgetStateRecord,
+    WidgetVerifyResult,
+};
+use hub_contracts::canvas::{
+    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor,
+    CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+};
+use hub_contracts::desktop::{
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
+};
+use hub_contracts::graph::{
+    GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind, GraphForkResult, GraphGroup,
+    GraphGroupTone, GraphMilestone, GraphNode, GraphNodeHistoryEntry, GraphNodeStatus, GraphOp,
+    GraphOpRecord, GraphProjection,
+};
+use hub_contracts::hitl::{
+    HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult,
+    HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+};
+use hub_contracts::notifications::{
+    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
+    OsNotificationTestResult, RouteToAcpSessionAction, TopicSummary,
+};
+use hub_contracts::rich::{RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta};
+use hub_contracts::search::{
+    WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+};
 use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpAttachmentKind, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
-    AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
-    AcpPromptAttachment, AcpPromptCapabilities, AcpReadResult, AcpReadTimelineMessage,
-    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord,
-    AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult, AcpTimelineEntry,
-    AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage, AffectedArtifactsSummary,
-    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus,
-    ArtifactAcpFeedbackProposal, ArtifactFileExportResult, ArtifactLiveProposal,
-    ArtifactLiveStatus, ArtifactReloadStatus, ArtifactSourceReloadResult, BusEvent, CanvasGeometry,
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor, CardChromeMetrics,
-    CascadeArtifactsPolicy, DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge,
-    GraphEdgeKind, GraphForkResult, GraphGroup, GraphGroupTone, GraphMilestone, GraphNode,
-    GraphNodeHistoryEntry, GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard,
-    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
-    HitlPresentCard, HitlPresentRequest, HttpContentType, JsonPathEqualsCondition,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    OsNotificationPermissionInfo, OsNotificationTestResult, PromoteWidgetResolverResult,
-    RenderedBox, RenderedLayoutEntry, ResolverExtractSource, ResolverExtractSpec,
-    ResolverInvalidationRule, ResolverSpec, ResolverStepKind, ResolverStepSpec,
-    RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta, RouteToAcpSessionAction,
-    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, SharedResolverRuntimeStatus,
-    SharedResolverSpec, SharedResolverSummary, SharedResolverTestResult,
-    SharedResolverTestVarPreview, TopicSummary, WidgetArtifactKind, WidgetArtifactMeta,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
-    WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+    ArtifactAcpFeedbackProposal, ArtifactLiveProposal, ArtifactSourceReloadResult, HttpContentType,
+    JsonPathEqualsCondition, PromoteWidgetResolverResult, ResolverExtractSource,
+    ResolverExtractSpec, ResolverInvalidationRule, ResolverSpec, ResolverStepKind,
+    ResolverStepSpec, SandboxVerifyRequest, SharedResolverRuntimeStatus, SharedResolverSpec,
+    SharedResolverSummary, SharedResolverTestResult, SharedResolverTestVarPreview,
+    WidgetArtifactMeta, WidgetManifest, WidgetPackage,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

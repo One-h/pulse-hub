@@ -28,8 +28,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use widget_pkg::{
-    contains_control_chars, is_acp_observer_session_id, SandboxContextResult, SandboxVerifyRequest,
-    WidgetVerifyResult, DEFAULT_CANVAS_ID,
+    contains_control_chars, detect_system_locale, is_acp_observer_session_id, SandboxContextResult,
+    SandboxVerifyRequest, WidgetVerifyResult, DEFAULT_CANVAS_ID,
 };
 
 /// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
@@ -178,6 +178,12 @@ pub enum McpError {
     Json(#[from] serde_json::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+}
+
+impl From<hub_contracts::ContractError> for McpError {
+    fn from(err: hub_contracts::ContractError) -> Self {
+        Self::Widget(err.into())
+    }
 }
 
 impl From<AcpError> for McpError {
@@ -636,7 +642,7 @@ impl McpServer {
 
     async fn build_initialize_instructions(&self, ctx: &McpRequestContext) -> String {
         let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
-        let locale = settings.locale.resolve();
+        let locale = settings.locale.resolve_with(detect_system_locale);
         if ctx.is_observer() {
             let target_sid = ctx
                 .observer_target_session_id

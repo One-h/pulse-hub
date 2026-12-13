@@ -3,7 +3,8 @@ use crate::error::BusError;
 use rusqlite::{params, OptionalExtension};
 use std::collections::HashMap;
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
+    detect_system_locale, CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings,
+    EdgeDirection, DEFAULT_CANVAS_ID,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
@@ -358,7 +359,9 @@ impl StateStore {
         match raw {
             Some(json_str) => {
                 let parsed: DesktopSettings = serde_json::from_str(&json_str)?;
-                Ok(parsed.normalized().unwrap_or_default())
+                Ok(parsed
+                    .normalized_with(detect_system_locale)
+                    .unwrap_or_default())
             }
             None => Ok(DesktopSettings::default()),
         }
@@ -369,7 +372,7 @@ impl StateStore {
         settings: &DesktopSettings,
         now_ms: i64,
     ) -> Result<DesktopSettings, BusError> {
-        let normalized = settings.clone().normalized()?;
+        let normalized = settings.clone().normalized_with(detect_system_locale)?;
         if self.get_canvas(&normalized.active_canvas_id)?.is_none() {
             return Err(BusError::InvalidCanvas(format!(
                 "canvas '{}' does not exist",

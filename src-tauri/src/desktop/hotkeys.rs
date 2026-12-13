@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 use tracing::{info, warn};
-use widget_pkg::{normalize_hotkey_spec, DesktopSettings, EdgeDirection};
+use widget_pkg::{detect_system_locale, normalize_hotkey_spec, DesktopSettings, EdgeDirection};
 
 fn update_hotkey_status(
     ctx: &AppContext,
@@ -164,7 +164,7 @@ pub fn sync_global_shortcut(
     strict: bool,
 ) -> Result<(), String> {
     let ctx = app.state::<AppContext>();
-    let resolved_locale = next.locale.resolve();
+    let resolved_locale = next.locale.resolve_with(detect_system_locale);
     let Some(gs) = app.try_state::<GlobalShortcut<tauri::Wry>>() else {
         let msg = if resolved_locale.is_zh() {
             "当前系统环境不支持全局快捷键注册".to_string()

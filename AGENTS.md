@@ -10,13 +10,13 @@
 
 ### Rust Workspace（8 Crate 目标分层）
 
-1. **`hub-contracts`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
-   - 职责：所有跨进程、跨边界的 DTO（`canvas/layout`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`BusEvent` 及 sandbox 消息）和这些 DTO 的纯函数校验。
+1. **`hub-contracts`**（见 [docs/layering.md](./docs/layering.md)）
+   - 职责：所有跨进程、跨边界的 DTO（`canvas`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`artifact`、`bus`、`validation`）和这些 DTO 的纯函数校验。
    - 允许依赖：无本仓 crate。
    - **红线**：严禁依赖任何本仓 crate；严禁做 I/O。
 2. **`widget-pkg`**
-   - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何计算。
-   - 允许依赖：`hub-contracts`（迁移完成前暂含既有跨端契约导出，严禁继续新增其他领域 DTO）。
+   - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`）。
+   - 允许依赖：`hub-contracts`（迁移过渡期在 `lib.rs` 保留 `pub use hub_contracts::*;` 兼容 shim，由 `#370` 删除；严禁继续新增其他领域 DTO）。
    - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境。
 3. **`hub-store`**（目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
    - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
@@ -38,8 +38,8 @@
    - 职责：Tauri IPC 适配、窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号、快捷键、更新器，以及组合根（`bootstrap` 中完成依赖装配）。
    - 允许依赖：全部。
    - **红线**：严禁在 command 内直接编排业务；严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
-8. **`schema-export`**（新 bin，目标态，迁移中，见 [docs/layering.md](./docs/layering.md)）
-   - 职责：从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`。
+8. **`schema-export`**（bin，见 [docs/layering.md](./docs/layering.md)）
+   - 职责：从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`（导出命令：`cargo run -p schema-export -- schemas`）。
    - 允许依赖：`hub-contracts`、`widget-pkg`。
 
 ### 入口适配器规则（摘要）
@@ -97,7 +97,7 @@
 
 ## 4. 开发与校验规则
 
-- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`，禁止手工维护双份定义或手改生成产物（详见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型)）。
+- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）经 `crates/schema-export`（`cargo run -p schema-export -- schemas` / `pnpm schema:gen`）导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`，禁止手工维护双份定义或手改生成产物（详见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型)）。
 - **零警告静态检查**：
   - Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`；业务代码禁止随意 `.unwrap()` / `.expect()`。
   - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
@@ -120,7 +120,7 @@
     - 遗留目录（`canvas-runtime/`、`components/`、`hooks/`、`state/`、`styles/`、`theme/`、`widgets/`、`demo/`、`generated/`）**冻结**，禁止新增文件，只允许迁出与为迁移所需的最小修改；新代码写到目标位置（`src/features/<domain>/`、`src/platform/`、`src/shared/`、`src/contracts/`）。
     - **若目标骨架尚未建好（`#372` 合入前）**：允许将新增代码暂时写在对应遗留位置（保持单文件按域拆分、禁止向 `src/styles.css` / `src/App.tsx` / `HybridCanvas.tsx` 堆叠非编排代码），但**必须在 PR 描述中说明**。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；新增设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
-  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（迁移过渡期严禁向 `widget-pkg` 新增其他领域 DTO）。
+  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根，仅保留卡片包规范与几何相关逻辑（过渡期 `pub use hub_contracts::*;` 兼容 shim 由 `#370` 删除）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
 
 ---
 

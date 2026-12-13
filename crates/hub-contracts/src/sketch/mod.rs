@@ -1,5 +1,8 @@
-use crate::config::contains_control_chars;
-use crate::error::WidgetPkgError;
+pub mod check;
+pub use check::*;
+
+use crate::error::ContractError;
+use crate::validation::contains_control_chars;
 use serde_json::{json, Map, Value};
 
 pub const MAX_SKETCH_SHAPES: usize = 300;
@@ -238,9 +241,9 @@ fn normalize_sketch_shape(
     raw_shape: &Value,
     idx: usize,
     context: &str,
-) -> Result<Option<Value>, WidgetPkgError> {
+) -> Result<Option<Value>, ContractError> {
     let obj = raw_shape.as_object().ok_or_else(|| {
-        WidgetPkgError::InvalidManifest(format!("{context}.shapes[{idx}] must be a JSON object"))
+        ContractError::InvalidManifest(format!("{context}.shapes[{idx}] must be a JSON object"))
     })?;
 
     let raw_kind = obj
@@ -249,13 +252,11 @@ fn normalize_sketch_shape(
         .map(str::trim)
         .map(str::to_ascii_lowercase)
         .ok_or_else(|| {
-            WidgetPkgError::InvalidManifest(format!(
-                "{context}.shapes[{idx}] missing string 'kind'"
-            ))
+            ContractError::InvalidManifest(format!("{context}.shapes[{idx}] missing string 'kind'"))
         })?;
 
     if !SKETCH_SHAPE_KINDS.contains(&raw_kind.as_str()) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "{context}.shapes[{idx}] has unsupported kind '{raw_kind}' (allowed: {})",
             SKETCH_SHAPE_KINDS.join(", ")
         )));
@@ -391,9 +392,9 @@ fn normalize_sketch_shape(
 pub fn validate_and_normalize_sketch_block(
     block: &mut Value,
     context: &str,
-) -> Result<(), WidgetPkgError> {
+) -> Result<(), ContractError> {
     let obj = block.as_object_mut().ok_or_else(|| {
-        WidgetPkgError::InvalidManifest(format!("{context} (sketch) must be a JSON object"))
+        ContractError::InvalidManifest(format!("{context} (sketch) must be a JSON object"))
     })?;
 
     if let Some(raw_title) = obj.get("title").and_then(Value::as_str) {
@@ -457,7 +458,7 @@ pub fn validate_and_normalize_sketch_block(
     obj.insert("style".into(), Value::String(style.into()));
 
     let raw_shapes = obj.get("shapes").and_then(Value::as_array).ok_or_else(|| {
-        WidgetPkgError::InvalidManifest(format!(
+        ContractError::InvalidManifest(format!(
             "{context} (sketch) missing required 'shapes' array"
         ))
     })?;

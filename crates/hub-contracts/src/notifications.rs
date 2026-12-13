@@ -1,4 +1,5 @@
-use crate::{EdgeDirection, WidgetPkgError};
+use crate::desktop::EdgeDirection;
+use crate::error::ContractError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -334,15 +335,15 @@ pub fn parse_finite_number(value: &Value) -> Option<f64> {
     }
 }
 
-fn normalize_topic_pattern(raw: &str) -> Result<String, WidgetPkgError> {
+fn normalize_topic_pattern(raw: &str) -> Result<String, ContractError> {
     let clean = raw.trim();
     if clean.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "notification rule topic cannot be empty".into(),
         ));
     }
     if clean.chars().any(char::is_whitespace) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "notification rule topic '{clean}' cannot contain whitespace"
         )));
     }
@@ -352,20 +353,20 @@ fn normalize_topic_pattern(raw: &str) -> Result<String, WidgetPkgError> {
 fn validate_notification_json_path_inner(
     raw: &str,
     allow_template_hint: bool,
-) -> Result<(), WidgetPkgError> {
+) -> Result<(), ContractError> {
     let clean = raw.trim();
     if clean.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "notification condition path cannot be empty".into(),
         ));
     }
     if clean.chars().any(char::is_control) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "notification path '{clean}' cannot contain control characters"
         )));
     }
     if allow_template_hint && (clean.contains("{{") || clean.contains("}}")) {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "notification condition path '{clean}' must be a dot/bracket JSON path (e.g. 'cpuPercent'), not a '{{{{...}}}}' template"
         )));
     }
@@ -380,14 +381,14 @@ fn validate_notification_json_path_inner(
         s = rest.trim_start_matches('.');
     }
     if s.is_empty() {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "notification path '{clean}' is incomplete"
         )));
     }
 
     for dot_part in s.split('.') {
         if dot_part.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "notification path '{clean}' contains an empty segment"
             )));
         }
@@ -396,26 +397,26 @@ fn validate_notification_json_path_inner(
             if let Some(open) = rem.find('[') {
                 let prefix = &rem[..open];
                 if prefix.contains(']') {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "notification path '{clean}' contains an unmatched ']'"
                     )));
                 }
                 let after_open = &rem[open + 1..];
                 let Some(close) = after_open.find(']') else {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "notification path '{clean}' contains an unclosed '['"
                     )));
                 };
                 let idx_str = after_open[..close].trim();
                 if idx_str.is_empty() || idx_str.parse::<usize>().is_err() {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "notification path '{clean}' has invalid array index '[{idx_str}]'"
                     )));
                 }
                 rem = &after_open[close + 1..];
             } else {
                 if rem.contains(']') {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "notification path '{clean}' contains an unmatched ']'"
                     )));
                 }
@@ -427,30 +428,30 @@ fn validate_notification_json_path_inner(
 }
 
 /// Validate a condition JSON path (`$topic`, `$source`, `$ts`, or `a.b[0].c` / `$.a.b`).
-pub fn validate_notification_json_path(raw: &str) -> Result<(), WidgetPkgError> {
+pub fn validate_notification_json_path(raw: &str) -> Result<(), ContractError> {
     validate_notification_json_path_inner(raw, true)
 }
 
 /// Validate and normalize an optional `dedupKeyTemplate` string.
-pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPkgError> {
+pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, ContractError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(None);
     }
     if trimmed.chars().any(char::is_control) {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "dedupKeyTemplate cannot contain control characters or newlines".into(),
         ));
     }
     if trimmed.chars().count() > 512 {
-        return Err(WidgetPkgError::InvalidManifest(
+        return Err(ContractError::InvalidManifest(
             "dedupKeyTemplate exceeds maximum length of 512 characters".into(),
         ));
     }
 
-    let reject_stray_single_braces = |literal: &str| -> Result<(), WidgetPkgError> {
+    let reject_stray_single_braces = |literal: &str| -> Result<(), ContractError> {
         if literal.contains('{') || literal.contains('}') {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': placeholders must use double braces '{{{{field}}}}'"
             )));
         }
@@ -461,7 +462,7 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
     while let Some(open_idx) = rest.find("{{") {
         let before = &rest[..open_idx];
         if before.contains("}}") {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': unmatched '}}}}'"
             )));
         }
@@ -469,34 +470,34 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
 
         let after_open = &rest[open_idx + 2..];
         let Some(close_idx) = after_open.find("}}") else {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': unclosed '{{{{'"
             )));
         };
         let inner = &after_open[..close_idx];
         if inner.contains("{{") {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': nested '{{{{' inside placeholder"
             )));
         }
         if inner.contains('{') || inner.contains('}') {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': unexpected brace inside placeholder"
             )));
         }
         let key = inner.trim();
         if key.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': empty placeholder '{{{{}}}}'"
             )));
         }
         if key.starts_with("secret:") {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "dedupKeyTemplate cannot reference secret placeholders".into(),
             ));
         }
         if key.chars().any(char::is_whitespace) {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "invalid dedupKeyTemplate '{trimmed}': placeholder '{{{{{key}}}}}' cannot contain whitespace"
             )));
         }
@@ -505,7 +506,7 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
             "topic" | "$topic" | "source" | "$source" | "ts" | "$ts" | "payload" | "$payload"
         ) {
             validate_notification_json_path_inner(key, false).map_err(|_| {
-                WidgetPkgError::InvalidManifest(format!(
+                ContractError::InvalidManifest(format!(
                     "invalid dedupKeyTemplate '{trimmed}': invalid placeholder path '{key}'"
                 ))
             })?;
@@ -514,7 +515,7 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
     }
 
     if rest.contains("}}") {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "invalid dedupKeyTemplate '{trimmed}': unmatched '}}}}'"
         )));
     }
@@ -525,7 +526,7 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
 
 pub fn normalize_notification_conditions(
     conditions: Vec<NotificationCondition>,
-) -> Result<Vec<NotificationCondition>, WidgetPkgError> {
+) -> Result<Vec<NotificationCondition>, ContractError> {
     let mut out = Vec::with_capacity(conditions.len());
     for mut cond in conditions {
         cond.path = cond.path.trim().to_string();
@@ -534,7 +535,7 @@ pub fn normalize_notification_conditions(
             ConditionOperator::Exists => {
                 if let Some(ref val) = cond.value {
                     if !val.is_boolean() {
-                        return Err(WidgetPkgError::InvalidManifest(format!(
+                        return Err(ContractError::InvalidManifest(format!(
                             "condition on '{}' with 'exists' operator only accepts a boolean or omitted value",
                             cond.path
                         )));
@@ -546,13 +547,13 @@ pub fn normalize_notification_conditions(
             | ConditionOperator::Lt
             | ConditionOperator::Lte => {
                 let val = cond.value.as_ref().ok_or_else(|| {
-                    WidgetPkgError::InvalidManifest(format!(
+                    ContractError::InvalidManifest(format!(
                         "numeric comparison on '{}' requires a numeric value",
                         cond.path
                     ))
                 })?;
                 if parse_finite_number(val).is_none() {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "condition on '{}' with numeric operator requires a finite number",
                         cond.path
                     )));
@@ -560,7 +561,7 @@ pub fn normalize_notification_conditions(
             }
             ConditionOperator::Eq | ConditionOperator::Neq | ConditionOperator::Contains => {
                 if cond.value.is_none() {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
+                    return Err(ContractError::InvalidManifest(format!(
                         "condition on '{}' requires a comparison value",
                         cond.path
                     )));
@@ -575,7 +576,7 @@ pub fn normalize_notification_conditions(
 fn normalize_actions(
     mut actions: NotificationActions,
     fallback_title: &str,
-) -> Result<NotificationActions, WidgetPkgError> {
+) -> Result<NotificationActions, ContractError> {
     actions.highlight_widget_id = actions
         .highlight_widget_id
         .map(|s| s.trim().to_string())
@@ -595,7 +596,7 @@ fn normalize_actions(
         acp.prompt_template = acp.prompt_template.trim().to_string();
         if acp.enabled {
             if acp.target_session_id.is_empty() {
-                return Err(WidgetPkgError::InvalidManifest(
+                return Err(ContractError::InvalidManifest(
                     "routeToAcpSession targetSessionId cannot be empty when enabled".into(),
                 ));
             }
@@ -614,21 +615,21 @@ fn normalize_actions(
 }
 
 /// Parse `"HH:MM"` into minutes since midnight (`0..1440`).
-pub fn parse_hhmm_minutes(raw: &str) -> Result<(String, u16), WidgetPkgError> {
+pub fn parse_hhmm_minutes(raw: &str) -> Result<(String, u16), ContractError> {
     let clean = raw.trim();
     let Some((hh, mm)) = clean.split_once(':') else {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "quietHours time '{raw}' must use HH:MM format"
         )));
     };
     let hour: u16 = hh.trim().parse().map_err(|_| {
-        WidgetPkgError::InvalidManifest(format!("invalid hour in quietHours '{raw}'"))
+        ContractError::InvalidManifest(format!("invalid hour in quietHours '{raw}'"))
     })?;
     let min: u16 = mm.trim().parse().map_err(|_| {
-        WidgetPkgError::InvalidManifest(format!("invalid minute in quietHours '{raw}'"))
+        ContractError::InvalidManifest(format!("invalid minute in quietHours '{raw}'"))
     })?;
     if hour > 23 || min > 59 {
-        return Err(WidgetPkgError::InvalidManifest(format!(
+        return Err(ContractError::InvalidManifest(format!(
             "quietHours time '{raw}' out of range (00:00–23:59)"
         )));
     }
@@ -636,16 +637,16 @@ pub fn parse_hhmm_minutes(raw: &str) -> Result<(String, u16), WidgetPkgError> {
 }
 
 impl NotificationPreset {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         self.id = self.id.trim().to_string();
         if self.id.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "notificationPreset id cannot be empty".into(),
             ));
         }
         self.name = self.name.trim().to_string();
         if self.name.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(format!(
+            return Err(ContractError::InvalidManifest(format!(
                 "notificationPreset '{}' name cannot be empty",
                 self.id
             )));
@@ -666,23 +667,23 @@ impl NotificationPreset {
         Ok(self)
     }
 
-    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+    pub fn validate(&self) -> Result<(), ContractError> {
         let _ = self.clone().normalized()?;
         Ok(())
     }
 }
 
 impl NotificationRule {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         self.id = self.id.trim().to_string();
         if self.id.chars().any(char::is_control) {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "notification rule id cannot contain control characters".into(),
             ));
         }
         self.name = self.name.trim().to_string();
         if self.name.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
+            return Err(ContractError::InvalidManifest(
                 "notification rule name cannot be empty".into(),
             ));
         }
@@ -704,7 +705,7 @@ impl NotificationRule {
 }
 
 impl QuietHoursConfig {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         if !self.enabled && self.start_hhmm.trim().is_empty() && self.end_hhmm.trim().is_empty() {
             return Ok(Self::default());
         }
@@ -717,7 +718,7 @@ impl QuietHoursConfig {
 }
 
 impl NotificationSettings {
-    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+    pub fn normalized(mut self) -> Result<Self, ContractError> {
         self.quiet_hours = match self.quiet_hours {
             Some(q) => Some(q.normalized()?),
             None => None,

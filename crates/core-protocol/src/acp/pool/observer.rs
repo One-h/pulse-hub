@@ -19,9 +19,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Notify};
 use tracing::{debug, warn};
 use widget_pkg::{
-    is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale, WidgetArtifactKind,
-    ACP_OBSERVER_SESSION_PREFIX,
+    detect_system_locale, is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineMessageKind, CanvasObserverSettings, ResolvedLocale,
+    WidgetArtifactKind, ACP_OBSERVER_SESSION_PREFIX,
 };
 
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
@@ -1873,7 +1873,7 @@ impl AcpSessionPool {
 
         let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
         let obs_cfg = settings.canvas_observer;
-        let locale: ResolvedLocale = settings.locale.resolve();
+        let locale: ResolvedLocale = settings.locale.resolve_with(detect_system_locale);
 
         let Some((main_engine, canvas_id, cwd, eligible)) =
             self.is_main_session_eligible_for_observer(main_session_id, &obs_cfg)
