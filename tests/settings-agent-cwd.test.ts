@@ -1,12 +1,12 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { recordRecentCwdList } from '../src/canvas-runtime/acpSessionTimeline';
-import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
 import {
   clearDefaultCwd,
   pickAndApplyDefaultCwd,
-} from '../src/components/settings/defaultCwdPicker';
+  recordRecentCwdList,
+} from '@features/agent';
+import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
 import type { DesktopSettings } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';

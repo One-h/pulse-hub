@@ -4,10 +4,13 @@ import { isTauriRuntime } from '@platform/runtime';
 import { zoomViewportAt } from '../canvas-runtime/Viewport';
 import type { SettingsTab } from '../components/SettingsModal';
 import type { EdgeDirection, LocalePreference } from '@contracts';
-import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
-import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
-import { useAcpSessions } from '../hooks/useAcpSessions';
-import { useAgentSession } from '../hooks/useAgentSession';
+import {
+  useAcpFocusNavigation,
+  useAcpSessions,
+  useAgentSession,
+  useSessionCascadeDialog,
+  useTimelineArtifactLocate,
+} from '@features/agent';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useArtifactGraphFork } from '@features/artifacts';
@@ -24,7 +27,6 @@ import { useDesktopSettings } from '../hooks/useDesktopSettings';
 import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '../hooks/useHitlInbox';
 import { useNotifications } from '../hooks/useNotifications';
-import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
 import { useSharedResolvers } from '../hooks/useSharedResolvers';
 import { useToast, type ShowToastFn, type ToastState } from '@shared/hooks/useToast';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';

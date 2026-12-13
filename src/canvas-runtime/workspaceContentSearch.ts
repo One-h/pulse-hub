@@ -12,7 +12,7 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
-import { isAcpObserverSessionId, type AcpSessionRuntimeState } from './acpSessionTimeline';
+import { isAcpObserverSessionId, type AcpSessionRuntimeState } from '@features/agent';
 import { getArtifactKindBadgeLabel, isArchivedArtifact } from '@features/artifacts';
 import { extractGraphSnapshotFromState } from '@features/artifacts';
 import type {

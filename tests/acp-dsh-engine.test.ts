@@ -8,7 +8,7 @@ import {
   getAcpEngineMeta,
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { getSourceAgentMeta } from '../src/components/hitlHelpers';
 import type { BusEvent, WidgetManifest } from '@contracts';
@@ -83,7 +83,7 @@ describe('L1: DSH (DeepSeek Harness) ACP Engine Registration, Styles, HITL & Age
     }
 
     const acpCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      path.join(process.cwd(), 'src/features/agent/session/components/acp-session-card.css'),
       'utf8',
     );
     const hitlCss = fs.readFileSync(path.join(process.cwd(), 'src/styles/hitl-tray.css'), 'utf8');

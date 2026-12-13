@@ -2,19 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAcpListSnapshot,
   buildAcpReadSnapshot,
+  buildAcpSessionCardPrompt,
+  buildDefaultAcpContextPrompt,
   createInitialAcpRuntimeState,
-} from '../src/canvas-runtime/acpSessionTimeline';
+  stripInjectedAcpPromptContext,
+} from '@features/agent';
 import {
   applyPreviewConfigPatch,
   buildPreviewSessionCardRecord,
   hydratePreviewSessionDefaults,
 } from '@platform/preview/acpPreviewRuntime';
 import { getDictionary } from '@shared/i18n';
-import {
-  buildAcpSessionCardPrompt,
-  buildDefaultAcpContextPrompt,
-  stripInjectedAcpPromptContext,
-} from '@features/agent';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   loadPreviewDesktopSettings,

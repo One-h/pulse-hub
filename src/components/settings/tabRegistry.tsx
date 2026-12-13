@@ -7,7 +7,7 @@ import {
   type ResolvedLocale,
 } from '@shared/i18n';
 import { WidgetGallery } from '../WidgetGallery';
-import { AgentTab } from './AgentTab';
+import { AgentTab } from '@features/agent';
 import { AppearanceTab } from './AppearanceTab';
 import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';

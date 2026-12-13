@@ -277,13 +277,14 @@ const STREAM_ISOLATION_HARNESS_HTML = `<!doctype html>
       import React, { Profiler } from 'react';
       import ReactDOM from 'react-dom/client';
       import {
+        AcpRuntimeStoreContext,
+        createAcpRuntimeStore,
         createInitialAcpRuntimeState,
+        HudAcpStatusMenu,
         reduceAcpEvent,
-      } from '/src/canvas-runtime/acpSessionTimeline.ts';
+      } from '/src/features/agent/index.ts';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
-      import { AcpRuntimeStoreContext, createAcpRuntimeStore } from '/src/state/acpRuntimeStore.ts';
-      import { HudAcpStatusMenu } from '/src/components/HudAcpStatusMenu.tsx';
 
       const store = createAcpRuntimeStore({
         's-stream': createInitialAcpRuntimeState('running'),
@@ -744,7 +745,7 @@ describe('Tier 2 Browser E2E: Global HUD ACP Status Capsule & Cross-Canvas Comma
 
             // Emit 30 high-frequency streaming text/thought/tool deltas into AcpRuntimeStore
             await page.evalJson(`(async () => {
-              const { reduceAcpEvent } = await import('/src/canvas-runtime/acpSessionTimeline.ts');
+              const { reduceAcpEvent } = await import('/src/features/agent/index.ts');
               const store = window.__hudStreamStore;
               let rt = store.get('s-stream');
               for (let i = 0; i < 15; i += 1) {
@@ -764,7 +765,7 @@ describe('Tier 2 Browser E2E: Global HUD ACP Status Capsule & Cross-Canvas Comma
 
             // Transitioning to done/unread MUST update HudAcpStatusMenu while keeping AppHudHeader at 0 extra commits
             await page.evalJson(`(async () => {
-              const { reduceAcpEvent } = await import('/src/canvas-runtime/acpSessionTimeline.ts');
+              const { reduceAcpEvent } = await import('/src/features/agent/index.ts');
               const store = window.__hudStreamStore;
               const next = reduceAcpEvent(store.get('s-stream'), {
                 sessionId: 's-stream',

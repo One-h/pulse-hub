@@ -1,11 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
+  AcpSessionCard,
+  acpRecordToCanvasLayoutItem,
+  createInitialAcpRuntimeState,
   resolveTimelineArtifact as resolveTimelineArtifactDefault,
+  useAcpLineageEffects,
+  useAcpRuntimeStore,
+  useAcpStatusVersion,
+  type AcpComposerFocusRequest,
+  type AcpSessionRuntimeState,
+  type ParentCardResolution,
   type ResolvedTimelineArtifact,
   type ResolveTimelineArtifactFn,
+  type RunQueuedPromptOptions,
+  type TargetWidgetContext,
   type TimelineArtifactRef,
-} from '../canvas-runtime/acpTimelineArtifactLink';
+} from '@features/agent';
 import {
   ARTIFACT_SOURCE_BAR_HEIGHT,
   buildSessionArtifactsVisibilityPatch,
@@ -14,11 +24,6 @@ import {
 } from '@features/artifacts';
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ArtifactSourceUiState } from '@features/artifacts';
-import {
-  acpRecordToCanvasLayoutItem,
-  createInitialAcpRuntimeState,
-  type AcpSessionRuntimeState,
-} from '../canvas-runtime/acpSessionTimeline';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
   getVisibleBarActions,
@@ -67,22 +72,16 @@ import type {
 } from '@contracts';
 import type { ActionExecutionOutcome } from '../canvas-runtime/aiActionRuntime';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
-import type { AcpComposerFocusRequest } from '../hooks/acp/useAcpFocusNavigation';
-import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
 import { useI18n } from '@shared/i18n';
-import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
 import {
   useCommittedViewport,
   useOptionalViewportStore,
   useViewportAnimating,
 } from '../state/ViewportContext';
-import type { TargetWidgetContext } from '@features/agent';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { AcpSessionCard } from './AcpSessionCard';
 import { CanvasZoneLayer } from './CanvasZoneLayer';
 import {
   PulseOverlayCanvas,
@@ -91,7 +90,6 @@ import {
   type PulseSignal,
 } from './PulseOverlayCanvas';
 import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
-import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
 import '../styles/viewport-fit.css';
 import '../styles/canvas-offscreen-perf.css';

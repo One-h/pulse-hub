@@ -4,7 +4,7 @@ import {
   hydrateRuntimeFromSnapshot,
   prependEarlierTimelinePage,
   timelineEntryToUiItem,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import type { AcpTimelineEntry, AcpTimelinePage } from '@contracts';
 
 function makeEntry(seq: number, kind: AcpTimelineEntry['kind'], text: string): AcpTimelineEntry {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
+import { createInitialAcpRuntimeState } from '@features/agent';
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import { DesktopTab } from '../src/components/settings/DesktopTab';
 import { UpdatesTab } from '../src/components/settings/UpdatesTab';

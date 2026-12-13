@@ -13,19 +13,21 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
-import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
+import {
+  AddAcpSessionSection,
+  ArchivedAcpSessionsSection,
+  type CreateAcpSessionCardInput,
+  type DetectedAcpAgent,
+} from '@features/agent';
 import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   useI18n,
 } from '@shared/i18n';
 import { useViewportZoomPercent } from '../state/ViewportContext';
-import type { DetectedAcpAgent } from '@features/agent';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
 import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
-import { AddAcpSessionSection } from './AddAcpSessionSection';
-import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
 import { ArchivedArtifactsSection } from '@features/artifacts';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';

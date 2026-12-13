@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { getCommandPaletteShortcutHint, isMacPlatform } from '../canvas-runtime/commandPalette';
 import type { EdgeDirection } from '@contracts';
-import type { useAgentSession } from '../hooks/useAgentSession';
+import type { useAgentSession } from '@features/agent';
 import type { useAppUpdater } from '../hooks/useAppUpdater';
 import type { useDesktopSettings } from '../hooks/useDesktopSettings';
 import type { useEdgeSummon } from '../hooks/useEdgeSummon';
@@ -12,7 +12,7 @@ import { getDictionary } from '@shared/i18n';
 import { useOptionalAppWorkspace } from './AppWorkspaceContext';
 import { getEdgeDirectionMeta } from '@features/settings';
 import { FramelessTitleBar } from '../components/FramelessTitleBar';
-import { HudAcpStatusMenu } from '../components/HudAcpStatusMenu';
+import { HudAcpStatusMenu } from '@features/agent';
 import { HudToast } from '@shared/ui/HudToast';
 import type { SettingsTab } from '../components/SettingsModal';
 import '../styles/app-update.css';
@@ -146,7 +146,16 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
         </div>
 
         <nav className="hud-actions">
-          <HudAcpStatusMenu commandPaletteOpen={commandPaletteOpen} />
+          <HudAcpStatusMenu
+            sessions={workspace?.acpSessions.sessions}
+            canvases={workspace?.canvas.canvases}
+            activeCanvasId={desktop.activeCanvasId}
+            resolvedLocale={desktop.resolvedLocale}
+            onLocateAcpSession={workspace?.acpFocus.handleLocateAcpSession}
+            developerMode={workspace?.overlays.developerMode}
+            commandPaletteOpen={commandPaletteOpen}
+            settingsOpen={workspace?.overlays.settingsOpen}
+          />
           <button
             type="button"
             data-testid="hud-command-palette-trigger"

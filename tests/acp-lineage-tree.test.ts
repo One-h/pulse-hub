@@ -9,9 +9,11 @@ import {
   LINEAGE_SPAWN_REVEAL_MS,
   sampleLineagePath,
   traceLineagePathPartial,
+  createInitialAcpRuntimeState,
+  AcpSessionCard,
+  detectNewlySpawnedLineageEdges,
   type LineageEdgeInput,
-} from '../src/canvas-runtime/acpLineageGeometry';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { parseColorToRgb } from '../src/canvas-runtime/pulseBeam';
 import {
   collectVisibleAcpNodes,
@@ -20,7 +22,6 @@ import {
   type StaticLineageEdge,
 } from '../src/canvas-runtime/pulseTopology';
 import { DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import type {
   AcpSessionCardRecord,
@@ -29,7 +30,6 @@ import type {
   RenderedBox,
 } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
-import { detectNewlySpawnedLineageEdges } from '../src/hooks/useAcpLineageEffects';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

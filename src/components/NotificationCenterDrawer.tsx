@@ -3,7 +3,7 @@ import '../styles/notification-center.css';
 import {
   deriveDefaultAcpCardTitle,
   extractCwdName,
-} from '../canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import { localizePreviewSeedHistoryEntry } from '../canvas-runtime/notificationRules';
 import type {
   AcpRoutingHistoryEntry,

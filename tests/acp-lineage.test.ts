@@ -8,11 +8,10 @@ import {
   formatParentLineageBadgeCopy,
   resolveHighlightedLineage,
   resolveParentCardInfo,
-} from '../src/canvas-runtime/acpLineage';
-import {
   computeNextAcpCardLayout,
   createInitialAcpRuntimeState,
-} from '../src/canvas-runtime/acpSessionTimeline';
+  AcpSessionCard,
+} from '@features/agent';
 import { computeAcpCardRenderedBox } from '../src/canvas-runtime/cardGeometry';
 import {
   collectVisibleAcpNodes,
@@ -21,7 +20,6 @@ import {
   resolvePulseColor,
 } from '../src/canvas-runtime/pulseTopology';
 import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/canvas-runtime/Viewport';
-import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import type { AcpSessionCardRecord, BusEvent, CanvasInfo } from '@contracts';
 import type { WidgetBundleDto } from '../src/canvas-runtime/canvasSync';
 import { I18nProvider } from '@shared/i18n';

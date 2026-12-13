@@ -1,6 +1,10 @@
 import React, { useCallback, useMemo } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type {
+  CreateAcpSessionCardInput,
+  ParentCardResolution,
+  RunQueuedPromptOptions,
+} from '@features/agent';
 import {
   deriveMonitorFeedbackPillState,
   type MonitorFeedbackPillState,
@@ -19,7 +23,6 @@ import type {
 } from '@contracts';
 import type { WidgetBundleDto } from '../canvas-runtime/canvasSync';
 import type { ZoneCardGeometry } from '../canvas-runtime/canvasZones';
-import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks/useAcpSessions';
 import { useAppWorkspace } from '@app/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';

@@ -11,8 +11,6 @@ import {
   isSafeImagePreviewUrl,
   isSafeRasterImageMime,
   validateAttachmentCandidate,
-} from '../src/canvas-runtime/acpAttachments';
-import {
   appendUserPrompt,
   createInitialAcpRuntimeState,
   dequeuePromptAt,
@@ -20,7 +18,7 @@ import {
   groupTimelineItems,
   hydrateRuntimeFromSnapshot,
   reduceAcpEvent,
-} from '../src/canvas-runtime/acpSessionTimeline';
+} from '@features/agent';
 import type { AcpPromptAttachment } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

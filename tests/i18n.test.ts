@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+import { AcpTimelineView } from '@features/agent';
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';

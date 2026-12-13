@@ -9,12 +9,12 @@ import {
   enqueuePrompt,
   promoteQueuedPromptAt,
   reduceAcpEvent,
+  AcpDrawer,
+  AcpFocusModal,
+  AcpTimelineView,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
-} from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import { AcpTimelineView } from '../src/components/AcpTimelineView';
+} from '@features/agent';
 import { runPreviewForceQueuedPrompt } from '@platform/preview/acpPreviewRuntime';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 

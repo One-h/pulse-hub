@@ -3,9 +3,13 @@ import { listWidgetsWithState } from '@platform/api/widgets';
 import { isTauriRuntime } from '@platform/runtime';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import {
+  ACP_DRAWER_SESSION_ID,
   loadAcpCreateDefaults,
   resolveInitialAcpCreateFormValues,
-} from '../canvas-runtime/acpCreateDefaults';
+  type AcpSessionRuntimeState,
+  type CreateAcpSessionCardInput,
+  type LocateAcpSessionOptions,
+} from '@features/agent';
 import {
   buildCommandPaletteItems,
   type CommandPaletteItem,
@@ -14,10 +18,6 @@ import {
   buildContentMatchItems,
   searchWorkspaceContent,
 } from '../canvas-runtime/workspaceContentSearch';
-import {
-  ACP_DRAWER_SESSION_ID,
-  type AcpSessionRuntimeState,
-} from '../canvas-runtime/acpSessionTimeline';
 import { computeRenderedBox } from '../canvas-runtime/cardGeometry';
 import type { SettingsTab } from '../components/SettingsModal';
 import type {
@@ -34,8 +34,6 @@ import { getDictionary } from '@shared/i18n';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
 import type { RestoredArtifactResult } from '@features/artifacts';
 import type { ArtifactLocateTarget } from '@features/artifacts';
-import type { LocateAcpSessionOptions } from './acp/useAcpFocusNavigation';
-import type { CreateAcpSessionCardInput } from './useAcpSessions';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseCommandPaletteParams {

@@ -3,10 +3,12 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
-import { AcpDrawer } from '../src/components/AcpDrawer';
-import { AcpFocusModal } from '../src/components/AcpFocusModal';
-import { AcpAssistantMessageBlock } from '../src/components/AcpTimelineBlock';
+import {
+  AcpAssistantMessageBlock,
+  AcpDrawer,
+  AcpFocusModal,
+  createInitialAcpRuntimeState,
+} from '@features/agent';
 import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import {
   parseSafeMarkdown,
@@ -212,7 +214,7 @@ describe('L2: ACP Markdown XSS, Protocol Sanitization & 0 FPS Contract', () => {
     const files = [
       'src/shared/ui/safeMarkdown.ts',
       'src/shared/ui/MarkdownContent.tsx',
-      'src/components/AcpTimelineBlock.tsx',
+      'src/features/agent/timeline/components/AcpTimelineBlock.tsx',
     ];
     for (const rel of files) {
       const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
