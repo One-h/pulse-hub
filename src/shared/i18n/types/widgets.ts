@@ -162,6 +162,7 @@ export interface WidgetsLocaleMessages {
     timelineStatusLabels: Record<'done' | 'active' | 'pending' | 'warning' | 'error', string>;
     flowEmpty: string;
     flowSwitchTabHint: (tabLabel: string) => string;
+    tableEmpty: string;
     sketchEmpty: string;
     sketchStyleClean: string;
     sketchStyleHand: string;

@@ -417,13 +417,17 @@ function renderBlockNodes(
 export interface SafeInlineTextProps {
   text: string;
   variant?: SafeMarkdownVariant;
+  breaks?: boolean;
 }
 
 export const SafeInlineText: React.FC<SafeInlineTextProps> = React.memo(
-  function SafeInlineText({ text, variant = 'schema' }) {
+  function SafeInlineText({ text, variant = 'schema', breaks = false }) {
     const { t } = useI18n();
     const cls = variant === 'schema' ? SCHEMA_CLASSES : ACP_CLASSES;
-    const inlineNodes = useMemo(() => tokenizeMarkdownInline(text), [text]);
+    const inlineNodes = useMemo(
+      () => tokenizeMarkdownInline(text, 0, { breaks }),
+      [text, breaks],
+    );
     return <>{renderInlineNodes(inlineNodes, 'inl', variant, cls, t.markdown)}</>;
   },
 );

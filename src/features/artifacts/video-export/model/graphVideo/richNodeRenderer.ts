@@ -1,10 +1,14 @@
 import {
   normalizeBarChartBlock,
   normalizeCalloutBlock,
+  normalizeChecklistItems,
+  normalizeKpiBlock,
   normalizeSketchBlock,
+  normalizeTableColumns,
   normalizeTone,
   resolveConnectorPoints,
   resolveShapeBox,
+  resolveTableCellValue,
   type SchemaBlock,
   type SchemaTone,
   type ShapeBox,
@@ -147,6 +151,13 @@ function drawSingleBlockPreview(
 
   switch (rawBlock.type) {
     case 'kpi': {
+      const normalizedKpi = normalizeKpiBlock(rawBlock);
+      const primaryItem =
+        normalizedKpi?.kind === 'group'
+          ? normalizedKpi.items[0]
+          : normalizedKpi?.kind === 'single'
+            ? normalizedKpi.item
+            : null;
       const boxH = Math.min(availH, 42);
       drawRoundedRectPath(ctx, x, y, w, boxH, 6);
       ctx.fillStyle = surfaceFill;
@@ -155,10 +166,16 @@ function drawSingleBlockPreview(
       ctx.strokeStyle = borderColor;
       ctx.stroke();
 
-      const label = typeof rawBlock.label === 'string' ? rawBlock.label : '';
-      const value = `${String(rawBlock.value ?? '')}${typeof rawBlock.unit === 'string' ? rawBlock.unit : ''}`;
-      const delta = typeof rawBlock.delta === 'string' ? rawBlock.delta : '';
-      const t = rawBlock.tone ? normalizeTone(rawBlock.tone, 'accent') : null;
+      const label = primaryItem?.label ?? (typeof rawBlock.label === 'string' ? rawBlock.label : '');
+      const value = primaryItem
+        ? `${String(primaryItem.value ?? '')}${primaryItem.unit ?? ''}`
+        : `${String(rawBlock.value ?? '')}${typeof rawBlock.unit === 'string' ? rawBlock.unit : ''}`;
+      const delta = primaryItem?.delta ?? (typeof rawBlock.delta === 'string' ? rawBlock.delta : '');
+      const t = primaryItem?.tone
+        ? normalizeTone(primaryItem.tone, 'accent')
+        : rawBlock.tone
+          ? normalizeTone(rawBlock.tone, 'accent')
+          : null;
 
       ctx.font = `600 8.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textMuted;
@@ -167,8 +184,9 @@ function drawSingleBlockPreview(
       ctx.fillText(truncateText(ctx, label, w - (delta ? 44 : 14)), x + 7, y + 5);
 
       if (delta) {
-        const dTone = rawBlock.deltaTone
-          ? normalizeTone(rawBlock.deltaTone, 'accent')
+        const rawDeltaTone = primaryItem?.deltaTone ?? rawBlock.deltaTone;
+        const dTone = rawDeltaTone
+          ? normalizeTone(rawDeltaTone, 'accent')
           : delta.startsWith('-')
             ? 'danger'
             : delta.startsWith('+')
@@ -335,17 +353,7 @@ function drawSingleBlockPreview(
     }
 
     case 'table': {
-      const cols = Array.isArray(rawBlock.columns)
-        ? rawBlock.columns
-            .map((c) => {
-              if (typeof c === 'string') return { key: c, label: c };
-              if (isRecord(c) && typeof c.key === 'string') {
-                return { key: c.key, label: typeof c.label === 'string' ? c.label : c.key };
-              }
-              return null;
-            })
-            .filter((c): c is { key: string; label: string } => c !== null)
-        : [];
+      const cols = normalizeTableColumns(rawBlock.columns);
       const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
       if (cols.length === 0) return 0;
 
@@ -399,11 +407,7 @@ function drawSingleBlockPreview(
         }
         ctx.font = `500 8.5px ${palette.fontSans}`;
         cols.forEach((col, ci) => {
-          const rawCell = Array.isArray(row)
-            ? row[ci]
-            : isRecord(row)
-              ? row[col.key]
-              : undefined;
+          const rawCell = resolveTableCellValue(row, col, ci);
           const cell = readTableCellText(rawCell);
           ctx.fillStyle = cell.tone ? toneColor(cell.tone, palette) : palette.textPrimary;
           ctx.fillText(truncateText(ctx, cell.text, colW - 6), x + 5 + ci * colW, ry + rowH / 2 + 0.5);
@@ -446,9 +450,7 @@ function drawSingleBlockPreview(
     }
 
     case 'checklist': {
-      const items = Array.isArray(rawBlock.items)
-        ? rawBlock.items.filter((i): i is Record<string, unknown> => isRecord(i) && typeof i.label === 'string')
-        : [];
+      const items = normalizeChecklistItems(rawBlock.items);
       const visible = items.slice(0, 4);
       const rowH = 15;
       const boxH = Math.min(availH, 16 + Math.max(1, visible.length) * rowH);

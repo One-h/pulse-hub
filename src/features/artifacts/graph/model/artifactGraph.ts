@@ -1,4 +1,11 @@
-import { normalizeCalloutBlock, normalizeSketchBlock, type SchemaBlock } from '@features/widgets';
+import {
+  normalizeCalloutBlock,
+  normalizeChecklistItems,
+  normalizeKpiBlock,
+  normalizeSketchBlock,
+  normalizeTableColumns,
+  type SchemaBlock,
+} from '@features/widgets';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,
@@ -1250,6 +1257,14 @@ function estimateSingleBlockSize(
 
   switch (rawBlock.type) {
     case 'kpi': {
+      const normalized = normalizeKpiBlock(rawBlock);
+      if (normalized?.kind === 'group') {
+        const rows = Math.max(1, Math.ceil(normalized.items.length / normalized.columns));
+        const hasLabel = Boolean(normalized.label);
+        const w = clampW(normalized.columns * (compact ? 116 : 132) + 18);
+        const h = (hasLabel ? 16 : 0) + rows * (compact ? 46 : 54) + Math.max(0, rows - 1) * 6;
+        return { w, h };
+      }
       const hasHint = typeof rawBlock.hint === 'string' && rawBlock.hint.trim().length > 0;
       const valUnits = estimateCompactTextUnits(String(rawBlock.value ?? ''));
       const lblUnits = estimateCompactTextUnits(rawBlock.label);
@@ -1288,14 +1303,13 @@ function estimateSingleBlockSize(
       return { w, h };
     }
     case 'table': {
-      const cols = Array.isArray(rawBlock.columns) ? rawBlock.columns : [];
+      const cols = normalizeTableColumns(rawBlock.columns);
       const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
       const colCount = Math.max(1, cols.length);
       const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
       let colUnitsSum = 0;
       for (const col of cols) {
-        const label = isRecord(col) ? col.label : typeof col === 'string' ? col : '';
-        colUnitsSum += Math.max(6, Math.min(18, estimateCompactTextUnits(label)));
+        colUnitsSum += Math.max(6, Math.min(18, estimateCompactTextUnits(col.label)));
       }
       const estW = Math.max(
         colCount * (compact ? 74 : 84) + 22,
@@ -1319,7 +1333,7 @@ function estimateSingleBlockSize(
       return { w, h };
     }
     case 'checklist': {
-      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
+      const items = normalizeChecklistItems(rawBlock.items);
       const count = Math.max(1, Math.min(items.length, 6));
       const hasHeader = Boolean(rawBlock.label || items.length > 0);
       return {

@@ -181,6 +181,7 @@ export const enUSWidgets: WidgetsLocaleMessages = {
     },
     flowEmpty: 'No flow steps',
     flowSwitchTabHint: (tabLabel) => `Click to open "${tabLabel}" tab`,
+    tableEmpty: 'No table columns configured',
     sketchEmpty: 'No sketch shapes',
     sketchStyleClean: 'Clean',
     sketchStyleHand: 'Hand',

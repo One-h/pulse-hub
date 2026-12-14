@@ -181,6 +181,7 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
     },
     flowEmpty: '暂无流程节点',
     flowSwitchTabHint: (tabLabel) => `点击切换至「${tabLabel}」`,
+    tableEmpty: '暂无表格列数据',
     sketchEmpty: '暂无白板内容',
     sketchStyleClean: '细线',
     sketchStyleHand: '手绘',

@@ -1,4 +1,9 @@
-import { normalizeCalloutBlock, type ConfigReadinessResult, type SchemaBlock } from '@features/widgets';
+import {
+  normalizeCalloutBlock,
+  normalizeKpiBlock,
+  type ConfigReadinessResult,
+  type SchemaBlock,
+} from '@features/widgets';
 import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind, WidgetBundle } from '@contracts';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import {
@@ -362,9 +367,19 @@ function findFirstSchemaMetric(
 ): { value: string; label: string } | null {
   for (const blk of blocks) {
     if (!blk || typeof blk !== 'object') continue;
-    if (blk.type === 'kpi' && (typeof blk.value === 'string' || typeof blk.value === 'number')) {
-      const valText = blk.unit ? `${blk.value} ${blk.unit}` : String(blk.value);
-      return { value: truncateText(valText, 24), label: truncateText(blk.label || '', 32) };
+    if (blk.type === 'kpi') {
+      const normalizedKpi = normalizeKpiBlock(blk);
+      if (normalizedKpi?.kind === 'single') {
+        const { item } = normalizedKpi;
+        if (typeof item.value === 'string' || typeof item.value === 'number') {
+          const valText = item.unit ? `${item.value} ${item.unit}` : String(item.value);
+          return { value: truncateText(valText, 24), label: truncateText(item.label || '', 32) };
+        }
+      } else if (normalizedKpi?.kind === 'group' && normalizedKpi.items.length > 0) {
+        const first = normalizedKpi.items[0];
+        const valText = first.unit ? `${first.value} ${first.unit}` : String(first.value);
+        return { value: truncateText(valText, 24), label: truncateText(first.label || '', 32) };
+      }
     }
     if (blk.type === 'progress' && typeof blk.value === 'number') {
       const max = typeof blk.max === 'number' && blk.max > 0 ? blk.max : 100;
