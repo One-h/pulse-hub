@@ -190,6 +190,12 @@ fn deliver_outcome_to_json(out: DeliverOutcome) -> Value {
             obj.insert("sketchBlockIds".into(), json!(out.sketch_block_ids));
         }
     }
+    if out.kind == WidgetArtifactKind::Rich && !out.flow_block_ids.is_empty() {
+        if let Some(obj) = response.as_object_mut() {
+            obj.insert("flowBlockIds".into(), json!(out.flow_block_ids));
+            obj.insert("flowBlocks".into(), json!(out.flow_blocks));
+        }
+    }
     if !out.layout_warnings.is_empty() {
         if let Some(obj) = response.as_object_mut() {
             obj.insert("layoutWarnings".into(), json!(out.layout_warnings));

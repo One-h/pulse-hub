@@ -140,6 +140,16 @@ fn rich_patch_outcome_to_json(out: RichPatchOutcome) -> Value {
             obj.insert("sketchBlockIds".into(), json!(out.touched_sketch_ids));
         }
     }
+    if !out.touched_flow_ids.is_empty() {
+        if let Some(obj) = resp.as_object_mut() {
+            obj.insert("flowBlockIds".into(), json!(out.touched_flow_ids));
+        }
+    }
+    if !out.flow_blocks.is_empty() {
+        if let Some(obj) = resp.as_object_mut() {
+            obj.insert("flowBlocks".into(), json!(out.flow_blocks));
+        }
+    }
     if !out.layout_warnings.is_empty() {
         if let Some(obj) = resp.as_object_mut() {
             obj.insert("layoutWarnings".into(), json!(out.layout_warnings));

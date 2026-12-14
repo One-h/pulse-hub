@@ -524,7 +524,7 @@ export function normalizeSketchBlock(
     id,
     title,
     subtitle,
-    width,
+    width: freed.width,
     height: freed.height,
     style,
     layout,
@@ -1494,26 +1494,39 @@ function layoutStackSketch(
   };
 }
 
+function computeBoxOverlapRatio(a: ShapeBox, b: ShapeBox): number {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const interArea = ix * iy;
+  if (interArea <= 0) return 0;
+  const minArea = Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
+  return interArea / minArea;
+}
+
 /**
- * Deterministic geometry autofit for `layout: "free"` sketch boards:
+ * Deterministic geometry autofit & de-overlap guard for `layout: "free"` sketch boards:
  * 1. Expands leaf closed shapes (`rect` / `ellipse` / `polygon`) whose explicit `h` is
  *    shorter than their wrapped text height (`computeRequiredClosedShapeHeight`).
- * 2. Smoothly shifts colliding lower siblings (preserving original visual gaps) and
- *    expands enclosing parent frames so nested children remain wrapped inside.
- * 3. Tightly clamps canvas `height` to `contentMaxY` (avoiding `340px` empty voids
- *    when `height` is omitted or oversized, while expanding if content grew past it).
+ * 2. Smoothly shifts colliding lower siblings (preserving original visual gaps), runs a
+ *    deterministic sibling collision-avoidance pass (>= 25% non-contained overlap -> push
+ *    down +16px or right +20px when horizontal column fits), and expands enclosing frames.
+ * 3. Tightly updates anchored connectors and bounds (`width` / `height`).
  */
 function layoutFreeSketch(
   shapes: NormalizedSketchShape[],
   canvasWidth: number,
   explicitHeight: number | undefined,
-): { height: number; shapes: NormalizedSketchShape[] } {
+): { width: number; height: number; shapes: NormalizedSketchShape[] } {
   if (shapes.length === 0) {
     return {
+      width: canvasWidth,
       height: explicitHeight ?? DEFAULT_SKETCH_HEIGHT,
       shapes,
     };
   }
+
+  const orderById = new Map<string, number>();
+  shapes.forEach((s, idx) => orderById.set(s.id, idx));
 
   const shapeById = new Map<string, NormalizedSketchShape>();
   const referencedGroupIds = new Set<string>();
@@ -1595,19 +1608,28 @@ function layoutFreeSketch(
     }
   }
 
-  const shiftNodeAndDescendants = (node: NormalizedSketchShape, dy: number): void => {
-    if (Math.abs(dy) < 0.01) return;
+  let hasHorizontalDeoverlap = false;
+
+  const shiftNodeAndDescendants = (node: NormalizedSketchShape, dx: number, dy: number): void => {
+    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+    if (Math.abs(dx) >= 0.01) hasHorizontalDeoverlap = true;
     const curBox = curBoxById.get(node.id)!;
+    curBox.x = Number((curBox.x + dx).toFixed(2));
     curBox.y = Number((curBox.y + dy).toFixed(2));
+    curBox.cx = Number((curBox.x + curBox.w / 2).toFixed(2));
     curBox.cy = Number((curBox.y + curBox.h / 2).toFixed(2));
+    node.x = Number((node.x + dx).toFixed(2));
     node.y = Number((node.y + dy).toFixed(2));
     if (node.points.length > 0) {
-      node.points = node.points.map(([px, py]) => [px, Number((py + dy).toFixed(2))]);
+      node.points = node.points.map(([px, py]) => [
+        Number((px + dx).toFixed(2)),
+        Number((py + dy).toFixed(2)),
+      ]);
     }
     const kids = childrenOf.get(node.id);
     if (kids) {
       for (const kid of kids) {
-        shiftNodeAndDescendants(kid, dy);
+        shiftNodeAndDescendants(kid, dx, dy);
       }
     }
   };
@@ -1689,8 +1711,72 @@ function layoutFreeSketch(
         const preserveGap = Math.min(Math.max(0, origGap), 24);
         const neededY = curUpperBottom + preserveGap;
         if (neededY > curLower.y + 0.01) {
-          shiftNodeAndDescendants(lower, neededY - curLower.y);
+          shiftNodeAndDescendants(lower, 0, neededY - curLower.y);
         }
+      }
+    }
+
+    // Deterministic sibling collision & de-overlap pass for closed shapes (>= 25% non-contained overlap)
+    const closedSiblings = siblings
+      .filter((s) => s.kind === 'rect' || s.kind === 'ellipse' || s.kind === 'polygon')
+      .slice()
+      .sort((a, b) => {
+        const ba = origBoxById.get(a.id)!;
+        const bb = origBoxById.get(b.id)!;
+        if (ba.y !== bb.y) return ba.y - bb.y;
+        if (ba.x !== bb.x) return ba.x - bb.x;
+        return (orderById.get(a.id) ?? 0) - (orderById.get(b.id) ?? 0);
+      });
+
+    const rightMarginLimit =
+      containerId !== null && curBoxById.has(containerId)
+        ? Math.max(canvasWidth - 16, curBoxById.get(containerId)!.x + curBoxById.get(containerId)!.w)
+        : Math.max(canvasWidth - 16, 480);
+
+    const maxPasses = closedSiblings.length <= 64 ? Math.max(2, closedSiblings.length * 2) : 0;
+    for (let pass = 0; pass < maxPasses; pass += 1) {
+      let movedInPass = false;
+      for (let i = 0; i < closedSiblings.length; i += 1) {
+        const anchor = closedSiblings[i];
+        const anchorBox = curBoxById.get(anchor.id)!;
+        const origAnchor = origBoxById.get(anchor.id)!;
+
+        for (let j = i + 1; j < closedSiblings.length; j += 1) {
+          const target = closedSiblings[j];
+          const targetBox = curBoxById.get(target.id)!;
+          const origTarget = origBoxById.get(target.id)!;
+
+          if (isBoxStrictlyInside(anchorBox, targetBox) || isBoxStrictlyInside(targetBox, anchorBox)) {
+            continue;
+          }
+          const ratio = computeBoxOverlapRatio(anchorBox, targetBox);
+          if (ratio < 0.25) {
+            continue;
+          }
+
+          const intendedRightColumn =
+            origTarget.x > origAnchor.x + 8 &&
+            Math.abs(origTarget.y - origAnchor.y) < Math.min(origAnchor.h, origTarget.h) * 0.5;
+          const candRightX = anchorBox.x + anchorBox.w + 20;
+          if (intendedRightColumn && candRightX + targetBox.w <= rightMarginLimit) {
+            const dx = candRightX - targetBox.x;
+            if (dx > 0.5) {
+              shiftNodeAndDescendants(target, dx, 0);
+              movedInPass = true;
+              continue;
+            }
+          }
+
+          const candDownY = anchorBox.y + anchorBox.h + 16;
+          const dy = candDownY - targetBox.y;
+          if (dy > 0.5) {
+            shiftNodeAndDescendants(target, 0, dy);
+            movedInPass = true;
+          }
+        }
+      }
+      if (!movedInPass) {
+        break;
       }
     }
 
@@ -1701,11 +1787,15 @@ function layoutFreeSketch(
       if (container && origContainer && curContainer && siblings.length > 0) {
         let origMaxChildBottom = -Infinity;
         let curMaxChildBottom = -Infinity;
+        let origMaxChildRight = -Infinity;
+        let curMaxChildRight = -Infinity;
         for (const kid of siblings) {
           const ob = origBoxById.get(kid.id)!;
           const cb = curBoxById.get(kid.id)!;
           origMaxChildBottom = Math.max(origMaxChildBottom, ob.y + ob.h);
           curMaxChildBottom = Math.max(curMaxChildBottom, cb.y + cb.h);
+          origMaxChildRight = Math.max(origMaxChildRight, ob.x + ob.w);
+          curMaxChildRight = Math.max(curMaxChildRight, cb.x + cb.w);
         }
         if (curMaxChildBottom > origMaxChildBottom + 0.01) {
           const origContainerBottom = origContainer.y + origContainer.h;
@@ -1718,6 +1808,17 @@ function layoutFreeSketch(
             curContainer.cy = Number((curContainer.y + neededH / 2).toFixed(2));
           }
         }
+        if (curMaxChildRight > origMaxChildRight + 0.01) {
+          const origContainerRight = origContainer.x + origContainer.w;
+          const origPadRight = origContainerRight - origMaxChildRight;
+          const targetPadRight = Math.min(24, Math.max(10, origPadRight));
+          const neededW = Math.ceil(curMaxChildRight + targetPadRight - curContainer.x);
+          if (neededW > curContainer.w) {
+            container.w = neededW;
+            curContainer.w = neededW;
+            curContainer.cx = Number((curContainer.x + neededW / 2).toFixed(2));
+          }
+        }
       }
     }
   };
@@ -1725,9 +1826,17 @@ function layoutFreeSketch(
   processLevel(null);
 
   for (const conn of anchoredConnectors) {
+    const dxFrom =
+      conn.from && curBoxById.has(conn.from)
+        ? curBoxById.get(conn.from)!.x - origBoxById.get(conn.from)!.x
+        : 0;
     const dyFrom =
       conn.from && curBoxById.has(conn.from)
         ? curBoxById.get(conn.from)!.y - origBoxById.get(conn.from)!.y
+        : 0;
+    const dxTo =
+      conn.to && curBoxById.has(conn.to)
+        ? curBoxById.get(conn.to)!.x - origBoxById.get(conn.to)!.x
         : 0;
     const dyTo =
       conn.to && curBoxById.has(conn.to)
@@ -1736,24 +1845,42 @@ function layoutFreeSketch(
 
     if (conn.points.length >= 2) {
       if (conn.from && conn.to) {
-        if (Math.abs(dyFrom - dyTo) < 0.01 && dyFrom > 0) {
-          conn.points = conn.points.map(([px, py]) => [px, Number((py + dyFrom).toFixed(2))]);
-        } else if (conn.points.length > 2 && (dyFrom > 0 || dyTo > 0)) {
+        if (
+          Math.abs(dxFrom - dxTo) < 0.01 &&
+          Math.abs(dyFrom - dyTo) < 0.01 &&
+          (Math.abs(dxFrom) > 0.01 || dyFrom > 0)
+        ) {
+          conn.points = conn.points.map(([px, py]) => [
+            Number((px + dxFrom).toFixed(2)),
+            Number((py + dyFrom).toFixed(2)),
+          ]);
+        } else if (conn.points.length > 2 && (Math.abs(dxFrom) > 0.01 || Math.abs(dxTo) > 0.01 || dyFrom > 0 || dyTo > 0)) {
+          const midDx = (dxFrom + dxTo) / 2;
           const midDy = (dyFrom + dyTo) / 2;
           conn.points = conn.points.map(([px, py], idx) =>
-            idx === 0 || idx === conn.points.length - 1
-              ? [px, py]
-              : [px, Number((py + midDy).toFixed(2))],
+            idx === 0
+              ? [Number((px + dxFrom).toFixed(2)), Number((py + dyFrom).toFixed(2))]
+              : idx === conn.points.length - 1
+                ? [Number((px + dxTo).toFixed(2)), Number((py + dyTo).toFixed(2))]
+                : [Number((px + midDx).toFixed(2)), Number((py + midDy).toFixed(2))],
           );
         }
-      } else if (conn.from && dyFrom > 0) {
-        conn.points = conn.points.map(([px, py]) => [px, Number((py + dyFrom).toFixed(2))]);
-      } else if (conn.to && dyTo > 0) {
-        conn.points = conn.points.map(([px, py]) => [px, Number((py + dyTo).toFixed(2))]);
+      } else if (conn.from && (Math.abs(dxFrom) > 0.01 || dyFrom > 0)) {
+        conn.points = conn.points.map(([px, py]) => [
+          Number((px + dxFrom).toFixed(2)),
+          Number((py + dyFrom).toFixed(2)),
+        ]);
+      } else if (conn.to && (Math.abs(dxTo) > 0.01 || dyTo > 0)) {
+        conn.points = conn.points.map(([px, py]) => [
+          Number((px + dxTo).toFixed(2)),
+          Number((py + dyTo).toFixed(2)),
+        ]);
       }
-    } else if (conn.from && !conn.to && dyFrom > 0) {
+    } else if (conn.from && !conn.to && (Math.abs(dxFrom) > 0.01 || dyFrom > 0)) {
+      conn.x = Number((conn.x + dxFrom).toFixed(2));
       conn.y = Number((conn.y + dyFrom).toFixed(2));
-    } else if (!conn.from && conn.to && dyTo > 0) {
+    } else if (!conn.from && conn.to && (Math.abs(dxTo) > 0.01 || dyTo > 0)) {
+      conn.x = Number((conn.x + dxTo).toFixed(2));
       conn.y = Number((conn.y + dyTo).toFixed(2));
     }
   }
@@ -1765,17 +1892,20 @@ function layoutFreeSketch(
     }
   }
 
+  let contentMaxX = -Infinity;
   let contentMaxY = -Infinity;
   for (const s of shapes) {
     if (s.kind === 'line' || s.kind === 'arrow') {
       const pts = resolveConnectorPoints(s, finalBoxById);
-      for (const [, py] of pts) {
+      for (const [px, py] of pts) {
+        if (px > contentMaxX) contentMaxX = px;
         if (py > contentMaxY) contentMaxY = py;
       }
       const badgeLabel = s.label ?? s.text;
       if (badgeLabel) {
         const badge = computeConnectorBadge(badgeLabel, pts, s.size);
         if (badge) {
+          contentMaxX = Math.max(contentMaxX, badge.cx + badge.w / 2);
           contentMaxY = Math.max(contentMaxY, badge.cy + badge.h / 2);
         }
       }
@@ -1788,28 +1918,38 @@ function layoutFreeSketch(
               [s.x + s.w / 2, s.y],
               [s.x + s.w, s.y + s.h / 2],
             ];
-      for (const [, py] of curvePts) {
+      for (const [px, py] of curvePts) {
+        if (px > contentMaxX) contentMaxX = px;
         if (py > contentMaxY) contentMaxY = py;
       }
       const badgeLabel = s.label ?? s.text;
       if (badgeLabel) {
         const badge = computeConnectorBadge(badgeLabel, curvePts, s.size);
         if (badge) {
+          contentMaxX = Math.max(contentMaxX, badge.cx + badge.w / 2);
           contentMaxY = Math.max(contentMaxY, badge.cy + badge.h / 2);
         }
       }
     } else {
       const box = finalBoxById.get(s.id) ?? resolveShapeBox(s, canvasWidth);
+      contentMaxX = Math.max(contentMaxX, box.x + box.w);
       contentMaxY = Math.max(contentMaxY, box.y + box.h);
     }
   }
 
   if (!Number.isFinite(contentMaxY)) {
     return {
+      width: canvasWidth,
       height: explicitHeight ?? DEFAULT_SKETCH_HEIGHT,
       shapes,
     };
   }
+
+  const finalWidth =
+    Number.isFinite(contentMaxX) &&
+    ((hasHorizontalDeoverlap && contentMaxX + 20 > canvasWidth) || contentMaxX > canvasWidth)
+      ? Math.round(clampFinite(Math.ceil(contentMaxX + 20), MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH, canvasWidth))
+      : canvasWidth;
 
   let finalHeight: number;
   if (explicitHeight === undefined) {
@@ -1844,6 +1984,7 @@ function layoutFreeSketch(
   }
 
   return {
+    width: finalWidth,
     height: finalHeight,
     shapes,
   };

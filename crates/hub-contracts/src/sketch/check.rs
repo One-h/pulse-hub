@@ -642,6 +642,10 @@ pub fn audit_sketch_block(block: &Value) -> Vec<String> {
         }
     }
 
+    let mut overlap_warnings: Vec<String> = Vec::new();
+    let mut severe_overlap_ids: Vec<String> = Vec::new();
+    let mut severe_pair_count: usize = 0;
+
     // 2. Non-parent-child sibling overlap check on closed shapes
     let closed: Vec<&AuditShapeBox> = boxes.iter().filter(|b| b.is_closed).collect();
     for i in 0..closed.len() {
@@ -654,16 +658,75 @@ pub fn audit_sketch_block(block: &Value) -> Vec<String> {
             let intersect_w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
             let intersect_h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
             if intersect_w > 2.0 && intersect_h > 2.0 {
-                let suggest_x = (a.x + a.w + 12.0).ceil();
-                let suggest_y = (a.y + a.h + 12.0).ceil();
+                let overlap_area = intersect_w * intersect_h;
+                let min_area = (a.w * a.h).min(b.w * b.h).max(1.0);
+                let overlap_ratio = (overlap_area / min_area).clamp(0.0, 1.0);
+                let overlap_pct = (overlap_ratio * 100.0).round() as u32;
+
+                let a_cx = a.x + a.w / 2.0;
+                let a_cy = a.y + a.h / 2.0;
+                let b_cx = b.x + b.w / 2.0;
+                let b_cy = b.y + b.h / 2.0;
+                let center_close = (a_cx - b_cx).abs() <= a.w.min(b.w) * 0.25
+                    && (a_cy - b_cy).abs() <= a.h.min(b.h) * 0.25;
+                let is_severe = overlap_ratio >= 0.40 || center_close;
+
+                let down_x = b.x.ceil();
+                let down_y = (a.y + a.h + 16.0).ceil();
+                let right_x = (a.x + a.w + 20.0).ceil();
+                let right_y = b.y.ceil();
+                let dy = (down_y - b.y).max(0.0);
+                let dx = (right_x - b.x).max(0.0);
+                let (suggested_x, suggested_y) =
+                    if right_x + b.w <= canvas_w && (a.x - b.x).abs() > 16.0 && dx < dy {
+                        (right_x, right_y)
+                    } else {
+                        (down_x, down_y)
+                    };
+
+                if is_severe {
+                    severe_pair_count += 1;
+                    if !severe_overlap_ids.iter().any(|id| id == &a.id) {
+                        severe_overlap_ids.push(a.id.clone());
+                    }
+                    if !severe_overlap_ids.iter().any(|id| id == &b.id) {
+                        severe_overlap_ids.push(b.id.clone());
+                    }
+                }
+
                 push_warning(
-                    &mut warnings,
+                    &mut overlap_warnings,
                     format!(
-                        "sketch shapes '{}' and '{}' overlap ({:.0}x{:.0}px); adjust '{}' to x>={:.0} or y>={:.0}.",
-                        a.id, b.id, intersect_w, intersect_h, b.id, suggest_x, suggest_y
+                        "sketch shapes '{}' and '{}' overlap ({:.0}x{:.0}px, {overlap_pct}% overlap); move '{}' to (suggestedX={:.0}, suggestedY={:.0}) [x>={:.0} or y>={:.0}].",
+                        a.id,
+                        b.id,
+                        intersect_w,
+                        intersect_h,
+                        b.id,
+                        suggested_x,
+                        suggested_y,
+                        right_x,
+                        down_y
                     ),
                 );
             }
+        }
+    }
+
+    if severe_pair_count >= 1 && severe_overlap_ids.len() >= 2 {
+        let mut prioritized = Vec::with_capacity(warnings.len() + overlap_warnings.len() + 1);
+        prioritized.push(format!(
+            "SEVERE SKETCH OVERLAP: {} sibling closed shapes ({}) are heavily stacked (overlap >= 40% or overlapping centers) — use type: \"flow\" (auto-topology without manual coordinates) or sketch(layout: \"stack\"), or apply the suggestedX/suggestedY coordinates below.",
+            severe_overlap_ids.len(),
+            severe_overlap_ids.join(", ")
+        ));
+        prioritized.extend(overlap_warnings);
+        prioritized.extend(warnings);
+        prioritized.truncate(MAX_SKETCH_LAYOUT_WARNINGS);
+        warnings = prioritized;
+    } else {
+        for w in overlap_warnings {
+            push_warning(&mut warnings, w);
         }
     }
 
@@ -789,10 +852,28 @@ fn collect_sketch_warnings_recursive(block: &Value, depth: usize, out: &mut Vec<
 }
 
 /// Collect `layoutWarnings` across all `sketch` blocks in a `blocks` tree (`row`/`grid`/`tabs`).
+/// Severe overlap warnings are always pinned at the top so callers see them first.
 pub fn collect_sketch_layout_warnings_in_blocks(blocks: &[Value]) -> Vec<String> {
     let mut warnings = Vec::new();
     for block in blocks {
         collect_sketch_warnings_recursive(block, 0, &mut warnings);
+    }
+    if warnings
+        .iter()
+        .any(|w| w.starts_with("SEVERE SKETCH OVERLAP"))
+    {
+        let mut severe = Vec::new();
+        let mut other = Vec::new();
+        for w in warnings {
+            if w.starts_with("SEVERE SKETCH OVERLAP") {
+                severe.push(w);
+            } else {
+                other.push(w);
+            }
+        }
+        severe.extend(other);
+        severe.truncate(MAX_SKETCH_LAYOUT_WARNINGS);
+        return severe;
     }
     warnings
 }

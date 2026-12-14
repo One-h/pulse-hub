@@ -166,11 +166,16 @@ pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), Artif
         return Ok(());
     };
     validate_block_faded(obj, "content.blocks")?;
-    let block_type = obj
+    let raw_block_type = obj
         .get("type")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    let block_type =
+        hub_contracts::flow::normalize_rich_block_type_alias(&raw_block_type).to_string();
+    if raw_block_type != block_type && !raw_block_type.is_empty() {
+        obj.insert("type".into(), Value::String(block_type.clone()));
+    }
     if matches!(
         block_type.as_str(),
         "table" | "checklist" | "kpi" | "callout"
@@ -180,6 +185,10 @@ pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), Artif
     }
     if block_type == "sketch" {
         hub_contracts::sketch::validate_and_normalize_sketch_block(block, "content.blocks")?;
+        return Ok(());
+    }
+    if block_type == "flow" {
+        hub_contracts::flow::validate_and_normalize_flow_block(block, "content.blocks")?;
         return Ok(());
     }
     if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {

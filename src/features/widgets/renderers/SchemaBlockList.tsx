@@ -84,6 +84,8 @@ export interface SchemaBlockListProps {
   replayMotion?: RichReplayMotionSignal | null;
   /** Optional handler invoked when clicking the Video export button in a Sketch block toolbar. */
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  /** Optional handler invoked when clicking the Video export button in a Flow block toolbar. */
+  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
   /** Whether a rich/sketch video export is currently in progress. */
   isExportingVideo?: boolean;
   /** Card-level surface mode (`card` | `whiteboard`). */
@@ -805,6 +807,7 @@ interface InternalBlockListProps {
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: SketchStyle;
@@ -827,6 +830,7 @@ const TabsBlockView: React.FC<{
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: SketchStyle;
@@ -847,6 +851,7 @@ const TabsBlockView: React.FC<{
   replayMotion,
   enteringBlockIds,
   onExportSketchVideo,
+  onExportFlowVideo,
   isExportingVideo,
   surfaceMode,
   inkStyle,
@@ -935,6 +940,7 @@ const TabsBlockView: React.FC<{
           replayMotion={replayMotion}
           enteringBlockIds={enteringBlockIds}
           onExportSketchVideo={onExportSketchVideo}
+          onExportFlowVideo={onExportFlowVideo}
           isExportingVideo={isExportingVideo}
           surfaceMode={surfaceMode}
           inkStyle={inkStyle}
@@ -961,6 +967,7 @@ const SchemaBlockItem: React.FC<{
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: SketchStyle;
@@ -981,6 +988,7 @@ const SchemaBlockItem: React.FC<{
   replayMotion,
   enteringBlockIds,
   onExportSketchVideo,
+  onExportFlowVideo,
   isExportingVideo,
   surfaceMode,
   inkStyle,
@@ -992,9 +1000,14 @@ const SchemaBlockItem: React.FC<{
     return <div className="schema-empty">Max block nesting depth reached</div>;
   }
 
+  const blockType = block.type as string;
   const blockId = typeof block.id === 'string' && block.id.trim() ? block.id.trim() : null;
   const isBlockEntering = Boolean(
-    blockId && block.type !== 'sketch' && enteringBlockIds.has(blockId),
+    blockId &&
+      blockType !== 'sketch' &&
+      blockType !== 'flow' &&
+      blockType !== 'diagram' &&
+      enteringBlockIds.has(blockId),
   );
 
   const renderInner = (): React.ReactNode => {
@@ -1048,6 +1061,13 @@ const SchemaBlockItem: React.FC<{
           block={block as FlowBlock}
           availableTabs={availableTabs}
           onSelectTab={onSelectTab}
+          compact={compact}
+          isolateInteractions={isolateInteractions}
+          replayMotion={replayMotion}
+          surfaceMode={surfaceMode}
+          inkStyleOverride={inkStyle}
+          onExportVideo={onExportFlowVideo}
+          isExportingVideo={isExportingVideo}
         />
       );
     case 'sketch':
@@ -1116,6 +1136,7 @@ const SchemaBlockItem: React.FC<{
                 replayMotion={replayMotion}
                 enteringBlockIds={enteringBlockIds}
                 onExportSketchVideo={onExportSketchVideo}
+                onExportFlowVideo={onExportFlowVideo}
                 isExportingVideo={isExportingVideo}
                 surfaceMode={surfaceMode}
                 inkStyle={inkStyle}
@@ -1169,6 +1190,7 @@ const SchemaBlockItem: React.FC<{
                 replayMotion={replayMotion}
                 enteringBlockIds={enteringBlockIds}
                 onExportSketchVideo={onExportSketchVideo}
+                onExportFlowVideo={onExportFlowVideo}
                 isExportingVideo={isExportingVideo}
                 surfaceMode={surfaceMode}
                 inkStyle={inkStyle}
@@ -1197,12 +1219,29 @@ const SchemaBlockItem: React.FC<{
           replayMotion={replayMotion}
           enteringBlockIds={enteringBlockIds}
           onExportSketchVideo={onExportSketchVideo}
+          onExportFlowVideo={onExportFlowVideo}
           isExportingVideo={isExportingVideo}
           surfaceMode={surfaceMode}
           inkStyle={inkStyle}
         />
       );
     default:
+      if (blockType === 'diagram') {
+        return (
+          <FlowBlockView
+            block={block as unknown as FlowBlock}
+            availableTabs={availableTabs}
+            onSelectTab={onSelectTab}
+            compact={compact}
+            isolateInteractions={isolateInteractions}
+            replayMotion={replayMotion}
+            surfaceMode={surfaceMode}
+            inkStyleOverride={inkStyle}
+            onExportVideo={onExportFlowVideo}
+            isExportingVideo={isExportingVideo}
+          />
+        );
+      }
       return null;
   }
   };
@@ -1244,6 +1283,7 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
   replayMotion,
   enteringBlockIds,
   onExportSketchVideo,
+  onExportFlowVideo,
   isExportingVideo,
   surfaceMode,
   inkStyle,
@@ -1268,6 +1308,7 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
         replayMotion={replayMotion}
         enteringBlockIds={enteringBlockIds}
         onExportSketchVideo={onExportSketchVideo}
+        onExportFlowVideo={onExportFlowVideo}
         isExportingVideo={isExportingVideo}
         surfaceMode={surfaceMode}
         inkStyle={inkStyle}
@@ -1291,6 +1332,7 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
   isolateInteractions = false,
   replayMotion = null,
   onExportSketchVideo,
+  onExportFlowVideo,
   isExportingVideo = false,
   surfaceMode = 'card',
   inkStyle,
@@ -1410,6 +1452,7 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
         replayMotion={replayMotion}
         enteringBlockIds={enteringBlockIds}
         onExportSketchVideo={onExportSketchVideo}
+        onExportFlowVideo={onExportFlowVideo}
         isExportingVideo={isExportingVideo}
         surfaceMode={surfaceMode}
         inkStyle={inkStyle}

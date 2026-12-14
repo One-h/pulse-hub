@@ -8,10 +8,11 @@ pub use types::{DeliverOutcome, DeliverRequest, RichPatchOutcome, RichPatchReque
 use crate::acp::{AcpSessionPool, ACP_DRAWER_SESSION_ID, OBSERVER_DELIVER_AUTHOR};
 use crate::artifact::content::{
     build_canvas_deliver_reply_hint, build_html_view_and_state, build_markdown_state,
-    build_pr_state, build_rich_state, collect_sketch_block_ids, default_artifact_size,
-    minimal_content_example, normalize_structured_content, parse_initial_graph_ops,
-    sanitize_artifact_slug, validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX,
-    MAX_ARTIFACT_HEIGHT, MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
+    build_pr_state, build_rich_state, collect_flow_block_ids, collect_flow_block_summaries,
+    collect_sketch_block_ids, default_artifact_size, minimal_content_example,
+    normalize_structured_content, parse_initial_graph_ops, sanitize_artifact_slug,
+    validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX, MAX_ARTIFACT_HEIGHT,
+    MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
 };
 use crate::artifact::error::ArtifactServiceError;
 use crate::artifact::source::{
@@ -696,15 +697,31 @@ impl DeliverService {
         );
 
         let app_locale = self.settings_service.resolve_locale_strict()?;
-        let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
-        let sketch_block_ids = if kind == WidgetArtifactKind::Rich {
+        let base_reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
+        let reply_hint = if layout_warnings
+            .first()
+            .is_some_and(|w| w.starts_with("SEVERE SKETCH OVERLAP"))
+        {
+            format!(
+                "[WARNING] Severe sketch overlap detected — see layoutWarnings[0] (prefer type: \"flow\" or suggested coordinates). {base_reply_hint}"
+            )
+        } else {
+            base_reply_hint
+        };
+        let (sketch_block_ids, flow_block_ids, flow_blocks) = if kind == WidgetArtifactKind::Rich {
             final_state
                 .get("blocks")
                 .and_then(Value::as_array)
-                .map(|b| collect_sketch_block_ids(b))
+                .map(|b| {
+                    (
+                        collect_sketch_block_ids(b),
+                        collect_flow_block_ids(b),
+                        collect_flow_block_summaries(b),
+                    )
+                })
                 .unwrap_or_default()
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new(), Vec::new())
         };
 
         Ok(DeliverOutcome {
@@ -728,6 +745,8 @@ impl DeliverService {
             source_managed: artifact_meta.source_managed,
             step_seq: outcome.rich_step_seq,
             sketch_block_ids,
+            flow_block_ids,
+            flow_blocks,
             layout_warnings,
         })
     }

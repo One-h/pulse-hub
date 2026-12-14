@@ -1,5 +1,6 @@
 import {
   widgetSchemaHelpers,
+  type FlowBlock,
   type SchemaBlock,
   type SketchBlock,
   type SketchStyle,
@@ -86,11 +87,13 @@ function layoutSingleBlock(
 
   const blockId =
     typeof rawBlock.id === 'string' && rawBlock.id.trim().length > 0 ? rawBlock.id.trim() : null;
+  const effectiveType: SchemaBlock['type'] =
+    (rawBlock.type as string) === 'diagram' ? 'flow' : rawBlock.type;
   let h = 44;
   let children: RichLayoutBlockBox[] | undefined;
   let sketchShapes: RichShapeWorldBounds[] | undefined;
 
-  switch (rawBlock.type) {
+  switch (effectiveType) {
     case 'kpi':
       h = typeof rawBlock.hint === 'string' && rawBlock.hint.trim() ? 66 : 56;
       break;
@@ -144,9 +147,28 @@ function layoutSingleBlock(
       h = 30 + lines * 16;
       break;
     }
-    case 'flow':
-      h = 54;
+    case 'flow': {
+      const flow = widgetSchemaHelpers.normalizeFlowBlock(rawBlock);
+      const flowLayout = widgetSchemaHelpers.computeFlowLayout(flow);
+      if (flowLayout.nodes.length === 0 || flowLayout.width <= 0 || flowLayout.height <= 0) {
+        h = 54;
+        break;
+      }
+      const headerOffset = 8 + (flowLayout.label ? 17 : 0);
+      const stageW = Math.max(80, w - 20);
+      const scale = stageW / flowLayout.width;
+      const stageH = Math.round(flowLayout.height * scale);
+      const stageY = y + headerOffset + 2;
+      h = headerOffset + 2 + stageH + 10;
+
+      sketchShapes = flowLayout.nodes.map((n) => {
+        const worldMinY = stageY + Math.max(0, n.y) * scale;
+        const worldMaxY = stageY + Math.min(flowLayout.height, Math.max(n.y + 18, n.y + n.height)) * scale;
+        shapeBoundsById[n.id] = { minY: worldMinY, maxY: worldMaxY };
+        return { shapeId: n.id, minY: worldMinY, maxY: worldMaxY };
+      });
       break;
+    }
     case 'markdown': {
       const content = typeof rawBlock.content === 'string' ? rawBlock.content : '';
       const lines = Math.min(18, Math.max(1, estimateWrappedLineCount(content, w - 8, 12)));
@@ -288,7 +310,7 @@ function layoutSingleBlock(
 
   return {
     id: blockId,
-    type: rawBlock.type,
+    type: effectiveType,
     x,
     y,
     w,
@@ -485,6 +507,75 @@ export function synthesizeSketchVideoSnapshots(
             id: block.id ?? 'sketch-1',
             style: effectiveStyle,
             shapes: stepShapes,
+          },
+        ],
+      },
+    });
+  }
+
+  return snapshots;
+}
+
+/**
+ * Synthesize progressive step snapshots for a standalone `flow` / `diagram` block
+ * when no multi-step history exists yet, revealing nodes and connecting edges beat by beat.
+ */
+export function synthesizeFlowVideoSnapshots(
+  block: FlowBlock,
+  options: {
+    artifactId?: string;
+    widgetId?: string;
+    title?: string;
+    styleOverride?: SketchStyle;
+    notePrefix?: string;
+  } = {},
+): RichArtifactStepSnapshot[] {
+  const normalized = widgetSchemaHelpers.normalizeFlowBlock(block);
+  const effectiveStyle = options.styleOverride ?? normalized.style ?? 'clean';
+  const totalNodes = normalized.nodes.length;
+  const artifactId = options.artifactId ?? block.id ?? 'flow-board';
+  const widgetId = options.widgetId ?? `com.pulsehub.artifact.${artifactId}`;
+  const title = options.title ?? normalized.label ?? 'Flow';
+
+  if (totalNodes === 0) {
+    return [];
+  }
+
+  const beatCount = totalNodes <= 2 ? totalNodes : Math.min(4, Math.ceil(totalNodes / 2));
+  const chunkSize = Math.ceil(totalNodes / beatCount);
+  const snapshots: RichArtifactStepSnapshot[] = [];
+  const baseTs = Date.now();
+
+  for (let i = 0; i < beatCount; i += 1) {
+    const endCount = Math.min(totalNodes, (i + 1) * chunkSize);
+    const prevCount = i * chunkSize;
+    const stepNodes = normalized.nodes.slice(0, endCount);
+    const activeNodeIds = new Set(stepNodes.map((n) => n.id));
+    const stepEdges = normalized.edges.filter(
+      (e) => activeNodeIds.has(e.from) && activeNodeIds.has(e.to),
+    );
+    const addedShapeIds = normalized.nodes.slice(prevCount, endCount).map((n) => n.id);
+    const seq = i + 1;
+    snapshots.push({
+      artifactId,
+      widgetId,
+      seq,
+      ts: baseTs + i * 600,
+      note: options.notePrefix ? `${options.notePrefix} (${seq}/${beatCount})` : null,
+      addedBlockIds: i === 0 ? [block.id ?? 'flow-1'] : [],
+      addedShapeIds,
+      state: {
+        title,
+        blocks: [
+          {
+            ...block,
+            type: 'flow',
+            id: block.id ?? 'flow-1',
+            style: effectiveStyle,
+            direction: normalized.direction,
+            groups: normalized.groups,
+            nodes: stepNodes,
+            edges: stepEdges,
           },
         ],
       },

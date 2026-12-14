@@ -33,6 +33,7 @@ import {
   normalizeBarChartBlock,
   normalizeCalloutBlock,
   normalizeChecklistItems,
+  normalizeFlowBlock,
   normalizeKpiBlock,
   normalizeTableColumns,
   normalizeTone,
@@ -47,6 +48,7 @@ import {
   resolveConnectorPoints,
   resolveShapeBox,
 } from './renderers/schema-blocks/sketchLayout';
+import { buildFlowRoughScene, computeFlowLayout } from './renderers/schema-blocks/flowLayout';
 import { findFirstMarkdownOrCallout, findFirstSchemaMetric } from './frame/widgetSemantic';
 import { actionRequiresConfirm, resolveActionKind } from './ai-actions/aiActionRuntime';
 import { clearStaleCanvasLayouts } from './model/widgetHelpers';
@@ -112,13 +114,16 @@ export const widgetSandbox = {
 } as const;
 
 export const widgetSchemaHelpers = {
+  buildFlowRoughScene,
   buildSketchRenderScene,
+  computeFlowLayout,
   findFirstMarkdownOrCallout,
   findFirstSchemaMetric,
   isInteractiveSchemaBlockTarget,
   normalizeBarChartBlock,
   normalizeCalloutBlock,
   normalizeChecklistItems,
+  normalizeFlowBlock,
   normalizeKpiBlock,
   normalizeSketchBlock,
   normalizeTableColumns,
@@ -147,11 +152,12 @@ export const widgetHelpers = {
   resolveWidgetConfig,
 } as const;
 
-// 22-35: Public Types
+// 22-36: Public Types
 export type { ActionAdoptSignal } from './ai-actions/useCardAiActions';
 export type { ActionExecutionOutcome } from './ai-actions/aiActionRuntime';
 export type { PulseFeedItem } from './model/pulseFeedStore';
 export type {
+  FlowBlock,
   SchemaBlock,
   SchemaTone,
 } from './renderers/schemaBlocks';
