@@ -32,6 +32,8 @@ export * from './session/model/acpCreateDefaults';
 export * from './session/model/acpTypes';
 export * from './session/model/acpRuntimeStore';
 export * from './registerAgentCardKinds';
+export * from './registerAgentExtensions';
+export * from './busHandlers';
 
 // Timeline
 export * from './timeline/components/AcpTimelineView';

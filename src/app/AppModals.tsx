@@ -15,7 +15,10 @@ import {
 import { CommandPaletteModal } from '@features/search';
 import { ConfirmModal } from '@shared/ui/ConfirmModal';
 import { HitlTray } from '@features/hitl';
-import { NotificationCenterDrawer } from '@features/notifications';
+import {
+  isPresetInstalled,
+  NotificationCenterDrawer,
+} from '@features/notifications';
 import { SettingsModal } from '@features/settings';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
@@ -152,6 +155,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         secretKeys={canvas.secretKeys}
         saving={canvas.savingConfig}
         notificationRules={notifications.notificationRules}
+        isPresetInstalled={isPresetInstalled}
         onCreateSecret={canvas.handleCreateSecret}
         onSave={canvas.handleSaveWidgetConfig}
         onToggleAiRead={canvas.handleToggleWidgetAiRead}

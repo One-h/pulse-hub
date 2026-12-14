@@ -7,8 +7,11 @@ import type {
   WidgetBundle,
 } from '@contracts';
 import { canvasGeometry } from '@features/canvas';
+import type { ParentCardResolution, ParentCardStatus } from '@features/artifacts';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { deriveDefaultAcpCardTitle } from '../../timeline/model/acpSessionTimeline';
+
+export type { ParentCardResolution, ParentCardStatus };
 
 export type LineageEdgeKind = 'session' | 'artifact';
 
@@ -25,18 +28,6 @@ export interface AcpLineageGraph {
   parentByChild: ReadonlyMap<string, string>;
   childrenByParent: ReadonlyMap<string, string[]>;
   familyMembersBySessionId: ReadonlyMap<string, ReadonlySet<string>>;
-}
-
-export type ParentCardStatus = 'same-canvas' | 'cross-canvas' | 'archived' | 'missing';
-
-export interface ParentCardResolution {
-  parentSessionId: string;
-  status: ParentCardStatus;
-  title: string;
-  canvasId: string | null;
-  canvasName: string | null;
-  clickable: boolean;
-  parentSession: AcpSessionCardRecord | null;
 }
 
 export function isActiveVisibleAcpSession(

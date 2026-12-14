@@ -5,7 +5,7 @@ import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphFo
 import type { WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
-import type { CreateAcpSessionCardInput } from '@features/agent';
+import type { CreateArtifactSessionInput } from '../../model/sessionPort';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseArtifactGraphForkParams {
@@ -15,7 +15,7 @@ export interface UseArtifactGraphForkParams {
   bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
   onUpdateWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
-  onCreateAcpSessionCard: (input: CreateAcpSessionCardInput) => Promise<{ sessionId: string } | null>;
+  onCreateAcpSessionCard: (input: CreateArtifactSessionInput) => Promise<{ sessionId: string } | null>;
   onSendAcpPrompt: (sessionId: string, text: string) => Promise<void>;
   onReloadWidgets: () => Promise<void>;
   onReloadAcpSessions: () => Promise<void>;

@@ -16,6 +16,9 @@ import {
   type WidgetBundle,
 } from '@contracts';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
+
+registerWorkspaceCardKinds();
 
 function makeAcpCard(
   sessionId: string,

@@ -147,3 +147,5 @@ export const pulseTopologyPrefs = {
   load: loadPulseTopologyEnabled,
   save: savePulseTopologyEnabled,
 } as const;
+
+export { canvasBusHandlers, type CanvasBusHandlerDeps } from './busHandlers';

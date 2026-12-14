@@ -9,7 +9,7 @@ import {
   validateAndNormalizeConfigValues,
   type ConfigFieldSpec,
 } from './configSchema';
-import { isPresetInstalled } from '@features/notifications';
+import { getWidgetNotificationPort } from '../model/widgetPorts';
 import type { NotificationPreset, NotificationRule, WidgetBundle } from '@contracts';
 import {
   resolveWidgetConfigSchema,
@@ -28,6 +28,11 @@ interface WidgetConfigModalProps {
   secretKeys: string[];
   saving: boolean;
   notificationRules?: NotificationRule[];
+  isPresetInstalled?: (
+    rules: NotificationRule[],
+    widgetId: string,
+    preset: NotificationPreset,
+  ) => boolean;
   developerMode?: boolean;
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
@@ -44,6 +49,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   secretKeys,
   saving,
   notificationRules = [],
+  isPresetInstalled: isPresetInstalledProp,
   developerMode,
   onCreateSecret,
   onSave,
@@ -560,7 +566,11 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                       rawPreset,
                       resolvedLocale,
                     );
-                    const enabled = isPresetInstalled(notificationRules, widgetId, preset);
+                    const checkPresetInstalled =
+                      isPresetInstalledProp ?? getWidgetNotificationPort()?.isPresetInstalled;
+                    const enabled = checkPresetInstalled
+                      ? checkPresetInstalled(notificationRules, widgetId, preset)
+                      : false;
                     return (
                       <div key={preset.id} className="widget-config-preset-row">
                         <span className="config-field-desc">

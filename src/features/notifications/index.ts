@@ -31,3 +31,6 @@ export {
   type OsNotificationsSectionProps,
 } from './settings/OsNotificationsSection';
 export * from './settings/notifications';
+export * from './frame/notificationFrameExtension';
+export * from './registerNotificationsExtensions';
+export * from './busHandlers';
