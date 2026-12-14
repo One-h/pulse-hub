@@ -1,4 +1,8 @@
-import type { StandaloneSketchVideoExportInput } from '@features/widgets';
+import type { widgetPorts } from '@features/widgets';
+
+type StandaloneSketchVideoExportInput = Parameters<
+  Parameters<typeof widgetPorts.registerStandaloneSketchVideoExporter>[0]
+>[0];
 import { resolveGraphVideoPalette, triggerBrowserBlobDownload } from './graphVideoExport';
 import {
   exportRichReplayVideo,

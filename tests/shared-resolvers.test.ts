@@ -3,7 +3,7 @@ import {
   applyPreviewArtifactLiveActivation,
   applyPreviewArtifactLivePause,
   describeArtifactLiveProposal,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import type { ArtifactLiveProposal, SharedResolverSummary, WidgetPackage } from '@contracts';
 
 const WORKSPACE_SHARED: SharedResolverSummary[] = [

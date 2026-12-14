@@ -12,9 +12,9 @@ import {
   type ViewportStore,
 } from '@features/canvas';
 import {
-  clearStaleCanvasLayouts,
   useWidgetActions,
   useWidgetStore,
+  widgetHelpers,
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
@@ -108,7 +108,7 @@ export function useCanvasState({
   useCanvasCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
     widgetStore.flushPendingWidgetStates();
     viewportState.syncViewportOnCanvasSwitch(nextCanvasId);
-    widgetStore.applyBundles((cur) => clearStaleCanvasLayouts(cur, nextCanvasId));
+    widgetStore.applyBundles((cur) => widgetHelpers.clearStaleCanvasLayouts(cur, nextCanvasId));
   });
 
   const canvasCrud = useCanvasCrud({

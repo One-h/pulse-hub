@@ -6,14 +6,8 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { isActiveVisibleAcpSession } from '@features/agent';
-import {
-  artifactFeedbackRuleId,
-  DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
-  isArtifactFeedbackRuleForWidget,
-  normalizeAcpFeedbackList,
-  resolvePrimaryFeedbackTopic,
-} from '@features/artifacts';
+import { agentHelpers } from '@features/agent';
+import { artifactHelpers } from '@features/artifacts';
 import { DEFAULT_ACP_PROMPT_TEMPLATE } from './notificationRules';
 
 export function buildPreviewManagedFeedbackRules(
@@ -26,10 +20,10 @@ export function buildPreviewManagedFeedbackRules(
   const proposal = artifact?.liveProposal;
   if (!artifact || !proposal) return [];
 
-  const entries = normalizeAcpFeedbackList(proposal.acpFeedback);
+  const entries = artifactHelpers.normalizeAcpFeedbackList(proposal.acpFeedback);
   if (entries.length === 0) return [];
 
-  const defaultTopic = resolvePrimaryFeedbackTopic(proposal);
+  const defaultTopic = artifactHelpers.resolvePrimaryFeedbackTopic(proposal);
   const defaultSessionId = artifact.sourceSessionId?.trim() ?? '';
   const widgetId = manifest.id;
   const baseName = manifest.name.trim() || widgetId;
@@ -43,7 +37,7 @@ export function buildPreviewManagedFeedbackRules(
     const cooldownSec =
       typeof fb.cooldownSec === 'number' && Number.isFinite(fb.cooldownSec) && fb.cooldownSec >= 0
         ? Math.round(fb.cooldownSec)
-        : DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC;
+        : artifactHelpers.DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC;
 
     const customSummary = fb.summary?.trim();
     const name = customSummary
@@ -53,7 +47,7 @@ export function buildPreviewManagedFeedbackRules(
         : baseName;
 
     out.push({
-      id: artifactFeedbackRuleId(widgetId, index),
+      id: artifactHelpers.artifactFeedbackRuleId(widgetId, index),
       name,
       enabled,
       topic,
@@ -114,9 +108,9 @@ export function deriveMonitorFeedbackPillState(params: {
 
   const widgetId = manifest.id;
   const managedRules = notificationRules.filter((r) =>
-    r.id ? isArtifactFeedbackRuleForWidget(r.id, widgetId) : false,
+    r.id ? artifactHelpers.isArtifactFeedbackRuleForWidget(r.id, widgetId) : false,
   );
-  const proposedEntries = normalizeAcpFeedbackList(artifact.liveProposal?.acpFeedback);
+  const proposedEntries = artifactHelpers.normalizeAcpFeedbackList(artifact.liveProposal?.acpFeedback);
 
   const isActiveLive = artifact.liveStatus === 'active';
   if (managedRules.length === 0 && !(isActiveLive && proposedEntries.length > 0)) {
@@ -146,7 +140,7 @@ export function deriveMonitorFeedbackPillState(params: {
       ? acpSessions.find((s) => s.sessionId === targetSessionId) ?? null
       : null;
   const targetSession =
-    targetSessionRecord && isActiveVisibleAcpSession(targetSessionRecord)
+    targetSessionRecord && agentHelpers.isActiveVisibleAcpSession(targetSessionRecord)
       ? targetSessionRecord
       : null;
   const targetSessionTitle =
@@ -157,7 +151,7 @@ export function deriveMonitorFeedbackPillState(params: {
   for (const entry of acpRoutingHistory) {
     if (
       entry.status === 'delivered' &&
-      isArtifactFeedbackRuleForWidget(entry.ruleId, widgetId)
+      artifactHelpers.isArtifactFeedbackRuleForWidget(entry.ruleId, widgetId)
     ) {
       if (lastRoutedAt === null || entry.routedAt > lastRoutedAt) {
         lastRoutedAt = entry.routedAt;
@@ -169,7 +163,7 @@ export function deriveMonitorFeedbackPillState(params: {
   const primaryTopic =
     primaryRule?.topic ||
     primaryProposal?.topic?.trim() ||
-    (artifact.liveProposal ? resolvePrimaryFeedbackTopic(artifact.liveProposal) : '');
+    (artifact.liveProposal ? artifactHelpers.resolvePrimaryFeedbackTopic(artifact.liveProposal) : '');
   const devMeta = `rules=${ruleCount} · topic=${primaryTopic || '-'} · target=${targetSessionId || '-'}`;
 
   return {

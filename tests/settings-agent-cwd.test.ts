@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearDefaultCwd,
   pickAndApplyDefaultCwd,
-  recordRecentCwdList,
-} from '@features/agent';
+} from '@features/agent/settings/components/defaultCwdPicker';
+import { recordRecentCwdList } from '@features/agent/timeline/model/acp-timeline/metadata';
 import type { DesktopSettings } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { SettingsModal } from '@features/settings';

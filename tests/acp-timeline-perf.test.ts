@@ -3,12 +3,22 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { AcpSessionRuntimeState } from '@features/agent';
 import {
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
-  groupTimelineItems,
-  reduceAcpEvent,
-  type AcpSessionRuntimeState,
+  AcpAssistantMessageBlock,
+  AcpErrorBlock,
+  AcpPermissionBlock,
+  AcpProcessGroupBlock as AcpProcessGroupBlockView,
+  AcpTimelineBlock,
+  AcpTimelineHistoryList,
+  AcpUserMessageBlock,
+} from '@features/agent/timeline/components/AcpTimelineBlock';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { groupTimelineItems } from '@features/agent/timeline/model/acp-timeline/grouping';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { appendUserPrompt } from '@features/agent/timeline/model/acp-timeline/queue';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import {
   ACP_CARD_WINDOW_DEFAULT,
   ACP_CARD_WINDOW_STEP,
   ACP_FOCUS_VIRTUALIZE_THRESHOLD,
@@ -22,15 +32,7 @@ import {
   partitionTimelineBlocks,
   sliceTimelineWindow,
   stabilizeDisplayBlocks,
-  AcpAssistantMessageBlock,
-  AcpErrorBlock,
-  AcpPermissionBlock,
-  AcpProcessGroupBlockView,
-  AcpTimelineBlock,
-  AcpTimelineHistoryList,
-  AcpUserMessageBlock,
-  AcpTimelineView,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acpTimelineWindow';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

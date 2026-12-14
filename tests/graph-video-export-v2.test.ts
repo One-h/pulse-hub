@@ -1,24 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildAvcDecoderConfigurationRecord,
   buildGraphVideoFrameSchedule,
+  probeWebCodecsMp4Support,
+  resolveGraphVideoEncoderStrategy,
+  WEBCODECS_H264_CODECS_HD,
+  WEBCODECS_H264_CODECS_SD,
+} from '@features/artifacts/video-export/model/graphVideo/encoder';
+import {
   computeGlobalGraphCamera,
   computeSmartCameraTarget,
-  convertAnnexBToAvcc,
-  DEFAULT_VIDEO_FPS,
   interpolateCameraTransform,
   interpolateGraphSceneLayout,
   interpolateSampledPaths,
-  MinimalMp4Muxer,
-  planGraphVideoKeyframes,
-  probeWebCodecsMp4Support,
   resolveFrameCameraTransform,
-  resolveGraphVideoEncoderStrategy,
   sampleSvgPath,
   sliceSampledPath,
-  WEBCODECS_H264_CODECS_HD,
-  WEBCODECS_H264_CODECS_SD,
-} from '@features/artifacts';
+} from '@features/artifacts/video-export/model/graphVideo/motion';
+import {
+  buildAvcDecoderConfigurationRecord,
+  convertAnnexBToAvcc,
+  MinimalMp4Muxer,
+} from '@features/artifacts/video-export/model/graphVideo/mp4Muxer';
+import { planGraphVideoKeyframes } from '@features/artifacts/video-export/model/graphVideo/planner';
+import { DEFAULT_VIDEO_FPS } from '@features/artifacts/video-export/model/graphVideo/types';
 import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';

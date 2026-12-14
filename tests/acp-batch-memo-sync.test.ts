@@ -3,17 +3,17 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AcpSessionRuntimeState } from '@features/agent';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
 import {
   ACP_STREAM_BATCH_WINDOW_MS,
-  AcpSessionCard,
   AcpStreamRuntimeBatcher,
-  createInitialAcpRuntimeState,
-  hasAcpRecordPatchChanges,
   isBatchableAcpStreamEvent,
-  reduceAcpEvent,
-  type AcpSessionRuntimeState,
-  type AcpStreamEventPayload,
-} from '@features/agent';
+} from '@features/agent/session/hooks/useAcpEventStream';
+import { hasAcpRecordPatchChanges } from '@features/agent/session/hooks/useAcpSessions';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import type { AcpStreamEventPayload } from '@features/agent/timeline/model/acp-timeline/types';
 import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';

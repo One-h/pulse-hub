@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeGraphFitTransform } from '@features/artifacts';
+import { computeGraphFitTransform } from '@features/artifacts/graph/model/artifactGraph';
+import { pickSupportedVideoMimeType } from '@features/artifacts/video-export/model/graphVideo/encoder';
 import {
   buildGraphVideoFilename,
-  pickSupportedVideoMimeType,
   planGraphVideoKeyframes,
   resolveGraphVideoPalette,
-} from '@features/artifacts';
+} from '@features/artifacts/video-export/model/graphVideo/planner';
 import type { GraphArtifactSnapshot, GraphOpRecord } from '@contracts';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';

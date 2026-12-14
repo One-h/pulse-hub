@@ -1,7 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AcpSessionCard, createInitialAcpRuntimeState } from '@features/agent';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
 import { parseViewportZoomShortcut } from '../src/features/canvas/engine/canvasShortcuts';
 import {
   computeDiveInViewport,

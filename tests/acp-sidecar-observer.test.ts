@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createInitialAcpRuntimeState,
-  isAcpObserverSessionId,
-  reduceAcpEvent,
-} from '@features/agent';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import { isAcpObserverSessionId } from '@features/agent/timeline/model/acp-timeline/types';
 import { enUSAcp } from '@shared/i18n/locales/en-US/acp';
 import { enUSSettings } from '@shared/i18n/locales/en-US/settings';
 import { zhCNAcp } from '@shared/i18n/locales/zh-CN/acp';

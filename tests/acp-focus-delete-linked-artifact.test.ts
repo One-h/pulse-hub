@@ -2,14 +2,18 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  reconcileSelectedArtifactId,
-  resolveFocusSplitAfterArtifactsChange,
-  AcpFocusArtifactPane,
-  AcpFocusLinkedArtifactsBar,
-  triggerArtifactPillDelete,
   AcpFocusModal,
   type AcpSessionRuntimeState,
 } from '@features/agent';
+import { AcpFocusArtifactPane } from '@features/agent/focus/components/AcpFocusArtifactPane';
+import {
+  AcpFocusLinkedArtifactsBar,
+  triggerArtifactPillDelete,
+} from '@features/agent/focus/components/AcpFocusLinkedArtifactsBar';
+import {
+  reconcileSelectedArtifactId,
+  resolveFocusSplitAfterArtifactsChange,
+} from '@features/agent/focus/model/acpFocusLinkedArtifacts';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { getDictionary, I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platform/api/desktop';
 import { CanvasSyncCoordinator } from '@features/canvas';
-import { globalCanvasWorkerPool, globalHtmlSandboxPool } from '@features/widgets';
+import { widgetSandbox } from '@features/widgets';
 import type { CanvasInfo, DesktopSettings, EdgeDirection, EdgeHotkeysStatus } from '@contracts';
 import {
   getDictionary,
@@ -122,13 +122,13 @@ export function useDesktopSettings({
 
   useEffect(() => {
     if (windowHidden) {
-      globalCanvasWorkerPool.freezeAll();
+      widgetSandbox.globalCanvasWorkerPool.freezeAll();
       coordinator.emit('windowHidden');
     }
   }, [coordinator, windowHidden]);
 
   useEffect(() => {
-    globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes ?? 4);
+    widgetSandbox.globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes ?? 4);
   }, [desktopSettings.maxActiveHtmlSandboxes]);
 
   const markWindowVisibleFromFrontend = useCallback(() => {

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pulseTopologyPrefs, type CanvasSyncCoordinator } from '@features/canvas';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import {
-  refreshWidgetsForLocale,
-  resolveWidgetConfig,
-  runLogicInSandbox,
-  type PersistWidgetStateFn,
-  type PulseFeedStore,
+  widgetHelpers,
+  widgetSandbox,
+  type widgetStores,
   type WidgetRuntimeStore,
 } from '@features/widgets';
+
+type PersistWidgetStateFn = (widgetId: string, state: Record<string, unknown>) => void;
+type PulseFeedStore = ReturnType<typeof widgetStores.createPulseFeedStore>;
 import type {
   AcpRoutingHistoryEntry,
   BusEvent,
@@ -169,7 +170,7 @@ export function useBusEvents(params: UseBusEventsParams) {
         targetBundles.map(async (b) => {
           const id = b.package.manifest.id;
           const logicCode = b.package.logicJs;
-          const resolvedConfig = resolveWidgetConfig(
+          const resolvedConfig = widgetHelpers.resolveWidgetConfig(
             b.package.manifest.configSchema,
             configsRef.current[id] ?? b.config?.config ?? null,
           );
@@ -179,7 +180,7 @@ export function useBusEvents(params: UseBusEventsParams) {
             if (!logicCode) continue;
             const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
             try {
-              const nextState = await runLogicInSandbox(
+              const nextState = await widgetSandbox.runLogicInSandbox(
                 logicCode,
                 event,
                 prevState,
@@ -268,7 +269,7 @@ export function useBusEvents(params: UseBusEventsParams) {
     }
     if (lastLogicLocaleRef.current === resolvedLocale) return;
     lastLogicLocaleRef.current = resolvedLocale;
-    void refreshWidgetsForLocale({
+    void widgetHelpers.refreshWidgetsForLocale({
       bundles: bundlesRef.current,
       configs: configsRef.current,
       locale: resolvedLocale,

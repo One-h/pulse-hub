@@ -5,11 +5,9 @@ import {
   collectVisibleFileBackedWidgetIds,
   extractSourceFilename,
   resolveArtifactExportFilename,
-} from '@features/artifacts';
-import {
-  ARTIFACT_FRAME_EXTENSION_ID,
-  ArtifactFocusModal,
-} from '@features/artifacts';
+} from '@features/artifacts/source-files/model/artifactSourceFiles';
+import { ArtifactFocusModal } from '@features/artifacts';
+import { ARTIFACT_FRAME_EXTENSION_ID } from '@features/artifacts/frame/artifactFrameExtension';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import { registerWorkspaceExtensions } from '../src/app/workspace/registerWorkspaceExtensions';
 

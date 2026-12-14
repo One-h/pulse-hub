@@ -8,7 +8,7 @@ import type {
   SketchPoint,
   SketchShapeKind,
   SketchStyle,
-} from '../schemaBlocks';
+} from './sketchTypes';
 
 export const SKETCH_COLORS = [
   'default',

@@ -21,7 +21,7 @@ import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { EMPTY_WIDGET_STATE, useWidgetState } from '@features/widgets';
+import { useWidgetState, widgetStores } from '@features/widgets';
 import { ArtifactLiveControls } from '../live/components/ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
 import {
@@ -106,7 +106,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const widgetState =
     widgetStateProp ??
     subscribedWidgetState ??
-    (bundle?.state?.state !== undefined ? toPlainRecord(bundle.state.state) : EMPTY_WIDGET_STATE);
+    (bundle?.state?.state !== undefined ? toPlainRecord(bundle.state.state) : widgetStores.EMPTY_WIDGET_STATE);
 
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);

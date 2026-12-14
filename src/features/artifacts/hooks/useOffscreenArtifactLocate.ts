@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { computeRenderedBox } from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import { canvasGeometry, type ViewportState } from '@features/canvas';
 import {
   ARTIFACT_LOCATE_HIGHLIGHT_MS,
@@ -186,7 +186,7 @@ export function useOffscreenArtifactLocate({
       if (!layout.pinned) {
         const box = isArtifactWidgetId(widgetId)
           ? computeArtifactCardRenderedBox(layout, bundle?.package)
-          : computeRenderedBox(layout, bundle?.package);
+          : widgetHelpers.computeRenderedBox(layout, bundle?.package);
         const { width, height, topInset, bottomInset } = canvasGeometry.measureViewportSafeMetrics();
         const fullyVisible = canvasGeometry.isBoxFullyInViewport(
           box,

@@ -3,11 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionConfirmModal } from '../src/features/widgets/frame/ActionConfirmModal';
-import {
-  AcpDrawer,
-  AcpTimelineView,
-  createInitialAcpRuntimeState,
-} from '@features/agent';
+import { AcpDrawer } from '@features/agent';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
 import { CanvasCard } from '../src/features/widgets/renderers/CanvasCard';
 import { HtmlSandboxCard } from '../src/features/widgets/renderers/HtmlSandboxCard';
 import { HudToast } from '@shared/ui/HudToast';

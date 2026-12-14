@@ -2,11 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import { AcpRuntimeStoreContext, createAcpRuntimeStore, type AcpRuntimeStore } from '@features/agent';
 import { AppCoordinatorContext, createAppCoordinator, type AppCoordinator } from './appCoordinator';
 import {
-  createPulseFeedStore,
-  createWidgetRuntimeStore,
-  PulseFeedStoreContext,
-  WidgetRuntimeStoreContext,
-  type PulseFeedStore,
+  widgetStores,
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import {
@@ -18,7 +14,7 @@ import {
 export interface AppRuntimeStores {
   widgetRuntimeStore: WidgetRuntimeStore;
   acpRuntimeStore: AcpRuntimeStore;
-  pulseFeedStore: PulseFeedStore;
+  pulseFeedStore: ReturnType<typeof widgetStores.createPulseFeedStore>;
   viewportStore: ViewportStore;
   coordinator: AppCoordinator;
 }
@@ -27,9 +23,9 @@ export function createAppRuntimeStores(
   overrides?: Partial<AppRuntimeStores>,
 ): AppRuntimeStores {
   return {
-    widgetRuntimeStore: overrides?.widgetRuntimeStore ?? createWidgetRuntimeStore(),
+    widgetRuntimeStore: overrides?.widgetRuntimeStore ?? widgetStores.createWidgetRuntimeStore(),
     acpRuntimeStore: overrides?.acpRuntimeStore ?? createAcpRuntimeStore(),
-    pulseFeedStore: overrides?.pulseFeedStore ?? createPulseFeedStore(),
+    pulseFeedStore: overrides?.pulseFeedStore ?? widgetStores.createPulseFeedStore(),
     viewportStore: overrides?.viewportStore ?? createViewportStore(),
     coordinator: overrides?.coordinator ?? createAppCoordinator(),
   };
@@ -74,15 +70,15 @@ export const AppRuntimeProvider: React.FC<AppRuntimeProviderProps> = ({
   return (
     <AppRuntimeContext.Provider value={localStores}>
       <AppCoordinatorContext.Provider value={localStores.coordinator}>
-        <WidgetRuntimeStoreContext.Provider value={localStores.widgetRuntimeStore}>
+        <widgetStores.WidgetRuntimeStoreContext.Provider value={localStores.widgetRuntimeStore}>
           <AcpRuntimeStoreContext.Provider value={localStores.acpRuntimeStore}>
-            <PulseFeedStoreContext.Provider value={localStores.pulseFeedStore}>
+            <widgetStores.PulseFeedStoreContext.Provider value={localStores.pulseFeedStore}>
               <ViewportStoreContext.Provider value={localStores.viewportStore}>
                 {children}
               </ViewportStoreContext.Provider>
-            </PulseFeedStoreContext.Provider>
+            </widgetStores.PulseFeedStoreContext.Provider>
           </AcpRuntimeStoreContext.Provider>
-        </WidgetRuntimeStoreContext.Provider>
+        </widgetStores.WidgetRuntimeStoreContext.Provider>
       </AppCoordinatorContext.Provider>
     </AppRuntimeContext.Provider>
   );

@@ -12,13 +12,15 @@ const PROFILER_HARNESS_HTML = `<!doctype html>
       import {
         AcpTimelineBlock,
         AcpTimelineHistoryList,
-        appendUserPrompt,
-        createInitialAcpRuntimeState,
-        groupTimelineItems,
+      } from '/src/features/agent/timeline/components/AcpTimelineBlock.tsx';
+      import { groupTimelineItems } from '/src/features/agent/timeline/model/acp-timeline/grouping.ts';
+      import { createInitialAcpRuntimeState } from '/src/features/agent/timeline/model/acp-timeline/hydration.ts';
+      import { appendUserPrompt } from '/src/features/agent/timeline/model/acp-timeline/queue.ts';
+      import { reduceAcpEvent } from '/src/features/agent/timeline/model/acp-timeline/reducer.ts';
+      import {
         partitionTimelineBlocks,
-        reduceAcpEvent,
         stabilizeDisplayBlocks,
-      } from '/src/features/agent/index.ts';
+      } from '/src/features/agent/timeline/model/acpTimelineWindow.ts';
       import { I18nProvider, getDictionary } from '/src/shared/i18n/index.ts';
 
       let initial = createInitialAcpRuntimeState();

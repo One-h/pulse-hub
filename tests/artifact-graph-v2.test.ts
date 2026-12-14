@@ -10,7 +10,7 @@ import {
   GRAPH_MIN_ZOOM,
   projectGraphAtStep,
   resolveGraphLayoutDirection,
-} from '@features/artifacts';
+} from '@features/artifacts/graph/model/artifactGraph';
 import type {
   GraphBranchMeta,
   GraphEdge,

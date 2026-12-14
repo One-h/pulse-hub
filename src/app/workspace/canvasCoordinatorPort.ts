@@ -6,10 +6,13 @@ import {
   useCanvasZones,
   useViewportVisibilityGuard,
 } from '@features/canvas';
-import type {
-  WidgetActionsCoordinatorPort,
-  WidgetStoreCoordinatorPort,
+import {
+  useWidgetActions,
+  useWidgetStore,
 } from '@features/widgets';
+
+type WidgetActionsCoordinatorPort = Parameters<typeof useWidgetActions>[0]['coordinator'];
+type WidgetStoreCoordinatorPort = Parameters<typeof useWidgetStore>[0]['coordinator'];
 
 type CanvasCrudBaseCoordinatorPort = Parameters<typeof useCanvasCrud>[0]['coordinator'];
 type CanvasZonesBaseCoordinatorPort = Parameters<typeof useCanvasZones>[0]['coordinator'];

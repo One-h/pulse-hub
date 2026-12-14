@@ -6,40 +6,50 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AcpDrawer,
   AcpFocusModal,
-  AcpSessionCard,
-  AcpSessionControls,
   AddAcpSessionSection,
   ArchivedAcpSessionsSection,
-  appendUserPrompt,
-  buildAcpListSnapshot,
-  buildAcpReadSnapshot,
+} from '@features/agent';
+import {
   buildAcpSessionCardPrompt,
   buildDefaultAcpContextPrompt,
   buildTargetedAgentPrompt,
-  computeNextAcpCardLayout,
+  stripInjectedAcpPromptContext,
+} from '@features/agent/model/agentConfig';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
+import { AcpSessionControls } from '@features/agent/session/components/AcpSessionControls';
+import { groupTimelineItems } from '@features/agent/timeline/model/acp-timeline/grouping';
+import {
+  buildAcpListSnapshot,
+  buildAcpReadSnapshot,
   createInitialAcpRuntimeState,
-  dequeuePromptAt,
+  hydrateRuntimeFromSnapshot,
+  sortAcpSessionsByCanvasPriority,
+} from '@features/agent/timeline/model/acp-timeline/hydration';
+import { computeNextAcpCardLayout } from '@features/agent/timeline/model/acp-timeline/layout';
+import {
   deriveDefaultAcpCardTitle,
-  enqueuePrompt,
   extractCwdName,
   formatCompactCwdPath,
-  formatDispatchSourceLabel,
   formatFriendlyAcpError,
   getAcpEngineMeta,
   getAcpStatusMeta,
-  getPendingPermissions,
   getPreviewEngineModelPreset,
-  groupTimelineItems,
-  hydrateRuntimeFromSnapshot,
   isDblClickInteractiveTarget,
-  MAX_RECENT_ACP_CWDS,
   recordRecentCwdList,
-  reduceAcpEvent,
   removeRecentCwdList,
-  sortAcpSessionsByCanvasPriority,
   splitCompactCwdDisplay,
-  stripInjectedAcpPromptContext,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acp-timeline/metadata';
+import {
+  appendUserPrompt,
+  dequeuePromptAt,
+  enqueuePrompt,
+  formatDispatchSourceLabel,
+} from '@features/agent/timeline/model/acp-timeline/queue';
+import {
+  getPendingPermissions,
+  reduceAcpEvent,
+} from '@features/agent/timeline/model/acp-timeline/reducer';
+import { MAX_RECENT_ACP_CWDS } from '@features/agent/timeline/model/acp-timeline/types';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';

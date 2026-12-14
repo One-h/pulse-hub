@@ -1,8 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { ARTIFACT_FRAME_EXTENSION_ID } from '@features/artifacts/frame/artifactFrameExtension';
 import {
-  ARTIFACT_FRAME_EXTENSION_ID,
   applyPreviewArtifactLiveActivation,
   applyPreviewArtifactLivePause,
   applyPreviewArtifactPromote,
@@ -10,7 +10,7 @@ import {
   formatArtifactLiveStatusLabel,
   getArtifactLiveStatus,
   hasArtifactLiveProposal,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import { registerWorkspaceExtensions } from '../src/app/workspace/registerWorkspaceExtensions';

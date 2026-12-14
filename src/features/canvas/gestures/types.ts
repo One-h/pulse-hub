@@ -5,9 +5,13 @@ import type { DragItemSnapshot } from '../engine/canvasInteraction';
 import type { PinnedSafeInsets } from '../engine/pinnedLayout';
 import type { SemanticZoomLod } from '../engine/semanticZoom';
 import type { ResizeCorner, ViewportState } from '../engine/Viewport';
-import type { CardDescriptor } from '../model/cardRegistry';
+import type {
+  CardDescriptor,
+  DragPreviewState,
+  ResizingPreviewState,
+} from '../model/cardRegistry';
 
-export type { WebKitGestureEvent, WebKitGestureState };
+export type { DragPreviewState, ResizingPreviewState, WebKitGestureEvent, WebKitGestureState };
 
 export interface PanPointerGesture {
   kind: 'pan';
@@ -82,21 +86,6 @@ export type PointerGesture =
   | DragPointerGesture
   | ResizePointerGesture
   | MarqueePointerGesture;
-
-export interface DragPreviewState {
-  ids: Set<string>;
-  dx: number;
-  dy: number;
-}
-
-export interface ResizingPreviewState {
-  id: string;
-  corner: ResizeCorner;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 export interface FocusSelectRequest {
   cardId: string;

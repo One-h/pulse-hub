@@ -2,9 +2,9 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import {
   useAcpRuntimeStore,
   type CreateAcpSessionCardInput,
-  type ParentCardResolution,
   type RunQueuedPromptOptions,
 } from '@features/agent';
+import type { ParentCardResolution } from '@features/artifacts';
 import {
   deriveMonitorFeedbackPillState,
   type MonitorFeedbackPillState,

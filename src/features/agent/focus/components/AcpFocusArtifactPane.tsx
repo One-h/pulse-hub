@@ -1,25 +1,18 @@
 import React from 'react';
 import {
-  getArtifactLiveStatus,
-  hasArtifactLiveProposal,
-  isArchivedArtifact,
-} from '@features/artifacts';
-import {
-  isFileBackedArtifact,
+  ArtifactLiveControls,
+  ArtifactPreviewBody,
+  ArtifactSourceFileControls,
+  ArtifactSourceMissingBanner,
+  artifactHelpers,
   type ArtifactSourceUiState,
+  type GraphForkRequestPayload,
 } from '@features/artifacts';
-import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
 import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
-import { ArtifactLiveControls } from '@features/artifacts';
-import { ArtifactPreviewBody } from '@features/artifacts';
-import {
-  ArtifactSourceFileControls,
-  ArtifactSourceMissingBanner,
-} from '@features/artifacts';
 import './acp-focus-split.css';
 
 export interface AcpFocusArtifactPaneProps {
@@ -96,13 +89,13 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   const title = resolveWidgetName(manifest, resolvedLocale);
   const kindLabel = fa.kindLabels[artifact.kind];
   const versionLabel = ac.versionBadge(artifact.version ?? 1);
-  const liveStatus = getArtifactLiveStatus(artifact);
-  const hasLiveProposal = hasArtifactLiveProposal(artifact);
-  const archived = isArchivedArtifact(bundle);
+  const liveStatus = artifactHelpers.getArtifactLiveStatus(artifact);
+  const hasLiveProposal = artifactHelpers.hasArtifactLiveProposal(artifact);
+  const archived = artifactHelpers.isArchivedArtifact(bundle);
   const showLiveRow =
     (!archived && hasLiveProposal && liveStatus !== 'active' && Boolean(onRequestActivateLive)) ||
     liveStatus === 'active' ||
-    isFileBackedArtifact(artifact);
+    artifactHelpers.isFileBackedArtifact(artifact);
 
   return (
     <section
@@ -217,7 +210,7 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
         </div>
       )}
 
-      {isFileBackedArtifact(artifact) && sourceFileState?.status === 'missing' && (
+      {artifactHelpers.isFileBackedArtifact(artifact) && sourceFileState?.status === 'missing' && (
         <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="focus" />
       )}
 

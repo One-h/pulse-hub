@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { deriveAcpLineageGraph } from '@features/agent';
+import { deriveAcpLineageGraph } from '@features/agent/lineage/model/acpLineage';
 import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   deriveSessionArtifactsCollapseState,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import { computeDescriptorAutoLayout } from '../src/features/canvas/engine/AutoLayout';
 import { resolveCardDescriptors } from '../src/features/canvas';
 import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';

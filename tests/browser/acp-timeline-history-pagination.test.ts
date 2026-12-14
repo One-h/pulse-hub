@@ -46,10 +46,12 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
         AcpFocusModal,
         AcpRuntimeStoreContext,
         createAcpRuntimeStore,
+      } from '/src/features/agent/index.ts';
+      import { useAcpSessionRuntime } from '/src/features/agent/session/model/acpRuntimeStore.ts';
+      import {
         createInitialAcpRuntimeState,
         prependEarlierTimelinePage,
-        useAcpSessionRuntime,
-      } from '/src/features/agent/index.ts';
+      } from '/src/features/agent/timeline/model/acp-timeline/hydration.ts';
       import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
@@ -236,11 +238,11 @@ const FOCUS_HISTORY_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { useCallback, useState } from 'react';
       import ReactDOM from 'react-dom/client';
+      import { AcpFocusModal } from '/src/features/agent/index.ts';
       import {
-        AcpFocusModal,
         createInitialAcpRuntimeState,
         prependEarlierTimelinePage,
-      } from '/src/features/agent/index.ts';
+      } from '/src/features/agent/timeline/model/acp-timeline/hydration.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       const ALL_ENTRIES = Array.from({ length: 160 }, (_, idx) => {

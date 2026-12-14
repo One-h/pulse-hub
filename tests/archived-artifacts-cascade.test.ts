@@ -8,7 +8,7 @@ import {
   formatArtifactSourceCopy,
   getLinkedArtifactsForSession,
   isArchivedArtifact,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,

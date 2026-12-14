@@ -1,12 +1,11 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AddAcpSessionSection } from '@features/agent';
 import {
   ACP_CREATE_DEFAULTS_STORAGE_KEY,
   ACP_CREATE_DEFAULTS_VERSION,
   createEmptyAcpCreateDefaults,
-  getNewAcpSessionShortcutHint,
-  isNewAcpSessionShortcut,
   loadAcpCreateDefaults,
   parseAcpCreateDefaults,
   recordAcpEngineRuntimePreferences,
@@ -14,9 +13,12 @@ import {
   resolveEngineCandidates,
   resolveInitialAcpCreateFormValues,
   saveAcpCreateDefaults,
-  AddAcpSessionSection,
   type StorageLike,
-} from '@features/agent';
+} from '@features/agent/session/model/acpCreateDefaults';
+import {
+  getNewAcpSessionShortcutHint,
+  isNewAcpSessionShortcut,
+} from '@features/agent/session/model/acpShortcuts';
 import { buildCommandPaletteItems } from '@features/search';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';

@@ -1,11 +1,11 @@
 import {
-  buildSketchRenderScene,
-  normalizeSketchBlock,
-  type RenderedSketchShape,
+  widgetSchemaHelpers,
   type SketchBlock,
   type SketchColor,
   type SketchStyle,
 } from '@features/widgets';
+
+type RenderedSketchShape = ReturnType<typeof widgetSchemaHelpers.buildSketchRenderScene>['shapes'][number];
 import type { Point2D } from '@shared/lib/math';
 import {
   clamp01,
@@ -509,9 +509,9 @@ export function drawSketchBlockForVideo(
   options: DrawSketchBlockVideoOptions,
 ): void {
   const { x, y, w, h, palette, addedShapeIds, transitionProgress, styleOverride } = options;
-  const normalized = normalizeSketchBlock(rawBlock);
+  const normalized = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
   const styleMode = styleOverride ?? normalized.style;
-  const scene = buildSketchRenderScene(normalized, styleMode);
+  const scene = widgetSchemaHelpers.buildSketchRenderScene(normalized, styleMode);
 
   const isLight = palette.mode === 'light';
   const boardBg = isLight ? '#fcfbf8' : '#13161d';

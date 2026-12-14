@@ -4,11 +4,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  AcpAssistantMessageBlock,
   AcpDrawer,
   AcpFocusModal,
-  createInitialAcpRuntimeState,
 } from '@features/agent';
+import { AcpAssistantMessageBlock } from '@features/agent/timeline/components/AcpTimelineBlock';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
 import { SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import {
   parseSafeMarkdown,

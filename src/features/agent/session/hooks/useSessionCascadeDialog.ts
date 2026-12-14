@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { getLinkedArtifactsForSession } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 import type { AcpSessionCardRecord, CascadeArtifactsPolicy, WidgetBundle } from '@contracts';
 
 export interface SessionCascadeDialogState {
@@ -53,7 +53,7 @@ export function useSessionCascadeDialog({
         await archiveSessionCard(sessionId, 'keep');
         return;
       }
-      const activeLinked = getLinkedArtifactsForSession(bundles, sessionId, {
+      const activeLinked = artifactHelpers.getLinkedArtifactsForSession(bundles, sessionId, {
         includeArchived: false,
       });
       if (activeLinked.length === 0) {
@@ -76,7 +76,7 @@ export function useSessionCascadeDialog({
         await deleteArchivedSession(sessionId, 'keep');
         return;
       }
-      const allLinked = getLinkedArtifactsForSession(bundles, sessionId, {
+      const allLinked = artifactHelpers.getLinkedArtifactsForSession(bundles, sessionId, {
         includeArchived: true,
       });
       if (allLinked.length === 0) {

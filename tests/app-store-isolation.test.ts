@@ -4,11 +4,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
-import {
-  createAcpRuntimeStore,
-  createInitialAcpRuntimeState,
-  reduceAcpEvent,
-} from '@features/agent';
+import { createAcpRuntimeStore } from '@features/agent';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
 import { AppModals } from '@app/AppModals';
 import { CanvasWorkspace } from '../src/app/workspace/CanvasWorkspace';
 import { HybridCanvas } from '../src/app/workspace/HybridCanvas';

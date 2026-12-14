@@ -2,17 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   computeGestureZoomFactor,
   computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
+} from '@shared/lib/wheel';
+import {
   GRAPH_MAX_ZOOM,
   GRAPH_MIN_ZOOM,
-  isWebKitGestureDedupActive,
   panGraphViewport,
   resolveGraphWheelPanDelta,
-  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   zoomGraphViewportAt,
   type GraphViewportTransform,
-} from '@features/artifacts';
+} from '@features/artifacts/graph/model/artifactGraph';
 import { WHEEL_DEFAULT_PAGE_SIZE_PX, WHEEL_LINE_HEIGHT_PX } from '../src/features/canvas/engine/Viewport';
 
 describe('L1: Living Graph Wheel Pan, Cursor-Anchored Pinch Zoom & WebKit Gesture Math (Issue #281)', () => {

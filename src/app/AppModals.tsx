@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { toggleWindowVisibility } from '@platform/api/desktop';
-import { resolveArtifactSourceInfo } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
@@ -127,7 +127,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
       ) ?? null
     : null;
   const focusArtifactSourceInfo = focusArtifactBundle
-    ? resolveArtifactSourceInfo(
+    ? artifactHelpers.resolveArtifactSourceInfo(
         focusArtifactBundle.package.manifest.artifact,
         acpSessions.sessions,
         canvas.canvases,

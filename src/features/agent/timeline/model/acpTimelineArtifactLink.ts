@@ -9,8 +9,7 @@ import {
 } from '@shared/i18n';
 import { isToolFailedStatus, isToolRunningStatus } from './acp-timeline/metadata';
 import type { AcpRuntimeTimelineItem } from './acp-timeline/types';
-import { isArchivedArtifact } from '@features/artifacts';
-import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 
 export type TimelineArtifactToolKind =
   | 'canvas_deliver'
@@ -245,7 +244,7 @@ function detectToolKind(
       return null;
     }
     const wid = readTrimmedString(rec, 'widgetId');
-    if (wid && isArtifactWidgetId(wid)) {
+    if (wid && artifactHelpers.isArtifactWidgetId(wid)) {
       if (rec.endSeq !== undefined || rec.changedNodeIds !== undefined) {
         return 'canvas_graph_patch';
       }
@@ -351,14 +350,14 @@ export function extractTimelineArtifactRef(step: ToolStepLike): TimelineArtifact
   if (!widgetId && artifactId) {
     const slug = sanitizeArtifactSlug(artifactId);
     if (slug) {
-      widgetId = `${ARTIFACT_WIDGET_ID_PREFIX}${slug}`;
+      widgetId = `${artifactHelpers.ARTIFACT_WIDGET_ID_PREFIX}${slug}`;
     }
   }
   if (!widgetId) {
     return null;
   }
-  if (!artifactId && widgetId.startsWith(ARTIFACT_WIDGET_ID_PREFIX)) {
-    artifactId = widgetId.slice(ARTIFACT_WIDGET_ID_PREFIX.length) || null;
+  if (!artifactId && widgetId.startsWith(artifactHelpers.ARTIFACT_WIDGET_ID_PREFIX)) {
+    artifactId = widgetId.slice(artifactHelpers.ARTIFACT_WIDGET_ID_PREFIX.length) || null;
   }
 
   let canvasId =
@@ -502,8 +501,8 @@ export function resolveTimelineArtifact(
   const fallbackName =
     ref.title?.trim() ||
     ref.artifactId?.trim() ||
-    (resolvedWidgetId.startsWith(ARTIFACT_WIDGET_ID_PREFIX)
-      ? resolvedWidgetId.slice(ARTIFACT_WIDGET_ID_PREFIX.length)
+    (resolvedWidgetId.startsWith(artifactHelpers.ARTIFACT_WIDGET_ID_PREFIX)
+      ? resolvedWidgetId.slice(artifactHelpers.ARTIFACT_WIDGET_ID_PREFIX.length)
       : '') ||
     labels.artifactFallbackTitle;
   const title = bundle
@@ -523,7 +522,7 @@ export function resolveTimelineArtifact(
     };
   }
 
-  if (isArchivedArtifact(bundle)) {
+  if (artifactHelpers.isArchivedArtifact(bundle)) {
     return {
       ref,
       widgetId: resolvedWidgetId,

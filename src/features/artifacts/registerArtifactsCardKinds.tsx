@@ -10,11 +10,7 @@ import {
   registerCardKind,
   type CardKindDefinition,
 } from '@features/canvas';
-import {
-  createWidgetCardKindDefinition,
-  getVisibleBarActions,
-  isWidgetBundleItem,
-} from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import { getCurrentLocale } from '@shared/i18n';
 import {
   ARTIFACT_SOURCE_BAR_HEIGHT,
@@ -68,18 +64,18 @@ function resolveArtifactMeasureBox(
 }
 
 export function createArtifactCardKindDefinition(): CardKindDefinition<WidgetBundle> {
-  const widgetBase = createWidgetCardKindDefinition();
+  const widgetBase = widgetHelpers.createWidgetCardKindDefinition();
   return {
     ...widgetBase,
     kind: ARTIFACT_CARD_KIND,
     priority: 20,
     focusPriority: 0,
     matches: (item: unknown): item is WidgetBundle =>
-      isWidgetBundleItem(item) &&
+      widgetHelpers.isWidgetBundleItem(item) &&
       (Boolean(item.package.manifest.artifact) || isArtifactWidgetId(item.package.manifest.id)),
     isArchived: (bundle) => isArchivedArtifact(bundle),
     getChrome: (bundle) => {
-      const hasActions = getVisibleBarActions(bundle.package.manifest).length > 0;
+      const hasActions = widgetHelpers.getVisibleBarActions(bundle.package.manifest).length > 0;
       const hasArtifact = Boolean(bundle.package.manifest.artifact);
       return {
         headerHeight: WIDGET_HEADER_HEIGHT,

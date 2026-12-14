@@ -2,8 +2,7 @@ import React from 'react';
 import type { WidgetArtifactKind, WidgetBundle } from '@contracts';
 import type { SemanticCardSummaryModel } from '@features/canvas';
 import {
-  findFirstMarkdownOrCallout,
-  findFirstSchemaMetric,
+  widgetSchemaHelpers,
   type SchemaBlock,
 } from '@features/widgets';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
@@ -216,7 +215,7 @@ export function extractArtifactSemanticModel({
           : '';
     summaryText =
       firstMeaningfulSentence(rawMd, 112) ||
-      findFirstMarkdownOrCallout(blocks) ||
+      widgetSchemaHelpers.findFirstMarkdownOrCallout(blocks) ||
       firstMeaningfulSentence(subtitle, 104) ||
       sz.artifactMarkdownFallback;
     metaText = stateBadge;
@@ -230,7 +229,7 @@ export function extractArtifactSemanticModel({
     metaText = stateBadge;
   } else {
     // 'rich'
-    const firstKpi = findFirstSchemaMetric(blocks);
+    const firstKpi = widgetSchemaHelpers.findFirstSchemaMetric(blocks);
     const metricsArr = Array.isArray(widgetState.metrics) ? widgetState.metrics : [];
     const firstMetricRow = asRecord(metricsArr[0]);
     if (firstKpi) {
@@ -247,7 +246,7 @@ export function extractArtifactSemanticModel({
 
     summaryText =
       firstMeaningfulSentence(subtitle, 104) ||
-      findFirstMarkdownOrCallout(blocks) ||
+      widgetSchemaHelpers.findFirstMarkdownOrCallout(blocks) ||
       (primaryMetricLabel && primaryMetricValue
         ? `${primaryMetricLabel}: ${primaryMetricValue}`
         : '') ||

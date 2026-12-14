@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildAcpListSnapshot,
-  buildAcpReadSnapshot,
   buildAcpSessionCardPrompt,
   buildDefaultAcpContextPrompt,
-  createInitialAcpRuntimeState,
   stripInjectedAcpPromptContext,
-} from '@features/agent';
+} from '@features/agent/model/agentConfig';
+import {
+  buildAcpListSnapshot,
+  buildAcpReadSnapshot,
+  createInitialAcpRuntimeState,
+} from '@features/agent/timeline/model/acp-timeline/hydration';
 import {
   applyPreviewConfigPatch,
   buildPreviewSessionCardRecord,

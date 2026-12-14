@@ -1,29 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  acpRecordToCanvasLayoutItem,
-  resolveTimelineArtifact as resolveTimelineArtifactDefault,
+  agentHelpers,
   useAcpLineageEffects,
   useAcpRuntimeStore,
   useAcpStatusVersion,
   type AcpCardRuntimeContext,
   type AcpComposerFocusRequest,
   type AcpSessionRuntimeState,
-  type ParentCardResolution,
   type ResolvedTimelineArtifact,
   type ResolveTimelineArtifactFn,
   type RunQueuedPromptOptions,
-  type TargetWidgetContext,
   type TimelineArtifactRef,
 } from '@features/agent';
 import {
-  ARTIFACT_FRAME_EXTENSION_ID,
-  ARTIFACT_SOURCE_BAR_HEIGHT,
-  buildSessionArtifactsVisibilityPatch,
-  deriveSessionArtifactsCollapseMap,
-  isArchivedArtifact,
+  artifactHelpers,
   type ArtifactFrameExtensionData,
   type ArtifactSourceUiState,
   type GraphForkRequestPayload,
+  type ParentCardResolution,
 } from '@features/artifacts';
 import {
   CanvasStage,
@@ -42,15 +36,19 @@ import {
   type NotificationFrameExtensionData,
 } from '@features/notifications';
 import {
-  getVisibleBarActions,
   usePulseFeedStore,
+  widgetHelpers,
   type ActionAdoptSignal,
   type ActionExecutionOutcome,
-  type CardAiRunState,
   type PulseFeedItem,
-  type WidgetAlertHighlight,
+  type TargetWidgetContext,
+  type useCardAiActions,
+  type WidgetCardFrame,
   type WidgetCardRuntimeContext,
 } from '@features/widgets';
+
+type CardAiRunState = ReturnType<typeof useCardAiActions>['runsByWidget'][string];
+type WidgetAlertHighlight = NonNullable<React.ComponentProps<typeof WidgetCardFrame>['alertHighlight']>;
 
 type PulseFeedEntry = NonNullable<React.ComponentProps<typeof CanvasStage>['pulseEvents']>[number];
 type ZoneCardGeometry = Parameters<
@@ -363,7 +361,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     () =>
       bundles.filter(
         (b): b is WidgetBundle & { layout: CanvasLayoutItem } =>
-          !isArchivedArtifact(b) && canvasGeometry.isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
+          !artifactHelpers.isArchivedArtifact(b) && canvasGeometry.isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
       ),
     [bundles, activeCanvasId],
   );
@@ -569,7 +567,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
               h: target.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX,
             };
         const converted = canvasGeometry.toggleLayoutPinned(
-          acpRecordToCanvasLayoutItem(target),
+          agentHelpers.acpRecordToCanvasLayoutItem(target),
           effectiveViewport,
           targetPinned,
           currentViewportSize,
@@ -586,11 +584,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       const target = rawVisibleBundlesRef.current.find((b) => b.package.manifest.id === cardId);
       if (!target) return;
       const targetPinned = !target.layout.pinned;
-      const hasActions = getVisibleBarActions(target.package.manifest).length > 0;
+      const hasActions = widgetHelpers.getVisibleBarActions(target.package.manifest).length > 0;
       const extraChromeH =
         WIDGET_HEADER_HEIGHT +
         (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-        (target.package.manifest.artifact ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
+        (target.package.manifest.artifact ? artifactHelpers.ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
         WIDGET_FRAME_BORDER_PX;
       const outerSize = stage
         ? stage.resolveCardOuterSize(cardId, target.layout.w, target.layout.h, extraChromeH)
@@ -612,13 +610,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   );
 
   const artifactCollapseBySessionId = useMemo(
-    () => deriveSessionArtifactsCollapseMap(bundles, visibleAcpSessions, activeCanvasId),
+    () => artifactHelpers.deriveSessionArtifactsCollapseMap(bundles, visibleAcpSessions, activeCanvasId),
     [activeCanvasId, bundles, visibleAcpSessions],
   );
 
   const handleToggleSessionArtifactsCollapse = useCallback(
     (sessionId: string) => {
-      const patch = buildSessionArtifactsVisibilityPatch(
+      const patch = artifactHelpers.buildSessionArtifactsVisibilityPatch(
         bundlesRef.current,
         sessionId,
         activeCanvasIdRef.current,
@@ -642,7 +640,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     if (resolveTimelineArtifact) return resolveTimelineArtifact;
     if (!onLocateTimelineArtifact) return undefined;
     return (ref: TimelineArtifactRef) =>
-      resolveTimelineArtifactDefault(ref, {
+      agentHelpers.resolveTimelineArtifact(ref, {
         bundles,
         canvases,
         activeCanvasId,
@@ -752,7 +750,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
   const extensionData = useMemo(
     () => ({
-      [ARTIFACT_FRAME_EXTENSION_ID]: {
+      [artifactHelpers.ARTIFACT_FRAME_EXTENSION_ID]: {
         sourceInfoByWidgetId: artifactSourceInfoByWidgetId,
         liveBusyWidgetId: artifactLiveBusyWidgetId,
         livePulseByWidget: artifactLivePulseByWidget,

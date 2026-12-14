@@ -1,5 +1,5 @@
 import React from 'react';
-import { globalHtmlSandboxPool } from '@features/widgets';
+import { widgetSandbox } from '@features/widgets';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
@@ -58,7 +58,7 @@ export const DebugTab: React.FC<SettingsTabContext> = ({
                 {ap.htmlSandboxLimitTitle}
                 <span className="theme-active-pill">
                   {ap.htmlSandboxActiveCount(
-                    globalHtmlSandboxPool.activeCount(),
+                    widgetSandbox.globalHtmlSandboxPool.activeCount(),
                     desktopSettings.maxActiveHtmlSandboxes ?? 5,
                   )}
                 </span>

@@ -20,7 +20,9 @@ import {
   type RichReplayControllerState,
   type RichReplaySpeed,
 } from '../model/richReplay';
-import type { RichReplayMotionSignal } from '@features/widgets';
+import type { SchemaCard } from '@features/widgets';
+
+type RichReplayMotionSignal = NonNullable<React.ComponentProps<typeof SchemaCard>['replayMotion']>;
 import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta } from '@contracts';
 import { queryPrefersReducedMotion } from '../../graph/hooks/useGraphLiveMotion';
 

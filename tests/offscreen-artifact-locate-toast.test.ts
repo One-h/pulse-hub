@@ -9,8 +9,8 @@ import {
   isArtifactWidgetId,
   parseNewArtifactDeliveryEvent,
   resolveArtifactDisplayTitle,
-} from '@features/artifacts';
-import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
+} from '@features/artifacts/model/offscreenArtifactLocate';
+import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts/model/artifactDeliverables';
 import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,

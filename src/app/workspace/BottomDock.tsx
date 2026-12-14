@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getNewAcpSessionShortcutHint } from '@features/agent';
-import { isArchivedArtifact } from '@features/artifacts';
+import {
+  AddAcpSessionSection,
+  ArchivedAcpSessionsSection,
+  agentHelpers,
+  type CreateAcpSessionCardInput,
+} from '@features/agent';
+import { ArchivedArtifactsSection, artifactHelpers } from '@features/artifacts';
 import {
   canvasGeometry,
   CanvasSwitcher,
@@ -19,19 +24,13 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import {
-  AddAcpSessionSection,
-  ArchivedAcpSessionsSection,
-  type CreateAcpSessionCardInput,
-} from '@features/agent';
-import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   useI18n,
 } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
-import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '@features/widgets';
-import { ArchivedArtifactsSection } from '@features/artifacts';
+import { widgetHelpers } from '@features/widgets';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
@@ -208,7 +207,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
   const addCardPopoverRef = useRef<HTMLDivElement | null>(null);
-  const newAcpShortcutHint = useMemo(() => getNewAcpSessionShortcutHint(isMacPlatform()), []);
+  const newAcpShortcutHint = useMemo(() => agentHelpers.getNewAcpSessionShortcutHint(isMacPlatform()), []);
 
   const isAddCardControlled = addCardOpen !== undefined;
   const openPopover: BottomPopover = isAddCardControlled
@@ -243,11 +242,11 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   }, [addCardFocusSeq, openPopover]);
 
   const catalogEntries = useMemo(
-    () => getBuiltinWidgetCatalog(resolvedLocale),
+    () => widgetHelpers.getBuiltinWidgetCatalog(resolvedLocale),
     [resolvedLocale],
   );
   const catalogGroups = useMemo(
-    () => groupCatalogByCategory(catalogEntries),
+    () => widgetHelpers.groupCatalogByCategory(catalogEntries),
     [catalogEntries],
   );
 
@@ -287,7 +286,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   );
 
   const activeBundles = useMemo(
-    () => bundles.filter((b) => !isArchivedArtifact(b)),
+    () => bundles.filter((b) => !artifactHelpers.isArchivedArtifact(b)),
     [bundles],
   );
 

@@ -1,5 +1,5 @@
 import type { WidgetArtifactKind, WidgetArtifactMeta, WidgetBundle } from '@contracts';
-import { getArtifactLiveStatus, getLinkedArtifactsForSession } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 
 export const ACP_FOCUS_SPLIT_BREAKPOINT_PX = 1080;
 export const ACP_FOCUS_MIN_LEFT_PX = 360;
@@ -71,7 +71,7 @@ export function collectLinkedArtifactsForFocus(
   sessionId: string,
   runtimeTimestamps?: Readonly<Record<string, number>>,
 ): WidgetBundle[] {
-  const linked = getLinkedArtifactsForSession(bundles, sessionId, { includeArchived: false });
+  const linked = artifactHelpers.getLinkedArtifactsForSession(bundles, sessionId, { includeArchived: false });
   if (linked.length <= 1) return linked;
 
   const scored = linked.map((bundle, index) => ({
@@ -99,7 +99,7 @@ export function collectLinkedArtifactsForFocus(
 export function getArtifactPillLiveBadge(
   artifact: WidgetArtifactMeta | null | undefined,
 ): AcpFocusPillLiveBadgeKind {
-  const status = getArtifactLiveStatus(artifact);
+  const status = artifactHelpers.getArtifactLiveStatus(artifact);
   if (status === 'active') return 'live';
   if (status === 'pending_approval') return 'pending';
   return null;

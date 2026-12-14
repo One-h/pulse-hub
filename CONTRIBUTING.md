@@ -85,8 +85,8 @@
 
 1. **本机提交 PR 前快速门禁（Fast Local Gate，按改动范围精准执行）**：
    - **前端 / 脚本改动**：
-     - `pnpm typecheck`、`pnpm lint`、`pnpm test`（全量 L1 快速单测，`< 20s`）及 `pnpm build`；
-     - 仅当修改 Schema / 跨端契约（`crates/hub-contracts`、`crates/widget-pkg`、`crates/schema-export`、`schemas/`、`src/contracts/`，过渡期含 `src/generated/`）时加跑 `pnpm schema:check`。
+     - `pnpm boundaries:check`、`pnpm deps:check`、`pnpm exports:check`、`pnpm types:dup-check`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（全量 L1 快速单测，`< 20s`）及 `pnpm build`；
+     - 仅当修改 Schema / 跨端契约（`crates/hub-contracts`、`crates/widget-pkg`、`crates/schema-export`、`schemas/`、`src/contracts/`）时加跑 `pnpm schema:check`。
    - **Rust 改动**（仅当改动涉及 `crates/` 或 `src-tauri/` 时运行；纯前端/文档 PR 无需运行 Rust 检查）：
      - `cargo fmt --all -- --check`
      - `cargo clippy --workspace --all-targets -- -D warnings`
@@ -127,7 +127,7 @@
 
 1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
 2. **模块放置与分层规范（详见 [docs/layering.md](./docs/layering.md)）**：
-   - **前端 `features/` 分层**：代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 `src/features/<domain>/{components,hooks,model,index.ts}` 组织（`src/` 顶层仅允许上述目录与 `main.tsx`、`vite-env.d.ts`，由 `pnpm boundaries:check` 强制校验）；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/app/styles.css`、`src/app/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
+   - **前端 `features/` 分层**：代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 与 preview mock Transport 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 L0–L5 单向依赖的 `src/features/<domain>/{components,hooks,model,index.ts}` 组织（由 `pnpm boundaries:check`、`pnpm deps:check`、`pnpm exports:check`、`pnpm types:dup-check` 与 ESLint 强制校验，`index.ts` 禁止 `export *` 且导出数 `≤ 40`）；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/app/styles.css`、`src/app/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
    - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于所属 `settings` 组件目录并在 `tabRegistry.tsx` 注册。
    - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
    - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（禁止向 `widget-pkg` 新增其他领域 DTO）。
@@ -146,7 +146,7 @@
 4. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
 5. **CI 强制门禁（全绿方可 Merge，承担全量回归兜底）**：
    - `rust-check`（`cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`）
-   - `web-check`（`pnpm typecheck` + `pnpm lint` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
+   - `web-check`（`pnpm boundaries:check` + `pnpm deps:check` + `pnpm exports:check` + `pnpm types:dup-check` + `pnpm typecheck` + `pnpm lint` + `pnpm adapter:check` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
    - `browser-smoke`（按前端/画布/沙箱路径触发，CI 以 4 路矩阵分片并行运行 `node scripts/run-browser-shard.mjs --shard=1/4..4/4` 覆盖全部 62+ 真实浏览器测试，每分片内仍串行复用单一共享无头 Chrome）
    - `build-matrix`（macOS + Windows 双端构建检查，仅在 Rust/Tauri 源码及 `src-tauri/src/bootstrap.rs` 编译期嵌入的 3 个 starter widgets 变更时触发；其余内置示例卡由 `rust-check` 与 `browser-smoke` 完整覆盖）
 6. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。

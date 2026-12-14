@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createAcpRuntimeStore } from '@features/agent';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
 import {
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
   getAcpStatusMeta,
+  sanitizeAcpTitleInput,
+} from '@features/agent/timeline/model/acp-timeline/metadata';
+import { appendUserPrompt } from '@features/agent/timeline/model/acp-timeline/queue';
+import {
   markAcpSessionRead,
   reduceAcpEvent,
-  createAcpRuntimeStore,
-  sanitizeAcpTitleInput,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acp-timeline/reducer';
 import { collectMinimapCards } from '../src/features/canvas/engine/minimapGeometry';
 import type { AcpSessionCardRecord } from '@contracts';
 import { getDictionary } from '@shared/i18n';

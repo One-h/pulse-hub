@@ -1,18 +1,17 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { AcpSessionRuntimeState, ResolvedTimelineArtifact } from '@features/agent';
+import { buildAutoDeliverArtifactsGuidance } from '@features/agent/model/agentConfig';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { hydrateRuntimeFromSnapshot } from '@features/agent/timeline/model/acp-timeline/hydration';
+import type { AcpRuntimeTimelineItem } from '@features/agent/timeline/model/acp-timeline/types';
 import {
-  AcpTimelineView,
-  buildAutoDeliverArtifactsGuidance,
   collectToolGroupArtifactRefs,
   extractTimelineArtifactRef,
-  hydrateRuntimeFromSnapshot,
   resolveTimelineArtifact,
   sanitizeArtifactSlug,
-  type AcpSessionRuntimeState,
-  type AcpRuntimeTimelineItem,
-  type ResolvedTimelineArtifact,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acpTimelineArtifactLink';
 import type { CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 

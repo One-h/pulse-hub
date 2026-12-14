@@ -15,7 +15,7 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
-import { actionRequiresConfirm, resolveActionKind, resolvePackageHtml } from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import { getArtifactSessionPort, type ParentCardResolution } from './sessionPort';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from '../graph/model/artifactGraph';
@@ -337,7 +337,7 @@ export function extractArtifactCopyText(
   const kind = artifact?.kind;
 
   if (kind === 'html' || manifest.renderer === 'html-sandbox') {
-    return resolvePackageHtml(bundle.package);
+    return widgetHelpers.resolvePackageHtml(bundle.package);
   }
 
   if (kind === 'markdown') {
@@ -716,7 +716,7 @@ export function describeArtifactLiveProposal(
 
   const actions: ArtifactLiveApprovalActionItem[] = (proposal.actions ?? []).map(
     (action: ActionSpec) => {
-      const kind = resolveActionKind(action);
+      const kind = widgetHelpers.resolveActionKind(action);
       const devMeta =
         kind === 'bus_publish'
           ? `bus_publish · topic=${action.topic ?? ''}`
@@ -726,7 +726,7 @@ export function describeArtifactLiveProposal(
       return {
         id: action.id,
         label: action.label,
-        requiresConfirm: actionRequiresConfirm(action),
+        requiresConfirm: widgetHelpers.actionRequiresConfirm(action),
         devMeta,
       };
     },

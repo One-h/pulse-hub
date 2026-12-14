@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { getArtifactKindBadgeLabel } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 import type { CascadeArtifactsPolicy } from '@contracts';
 import type { SessionCascadeDialogState } from '../hooks/useSessionCascadeDialog';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
@@ -131,7 +131,7 @@ export const SessionCascadeModal: React.FC<SessionCascadeModalProps> = ({
                       className="artifact-kind-badge"
                       data-artifact-badge-kind={artifact.kind}
                     >
-                      {getArtifactKindBadgeLabel(artifact.kind, resolvedLocale)}
+                      {artifactHelpers.getArtifactKindBadgeLabel(artifact.kind, resolvedLocale)}
                     </span>
                     <span className="session-cascade-chip-title" title={title}>
                       {title}

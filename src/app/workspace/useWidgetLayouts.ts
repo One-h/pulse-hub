@@ -16,8 +16,7 @@ import {
   type CanvasSyncCoordinator,
 } from '@features/canvas';
 import {
-  computeNextWidgetLayout,
-  getVisibleBarActions,
+  widgetHelpers,
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import type {
@@ -95,12 +94,12 @@ export function useWidgetLayouts({
       const placedOnCanvas = bundlesRef.current.filter((b) =>
         canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
       );
-      const item = computeNextWidgetLayout(
+      const item = widgetHelpers.computeNextWidgetLayout(
         placedOnCanvas,
         widgetId,
         bundle.package.manifest.defaultSize,
         cid,
-        getVisibleBarActions(bundle.package.manifest).length > 0,
+        widgetHelpers.getVisibleBarActions(bundle.package.manifest).length > 0,
         Boolean(bundle.layout?.pinned ?? bundle.package.manifest.defaultPinned),
         undefined,
         getViewportWorldRect?.() ?? null,
@@ -249,12 +248,12 @@ export function useWidgetLayouts({
         const placedOnCanvas = bundlesRef.current.filter((b) =>
           canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
         );
-        const layout = computeNextWidgetLayout(
+        const layout = widgetHelpers.computeNextWidgetLayout(
           placedOnCanvas,
           id,
           pkg.manifest.defaultSize,
           cid,
-          getVisibleBarActions(pkg.manifest).length > 0,
+          widgetHelpers.getVisibleBarActions(pkg.manifest).length > 0,
           Boolean(pkg.manifest.defaultPinned),
           undefined,
           getViewportWorldRect?.() ?? null,
@@ -297,12 +296,12 @@ export function useWidgetLayouts({
           const placedOnCanvas = workingBundles.filter((b) =>
             canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
           );
-          const layout = computeNextWidgetLayout(
+          const layout = widgetHelpers.computeNextWidgetLayout(
             placedOnCanvas,
             id,
             pkg.manifest.defaultSize,
             cid,
-            getVisibleBarActions(pkg.manifest).length > 0,
+            widgetHelpers.getVisibleBarActions(pkg.manifest).length > 0,
             Boolean(pkg.manifest.defaultPinned),
             undefined,
             viewportWorldRect,

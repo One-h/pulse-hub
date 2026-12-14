@@ -7,7 +7,7 @@ import {
 } from '../src/features/canvas/engine/AutoLayout';
 import { resolveCardDescriptors } from '../src/features/canvas';
 import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
-import { computeNextAcpCardLayout } from '@features/agent';
+import { computeNextAcpCardLayout } from '@features/agent/timeline/model/acp-timeline/layout';
 import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
 import { computeRenderedBox } from '../src/features/widgets/model/widgetGeometry';
 import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';

@@ -5,15 +5,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import {
-  clearWidgetFrameExtensionsForTests,
-  getRegisteredWidgetFrameExtensions,
-  getWidgetAgentPort,
-  getWidgetNotificationPort,
-  registerWidgetFrameExtension,
   WidgetCardFrame,
+  widgetPorts,
   type WidgetFrameExtension,
 } from '@features/widgets';
-import { getArtifactSessionPort, resolveArtifactSourceInfo } from '@features/artifacts';
+import {
+  clearWidgetFrameExtensionsForTests,
+  getRegisteredWidgetFrameExtensions,
+} from '../src/features/widgets/frame/frameExtensions';
+import {
+  getWidgetAgentPort,
+  getWidgetNotificationPort,
+} from '../src/features/widgets/model/widgetPorts';
+import { resolveArtifactSourceInfo } from '@features/artifacts/model/artifactDeliverables';
+import { getArtifactSessionPort } from '@features/artifacts/model/sessionPort';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 import { matchesBusTopicPattern } from '../src/platform/events';
@@ -182,7 +187,7 @@ describe('Issue #407: Feature Layering, Ports, Frame Slots, and Registered Bus H
         renderExportItems: () =>
           React.createElement('button', { type: 'button', 'data-testid': 'ext-export' }, 'EXP'),
       };
-      const dispose = registerWidgetFrameExtension(customExt);
+      const dispose = widgetPorts.registerWidgetFrameExtension(customExt);
 
       const html = renderToStaticMarkup(
         React.createElement(
@@ -230,7 +235,7 @@ describe('Issue #407: Feature Layering, Ports, Frame Slots, and Registered Bus H
     } finally {
       clearWidgetFrameExtensionsForTests();
       for (const ext of prevExtensions) {
-        registerWidgetFrameExtension(ext);
+        widgetPorts.registerWidgetFrameExtension(ext);
       }
       registerWorkspaceCardKinds();
       registerWorkspaceExtensions();

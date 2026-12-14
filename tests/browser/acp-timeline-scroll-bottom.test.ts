@@ -61,13 +61,13 @@ const SCROLL_HARNESS_HTML = `<!doctype html>
     <script type="module">
       import React, { useCallback, useRef, useState } from 'react';
       import ReactDOM from 'react-dom/client';
+      import { AcpTimelineView } from '/src/features/agent/timeline/components/AcpTimelineView.tsx';
+      import { createInitialAcpRuntimeState } from '/src/features/agent/timeline/model/acp-timeline/hydration.ts';
       import {
-        AcpTimelineView,
         appendUserPrompt,
-        createInitialAcpRuntimeState,
         enqueuePrompt,
-        reduceAcpEvent,
-      } from '/src/features/agent/index.ts';
+      } from '/src/features/agent/timeline/model/acp-timeline/queue.ts';
+      import { reduceAcpEvent } from '/src/features/agent/timeline/model/acp-timeline/reducer.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
 
       function buildSeedRuntime(sessionId, turnCount) {
