@@ -193,6 +193,8 @@ export function useDesktopSettings({
       return dto;
     } catch {
       return undefined;
+    } finally {
+      setSettingsHydrated(true);
     }
   }, [commitDesktopSettingsState]);
 

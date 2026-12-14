@@ -162,13 +162,19 @@ export function useAcpTurnActions({
         showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
         return;
       }
+      const prevModelId = currentRec?.modelId ?? null;
+      const prevModel = currentRec?.model ?? null;
+      syncRecordState(sessionId, {
+        modelId: cleanModel,
+        model: cleanModel,
+      });
 
       try {
         const res = await setAcpSessionModel({ sessionId, modelId: cleanModel });
-        const nextModel = res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId);
+        const nextModel = res.currentModelId ?? (res.supported ? cleanModel : prevModelId);
         syncRecordState(sessionId, {
           modelId: nextModel,
-          model: nextModel,
+          model: nextModel ?? prevModel,
           modelSwitchSupported: res.supported,
         });
         if (res.supported && nextModel && currentRec) {
@@ -183,7 +189,11 @@ export function useAcpTurnActions({
           showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
         }
       } catch (err) {
-        syncRecordState(sessionId, { modelSwitchSupported: false });
+        syncRecordState(sessionId, {
+          modelId: prevModelId,
+          model: prevModel,
+          modelSwitchSupported: false,
+        });
         showToast(
           `${getDictionary().toasts.acpSessionModelUnsupported}${err instanceof Error && err.message ? ` (${err.message})` : ''}`,
           'info',
@@ -202,12 +212,16 @@ export function useAcpTurnActions({
         showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
         return;
       }
+      const prevThoughtLevel = currentRec?.thoughtLevel ?? null;
+      syncRecordState(sessionId, {
+        thoughtLevel: cleanLevel,
+      });
 
       try {
         const res = await setAcpSessionThoughtLevel({ sessionId, thoughtLevel: cleanLevel });
         const nextLevel =
           res.currentThoughtLevel ??
-          (res.supported ? cleanLevel : currentRec?.thoughtLevel ?? null);
+          (res.supported ? cleanLevel : prevThoughtLevel);
         syncRecordState(sessionId, {
           thoughtLevel: nextLevel,
           thoughtLevelSwitchSupported: res.supported,
@@ -224,7 +238,10 @@ export function useAcpTurnActions({
           showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
         }
       } catch {
-        syncRecordState(sessionId, { thoughtLevelSwitchSupported: false });
+        syncRecordState(sessionId, {
+          thoughtLevel: prevThoughtLevel,
+          thoughtLevelSwitchSupported: false,
+        });
         showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
       }
     },

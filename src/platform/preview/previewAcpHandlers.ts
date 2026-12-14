@@ -87,6 +87,7 @@ interface PreviewTurnRuntime {
   timers: number[];
   cancelled: boolean;
   suppressAutoQueue: boolean;
+  forceSwitching: boolean;
   autoTitled: boolean;
   manuallyRenamed: boolean;
 }
@@ -108,6 +109,7 @@ function getOrInitRuntime(sessionId: string, initialStatus: AcpSessionStatus = '
       timers: [],
       cancelled: false,
       suppressAutoQueue: false,
+      forceSwitching: false,
       autoTitled: false,
       manuallyRenamed: false,
     };
@@ -223,7 +225,9 @@ function appendTimelineFromStreamEvent(ev: PreviewAcpStreamEventPayload): void {
   const rt = getOrInitRuntime(sid);
   const now = ev.ts ?? Date.now();
 
-  if (ev.kind === 'permissionRequest') {
+  if (ev.kind === 'userPrompt') {
+    rt.status = 'running';
+  } else if (ev.kind === 'permissionRequest') {
     rt.pendingPermissions.push({ requestId: ev.requestId, title: ev.title });
     rt.status = 'waiting';
   } else if (ev.kind === 'permissionResolved') {
@@ -669,7 +673,7 @@ export function previewAcpRemoveQueuedPrompt(sessionId: string, index: number): 
   emitPreviewHostEvent(HOST_EVENT_NAMES.acpEvent, {
     sessionId,
     kind: 'queueUpdated',
-    queuedPrompts: [...rt.queued],
+    queuedPrompts: toPublicQueuedPrompts(rt.queued),
   });
   return true;
 }
@@ -682,35 +686,53 @@ export async function previewAcpRunQueuedPrompt(args: {
   const rt = getOrInitRuntime(args.sessionId);
   if (args.index < 0 || args.index >= rt.queued.length) return null;
   if (rt.status === 'running') {
-    if (!args.force) return null;
-    const [target] = rt.queued.splice(args.index, 1);
-    rt.queued.unshift(target);
-    rt.suppressAutoQueue = false;
-    rt.cancelled = true;
-    clearTimers(args.sessionId);
-    emitPreviewHostEvent(HOST_EVENT_NAMES.acpEvent, {
-      sessionId: args.sessionId,
-      kind: 'queueUpdated',
-      queuedPrompts: [...rt.queued],
-    });
-    await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 24);
-    });
-    if (rt.suppressAutoQueue || rt.queued.length === 0) {
-      return null;
+    if (!args.force || rt.forceSwitching) return null;
+    rt.forceSwitching = true;
+    try {
+      const [target] = rt.queued.splice(args.index, 1);
+      rt.queued.unshift(target);
+      rt.suppressAutoQueue = false;
+      rt.cancelled = true;
+      clearTimers(args.sessionId);
+      emitPreviewHostEvent(HOST_EVENT_NAMES.acpEvent, {
+        sessionId: args.sessionId,
+        kind: 'queueUpdated',
+        queuedPrompts: toPublicQueuedPrompts(rt.queued),
+      });
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 24);
+      });
+      if (rt.suppressAutoQueue || rt.queued.length === 0) {
+        return null;
+      }
+      const nextItem = rt.queued.shift()!;
+      pushStreamEvent({
+        sessionId: args.sessionId,
+        kind: 'turnFinished',
+        stopReason: 'cancelled',
+      });
+      emitPreviewHostEvent(HOST_EVENT_NAMES.acpEvent, {
+        sessionId: args.sessionId,
+        kind: 'queueUpdated',
+        queuedPrompts: toPublicQueuedPrompts(rt.queued),
+      });
+      startImmediateTurn(
+        args.sessionId,
+        nextItem.text,
+        nextItem.attachments,
+        nextItem.source ?? null,
+        nextItem.sourceLabel ?? null,
+      );
+      return {
+        ok: true,
+        promptId: nextPromptId(),
+        queued: false,
+        sessionId: args.sessionId,
+        status: 'running',
+      };
+    } finally {
+      rt.forceSwitching = false;
     }
-    pushStreamEvent({
-      sessionId: args.sessionId,
-      kind: 'turnFinished',
-      stopReason: 'cancelled',
-    });
-    return {
-      ok: true,
-      promptId: nextPromptId(),
-      queued: false,
-      sessionId: args.sessionId,
-      status: 'running',
-    };
   }
   const [item] = rt.queued.splice(args.index, 1);
   emitPreviewHostEvent(HOST_EVENT_NAMES.acpEvent, {

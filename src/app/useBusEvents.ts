@@ -457,6 +457,7 @@ export function createHubSystemEventDispatcher(
 export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   resolvedLocale: ResolvedLocale;
+  settingsHydrated?: boolean;
   windowHiddenRef: React.MutableRefObject<boolean>;
   bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
@@ -510,6 +511,7 @@ export interface UseBusEventsParams {
 export function useBusEvents({
   activeThemeRef,
   resolvedLocale,
+  settingsHydrated = true,
   windowHiddenRef,
   bundlesRef,
   widgetRuntimeStore,
@@ -561,6 +563,7 @@ export function useBusEvents({
   const resolvedLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
   resolvedLocaleRef.current = resolvedLocale;
   const lastLogicLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
+  const wasSettingsHydratedRef = useRef<boolean>(settingsHydrated);
   const onAcpAutoResumedRef = useRef(onAcpAutoResumed);
   onAcpAutoResumedRef.current = onAcpAutoResumed;
   const loadAcpSessionsRef = useRef(loadAcpSessions);
@@ -1075,6 +1078,15 @@ export function useBusEvents({
   ]);
 
   useEffect(() => {
+    if (!settingsHydrated) {
+      lastLogicLocaleRef.current = resolvedLocale;
+      return;
+    }
+    if (!wasSettingsHydratedRef.current) {
+      wasSettingsHydratedRef.current = true;
+      lastLogicLocaleRef.current = resolvedLocale;
+      return;
+    }
     if (lastLogicLocaleRef.current === resolvedLocale) {
       return;
     }
@@ -1089,6 +1101,13 @@ export function useBusEvents({
         const id = b.package.manifest.id;
         const logicCode = b.package.logicJs;
         if (!logicCode) return;
+        if (
+          b.package.manifest.artifact &&
+          (b.package.manifest.topics?.length ?? 0) === 0 &&
+          (b.package.manifest.sources?.length ?? 0) === 0
+        ) {
+          return;
+        }
         const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
         const resolvedConfig = resolveWidgetConfig(
           b.package.manifest.configSchema,
@@ -1135,6 +1154,7 @@ export function useBusEvents({
     coordinator,
     persistWidgetState,
     resolvedLocale,
+    settingsHydrated,
     widgetRuntimeStore,
   ]);
 

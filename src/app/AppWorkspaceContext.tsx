@@ -314,6 +314,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   const bus = useBusEvents({
     activeThemeRef: desktop.activeThemeRef,
     resolvedLocale: desktop.resolvedLocale,
+    settingsHydrated: desktop.settingsHydrated,
     windowHiddenRef: desktop.windowHiddenRef,
     bundlesRef: canvas.bundlesRef,
     widgetRuntimeStore,
