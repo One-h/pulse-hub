@@ -20,15 +20,15 @@ import type {
   GraphProjection,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
+import type { Point2D } from '@shared/lib/math';
 import {
   computeGestureZoomFactor,
   computeWheelZoomFactor,
   isWebKitGestureDedupActive,
   normalizeWheelDelta,
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
-  type Point2D,
   type WheelPageSize,
-} from '@features/canvas';
+} from '@shared/lib/wheel';
 
 export {
   computeGestureZoomFactor,

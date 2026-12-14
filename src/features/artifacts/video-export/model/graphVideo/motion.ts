@@ -1,5 +1,5 @@
 import type { GraphNodeStatus } from '@contracts';
-import type { Point2D } from '@features/canvas';
+import type { Point2D } from '@shared/lib/math';
 import {
   computeGraphFitTransform,
   type GraphEdgeLayout,

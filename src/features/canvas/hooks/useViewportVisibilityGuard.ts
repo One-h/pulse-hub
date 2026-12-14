@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import type { ViewportState } from '../engine/Viewport';
 import { evaluateViewportVisibilityGuard } from '../engine/viewportVisibilityGuard';
-import type { DesktopSettings, WidgetBundle } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
+import type { DesktopSettings } from '@contracts';
 import {
   useCanvasCoordinatorEvent,
   type ViewportVisibilityGuardCoordinatorPort,
@@ -11,7 +12,7 @@ import { measureViewportSafeMetrics } from './useCanvasViewport';
 export interface UseViewportVisibilityGuardParams {
   coordinator: ViewportVisibilityGuardCoordinatorPort;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
+  getCards: (canvasId: string) => readonly CardDescriptor[];
   viewportRef: React.MutableRefObject<ViewportState>;
   userViewportSeqRef: React.MutableRefObject<number>;
   isEdgeAdapted: boolean;
@@ -20,14 +21,14 @@ export interface UseViewportVisibilityGuardParams {
 
 /**
  * Watches `canvasHydrated` lifecycle transitions (startup bootstrap and canvas switches)
- * and ensures unpinned visible ACP cards / stage cards are never stranded outside the
- * recovered viewport, while strictly preserving user-saved viewports when cards are
- * already in view or the user manually moved the viewport.
+ * and ensures unpinned visible stage cards are never stranded outside the recovered
+ * viewport, while strictly preserving user-saved viewports when cards are already in
+ * view or the user manually moved the viewport.
  */
 export function useViewportVisibilityGuard({
   coordinator,
   desktopSettingsRef,
-  bundlesRef,
+  getCards,
   viewportRef,
   userViewportSeqRef,
   isEdgeAdapted,
@@ -35,6 +36,8 @@ export function useViewportVisibilityGuard({
 }: UseViewportVisibilityGuardParams): void {
   const isEdgeAdaptedRef = useRef(isEdgeAdapted);
   isEdgeAdaptedRef.current = isEdgeAdapted;
+  const getCardsRef = useRef(getCards);
+  getCardsRef.current = getCards;
   const switchStartUserSeqRef = useRef<number>(userViewportSeqRef.current);
 
   useCanvasCoordinatorEvent(coordinator, 'activeCanvasChanged', () => {
@@ -58,8 +61,7 @@ export function useViewportVisibilityGuard({
     const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
     const decision = evaluateViewportVisibilityGuard({
       canvasId,
-      bundles: bundlesRef.current,
-      acpSessions: coordinator.getAcpSessions(),
+      cards: getCardsRef.current(canvasId),
       viewport: viewportRef.current,
       containerSize: { width, height },
       insets: { topInset, bottomInset },

@@ -54,8 +54,6 @@ export {
   type WebKitGestureEvent,
 };
 
-const EMPTY_EXTRA_LAYOUTS: CanvasLayoutItem[] = [];
-
 function useSyncedRef<T>(value: T): React.MutableRefObject<T> {
   const ref = useRef(value);
   ref.current = value;
@@ -68,8 +66,7 @@ export function useCanvasGestures({
   activeCanvasId,
   activeEdge,
   isEdgeAdapted,
-  visibleBundles,
-  extraCardLayouts = EMPTY_EXTRA_LAYOUTS,
+  cards,
   visibleIdSet,
   viewport,
   liveViewportRef,
@@ -125,8 +122,7 @@ export function useCanvasGestures({
   const activeCanvasIdRef = useSyncedRef(activeCanvasId);
   const activeEdgeRef = useSyncedRef(activeEdge);
   const isEdgeAdaptedRef = useSyncedRef(isEdgeAdapted);
-  const visibleBundlesRef = useSyncedRef(visibleBundles);
-  const extraCardLayoutsRef = useSyncedRef(extraCardLayouts);
+  const cardsRef = useSyncedRef(cards);
   const selectedIdsRef = useSyncedRef(selectedIds);
   const marqueeModeRef = useSyncedRef(marqueeMode);
   const spaceHeldRef = useSyncedRef(spaceHeld);
@@ -241,8 +237,7 @@ export function useCanvasGestures({
       additive: boolean,
     ) => {
       const boundsList = computeVisibleWidgetBounds(
-        visibleBundlesRef.current,
-        extraCardLayoutsRef.current,
+        cardsRef.current,
         cardFrameRefs.current,
       );
       const { localBox, nextSelectedIds } = computeMarqueeSelectionSnapshot({
@@ -384,8 +379,7 @@ export function useCanvasGestures({
     rightReservedWidthRef,
     activeEdgeRef,
     isEdgeAdaptedRef,
-    visibleBundlesRef,
-    extraCardLayoutsRef,
+    cardsRef,
     spaceHeldRef,
     onViewportChangeRef,
     onFastPathViewportRef,
@@ -471,8 +465,7 @@ export function useCanvasGestures({
     handleCardResizeStart,
   } = useCardDragHandlers({
     cardFrameRefs,
-    visibleBundlesRef,
-    extraCardLayoutsRef,
+    cardsRef,
     selectedIdsRef,
     viewportSizeRef,
     pinnedSafeInsetsRef,

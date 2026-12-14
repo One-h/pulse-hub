@@ -25,9 +25,13 @@ export * from './session/hooks/useAcpSessionActions';
 export * from './session/hooks/useAcpSessionLoader';
 export * from './session/hooks/useAcpTurnActions';
 export * from './session/hooks/useAcpEventStream';
+export * from './session/model/acpCardGeometry';
+export * from './session/model/acpSemantic';
+export * from './session/model/acpShortcuts';
 export * from './session/model/acpCreateDefaults';
 export * from './session/model/acpTypes';
 export * from './session/model/acpRuntimeStore';
+export * from './registerAgentCardKinds';
 
 // Timeline
 export * from './timeline/components/AcpTimelineView';
@@ -59,6 +63,7 @@ export * from './composer/model/acpAttachments';
 export * from './lineage/hooks/useAcpLineageEffects';
 export * from './lineage/model/acpLineage';
 export * from './lineage/model/acpLineageGeometry';
+export * from './lineage/model/acpLineageOverlay';
 
 // Focus
 export * from './focus/components/AcpFocusModal';

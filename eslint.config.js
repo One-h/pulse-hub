@@ -80,6 +80,35 @@ function createCrossFeatureInternalPatterns(currentFeature) {
   }));
 }
 
+const CANVAS_FORBIDDEN_FEATURE_PATTERNS = [
+  {
+    group: ['@features', '@features/*', '@features/**'],
+    message: 'L0 canvas must not import any @features/* module (docs/layering.md §9.5, #406).',
+  },
+  ...FEATURE_DOMAINS.filter((name) => name !== 'canvas').map((other) => ({
+    group: [
+      `../${other}`,
+      `../${other}/*`,
+      `../${other}/**`,
+      `../../${other}`,
+      `../../${other}/*`,
+      `../../${other}/**`,
+      `../../../${other}`,
+      `../../../${other}/*`,
+      `../../../${other}/**`,
+      `**/features/${other}`,
+      `**/features/${other}/*`,
+      `**/features/${other}/**`,
+    ],
+    message: `L0 canvas must not import features/${other} via relative path (#406).`,
+  })),
+];
+
+const NO_CANVAS_DYNAMIC_FEATURE_IMPORT_SYNTAX = {
+  selector: 'ImportExpression[source.value=/^@features\\//]',
+  message: 'L0 canvas must not dynamically import @features/* (#406).',
+};
+
 export default tseslint.config(
   { ignores: ['dist', 'src-tauri', 'target', 'node_modules', 'src/contracts/**'] },
   js.configs.recommended,
@@ -147,6 +176,7 @@ export default tseslint.config(
     },
   },
   // Boundary rule: features/<x>/ cannot import features/<y>/** internals, app/, or @platform/preview
+  // Additionally, L0 features/canvas/ cannot import ANY other feature (#406).
   ...FEATURE_DOMAINS.map((feature) => ({
     files: [`src/features/${feature}/**/*.{ts,tsx}`],
     rules: {
@@ -157,7 +187,9 @@ export default tseslint.config(
             ...TAURI_API_PATTERNS,
             ...PREVIEW_LAYER_PATTERNS,
             ...APP_LAYER_PATTERNS,
-            ...createCrossFeatureInternalPatterns(feature),
+            ...(feature === 'canvas'
+              ? CANVAS_FORBIDDEN_FEATURE_PATTERNS
+              : createCrossFeatureInternalPatterns(feature)),
           ],
         },
       ],
@@ -165,6 +197,7 @@ export default tseslint.config(
         'error',
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
+        ...(feature === 'canvas' ? [NO_CANVAS_DYNAMIC_FEATURE_IMPORT_SYNTAX] : []),
       ],
     },
   })),

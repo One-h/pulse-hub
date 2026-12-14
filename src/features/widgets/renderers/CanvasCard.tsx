@@ -12,7 +12,7 @@ import {
   createThrottledPointerDispatcher,
   mapClientPointToCardLocal,
   sanitizePointerCursor,
-} from '@features/canvas';
+} from '../sandbox/pointerInteraction';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../sandbox/WorkerHost';
 import { useI18n, type ResolvedLocale } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  computeRenderedBox,
-  isBoxFullyInViewport,
-  isLayoutVisibleOnCanvas,
-  measureViewportSafeMetrics,
-  type ViewportState,
-} from '@features/canvas';
+import { computeRenderedBox } from '@features/widgets';
+import { canvasGeometry, type ViewportState } from '@features/canvas';
 import {
   ARTIFACT_LOCATE_HIGHLIGHT_MS,
   computeArtifactCardRenderedBox,
@@ -166,7 +161,7 @@ export function useOffscreenArtifactLocate({
       const bundle =
         bundlesRef.current.find((b) => b.package.manifest.id === target.widgetId) ?? null;
       const layout =
-        bundle?.layout && isLayoutVisibleOnCanvas(bundle.layout, targetCanvasId)
+        bundle?.layout && canvasGeometry.isLayoutVisibleOnCanvas(bundle.layout, targetCanvasId)
           ? bundle.layout
           : target.fallbackLayout;
       if (layout) {
@@ -184,7 +179,7 @@ export function useOffscreenArtifactLocate({
       const bundle =
         bundlesRef.current.find((b) => b.package.manifest.id === widgetId) ?? null;
       const layout =
-        bundle?.layout && isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)
+        bundle?.layout && canvasGeometry.isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)
           ? bundle.layout
           : fallbackLayout ?? null;
       if (!layout || !layout.visible) return;
@@ -192,8 +187,8 @@ export function useOffscreenArtifactLocate({
         const box = isArtifactWidgetId(widgetId)
           ? computeArtifactCardRenderedBox(layout, bundle?.package)
           : computeRenderedBox(layout, bundle?.package);
-        const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
-        const fullyVisible = isBoxFullyInViewport(
+        const { width, height, topInset, bottomInset } = canvasGeometry.measureViewportSafeMetrics();
+        const fullyVisible = canvasGeometry.isBoxFullyInViewport(
           box,
           viewportRef.current,
           { width, height },
@@ -269,7 +264,7 @@ export function useOffscreenArtifactLocate({
     }
 
     const windowHidden = isWindowCurrentlyHidden();
-    const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
+    const { width, height, topInset, bottomInset } = canvasGeometry.measureViewportSafeMetrics();
     const viewport = viewportRef.current;
     const promptTargets: ArtifactLocateTarget[] = [];
 
@@ -343,7 +338,7 @@ export function useOffscreenArtifactLocate({
         if (version > 1) {
           continue;
         }
-        if (!isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)) {
+        if (!canvasGeometry.isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)) {
           continue;
         }
 

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeAcpCardRenderedBox, computeRenderedBox } from '../src/features/canvas/engine/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
+import { computeRenderedBox } from '../src/features/widgets/model/widgetGeometry';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import { DEFAULT_VIEWPORT, type ViewportState } from '../src/features/canvas/engine/Viewport';
 import {
   evaluateViewportVisibilityGuard,
@@ -127,10 +130,10 @@ describe('L1: Issue #219 ACP Restart Visibility Guard & Layout Persistence', () 
       makeAcpSession('acp-main', { canvasId: 'github-dev-flow', x: 460, y: 140 }),
     ];
 
+    registerWorkspaceCardKinds();
     const decision = evaluateViewportVisibilityGuard({
       canvasId: 'github-dev-flow',
-      bundles: widgets,
-      acpSessions: acps,
+      cards: resolveCardDescriptors([...widgets, ...acps], { canvasId: 'github-dev-flow' }),
       viewport: savedViewport,
       containerSize: container,
       insets,
@@ -161,15 +164,14 @@ describe('L1: Issue #219 ACP Restart Visibility Guard & Layout Persistence', () 
 
     const decision = evaluateViewportVisibilityGuard({
       canvasId: 'github-dev-flow',
-      bundles: widgets,
-      acpSessions: acps,
+      cards: resolveCardDescriptors([...widgets, ...acps], { canvasId: 'github-dev-flow' }),
       viewport: DEFAULT_VIEWPORT,
       containerSize: container,
       insets,
     });
 
     expect(decision.shouldAdjust).toBe(true);
-    expect(decision.reason).toBe('acp_offscreen');
+    expect(decision.reason).toBe('priority_cards_offscreen');
     expect(decision.nextViewport).not.toBeNull();
 
     const recovered = decision.nextViewport!;
@@ -188,15 +190,14 @@ describe('L1: Issue #219 ACP Restart Visibility Guard & Layout Persistence', () 
 
     const decision = evaluateViewportVisibilityGuard({
       canvasId: 'github-dev-flow',
-      bundles: [],
-      acpSessions: acps,
+      cards: resolveCardDescriptors(acps, { canvasId: 'github-dev-flow' }),
       viewport: driftedViewport,
       containerSize: container,
       insets,
     });
 
     expect(decision.shouldAdjust).toBe(true);
-    expect(decision.reason).toBe('acp_offscreen');
+    expect(decision.reason).toBe('priority_cards_offscreen');
     expect(decision.nextViewport).not.toBeNull();
     for (const session of acps) {
       expect(
@@ -220,8 +221,7 @@ describe('L1: Issue #219 ACP Restart Visibility Guard & Layout Persistence', () 
 
     const decision = evaluateViewportVisibilityGuard({
       canvasId: 'github-dev-flow',
-      bundles: widgets,
-      acpSessions: acps,
+      cards: resolveCardDescriptors([...widgets, ...acps], { canvasId: 'github-dev-flow' }),
       viewport: DEFAULT_VIEWPORT,
       containerSize: container,
       insets,
@@ -243,11 +243,14 @@ describe('L1: Issue #219 ACP Restart Visibility Guard & Layout Persistence', () 
   it('returns no_cards when only pinned cards or drawer session exist on the canvas', () => {
     const decision = evaluateViewportVisibilityGuard({
       canvasId: 'github-dev-flow',
-      bundles: [makeWidgetBundle('com.pulsehub.pinned', { x: 20, y: 80, pinned: true })],
-      acpSessions: [
-        makeAcpSession('acp-drawer', { canvasId: 'github-dev-flow', x: 2000, y: 2000 }),
-        makeAcpSession('acp-pinned', { canvasId: 'github-dev-flow', x: 20, y: 80, pinned: true }),
-      ],
+      cards: resolveCardDescriptors(
+        [
+          makeWidgetBundle('com.pulsehub.pinned', { x: 20, y: 80, pinned: true }),
+          makeAcpSession('acp-drawer', { canvasId: 'github-dev-flow', x: 2000, y: 2000 }),
+          makeAcpSession('acp-pinned', { canvasId: 'github-dev-flow', x: 20, y: 80, pinned: true }),
+        ],
+        { canvasId: 'github-dev-flow' },
+      ),
       viewport: { offsetX: -5000, offsetY: -5000, scale: 1 },
       containerSize: container,
       insets,

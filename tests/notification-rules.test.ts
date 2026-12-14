@@ -19,7 +19,7 @@ import {
   sendTestOsNotification,
   topicMatchesPattern,
 } from '@features/notifications';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import { SettingsModal } from '@features/settings';
 import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';

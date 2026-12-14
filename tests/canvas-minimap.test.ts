@@ -28,6 +28,8 @@ import {
   saveMinimapVisible,
 } from '../src/features/canvas/engine/minimapGeometry';
 import { CanvasMinimap } from '../src/features/canvas/components/CanvasMinimap';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
@@ -198,17 +200,19 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
       ],
     };
 
+    registerWorkspaceCardKinds();
     const cards = collectMinimapCards({
       canvasId: 'default',
-      bundles,
-      acpSessions,
-      acpRuntimeById: {
-        'acp-waiting': runtimeWithPendingPermission,
-      },
-      highlightedWidgets: {
-        'com.test.alert': { firedAt: 1000 },
-      },
-      locale: 'en-US',
+      cards: resolveCardDescriptors([...bundles, ...acpSessions], {
+        canvasId: 'default',
+        locale: 'en-US',
+        highlightedIds: {
+          'com.test.alert': { firedAt: 1000 },
+        },
+        runtimeById: {
+          'acp-waiting': runtimeWithPendingPermission,
+        },
+      }),
     });
 
     const byId = new Map(cards.map((c) => [c.id, c]));
@@ -261,15 +265,17 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
   });
 
   it('projects cards and viewport accurately and round-trips click and drag inverse transforms', () => {
+    registerWorkspaceCardKinds();
     const cards = collectMinimapCards({
       canvasId: 'default',
-      bundles: [
-        makeWidgetBundle({ id: 'w-origin', x: 100, y: 120, w: 320, h: 200 }),
-        makeWidgetBundle({ id: 'w-far', x: 2400, y: 1200, w: 400, h: 280 }),
-        makeWidgetBundle({ id: 'w-neg', x: -600, y: -300, w: 300, h: 200 }),
-      ],
-      acpSessions: [],
-      locale: 'en-US',
+      cards: resolveCardDescriptors(
+        [
+          makeWidgetBundle({ id: 'w-origin', x: 100, y: 120, w: 320, h: 200 }),
+          makeWidgetBundle({ id: 'w-far', x: 2400, y: 1200, w: 400, h: 280 }),
+          makeWidgetBundle({ id: 'w-neg', x: -600, y: -300, w: 300, h: 200 }),
+        ],
+        { canvasId: 'default', locale: 'en-US' },
+      ),
     });
 
     const viewport = { offsetX: -200, offsetY: -100, scale: 0.8 };
@@ -352,29 +358,33 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
   });
 
   it('summarizes offscreen attention/running cards and cycles deterministically', () => {
+    registerWorkspaceCardKinds();
     const cards = collectMinimapCards({
       canvasId: 'default',
-      bundles: [
-        makeWidgetBundle({ id: 'w-visible', x: 80, y: 120, w: 300, h: 200 }),
-        makeWidgetBundle({ id: 'w-offscreen-alert', x: 2400, y: 100, w: 300, h: 200 }),
-        makeWidgetBundle({
-          id: 'com.pulsehub.artifact.offscreen-doc',
-          x: 2400,
-          y: 600,
-          w: 360,
-          h: 220,
-          artifactKind: 'markdown',
-        }),
-      ],
-      acpSessions: [
-        makeAcpSession({ sessionId: 'acp-visible-run', x: 460, y: 120, status: 'running' }),
-        makeAcpSession({ sessionId: 'acp-off-wait', x: 2100, y: 300, status: 'waiting' }),
-        makeAcpSession({ sessionId: 'acp-off-run', x: 1800, y: 1100, status: 'running' }),
-      ],
-      highlightedWidgets: {
-        'w-offscreen-alert': { firedAt: 123 },
-      },
-      locale: 'en-US',
+      cards: resolveCardDescriptors(
+        [
+          makeWidgetBundle({ id: 'w-visible', x: 80, y: 120, w: 300, h: 200 }),
+          makeWidgetBundle({ id: 'w-offscreen-alert', x: 2400, y: 100, w: 300, h: 200 }),
+          makeWidgetBundle({
+            id: 'com.pulsehub.artifact.offscreen-doc',
+            x: 2400,
+            y: 600,
+            w: 360,
+            h: 220,
+            artifactKind: 'markdown',
+          }),
+          makeAcpSession({ sessionId: 'acp-visible-run', x: 460, y: 120, status: 'running' }),
+          makeAcpSession({ sessionId: 'acp-off-wait', x: 2100, y: 300, status: 'waiting' }),
+          makeAcpSession({ sessionId: 'acp-off-run', x: 1800, y: 1100, status: 'running' }),
+        ],
+        {
+          canvasId: 'default',
+          locale: 'en-US',
+          highlightedIds: {
+            'w-offscreen-alert': { firedAt: 123 },
+          },
+        },
+      ),
     });
 
     const projection = computeMinimapProjection({
@@ -483,13 +493,16 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
       makeAcpSession({ sessionId: 'acp-off', title: 'Review Bot', x: 2400, y: 120, status: 'waiting' }),
     ];
 
+    registerWorkspaceCardKinds();
     const baseProps = {
       activeCanvasId: 'default',
-      bundles,
-      acpSessions,
+      cards: resolveCardDescriptors([...bundles, ...acpSessions], {
+        canvasId: 'default',
+        locale: 'en-US',
+      }),
       viewport: { offsetX: 0, offsetY: 0, scale: 1 },
       isEdgeAdapted: false,
-      acpDrawerOpen: false,
+      rightDrawerOpen: false,
       visible: true,
       collapsed: false,
       onToggleCollapsed: vi.fn(),
@@ -636,19 +649,21 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
       makeAcpSession({ sessionId: 'acp-done-read', title: 'Reviewed Task', x: 60, y: 680, status: 'done' }),
     ];
 
+    registerWorkspaceCardKinds();
     const cards = collectMinimapCards({
       canvasId: 'default',
-      bundles,
-      acpSessions,
-      acpRuntimeById: {
-        'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
-        'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
-      },
-      highlightedWidgets: {
-        'com.pulsehub.artifact.live-pending-alert': { firedAt: 2000 },
-        'com.pulsehub.artifact.md-alert': { firedAt: 2100 },
-      },
-      locale: 'en-US',
+      cards: resolveCardDescriptors([...bundles, ...acpSessions], {
+        canvasId: 'default',
+        locale: 'en-US',
+        highlightedIds: {
+          'com.pulsehub.artifact.live-pending-alert': { firedAt: 2000 },
+          'com.pulsehub.artifact.md-alert': { firedAt: 2100 },
+        },
+        runtimeById: {
+          'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
+          'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
+        },
+      }),
     });
 
     const byId = new Map(cards.map((c) => [c.id, c]));
@@ -739,19 +754,27 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
         { locale: 'en-US' },
         React.createElement(CanvasMinimap, {
           activeCanvasId: 'default',
-          bundles: bundles.filter(
-            (b) =>
-              b.package.manifest.id === 'com.pulsehub.artifact.md-doc' ||
-              b.package.manifest.id === 'com.pulsehub.artifact.live-pending',
+          cards: resolveCardDescriptors(
+            [
+              ...bundles.filter(
+                (b) =>
+                  b.package.manifest.id === 'com.pulsehub.artifact.md-doc' ||
+                  b.package.manifest.id === 'com.pulsehub.artifact.live-pending',
+              ),
+              ...acpSessions,
+            ],
+            {
+              canvasId: 'default',
+              locale: 'en-US',
+              runtimeById: {
+                'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
+                'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
+              },
+            },
           ),
-          acpSessions,
-          acpRuntimeById: {
-            'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
-            'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
-          },
           viewport: { offsetX: 0, offsetY: 0, scale: 1 },
           isEdgeAdapted: false,
-          acpDrawerOpen: false,
+          rightDrawerOpen: false,
           visible: true,
           collapsed: false,
           onToggleCollapsed: vi.fn(),

@@ -71,7 +71,7 @@ export {
   type SampledSvgPath,
   type SlicedSvgPath,
 } from './graphVideo/motion';
-export type { Point2D } from '@features/canvas';
+export type { Point2D } from '@shared/lib/math';
 
 export { renderGraphVideoFrame } from './graphVideo/renderer';
 

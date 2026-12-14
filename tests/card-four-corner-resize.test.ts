@@ -6,9 +6,10 @@ import {
   PINNED_SAFE_INSETS,
 } from '../src/features/canvas/engine/pinnedLayout';
 import {
-  collectVisibleAcpNodes,
-  collectVisibleWidgetNodes,
+  collectVisibleCardNodes,
 } from '../src/features/canvas/effects/pulseTopology';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   computeCornerResizedRect,
   computeResizedSize,
@@ -284,6 +285,7 @@ describe('L1: Four-Corner Card Resize Geometry, Pinned Clamping, Gestures & Mark
 
   describe('Resize pointer gesture lifecycle (cardDrag.ts)', () => {
     it('updates x, y, w, h in canvas space on nw resize and persists on pointerup', () => {
+      registerWorkspaceCardKinds();
       const bundle = makeWidgetBundle('card.unpinned', { x: 200, y: 180, w: 360, h: 240 });
       const onLayoutChange = vi.fn();
 
@@ -296,7 +298,7 @@ describe('L1: Four-Corner Card Resize Geometry, Pinned Clamping, Gestures & Mark
           currentTarget: null,
         } as unknown as React.PointerEvent<HTMLDivElement>,
         corner: 'nw',
-        visibleBundles: [bundle],
+        cards: resolveCardDescriptors([bundle], { canvasId: 'default' }),
         cardFrameMap: new Map(),
         viewportSize: { width: 1280, height: 800 },
         pinnedSafeInsets: PINNED_SAFE_INSETS,
@@ -341,6 +343,7 @@ describe('L1: Four-Corner Card Resize Geometry, Pinned Clamping, Gestures & Mark
     });
 
     it('clamps pinned card nw resize at 1:1 viewport scale even when canvas is zoomed', () => {
+      registerWorkspaceCardKinds();
       const bundle = makeWidgetBundle('card.pinned', {
         x: 120,
         y: 140,
@@ -359,7 +362,7 @@ describe('L1: Four-Corner Card Resize Geometry, Pinned Clamping, Gestures & Mark
           currentTarget: null,
         } as unknown as React.PointerEvent<HTMLDivElement>,
         corner: 'nw',
-        visibleBundles: [bundle],
+        cards: resolveCardDescriptors([bundle], { canvasId: 'default' }),
         cardFrameMap: new Map(),
         viewportSize: { width: 1280, height: 800 },
         pinnedSafeInsets: PINNED_SAFE_INSETS,
@@ -393,10 +396,17 @@ describe('L1: Four-Corner Card Resize Geometry, Pinned Clamping, Gestures & Mark
         ['acp-topo', { x: 360, y: 140, w: 420, h: 320 }],
       ]);
 
-      const widgetNodes = collectVisibleWidgetNodes([bundle], 'default', overrides);
+      registerWorkspaceCardKinds();
+      const widgetNodes = collectVisibleCardNodes(
+        resolveCardDescriptors([bundle], { canvasId: 'default' }),
+        overrides,
+      );
       expect(widgetNodes[0].box).toEqual({ x: 160, y: 120, width: 402, height: 312 });
 
-      const acpNodes = collectVisibleAcpNodes([acp], 'default', overrides);
+      const acpNodes = collectVisibleCardNodes(
+        resolveCardDescriptors([acp], { canvasId: 'default' }),
+        overrides,
+      );
       expect(acpNodes[0].box).toEqual({ x: 360, y: 140, width: 422, height: 352 });
     });
 

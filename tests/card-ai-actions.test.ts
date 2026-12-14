@@ -14,7 +14,7 @@ import {
   validateAiActionSpec,
   validateAiResultTarget,
 } from '../src/features/widgets/ai-actions/aiActionRuntime';
-import { computeCardChrome, getVisibleBarActions } from '../src/features/canvas/engine/cardGeometry';
+import { computeCardChrome, getVisibleBarActions } from '../src/features/widgets/model/widgetGeometry';
 import { scanHtmlSandboxStatic } from '../src/features/widgets/sandbox/HtmlSandboxProtocol';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import type { ActionSpec, BusEvent, WidgetManifest } from '@contracts';

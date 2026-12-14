@@ -172,6 +172,10 @@ export class AppCoordinator {
     }
   }
 
+  async onCanvasActivated(canvasId: string): Promise<void> {
+    await this.loadAcpSessions(canvasId);
+  }
+
   async deliverPreviewAcpRoute(
     dispatch: AcpRouteDispatchEvent,
   ): Promise<PreviewAcpRouteDeliveryResult> {

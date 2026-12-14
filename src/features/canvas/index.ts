@@ -1,190 +1,149 @@
 /**
- * Public entrypoint for the `canvas` feature.
- * Cross-feature and app-level consumers MUST import from `@features/canvas`
+ * Public entrypoint for the `canvas` feature (L0).
+ * Cross-feature and app-level consumers MUST import from the canvas barrel entrypoint
  * rather than reaching into internal subpaths (`components/`, `hooks/`, `model/`).
+ * Keep named exports strictly <= 40 symbols.
  */
 import './components/canvas.css';
 import './components/pinned-cards.css';
+import './components/viewport-fit.css';
 import './components/canvas-offscreen-perf.css';
+import './components/canvas-zones.css';
+import './components/canvas-minimap.css';
+import './components/canvas-semantic-zoom.css';
 
-// Engine
-export * from './engine/Viewport';
-export * from './engine/PointerInteraction';
-export {
-  computeAutoLayout,
-  computeEdgeAdaptedLayout,
-  computeUnifiedAutoLayout,
-  isEligibleAcpAutoLayoutCard,
-  type AutoLayoutCanvasOutcome,
+import {
+  computeEdgeAdaptedDescriptorLayout,
   type AutoLayoutStrategy,
-  type EdgeAdaptedLayoutOptions,
 } from './engine/AutoLayout';
-export {
+import {
+  getCmdOrCtrlNShortcutHint,
+  isCmdOrCtrlNShortcut,
+  isFitToViewShortcut,
+  parseCanvasShortcut,
+  parseViewportZoomShortcut,
+  resolveCanvasFromShortcut,
+  shouldTriggerCanvasSwitchShortcut,
+} from './engine/canvasShortcuts';
+import {
   blurStaleEditableFocus,
-  canElementConsumeWheel,
-  clientPointToCanvas,
-  clientRectToCanvasRect,
-  computeGroupDragLayouts,
-  deriveEffectiveInteractionMode,
-  DRAG_THRESHOLD_PX,
-  exceedsDragThreshold,
-  findIntersectingWidgetIds,
-  hasOpenPopupOrModal,
   isBlockedUiOverlayTarget,
-  isCanvasAcpEditableControl,
-  isEditableEventTarget,
-  mergeMarqueeSelection,
-  normalizeRect,
-  OPEN_POPUP_OR_MODAL_SELECTOR,
-  rectsIntersect,
-  resolveCanvasShortcut,
-  resolveEmptySpacePointerGesture,
-  shouldBlurCanvasAcpControlOnEscape,
-  shouldInterceptCardPointerForPan,
-  toggleWidgetSelection,
-  type CanvasInteractionMode,
-  type CanvasShortcutAction,
-  type DragItemSnapshot,
-  type EditableTargetLike,
-  type EmptySpaceGestureDecision,
-  type EmptySpaceGestureKind,
-  type FocusableEditableElementLike,
-  type Point,
-  type Rect,
-  type ScrollableElementLike,
-  type ShortcutEventLike,
-  type ShortcutTargetLike,
-  type WidgetBounds,
+  shouldBlurCanvasCardControlOnEscape,
 } from './engine/canvasInteraction';
-export * from './engine/canvasShortcuts';
-export * from './engine/canvasSync';
-export * from './engine/canvasZones';
-export * from './engine/cardGeometry';
-export {
-  MINIMAP_COLLAPSED_STORAGE_KEY,
-  MINIMAP_HEIGHT,
-  MINIMAP_MIN_CARD_HEIGHT_PX,
-  MINIMAP_MIN_CARD_WIDTH_PX,
-  MINIMAP_MIN_VIEWPORT_SIZE_PX,
-  MINIMAP_PADDING_PX,
-  MINIMAP_VISIBLE_STORAGE_KEY,
-  MINIMAP_WIDTH,
-  MINIMAP_WORLD_MARGIN_MAX_PX,
-  MINIMAP_WORLD_MARGIN_MIN_PX,
-  MINIMAP_WORLD_MARGIN_RATIO,
-  collectMinimapCards,
-  collectMinimapZones,
-  computeMinimapProjection,
-  computeMinimapWorldBounds,
-  computeOffscreenMinimapSummary,
-  computeViewportCenteredAtMinimapPoint,
-  computeViewportFromMinimapDragDelta,
-  isPointInsideMinimapRect,
-  loadMinimapPreferences,
-  minimapPointToWorld,
-  pickNextOffscreenCard,
-  projectWorldRectToMinimap,
-  saveMinimapCollapsed,
-  saveMinimapVisible,
-  type CollectMinimapCardsParams,
-  type ComputeMinimapProjectionParams,
-  type MinimapCardItem,
-  type MinimapCardKind,
-  type MinimapCardTone,
-  type MinimapOffscreenCategory,
-  type MinimapPoint,
-  type MinimapPreferences,
-  type MinimapProjection,
-  type MinimapProjectionBasis,
-  type MinimapRect,
-  type MinimapZoneItem,
-  type OffscreenMinimapSummary,
-  type ProjectedMinimapCard,
-  type ProjectedMinimapZone,
-} from './engine/minimapGeometry';
-export * from './engine/pinnedLayout';
-export * from './engine/semanticZoom';
-export {
-  DEFAULT_MIN_CULL_BUFFER_WORLD_PX,
-  DEFAULT_VIEWPORT_CULL_BUFFER_RATIO,
-  collectOffscreenCulledIds,
-  computeBufferedViewportWorldRect,
-  doesWorldBoxIntersectRect,
-  isCardCullingExempt,
-  shouldCullOffscreenCard,
-  type ViewportCullingOptions,
-  type ViewportCullingTarget,
-  type ViewportWorldBounds,
-} from './engine/viewportCulling';
-export * from './engine/viewportPlacement';
-export * from './engine/viewportVisibilityGuard';
-export * from './engine/wheelGestureLock';
-
-// Effects
-export * from './effects/pulseBeam';
-export {
-  collectVisibleAcpNodes,
-  collectVisibleWidgetNodes,
-  derivePulseEdges,
-  deriveStaticHoverEdges,
-  easeInOutCubic,
-  enqueueBoundedPulses,
-  evaluateCubicBezier,
-  extractSourceWidgetId,
+import {
+  CanvasSyncCoordinator,
+  cleanupDeletedCanvasSettings,
+  isLayoutVisibleOnCanvas,
+} from './engine/canvasSync';
+import { totalChromeHeight } from './engine/cardGeometry';
+import {
+  clampPinnedPosition,
+  computeNextPinnedViewportSlot,
+  PINNED_SAFE_INSETS,
+  toggleLayoutPinned,
+} from './engine/pinnedLayout';
+import {
+  snapToGrid,
+  zoomViewportAt,
+  type ResizeCorner,
+  type ViewportState,
+} from './engine/Viewport';
+import {
+  findViewportFirstSlot,
+  isValidViewportWorldRect,
+} from './engine/viewportPlacement';
+import {
+  isBoxFullyInViewport,
+  isBoxVisibleInViewport,
+} from './engine/viewportVisibilityGuard';
+import { measureViewportSafeMetrics } from './hooks/useCanvasViewport';
+import {
   loadPulseTopologyEnabled,
-  MAX_CONCURRENT_ARRIVALS_PER_CARD,
-  MAX_CONCURRENT_PULSES,
-  PULSE_COALESCE_WINDOW_MS,
-  PULSE_DURATION_MS,
-  PULSE_TOPOLOGY_PREF_KEY,
-  PulseBurstCoalescer,
-  REDUCED_MOTION_PULSE_DURATION_MS,
-  renderPulseTopologyCanvas,
-  resolveLineageEdgeStyle,
-  resolvePulseColor,
   savePulseTopologyEnabled,
-  coalesceCardArrivalPulses,
-  computeBoxEdgeAnchor,
-  computePulseBezierGeometry,
-  projectRenderedBoxToScreen,
-  type ActivePulseAnimation,
-  type CubicBezierGeometry,
-  type DerivedPulseEdge,
-  type LayoutOverride,
-  type Point2D,
-  type PulseEdgeKind,
-  type RenderPulseCanvasParams,
-  type ResolvedLineageEdgeStyle,
-  type StaticLineageEdge,
-  type StaticTopologyEdge,
-  type VisibleWidgetNode,
 } from './effects/pulseTopology';
-export * from './effects/PulseOverlayCanvas';
+import { parseColorToRgb } from './effects/pulseBeam';
+import { createViewportStore } from './model/viewportStore';
 
-// Gestures
-export * from './gestures/useCanvasGestures';
+// 1-9: Card Kind Registry & Generic Descriptor API
+export {
+  registerCardKind,
+  findCardKind,
+  resolveCardDescriptors,
+  type CardKindDefinition,
+  type CardDescriptor,
+  type CardRenderProps,
+  type CanvasOverlayDefinition,
+  type PulseTopicResolver,
+} from './model/cardRegistry';
 
-// Components
-export * from './components/BottomDock';
-export * from './components/CanvasMinimap';
-export * from './components/CanvasSwitcher';
-export * from './components/CanvasWorkspace';
-export * from './components/CanvasZoneFrame';
-export * from './components/CanvasZoneLayer';
-export * from './components/CardResizeHandles';
-export { HybridCanvas } from './components/HybridCanvas';
-export * from './components/PinToggleButton';
-export * from './components/SemanticCardShell';
+// 10-19: Generic Stage & Building-Block Components
+export { CanvasStage, type CanvasStageHandle } from './components/CanvasStage';
+export { isCanvasPanTarget } from './gestures/useCanvasGestures';
+export { CanvasMinimap } from './components/CanvasMinimap';
+export { CanvasSwitcher } from './components/CanvasSwitcher';
+export { CardResizeHandles } from './components/CardResizeHandles';
+export { PinToggleButton } from './components/PinToggleButton';
+export { SemanticCardShell } from './components/SemanticCardShell';
+export type { SemanticCardSummaryModel, SemanticZoomLod } from './engine/semanticZoom';
+export type { PulseSignal } from './effects/PulseOverlayCanvas';
 
-// Hooks & Model
-export * from './hooks/useCanvasState';
-export * from './hooks/useCanvasMinimap';
-export * from './hooks/useCanvasCrud';
-export * from './hooks/useCanvasViewport';
-export * from './hooks/useCanvasZones';
-export * from './hooks/useViewportVisibilityGuard';
-export * from './hooks/useWidgetLayouts';
-export * from './model/ViewportContext';
-export * from './model/viewportStore';
-export * from './model/canvasCoordinatorPort';
-export * from './model/canvasWorkspaceContext';
+// 20-34: Viewport Store, Types & Generic Canvas Hooks
+export {
+  ViewportStoreContext,
+  useViewportZoomPercent,
+} from './model/ViewportContext';
+export { createViewportStore };
+export type { ViewportStore } from './model/viewportStore';
+export type { ViewportState, ResizeCorner };
+export type {
+  DragPreviewState,
+  FocusSelectRequest,
+  ResizingPreviewState,
+} from './gestures/useCanvasGestures';
+export { useCanvasViewport } from './hooks/useCanvasViewport';
+export { useCanvasCrud } from './hooks/useCanvasCrud';
+export { useCanvasZones } from './hooks/useCanvasZones';
+export { useCanvasMinimap } from './hooks/useCanvasMinimap';
+export { useViewportVisibilityGuard } from './hooks/useViewportVisibilityGuard';
+export { useCanvasCoordinatorEvent } from './model/canvasCoordinatorPort';
+
+// 35-39: Grouped Helpers, Sync Coordinator & Layout Strategy Type
+export { CanvasSyncCoordinator };
+export type { AutoLayoutStrategy };
+
+export const canvasGeometry = {
+  PINNED_SAFE_INSETS,
+  snapToGrid,
+  zoomViewportAt,
+  totalChromeHeight,
+  clampPinnedPosition,
+  computeNextPinnedViewportSlot,
+  toggleLayoutPinned,
+  findViewportFirstSlot,
+  isValidViewportWorldRect,
+  isBoxVisibleInViewport,
+  isBoxFullyInViewport,
+  isLayoutVisibleOnCanvas,
+  cleanupDeletedCanvasSettings,
+  computeEdgeAdaptedDescriptorLayout,
+  measureViewportSafeMetrics,
+  parseColorToRgb,
+} as const;
+
+export const canvasShortcuts = {
+  isBlockedUiOverlayTarget,
+  isFitToViewShortcut,
+  parseCanvasShortcut,
+  parseViewportZoomShortcut,
+  resolveCanvasFromShortcut,
+  shouldTriggerCanvasSwitchShortcut,
+  isCmdOrCtrlNShortcut,
+  getCmdOrCtrlNShortcutHint,
+  blurStaleEditableFocus,
+  shouldBlurCanvasCardControlOnEscape,
+} as const;
+
+export const pulseTopologyPrefs = {
+  load: loadPulseTopologyEnabled,
+  save: savePulseTopologyEnabled,
+} as const;

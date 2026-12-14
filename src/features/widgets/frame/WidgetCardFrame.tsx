@@ -23,20 +23,20 @@ import {
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import './widget-frame.css';
 import '../ai-actions/context-sharing.css';
+// TODO(#407): decouple artifact semantic model via artifact card renderer
+import { extractArtifactSemanticModel } from '@features/artifacts';
 import {
+  canvasGeometry,
   CardResizeHandles,
-  clampPinnedPosition,
-  extractArtifactSemanticModel,
-  extractWidgetSemanticModel,
-  getVisibleBarActions,
   PinToggleButton,
   SemanticCardShell,
-  type PinnedSafeInsets,
+  type CardRenderProps,
   type ResizeCorner,
   type ResizingPreviewState,
   type SemanticZoomLod,
-  type ViewportDimensions,
 } from '@features/canvas';
+import { getVisibleBarActions } from '../model/widgetGeometry';
+import { extractWidgetSemanticModel } from './widgetSemantic';
 import {
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
@@ -157,10 +157,7 @@ interface WidgetCardFrameProps {
   onTogglePin?: (widgetId: string) => void;
   pinActive?: boolean;
   edgePromotedFromPinned?: boolean;
-  pinnedViewportBounds?: {
-    viewportSize: ViewportDimensions;
-    insets?: Partial<PinnedSafeInsets>;
-  };
+  pinnedViewportBounds?: CardRenderProps['pinnedViewportBounds'];
   onRequestUnhide?: () => void;
   developerMode?: boolean;
   zoomLod?: SemanticZoomLod;
@@ -340,7 +337,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
     WIDGET_FRAME_BORDER_PX;
   const clampedOrigin =
     isPinned && pinnedViewportBounds
-      ? clampPinnedPosition(
+      ? canvasGeometry.clampPinnedPosition(
           layout.x,
           layout.y,
           baseOuterW,

@@ -1,17 +1,13 @@
 import type React from 'react';
 import { useCallback } from 'react';
-import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
-import {
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-} from '@contracts';
+import { WIDGET_FRAME_BORDER_PX, type CanvasLayoutItem } from '@contracts';
 import {
   blurStaleEditableFocus,
   computeGroupDragLayouts,
   toggleWidgetSelection,
   type DragItemSnapshot,
 } from '../engine/canvasInteraction';
+import { totalChromeHeight } from '../engine/cardGeometry';
 import {
   clampPinnedPosition,
   clampPinnedResizedRect,
@@ -22,7 +18,7 @@ import {
   snapToGrid,
   type ResizeCorner,
 } from '../engine/Viewport';
-import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
 import type { DragPointerGesture, PointerGesture, ResizePointerGesture } from './types';
 
 export function isInteractiveElement(target: EventTarget | null): boolean {
@@ -35,8 +31,7 @@ export function isInteractiveElement(target: EventTarget | null): boolean {
 export function buildCardDragGesture(params: {
   id: string;
   event: React.PointerEvent<HTMLDivElement>;
-  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
-  extraCardLayouts: CanvasLayoutItem[];
+  cards: readonly CardDescriptor[];
   cardFrameMap: Map<string, HTMLDivElement>;
   selectedIds: Set<string>;
   viewportSize: { width: number; height: number };
@@ -45,31 +40,25 @@ export function buildCardDragGesture(params: {
   const {
     id,
     event,
-    visibleBundles,
-    extraCardLayouts,
+    cards,
     cardFrameMap,
     selectedIds,
     viewportSize,
     pinnedSafeInsets,
   } = params;
 
-  const matchedBundle = visibleBundles.find((b) => b.package.manifest.id === id);
-  const matchedExtra = extraCardLayouts.find((l) => l.widgetId === id);
-  const anchorLayout = matchedBundle?.layout ?? matchedExtra;
+  const matchedCard = cards.find((c) => c.id === id);
+  const anchorLayout = matchedCard?.layout;
   const isPinned = Boolean(anchorLayout?.pinned);
 
-  if (isPinned && anchorLayout) {
-    const hasActions = (matchedBundle?.package.manifest.actions?.length ?? 0) > 0;
+  if (isPinned && anchorLayout && matchedCard) {
     const el = cardFrameMap.get(id);
     const outerW =
-      el && el.offsetWidth > 0 ? el.offsetWidth : anchorLayout.w + WIDGET_FRAME_BORDER_PX;
+      el && el.offsetWidth > 0 ? el.offsetWidth : matchedCard.box.width;
     const outerH =
       el && el.offsetHeight > 0
         ? el.offsetHeight
-        : anchorLayout.h +
-          WIDGET_HEADER_HEIGHT +
-          (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-          WIDGET_FRAME_BORDER_PX;
+        : matchedCard.box.height;
     const clampedOrigin = clampPinnedPosition(
       anchorLayout.x,
       anchorLayout.y,
@@ -120,30 +109,17 @@ export function buildCardDragGesture(params: {
   }
   dragIds.add(id);
 
-  const items: DragItemSnapshot[] = [
-    ...visibleBundles
-      .filter((b) => dragIds.has(b.package.manifest.id) && !b.layout.pinned)
-      .map((b) => ({
-        widgetId: b.package.manifest.id,
-        origX: b.layout.x,
-        origY: b.layout.y,
-        w: b.layout.w,
-        h: b.layout.h,
-        zIndex: b.layout.zIndex ?? 0,
-        pinned: false,
-      })),
-    ...extraCardLayouts
-      .filter((layout) => dragIds.has(layout.widgetId) && !layout.pinned)
-      .map((layout) => ({
-        widgetId: layout.widgetId,
-        origX: layout.x,
-        origY: layout.y,
-        w: layout.w,
-        h: layout.h,
-        zIndex: layout.zIndex ?? 0,
-        pinned: false,
-      })),
-  ];
+  const items: DragItemSnapshot[] = cards
+    .filter((c) => dragIds.has(c.id) && !c.pinned)
+    .map((c) => ({
+      widgetId: c.id,
+      origX: c.layout.x,
+      origY: c.layout.y,
+      w: c.layout.w,
+      h: c.layout.h,
+      zIndex: c.layout.zIndex ?? 0,
+      pinned: false,
+    }));
 
   return {
     nextSelectedIds,
@@ -171,7 +147,7 @@ export function buildCardResizeGesture(params: {
   layout: CanvasLayoutItem;
   event: React.PointerEvent<HTMLDivElement>;
   corner?: ResizeCorner;
-  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
+  cards: readonly CardDescriptor[];
   cardFrameMap: Map<string, HTMLDivElement>;
   viewportSize: { width: number; height: number };
   pinnedSafeInsets?: PinnedSafeInsets;
@@ -180,23 +156,25 @@ export function buildCardResizeGesture(params: {
     layout,
     event,
     corner = 'se',
-    visibleBundles,
+    cards,
     cardFrameMap,
     viewportSize,
     pinnedSafeInsets,
   } = params;
   const pinned = Boolean(layout.pinned);
   const el = cardFrameMap.get(layout.widgetId);
-  const matchedBundle = visibleBundles.find((b) => b.package.manifest.id === layout.widgetId);
-  const hasActions = (matchedBundle?.package.manifest.actions?.length ?? 0) > 0;
-  const hasArtifactBar = Boolean(matchedBundle?.package.manifest.artifact);
-  const fallbackChromeH =
-    WIDGET_HEADER_HEIGHT +
-    (hasArtifactBar ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
-    (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-    WIDGET_FRAME_BORDER_PX;
+  const matchedCard = cards.find((c) => c.id === layout.widgetId);
+  const fallbackChromeH = matchedCard
+    ? totalChromeHeight(matchedCard.chrome)
+    : totalChromeHeight({
+        headerHeight: 30,
+        actionBarHeight: 0,
+        borderPx: WIDGET_FRAME_BORDER_PX,
+      });
   const extraW =
-    el && el.offsetWidth > 0 ? Math.max(0, el.offsetWidth - layout.w) : WIDGET_FRAME_BORDER_PX;
+    el && el.offsetWidth > 0
+      ? Math.max(0, el.offsetWidth - layout.w)
+      : matchedCard?.chrome.borderPx ?? WIDGET_FRAME_BORDER_PX;
   const extraH =
     el && el.offsetHeight > 0 ? Math.max(0, el.offsetHeight - layout.h) : fallbackChromeH;
   const startOrigin = pinned
@@ -419,8 +397,7 @@ export function finishCardResizeGesture(
 
 export interface UseCardDragHandlersParams {
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
-  extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
+  cardsRef: React.RefObject<readonly CardDescriptor[]>;
   selectedIdsRef: React.RefObject<Set<string>>;
   viewportSizeRef: React.RefObject<{ width: number; height: number }>;
   pinnedSafeInsetsRef: React.RefObject<PinnedSafeInsets | undefined>;
@@ -432,8 +409,7 @@ export interface UseCardDragHandlersParams {
 
 export function useCardDragHandlers({
   cardFrameRefs,
-  visibleBundlesRef,
-  extraCardLayoutsRef,
+  cardsRef,
   selectedIdsRef,
   viewportSizeRef,
   pinnedSafeInsetsRef,
@@ -447,9 +423,8 @@ export function useCardDragHandlers({
       if (e.button === 0 && !isInteractiveElement(e.target)) {
         blurStaleEditableFocus(e.target);
       }
-      const matchedBundle = visibleBundlesRef.current.find((b) => b.package.manifest.id === id);
-      const matchedExtra = extraCardLayoutsRef.current.find((l) => l.widgetId === id);
-      if (matchedBundle?.layout.pinned || matchedExtra?.pinned) {
+      const matchedCard = cardsRef.current.find((c) => c.id === id);
+      if (matchedCard?.pinned) {
         return;
       }
       if (
@@ -463,7 +438,7 @@ export function useCardDragHandlers({
         setSelectedIds((prev) => toggleWidgetSelection(prev, id));
       }
     },
-    [extraCardLayoutsRef, setSelectedIds, spaceHeldRef, visibleBundlesRef],
+    [cardsRef, setSelectedIds, spaceHeldRef],
   );
 
   const handleCardDragStart = useCallback(
@@ -477,8 +452,7 @@ export function useCardDragHandlers({
       const { gesture, nextSelectedIds } = buildCardDragGesture({
         id,
         event: e,
-        visibleBundles: visibleBundlesRef.current,
-        extraCardLayouts: extraCardLayoutsRef.current,
+        cards: cardsRef.current,
         cardFrameMap: cardFrameRefs.current,
         selectedIds: selectedIdsRef.current,
         viewportSize: viewportSizeRef.current,
@@ -492,14 +466,13 @@ export function useCardDragHandlers({
     [
       beginGesture,
       cardFrameRefs,
-      extraCardLayoutsRef,
+      cardsRef,
       isEdgeAdaptedRef,
       pinnedSafeInsetsRef,
       selectedIdsRef,
       setSelectedIds,
       spaceHeldRef,
       viewportSizeRef,
-      visibleBundlesRef,
     ],
   );
 
@@ -521,7 +494,7 @@ export function useCardDragHandlers({
           layout,
           event: e,
           corner,
-          visibleBundles: visibleBundlesRef.current,
+          cards: cardsRef.current,
           cardFrameMap: cardFrameRefs.current,
           viewportSize: viewportSizeRef.current,
           pinnedSafeInsets: pinnedSafeInsetsRef.current,
@@ -531,11 +504,11 @@ export function useCardDragHandlers({
     [
       beginGesture,
       cardFrameRefs,
+      cardsRef,
       isEdgeAdaptedRef,
       pinnedSafeInsetsRef,
       spaceHeldRef,
       viewportSizeRef,
-      visibleBundlesRef,
     ],
   );
 

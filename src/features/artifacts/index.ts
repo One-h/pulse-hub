@@ -13,7 +13,9 @@ export * from './components/ArtifactPreviewBody';
 export * from './hooks/useOffscreenArtifactLocate';
 export * from './model/artifactDeliverables';
 export * from './model/artifactFeedback';
+export * from './model/artifactSemantic';
 export * from './model/offscreenArtifactLocate';
+export * from './registerArtifactsCardKinds';
 
 // Graph
 export * from './graph/components/ArtifactGraphCard';

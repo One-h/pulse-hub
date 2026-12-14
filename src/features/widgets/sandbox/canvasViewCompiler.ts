@@ -1,4 +1,4 @@
-import type { CanvasPointerEvent, CanvasViewMeta } from '@features/canvas';
+import type { CanvasPointerEvent, CanvasViewMeta } from './pointerInteraction';
 
 export interface CompiledCanvasView {
   setup?: (

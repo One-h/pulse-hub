@@ -140,6 +140,11 @@ platform · shared · contracts
 - `model/`：纯 TS，不依赖 React，也不调用 `platform`，可直接单测。
 - `index.ts`：对外的唯一入口。
 
+**卡片类型注册表与工作区装配隔离（`#406`）**：
+- `src/features/canvas/`（L0）定义通用 `CardDescriptor` 与 `CardKindDefinition` 注册表（`registerCardKind`），提供通用画布引擎（几何、minimap、语义缩放、分区、手势、脉冲拓扑）和纯舞台组件 `CanvasStage`。`canvas` 严禁依赖任何其他 `@features/*`，由 `eslint.config.js` 强制校验，`src/features/canvas/index.ts` 对外导出收窄至 `≤ 40` 个符号。
+- 各业务 feature（`widgets` / `artifacts` / `agent`）分别导出 `registerWidgetsCardKinds()`、`registerArtifactsCardKinds()`、`registerAgentCardKinds()`，声明各自卡片的识别（`matches`）、尺寸测量（`measure`）、分区边界（`zoneBox`）、minimap 元数据（`minimap`）、语义缩放摘要（`semantic`）、组件渲染（`render`）、脉冲路由及画布叠加层（如 `acp-lineage`），由 `src/app/workspace/registerWorkspaceCardKinds.ts` 在启动时统一注册。
+- 需要跨多个 feature 协调的工作区装配（`CanvasWorkspace`、`HybridCanvas`、`BottomDock`、`useCanvasState`、`useWidgetLayouts` 等）统一放置在 `src/app/workspace/`。
+
 **路径别名**：`@app/*`、`@features/*`、`@shared/*`、`@platform/*`、`@contracts/*`，需同时配置在 `tsconfig`、`vite` 和 `vitest` 中。
 
 **顶层结构约束**：
@@ -290,6 +295,6 @@ flowchart LR
 | Rust | `#403` | 唯一组合根：`Services` 统一注入 `AppContext` / `McpServer`，并升级为语义纯度与行数预算门禁 | `#402`, `#401` | 已完成（Rust 第二轮收官） |
 | 前端 | `#404` | 前端预览模式改为 mock transport，清除 `features/` / `app/` 中 `isTauriRuntime` 分支 | `#399` | 已完成 |
 | 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 已完成 |
-| 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 待开始 |
+| 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 已完成 |
 | 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 待开始 |
 | 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 待开始 |

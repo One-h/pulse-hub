@@ -1,6 +1,6 @@
 import type { AcpSessionStatus, RenderedBox } from '@contracts';
 import type { LineageEdgeKind } from './acpLineage';
-import { clamp01 } from '@features/canvas';
+import { clamp01 } from '@shared/lib/math';
 
 export interface GeometryPoint2D {
   x: number;

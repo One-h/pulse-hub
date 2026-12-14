@@ -50,7 +50,7 @@ const CARD_HISTORY_HARNESS_HTML = `<!doctype html>
         prependEarlierTimelinePage,
         useAcpSessionRuntime,
       } from '/src/features/agent/index.ts';
-      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
+      import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 

@@ -1,4 +1,39 @@
 import type { RenderedBox } from '@contracts';
+import {
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+  WHEEL_DEFAULT_PAGE_SIZE_PX,
+  WHEEL_LINE_HEIGHT_PX,
+  WHEEL_ZOOM_MAX_ABS_DELTA,
+  WHEEL_ZOOM_SENSITIVITY,
+  GESTURE_MAX_STEP_RATIO,
+  GESTURE_MIN_STEP_RATIO,
+  computeGestureZoomFactor,
+  computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
+  normalizeWheelDelta,
+  type WebKitGestureEvent,
+  type WebKitGestureState,
+  type WheelPageSize,
+  type WheelZoomFactorOptions,
+} from '@shared/lib/wheel';
+
+export {
+  GESTURE_MAX_STEP_RATIO,
+  GESTURE_MIN_STEP_RATIO,
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+  WHEEL_DEFAULT_PAGE_SIZE_PX,
+  WHEEL_LINE_HEIGHT_PX,
+  WHEEL_ZOOM_MAX_ABS_DELTA,
+  WHEEL_ZOOM_SENSITIVITY,
+  computeGestureZoomFactor,
+  computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
+  normalizeWheelDelta,
+  type WebKitGestureEvent,
+  type WebKitGestureState,
+  type WheelPageSize,
+  type WheelZoomFactorOptions,
+};
 
 export interface ViewportState {
   offsetX: number;
@@ -60,149 +95,9 @@ export const DEFAULT_FIT_BOTTOM_INSET_PX = 76;
 export const GRID_SIZE = 20;
 export const MIN_WIDGET_WIDTH = 220;
 export const MIN_WIDGET_HEIGHT = 140;
-export const WHEEL_LINE_HEIGHT_PX = 32;
-export const WHEEL_DEFAULT_PAGE_SIZE_PX = 800;
-export const WHEEL_ZOOM_SENSITIVITY = 0.0065;
-export const WHEEL_ZOOM_MAX_ABS_DELTA = 32;
-export const GESTURE_MIN_STEP_RATIO = 0.5;
-export const GESTURE_MAX_STEP_RATIO = 2.0;
-export const WEBKIT_GESTURE_DEDUP_WINDOW_MS = 1000;
-
-export interface WebKitGestureEvent extends UIEvent {
-  readonly scale?: number;
-  readonly rotation?: number;
-  readonly clientX?: number;
-  readonly clientY?: number;
-  readonly pageX?: number;
-  readonly pageY?: number;
-}
-
-export interface WebKitGestureState {
-  active: boolean;
-  lastScale: number;
-  lastTs: number;
-}
-
-
 
 function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
-}
-
-export interface WheelPageSize {
-  width?: number;
-  height?: number;
-}
-
-/**
- * Normalize DOM WheelEvent deltas across pixel (0), line (1), and page (2) deltaMode units
- * into CSS pixels so macOS trackpads, mice, and cross-browser scroll events behave consistently.
- */
-export function normalizeWheelDelta(
-  deltaX: number,
-  deltaY: number,
-  deltaMode = 0,
-  pageSize?: WheelPageSize,
-): { dx: number; dy: number } {
-  const rawX = Number.isFinite(deltaX) ? deltaX : 0;
-  const rawY = Number.isFinite(deltaY) ? deltaY : 0;
-
-  if (deltaMode === 1) {
-    return {
-      dx: normalizeZero(rawX * WHEEL_LINE_HEIGHT_PX),
-      dy: normalizeZero(rawY * WHEEL_LINE_HEIGHT_PX),
-    };
-  }
-
-  if (deltaMode === 2) {
-    const pageW =
-      typeof pageSize?.width === 'number' && Number.isFinite(pageSize.width) && pageSize.width > 0
-        ? pageSize.width
-        : WHEEL_DEFAULT_PAGE_SIZE_PX;
-    const pageH =
-      typeof pageSize?.height === 'number' &&
-      Number.isFinite(pageSize.height) &&
-      pageSize.height > 0
-        ? pageSize.height
-        : WHEEL_DEFAULT_PAGE_SIZE_PX;
-    return {
-      dx: normalizeZero(rawX * pageW),
-      dy: normalizeZero(rawY * pageH),
-    };
-  }
-
-  return {
-    dx: normalizeZero(rawX),
-    dy: normalizeZero(rawY),
-  };
-}
-
-export interface WheelZoomFactorOptions {
-  sensitivity?: number;
-  maxAbsDelta?: number;
-}
-
-/**
- * Compute a smooth, continuous exponential zoom factor from normalized vertical wheel delta.
- * Returns 1 for zero or non-finite deltaY so horizontal-only swipes never shrink the canvas.
- */
-export function computeWheelZoomFactor(
-  normalizedDeltaY: number,
-  options?: WheelZoomFactorOptions,
-): number {
-  if (!Number.isFinite(normalizedDeltaY) || normalizedDeltaY === 0) {
-    return 1;
-  }
-  const sensitivity =
-    typeof options?.sensitivity === 'number' &&
-    Number.isFinite(options.sensitivity) &&
-    options.sensitivity > 0
-      ? options.sensitivity
-      : WHEEL_ZOOM_SENSITIVITY;
-  const maxAbsDelta =
-    typeof options?.maxAbsDelta === 'number' &&
-    Number.isFinite(options.maxAbsDelta) &&
-    options.maxAbsDelta > 0
-      ? options.maxAbsDelta
-      : WHEEL_ZOOM_MAX_ABS_DELTA;
-  const clampedDeltaY = Math.max(-maxAbsDelta, Math.min(maxAbsDelta, normalizedDeltaY));
-  return Math.exp(-clampedDeltaY * sensitivity);
-}
-
-/**
- * Compute an incremental zoom multiplier from WebKit GestureEvent scale values
- * (macOS WKWebView gesturestart / gesturechange).
- */
-export function computeGestureZoomFactor(currentScale: number, previousScale = 1): number {
-  if (!Number.isFinite(currentScale) || currentScale <= 0) {
-    return 1;
-  }
-  const safePrev = Number.isFinite(previousScale) && previousScale > 0 ? previousScale : 1;
-  const rawRatio = currentScale / safePrev;
-  if (!Number.isFinite(rawRatio) || rawRatio <= 0) {
-    return 1;
-  }
-  const clamped = Math.min(GESTURE_MAX_STEP_RATIO, Math.max(GESTURE_MIN_STEP_RATIO, rawRatio));
-  return Math.abs(clamped - 1) < 1e-4 ? 1 : clamped;
-}
-
-/**
- * Determine whether a concurrent synthetic ctrl/meta wheel event should be suppressed
- * because a native macOS WKWebView gesturestart/gesturechange sequence is actively zooming.
- */
-export function isWebKitGestureDedupActive(
-  state: Pick<WebKitGestureState, 'active' | 'lastTs'> | null | undefined,
-  now = Date.now(),
-  windowMs = WEBKIT_GESTURE_DEDUP_WINDOW_MS,
-): boolean {
-  if (!state?.active) {
-    return false;
-  }
-  if (!Number.isFinite(now) || !Number.isFinite(state.lastTs) || !Number.isFinite(windowMs) || windowMs <= 0) {
-    return false;
-  }
-  const elapsed = now - state.lastTs;
-  return elapsed >= 0 && elapsed < windowMs;
 }
 
 
@@ -592,34 +487,6 @@ export function computeCornerResizedRect(
 }
 
 
-
-/**
- * Convert viewport client coordinates into card-local logical CSS pixels.
- * Using getBoundingClientRect() makes coordinates invariant to both DPR and canvas zoom/pan.
- */
-export function mapClientPointToCardLocal(
-  clientX: number,
-  clientY: number,
-  rect: { left: number; top: number; width: number; height: number },
-  cardWidth: number,
-  cardHeight: number,
-): { x: number; y: number } {
-  const safeW = Math.max(1, Math.round(cardWidth));
-  const safeH = Math.max(1, Math.round(cardHeight));
-  if (
-    !Number.isFinite(rect.width) ||
-    rect.width <= 0 ||
-    !Number.isFinite(rect.height) ||
-    rect.height <= 0
-  ) {
-    return { x: 0, y: 0 };
-  }
-  const rawX = ((clientX - rect.left) / rect.width) * safeW;
-  const rawY = ((clientY - rect.top) / rect.height) * safeH;
-  const x = Math.round(Math.min(safeW, Math.max(0, rawX)) * 100) / 100;
-  const y = Math.round(Math.min(safeH, Math.max(0, rawY)) * 100) / 100;
-  return { x, y };
-}
 
 export interface ViewportWorldRectOptions {
   topInset?: number;

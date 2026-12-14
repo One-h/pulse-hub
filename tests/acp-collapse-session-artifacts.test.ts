@@ -5,7 +5,9 @@ import {
   deriveSessionArtifactsCollapseMap,
   deriveSessionArtifactsCollapseState,
 } from '@features/artifacts';
-import { computeUnifiedAutoLayout } from '../src/features/canvas/engine/AutoLayout';
+import { computeDescriptorAutoLayout } from '../src/features/canvas/engine/AutoLayout';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   buildCommandPaletteItems,
   searchCommandPalette,
@@ -343,11 +345,14 @@ describe('Issue #248: ACP Session Linked Artifacts Collapse & Expand Helpers', (
       layout: { x: 980, y: 100, w: 360, h: 240, visible: true, zIndex: 3 },
     });
 
+    registerWorkspaceCardKinds();
     const visibleBundles = [a1, a2];
     expect(deriveAcpLineageGraph([session], 'default', visibleBundles).edges).toHaveLength(2);
     expect(
-      collectMinimapCards({ canvasId: 'default', bundles: visibleBundles, acpSessions: [session] })
-        .filter((c) => c.kind === 'artifact'),
+      collectMinimapCards({
+        canvasId: 'default',
+        cards: resolveCardDescriptors([...visibleBundles, session], { canvasId: 'default' }),
+      }).filter((c) => c.kind === 'artifact'),
     ).toHaveLength(2);
 
     // Collapse both
@@ -359,13 +364,18 @@ describe('Issue #248: ACP Session Linked Artifacts Collapse & Expand Helpers', (
 
     expect(deriveAcpLineageGraph([session], 'default', collapsedBundles).edges).toHaveLength(0);
     expect(
-      collectMinimapCards({ canvasId: 'default', bundles: collapsedBundles, acpSessions: [session] })
-        .filter((c) => c.kind === 'artifact'),
+      collectMinimapCards({
+        canvasId: 'default',
+        cards: resolveCardDescriptors([...collapsedBundles, session], { canvasId: 'default' }),
+      }).filter((c) => c.kind === 'artifact'),
     ).toHaveLength(0);
 
-    const autoLayout = computeUnifiedAutoLayout(collapsedBundles, [session], 'grid', 2, 'default');
-    expect(autoLayout.widgets).toHaveLength(0);
-    expect(autoLayout.acpSessions).toHaveLength(1);
+    const collapsedDescriptors = resolveCardDescriptors([...collapsedBundles, session], {
+      canvasId: 'default',
+    });
+    const autoLayout = computeDescriptorAutoLayout(collapsedDescriptors, 'grid', 2, 'default');
+    expect([...(autoLayout.byKind.widget ?? []), ...(autoLayout.byKind.artifact ?? [])]).toHaveLength(0);
+    expect(autoLayout.byKind.acp ?? []).toHaveLength(1);
   });
 
   it('keeps collapsed artifacts searchable in Cmd+K with saved layout metadata and distinct from archived artifacts', () => {

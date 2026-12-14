@@ -10,19 +10,18 @@ import {
   type RenderedBox,
 } from '@contracts';
 import {
+  canvasGeometry,
   CardResizeHandles,
-  clampPinnedPosition,
-  computeAcpCardRenderedBox,
-  extractAcpSemanticModel,
   PinToggleButton,
   SemanticCardShell,
+  type CardRenderProps,
   type DragPreviewState,
-  type PinnedSafeInsets,
   type ResizeCorner,
   type ResizingPreviewState,
   type SemanticZoomLod,
-  type ViewportDimensions,
 } from '@features/canvas';
+import { computeAcpCardRenderedBox } from '../model/acpCardGeometry';
+import { extractAcpSemanticModel } from '../model/acpSemantic';
 import type { RunQueuedPromptOptions } from '../model/acpTypes';
 import {
   createInitialAcpRuntimeState,
@@ -114,10 +113,7 @@ export interface AcpSessionCardProps {
   onTogglePin?: (sessionId: string) => void;
   pinActive?: boolean;
   edgePromotedFromPinned?: boolean;
-  pinnedViewportBounds?: {
-    viewportSize: ViewportDimensions;
-    insets?: Partial<PinnedSafeInsets>;
-  };
+  pinnedViewportBounds?: CardRenderProps['pinnedViewportBounds'];
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
   zoomLod?: SemanticZoomLod;
   offscreenCulled?: boolean;
@@ -211,7 +207,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const isPulseArriving = Boolean(arrivingColor);
   const clampedOrigin =
     isPinned && pinnedViewportBounds
-      ? clampPinnedPosition(
+      ? canvasGeometry.clampPinnedPosition(
           session.x,
           session.y,
           session.w + WIDGET_FRAME_BORDER_PX,

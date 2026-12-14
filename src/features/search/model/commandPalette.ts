@@ -8,14 +8,13 @@ import type {
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
-import type {
-  AutoLayoutStrategy,
-  ShortcutKeyLike,
-} from '@features/canvas';
+import type { AutoLayoutStrategy } from '@features/canvas';
+import { isEditableTarget, type ShortcutKeyLike } from '@shared/lib/domFocus';
 import {
+  extractCwdName,
+  getAcpEngineMeta,
   getNewAcpSessionShortcutHint,
-  isEditableTarget,
-} from '@features/canvas';
+} from '@features/agent';
 import {
   getCurrentLocale,
   getDictionary,
@@ -25,7 +24,6 @@ import {
 } from '@shared/i18n';
 import { THEME_LIST, type ThemeId } from '@shared/theme/tokens';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
-import { extractCwdName, getAcpEngineMeta } from '@features/agent';
 import {
   getArtifactKindBadgeLabel,
   isArchivedArtifact,

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect } from 'react';
-import { canElementConsumeWheel } from '../engine/canvasInteraction';
+import { canElementConsumeWheel } from '@shared/lib/wheel';
 import type { SemanticZoomLod } from '../engine/semanticZoom';
 import {
   computeGestureZoomFactor,
@@ -18,8 +18,9 @@ import {
   resolveWheelGestureLock,
   type WheelGestureLockState,
 } from '../engine/wheelGestureLock';
+import { findMatchingWheelCaptureRule, type CardDescriptor } from '../model/cardRegistry';
 import { createWheelInteractionClassTracker } from './wheelInteractionTracker';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
+import type { EdgeDirection } from '@contracts';
 import type { PanPointerGesture, WebKitGestureEvent, WebKitGestureState } from './types';
 import { createWheelFrameCoalescer } from './wheelZoom';
 
@@ -84,23 +85,16 @@ export interface WheelCardTargetResolution {
   isActiveGraphStage: boolean;
 }
 
-export function isActiveGraphStageTarget(target: EventTarget | null): boolean {
+export function isActiveCustomCardStageTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest('.artifact-graph-detail-panel, .artifact-graph-inspector')) {
-    return false;
-  }
-  const graphCard = target.closest('.artifact-graph-root, [data-testid="artifact-graph-card"]');
-  if (!graphCard) return false;
-  return (
-    graphCard.getAttribute('data-graph-wheel-active') === 'true' &&
-    Boolean(target.closest('[data-testid="graph-stage"]'))
-  );
+  const matched = findMatchingWheelCaptureRule(target, 0, 0, false);
+  return Boolean(matched?.captureWheel);
 }
 
 /**
  * Determine whether a `wheel` target resides inside a card that can own the
- * gesture at start (`requireRoomInDirection = true`), respecting Living Graph
- * small-card activation and detail-panel scroll isolation.
+ * gesture at start (`requireRoomInDirection = true`), honoring registered
+ * custom wheel-capture rules as well as scrollable card regions.
  */
 export function resolveWheelCardTarget(
   target: EventTarget | null,
@@ -118,21 +112,19 @@ export function resolveWheelCardTarget(
   const cardId =
     frame.getAttribute('data-widget-id') ??
     frame.getAttribute('data-session-id') ??
+    frame.getAttribute('data-card-id') ??
     'card';
 
-  const graphCard = target.closest('.artifact-graph-root, [data-testid="artifact-graph-card"]');
-  if (graphCard) {
-    if (target.closest('.artifact-graph-detail-panel, .artifact-graph-inspector')) {
-      if (isZoomGesture) {
-        return { cardId: null, isActiveGraphStage: false };
-      }
-      return hasScrollableCardAncestor(target, deltaX, deltaY, true)
-        ? { cardId, isActiveGraphStage: false }
-        : { cardId: null, isActiveGraphStage: false };
+  const matchedRule = findMatchingWheelCaptureRule(target, deltaX, deltaY, isZoomGesture);
+  if (matchedRule) {
+    if (matchedRule.captureWheel) {
+      return { cardId: matchedRule.cardId ?? cardId, isActiveGraphStage: true };
     }
-    const activeStage = isActiveGraphStageTarget(target);
-    return activeStage
-      ? { cardId, isActiveGraphStage: true }
+    if (isZoomGesture) {
+      return { cardId: null, isActiveGraphStage: false };
+    }
+    return hasScrollableCardAncestor(target, deltaX, deltaY, true)
+      ? { cardId, isActiveGraphStage: false }
       : { cardId: null, isActiveGraphStage: false };
   }
 
@@ -241,8 +233,7 @@ export interface UseWheelAndPinchZoomParams {
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
   isEdgeAdaptedRef: React.RefObject<boolean>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
-  extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
+  cardsRef: React.RefObject<readonly CardDescriptor[]>;
   spaceHeldRef: React.RefObject<boolean>;
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;
   onFastPathViewportRef?: React.RefObject<
@@ -267,8 +258,7 @@ export function useWheelAndPinchZoom({
   rightReservedWidthRef,
   activeEdgeRef,
   isEdgeAdaptedRef,
-  visibleBundlesRef,
-  extraCardLayoutsRef,
+  cardsRef,
   spaceHeldRef,
   onViewportChangeRef,
   onFastPathViewportRef,
@@ -288,8 +278,7 @@ export function useWheelAndPinchZoom({
       rightReservedWidthRef,
       activeEdgeRef,
       isEdgeAdaptedRef,
-      visibleBundlesRef,
-      extraCardLayoutsRef,
+      cardsRef,
       cardFrameRefs,
       onViewportChangeRef,
       onFastPathViewportRef,
@@ -387,7 +376,7 @@ export function useWheelAndPinchZoom({
       wheelGestureLockRef.current = decision.nextState;
 
       if (decision.owner === 'card') {
-        if (isActiveGraphStageTarget(e.target)) return;
+        if (isActiveCustomCardStageTarget(e.target)) return;
         if (!decision.isNewRound && !hasScrollableCardAncestor(e.target, dx, dy, true)) {
           e.preventDefault();
         }
@@ -477,7 +466,7 @@ export function useWheelAndPinchZoom({
     cardFrameRefs,
     committedLodRef,
     committedViewportRef,
-    extraCardLayoutsRef,
+    cardsRef,
     isEdgeAdaptedRef,
     onCommitFastPathViewportRef,
     onFastPathStageActivityRef,
@@ -488,7 +477,6 @@ export function useWheelAndPinchZoom({
     spaceHeldRef,
     viewportRef,
     viewportSizeRef,
-    visibleBundlesRef,
     webkitGestureStateRef,
     wheelGestureLockRef,
   ]);

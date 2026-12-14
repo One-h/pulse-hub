@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WidgetBundle } from '@contracts';
-import { computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
+import {
+  canvasGeometry,
+  resolveCardDescriptors,
+} from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import { CanvasWorkerPool } from '../src/features/widgets/sandbox/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import { DEMO_WIDGETS } from '@platform/preview/previewData';
@@ -510,8 +514,10 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
       allowAiRead: true,
     }));
 
+    registerWorkspaceCardKinds();
+    const wideDescriptors = resolveCardDescriptors(wideBundles, { canvasId: 'default' });
     // Left vertical drawer (384px wide) must stack single-column within viewport width
-    const leftAdapted = computeEdgeAdaptedLayout(wideBundles, 'left', 384, 800, 'default');
+    const leftAdapted = canvasGeometry.computeEdgeAdaptedDescriptorLayout(wideDescriptors, 'left', 384, 800, 'default');
     expect(leftAdapted).toHaveLength(2);
     for (const item of leftAdapted) {
       expect(item.x).toBe(16);
@@ -520,7 +526,7 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     expect(leftAdapted[1].y).toBeGreaterThan(leftAdapted[0].y + leftAdapted[0].h);
 
     // Top horizontal drawer (1280x280) lays cards side-by-side and caps height inside drawer
-    const topAdapted = computeEdgeAdaptedLayout(wideBundles, 'top', 1280, 280, 'default');
+    const topAdapted = canvasGeometry.computeEdgeAdaptedDescriptorLayout(wideDescriptors, 'top', 1280, 280, 'default');
     expect(topAdapted).toHaveLength(2);
     expect(topAdapted[0].y).toBe(topAdapted[1].y);
     expect(topAdapted[1].x).toBeGreaterThan(topAdapted[0].x + topAdapted[0].w);
