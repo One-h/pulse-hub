@@ -71,12 +71,19 @@ pub fn sanitize_rich_step_note(raw: Option<&str>) -> Result<Option<String>, Cont
 struct CollectedRichState<'a> {
     blocks_by_id: HashMap<String, &'a Value>,
     sketch_shapes_by_block_key: HashMap<String, Vec<(String, &'a Value)>>,
+    flow_nodes_by_block_key: HashMap<String, Vec<(String, &'a Value)>>,
+}
+
+#[derive(Default)]
+struct AnonBlockCounters {
+    sketch: usize,
+    flow: usize,
 }
 
 fn collect_blocks_recursive<'a>(
     blocks: &'a [Value],
     depth: usize,
-    anon_sketch_idx: &mut usize,
+    anon: &mut AnonBlockCounters,
     out: &mut CollectedRichState<'a>,
 ) {
     if depth > MAX_RICH_DIFF_DEPTH {
@@ -98,14 +105,15 @@ fn collect_blocks_recursive<'a>(
             out.blocks_by_id.insert(id.clone(), block);
         }
 
-        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let raw_block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let block_type = crate::flow::normalize_rich_block_type_alias(raw_block_type);
         match block_type {
             "sketch" => {
                 let sketch_key = if let Some(ref id) = block_id {
                     format!("id:{id}")
                 } else {
-                    let idx = *anon_sketch_idx;
-                    *anon_sketch_idx += 1;
+                    let idx = anon.sketch;
+                    anon.sketch += 1;
                     format!("anon:{idx}")
                 };
                 let mut shapes_list = Vec::new();
@@ -125,10 +133,34 @@ fn collect_blocks_recursive<'a>(
                 out.sketch_shapes_by_block_key
                     .insert(sketch_key, shapes_list);
             }
+            "flow" => {
+                let flow_key = if let Some(ref id) = block_id {
+                    format!("id:{id}")
+                } else {
+                    let idx = anon.flow;
+                    anon.flow += 1;
+                    format!("anon:{idx}")
+                };
+                let mut nodes_list = Vec::new();
+                if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+                    for (idx, node) in nodes.iter().enumerate() {
+                        let node_id = node
+                            .as_object()
+                            .and_then(|no| no.get("id"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|| format!("node-{idx}"));
+                        nodes_list.push((node_id, node));
+                    }
+                }
+                out.flow_nodes_by_block_key.insert(flow_key, nodes_list);
+            }
             "row" | "grid" => {
                 for key in ["children", "blocks"] {
                     if let Some(arr) = obj.get(key).and_then(Value::as_array) {
-                        collect_blocks_recursive(arr, depth + 1, anon_sketch_idx, out);
+                        collect_blocks_recursive(arr, depth + 1, anon, out);
                     }
                 }
             }
@@ -140,7 +172,7 @@ fn collect_blocks_recursive<'a>(
                             .and_then(|t| t.get("blocks"))
                             .and_then(Value::as_array)
                         {
-                            collect_blocks_recursive(tab_blocks, depth + 1, anon_sketch_idx, out);
+                            collect_blocks_recursive(tab_blocks, depth + 1, anon, out);
                         }
                     }
                 }
@@ -154,19 +186,20 @@ fn collect_rich_state<'a>(state: &'a Value) -> CollectedRichState<'a> {
     let mut out = CollectedRichState {
         blocks_by_id: HashMap::new(),
         sketch_shapes_by_block_key: HashMap::new(),
+        flow_nodes_by_block_key: HashMap::new(),
     };
     let Some(blocks) = state.get("blocks").and_then(Value::as_array) else {
         return out;
     };
-    let mut anon_idx = 0usize;
-    collect_blocks_recursive(blocks, 0, &mut anon_idx, &mut out);
+    let mut anon = AnonBlockCounters::default();
+    collect_blocks_recursive(blocks, 0, &mut anon, &mut out);
     out
 }
 
 fn walk_diff_blocks(
     blocks: &[Value],
     depth: usize,
-    anon_sketch_idx: &mut usize,
+    anon: &mut AnonBlockCounters,
     prev: Option<&CollectedRichState<'_>>,
     seen_blocks: &mut HashSet<String>,
     seen_shapes: &mut HashSet<String>,
@@ -186,7 +219,8 @@ fn walk_diff_blocks(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
-        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let raw_block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let block_type = crate::flow::normalize_rich_block_type_alias(raw_block_type);
         let is_container = matches!(block_type, "row" | "grid" | "tabs");
 
         if let Some(ref id) = block_id {
@@ -204,8 +238,8 @@ fn walk_diff_blocks(
                 let sketch_key = if let Some(ref id) = block_id {
                     format!("id:{id}")
                 } else {
-                    let idx = *anon_sketch_idx;
-                    *anon_sketch_idx += 1;
+                    let idx = anon.sketch;
+                    anon.sketch += 1;
                     format!("anon:{idx}")
                 };
                 let prev_shape_map: HashMap<&str, &Value> = prev
@@ -238,13 +272,51 @@ fn walk_diff_blocks(
                     }
                 }
             }
+            "flow" => {
+                let flow_key = if let Some(ref id) = block_id {
+                    format!("id:{id}")
+                } else {
+                    let idx = anon.flow;
+                    anon.flow += 1;
+                    format!("anon:{idx}")
+                };
+                let prev_node_map: HashMap<&str, &Value> = prev
+                    .and_then(|p| p.flow_nodes_by_block_key.get(&flow_key))
+                    .map(|list| {
+                        list.iter()
+                            .map(|(nid, nval)| (nid.as_str(), *nval))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+
+                if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+                    for (idx, node) in nodes.iter().enumerate() {
+                        let node_id = node
+                            .as_object()
+                            .and_then(|no| no.get("id"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                            .unwrap_or_else(|| format!("node-{idx}"));
+
+                        let node_changed = match prev_node_map.get(node_id.as_str()) {
+                            None => true,
+                            Some(prev_node) => *prev_node != node,
+                        };
+                        if node_changed && seen_shapes.insert(node_id.clone()) {
+                            diff.added_shape_ids.push(node_id);
+                        }
+                    }
+                }
+            }
             "row" | "grid" => {
                 for key in ["children", "blocks"] {
                     if let Some(arr) = obj.get(key).and_then(Value::as_array) {
                         walk_diff_blocks(
                             arr,
                             depth + 1,
-                            anon_sketch_idx,
+                            anon,
                             prev,
                             seen_blocks,
                             seen_shapes,
@@ -264,7 +336,7 @@ fn walk_diff_blocks(
                             walk_diff_blocks(
                                 tab_blocks,
                                 depth + 1,
-                                anon_sketch_idx,
+                                anon,
                                 prev,
                                 seen_blocks,
                                 seen_shapes,
@@ -279,7 +351,7 @@ fn walk_diff_blocks(
     }
 }
 
-/// Compute newly added or modified `blockIds` and `sketch` `shapeIds` relative to `prev_state`.
+/// Compute newly added or modified `blockIds`, `sketch` `shapeIds`, and `flow` `nodeIds` relative to `prev_state`.
 pub fn compute_rich_step_diff(prev_state: Option<&Value>, next_state: &Value) -> RichStepDiff {
     let mut diff = RichStepDiff::default();
     let Some(next_blocks) = next_state.get("blocks").and_then(Value::as_array) else {
@@ -287,13 +359,13 @@ pub fn compute_rich_step_diff(prev_state: Option<&Value>, next_state: &Value) ->
     };
 
     let prev_collected = prev_state.map(collect_rich_state);
-    let mut anon_idx = 0usize;
+    let mut anon = AnonBlockCounters::default();
     let mut seen_blocks = HashSet::new();
     let mut seen_shapes = HashSet::new();
     walk_diff_blocks(
         next_blocks,
         0,
-        &mut anon_idx,
+        &mut anon,
         prev_collected.as_ref(),
         &mut seen_blocks,
         &mut seen_shapes,

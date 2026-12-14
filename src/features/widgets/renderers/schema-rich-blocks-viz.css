@@ -863,13 +863,22 @@
 }
 
 .schema-flow-scroll {
+  position: relative;
   width: 100%;
   min-width: 0;
+  max-height: 540px;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
+  scroll-behavior: smooth;
   border-radius: calc(var(--ph-radius-sm) - 1px);
   background: color-mix(in srgb, var(--ph-canvas-bg) 52%, transparent);
   border: 1px solid color-mix(in srgb, var(--ph-card-border, var(--ph-border)) 82%, transparent);
+}
+
+.schema-flow-scroll:hover .schema-sketch-toolbar.is-floating-hover,
+.schema-flow-scroll:focus-within .schema-sketch-toolbar.is-floating-hover {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .schema-flow-svg {
@@ -1088,4 +1097,138 @@
 
 .schema-flow-edge-label-group.is-tone-accent .schema-flow-edge-label-text {
   fill: var(--ph-card-accent, var(--ph-accent));
+}
+
+/* Drawcast 10-color tokens + Rough.js whiteboard + group/state extensions (0 FPS idle) */
+.schema-flow-color-default {
+  --ph-flow-color-ink: var(--ph-sketch-ink-default, var(--ph-border-strong));
+  --ph-flow-color-fill: var(--ph-sketch-fill-default, var(--ph-surface));
+}
+.schema-flow-color-gray {
+  --ph-flow-color-ink: var(--ph-sketch-ink-gray, #9ca3af);
+  --ph-flow-color-fill: var(--ph-sketch-fill-gray, rgba(156, 163, 175, 0.11));
+}
+.schema-flow-color-red {
+  --ph-flow-color-ink: var(--ph-sketch-ink-red, #fb7185);
+  --ph-flow-color-fill: var(--ph-sketch-fill-red, rgba(251, 113, 133, 0.14));
+}
+.schema-flow-color-orange {
+  --ph-flow-color-ink: var(--ph-sketch-ink-orange, #fb923c);
+  --ph-flow-color-fill: var(--ph-sketch-fill-orange, rgba(251, 146, 60, 0.14));
+}
+.schema-flow-color-yellow {
+  --ph-flow-color-ink: var(--ph-sketch-ink-yellow, #facc15);
+  --ph-flow-color-fill: var(--ph-sketch-fill-yellow, rgba(250, 204, 21, 0.13));
+}
+.schema-flow-color-green {
+  --ph-flow-color-ink: var(--ph-sketch-ink-green, #34d399);
+  --ph-flow-color-fill: var(--ph-sketch-fill-green, rgba(52, 211, 153, 0.13));
+}
+.schema-flow-color-teal {
+  --ph-flow-color-ink: var(--ph-sketch-ink-teal, #2dd4bf);
+  --ph-flow-color-fill: var(--ph-sketch-fill-teal, rgba(45, 212, 191, 0.13));
+}
+.schema-flow-color-blue {
+  --ph-flow-color-ink: var(--ph-sketch-ink-blue, #60a5fa);
+  --ph-flow-color-fill: var(--ph-sketch-fill-blue, rgba(96, 165, 250, 0.15));
+}
+.schema-flow-color-violet {
+  --ph-flow-color-ink: var(--ph-sketch-ink-violet, #a78bfa);
+  --ph-flow-color-fill: var(--ph-sketch-fill-violet, rgba(167, 139, 250, 0.15));
+}
+.schema-flow-color-pink {
+  --ph-flow-color-ink: var(--ph-sketch-ink-pink, #f472b6);
+  --ph-flow-color-fill: var(--ph-sketch-fill-pink, rgba(244, 114, 182, 0.14));
+}
+
+.schema-flow-arrow-head.is-color-default { fill: var(--ph-sketch-ink-default, var(--ph-text-secondary)); }
+.schema-flow-arrow-head.is-color-gray { fill: var(--ph-sketch-ink-gray, #9ca3af); }
+.schema-flow-arrow-head.is-color-red { fill: var(--ph-sketch-ink-red, #fb7185); }
+.schema-flow-arrow-head.is-color-orange { fill: var(--ph-sketch-ink-orange, #fb923c); }
+.schema-flow-arrow-head.is-color-yellow { fill: var(--ph-sketch-ink-yellow, #facc15); }
+.schema-flow-arrow-head.is-color-green { fill: var(--ph-sketch-ink-green, #34d399); }
+.schema-flow-arrow-head.is-color-teal { fill: var(--ph-sketch-ink-teal, #2dd4bf); }
+.schema-flow-arrow-head.is-color-blue { fill: var(--ph-sketch-ink-blue, #60a5fa); }
+.schema-flow-arrow-head.is-color-violet { fill: var(--ph-sketch-ink-violet, #a78bfa); }
+.schema-flow-arrow-head.is-color-pink { fill: var(--ph-sketch-ink-pink, #f472b6); }
+
+.schema-flow-edge-path.is-colored {
+  stroke: var(--ph-flow-color-ink);
+}
+
+.schema-flow-group-fill {
+  fill: var(--ph-flow-color-fill, rgba(156, 163, 175, 0.08));
+  stroke: none;
+  opacity: 0.72;
+}
+
+.schema-flow-group-stroke,
+.schema-flow-group-box {
+  fill: none;
+  stroke: var(--ph-flow-color-ink, var(--ph-border-strong));
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+  opacity: 0.75;
+}
+
+.schema-flow-group-box {
+  fill: var(--ph-flow-color-fill, rgba(156, 163, 175, 0.07));
+}
+
+.schema-flow-group-title {
+  fill: var(--ph-flow-color-ink, var(--ph-text-secondary));
+  font-family: var(--ph-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.schema-flow-node-box.is-rough-backed {
+  fill: transparent;
+  stroke: none;
+}
+
+.schema-flow-node.has-explicit-color .schema-flow-node-box:not(.is-rough-backed) {
+  fill: var(--ph-flow-color-fill);
+  stroke: var(--ph-flow-color-ink);
+}
+
+.schema-flow-node-rough-fill {
+  fill: var(--ph-flow-color-fill);
+  stroke: none;
+}
+
+.schema-flow-node-rough-fill.is-card-tint {
+  fill: var(--ph-sketch-card-tint, rgba(255, 255, 255, 0.04));
+}
+
+.schema-flow-node-rough-stroke {
+  fill: none;
+  stroke: var(--ph-flow-color-ink, var(--ph-border-strong));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke-width 120ms ease, opacity 120ms ease;
+}
+
+.schema-flow-node.has-explicit-color .schema-flow-node-accent {
+  fill: var(--ph-flow-color-ink);
+}
+
+.schema-flow-node.is-hovered .schema-flow-node-rough-stroke,
+.schema-flow-node.is-clickable:focus-visible .schema-flow-node-rough-stroke {
+  stroke-width: 2 !important;
+}
+
+.schema-flow-node.schema-flow-state-todo .schema-flow-node-rough-stroke,
+.schema-flow-node.schema-flow-state-todo .schema-flow-node-box:not(.is-rough-backed) {
+  stroke-dasharray: 5 4;
+}
+
+.schema-flow-node.schema-flow-state-doing .schema-flow-node-rough-stroke,
+.schema-flow-node.schema-flow-state-doing .schema-flow-node-box:not(.is-rough-backed) {
+  stroke-width: 2 !important;
+}
+
+.schema-flow-node.schema-flow-state-dim {
+  opacity: 0.48;
 }

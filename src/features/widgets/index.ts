@@ -32,14 +32,21 @@ export * from './renderers/HtmlSandboxCard';
 export * from './renderers/CanvasCard';
 export {
   BarChartBlockView,
+  buildFlowRoughScene,
   computeFlowLayout,
   FlowBlockView,
   MediaCompareBlockView,
+  resolveFlowNodePort,
   SketchBlockView,
   TimelineBlockView,
   type FlowLayoutEdge,
+  type FlowLayoutGroup,
   type FlowLayoutNode,
   type FlowLayoutResult,
+  type FlowRenderScene,
+  type RenderedFlowEdge,
+  type RenderedFlowGroup,
+  type RenderedFlowNode,
 } from './renderers/schema-blocks';
 export {
   DEFAULT_SKETCH_HEIGHT,

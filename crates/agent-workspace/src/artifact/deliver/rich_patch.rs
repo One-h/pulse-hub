@@ -1,8 +1,8 @@
 use super::types::{RichPatchOutcome, RichPatchRequest};
 use crate::artifact::content::{
-    apply_single_rich_op, build_canvas_rich_patch_reply_hint, sanitize_artifact_slug,
-    validate_optional_trimmed_string, validate_rich_ink_style_str, validate_rich_surface_str,
-    ARTIFACT_WIDGET_ID_PREFIX, MAX_RICH_PATCH_OPS,
+    apply_single_rich_op, build_canvas_rich_patch_reply_hint, collect_flow_block_summaries,
+    sanitize_artifact_slug, validate_optional_trimmed_string, validate_rich_ink_style_str,
+    validate_rich_surface_str, ARTIFACT_WIDGET_ID_PREFIX, MAX_RICH_PATCH_OPS,
 };
 use crate::artifact::error::ArtifactServiceError;
 use core_bus::EventBus;
@@ -189,12 +189,20 @@ pub(crate) fn apply_rich_patch(
     };
 
     let mut touched_sketch_ids: Vec<String> = Vec::new();
+    let mut touched_flow_ids: Vec<String> = Vec::new();
     for (idx, op) in req.ops.iter().enumerate() {
-        apply_single_rich_op(&mut blocks, op, idx, &mut touched_sketch_ids)?;
+        apply_single_rich_op(
+            &mut blocks,
+            op,
+            idx,
+            &mut touched_sketch_ids,
+            &mut touched_flow_ids,
+        )?;
     }
 
     let block_count = blocks.len();
     let layout_warnings = hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&blocks);
+    let flow_blocks = collect_flow_block_summaries(&blocks);
     next_state.insert("blocks".into(), Value::Array(blocks));
     let next_state_val = Value::Object(next_state);
 
@@ -246,7 +254,17 @@ pub(crate) fn apply_rich_patch(
         "patched rich brief artifact via DeliverService"
     );
 
-    let reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
+    let base_reply_hint = build_canvas_rich_patch_reply_hint(&title_for_reply, app_locale);
+    let reply_hint = if layout_warnings
+        .first()
+        .is_some_and(|w| w.starts_with("SEVERE SKETCH OVERLAP"))
+    {
+        format!(
+            "[WARNING] Severe sketch overlap detected — see layoutWarnings[0] (prefer type: \"flow\" or suggested coordinates). {base_reply_hint}"
+        )
+    } else {
+        base_reply_hint
+    };
 
     Ok(RichPatchOutcome {
         widget_id,
@@ -259,6 +277,8 @@ pub(crate) fn apply_rich_patch(
         block_count,
         reply_hint,
         touched_sketch_ids,
+        touched_flow_ids,
+        flow_blocks,
         layout_warnings,
     })
 }

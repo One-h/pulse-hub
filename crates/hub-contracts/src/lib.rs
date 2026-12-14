@@ -4,6 +4,7 @@ pub mod bus;
 pub mod canvas;
 pub mod desktop;
 pub mod error;
+pub mod flow;
 pub mod graph;
 pub mod hitl;
 pub mod ipc;

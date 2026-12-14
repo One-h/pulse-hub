@@ -1,8 +1,9 @@
 use super::blocks::{
-    assign_missing_sketch_ids_recursive, collect_sketch_block_ids,
+    assign_missing_sketch_ids_recursive, collect_flow_block_ids, collect_sketch_block_ids,
     collect_used_block_ids_recursive, find_block_by_id_mut, find_tab_by_id_mut,
     validate_rich_block,
 };
+use super::flow::merge_flow_items;
 use super::sketch::merge_sketch_shapes;
 use super::state::validate_block_faded;
 use super::{RICH_BLOCK_TYPES, RICH_PATCH_OP_NAMES};
@@ -47,6 +48,7 @@ pub fn apply_single_rich_op(
     raw_op: &Value,
     op_idx: usize,
     touched_sketch_ids: &mut Vec<String>,
+    touched_flow_ids: &mut Vec<String>,
 ) -> Result<(), ArtifactServiceError> {
     let op_obj = raw_op.as_object().ok_or_else(|| {
         ArtifactServiceError::InvalidInput(format!("rich patch op[{op_idx}] must be a JSON object"))
@@ -75,7 +77,7 @@ pub fn apply_single_rich_op(
                 })?;
 
             if let Some(raw_type) = patch.get("type") {
-                let btype = raw_type
+                let raw_btype = raw_type
                     .as_str()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
@@ -84,9 +86,10 @@ pub fn apply_single_rich_op(
                             "rich patch op[{op_idx}] patch.type must be a non-empty string"
                         ))
                     })?;
+                let btype = hub_contracts::flow::normalize_rich_block_type_alias(raw_btype);
                 if !RICH_BLOCK_TYPES.contains(&btype) {
                     return Err(ArtifactServiceError::InvalidInput(format!(
-                        "rich patch op[{op_idx}] patch.type '{btype}' is unsupported (allowed: {})",
+                        "rich patch op[{op_idx}] patch.type '{raw_btype}' is unsupported (allowed: {})",
                         RICH_BLOCK_TYPES.join(", ")
                     )));
                 }
@@ -174,11 +177,13 @@ pub fn apply_single_rich_op(
                 }
             }
             target_obj.remove("mergeShapes");
-            let target_type = target_obj
+            let raw_target_type = target_obj
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string();
+            let target_type =
+                hub_contracts::flow::normalize_rich_block_type_alias(&raw_target_type).to_string();
             if target_type == "sketch" {
                 hub_contracts::sketch::validate_and_normalize_sketch_block(
                     target,
@@ -193,6 +198,20 @@ pub fn apply_single_rich_op(
                     .unwrap_or(block_id)
                     .to_string();
                 push_unique_sketch_ids(touched_sketch_ids, [resolved_id]);
+            } else if target_type == "flow" {
+                hub_contracts::flow::validate_and_normalize_flow_block(
+                    target,
+                    &format!("rich patch op[{op_idx}] (update_block)"),
+                )?;
+                let resolved_id = target
+                    .as_object()
+                    .and_then(|o| o.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(block_id)
+                    .to_string();
+                push_unique_sketch_ids(touched_flow_ids, [resolved_id]);
             } else if target_type == "callout" {
                 hub_contracts::graph::normalize_callout_block(target);
             }
@@ -229,6 +248,7 @@ pub fn apply_single_rich_op(
                 &mut next_num,
             );
             let sketch_ids = collect_sketch_block_ids(std::slice::from_ref(&replacement));
+            let flow_ids = collect_flow_block_ids(std::slice::from_ref(&replacement));
 
             let target = find_block_by_id_mut(blocks, block_id, 0).ok_or_else(|| {
                 ArtifactServiceError::InvalidInput(format!(
@@ -237,6 +257,7 @@ pub fn apply_single_rich_op(
             })?;
             *target = replacement;
             push_unique_sketch_ids(touched_sketch_ids, sketch_ids);
+            push_unique_sketch_ids(touched_flow_ids, flow_ids);
             Ok(())
         }
         "append_block" => {
@@ -259,6 +280,7 @@ pub fn apply_single_rich_op(
                 &mut next_num,
             );
             let appended_sketch_ids = collect_sketch_block_ids(std::slice::from_ref(&new_block));
+            let appended_flow_ids = collect_flow_block_ids(std::slice::from_ref(&new_block));
 
             let tab_id = match op_obj.get("tabId") {
                 None | Some(Value::Null) => None,
@@ -303,6 +325,7 @@ pub fn apply_single_rich_op(
                 blocks.push(new_block);
             }
             push_unique_sketch_ids(touched_sketch_ids, appended_sketch_ids);
+            push_unique_sketch_ids(touched_flow_ids, appended_flow_ids);
             Ok(())
         }
         "append_items" => {
@@ -331,11 +354,13 @@ pub fn apply_single_rich_op(
                     "rich patch op[{op_idx}] (append_items): target block '{block_id}' is not an object"
                 ))
             })?;
-            let block_type = target_obj
+            let raw_block_type = target_obj
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string();
+            let block_type =
+                hub_contracts::flow::normalize_rich_block_type_alias(&raw_block_type).to_string();
 
             if block_type == "sketch" {
                 if !target_obj.contains_key("shapes") {
@@ -367,6 +392,29 @@ pub fn apply_single_rich_op(
                     .unwrap_or(block_id)
                     .to_string();
                 push_unique_sketch_ids(touched_sketch_ids, [resolved_id]);
+                return Ok(());
+            }
+
+            if block_type == "flow" {
+                merge_flow_items(
+                    target_obj,
+                    block_id,
+                    items,
+                    &format!("rich patch op[{op_idx}] (append_items)"),
+                )?;
+                hub_contracts::flow::validate_and_normalize_flow_block(
+                    target,
+                    &format!("rich patch op[{op_idx}] (append_items)"),
+                )?;
+                let resolved_id = target
+                    .as_object()
+                    .and_then(|o| o.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(block_id)
+                    .to_string();
+                push_unique_sketch_ids(touched_flow_ids, [resolved_id]);
                 return Ok(());
             }
 
@@ -403,7 +451,7 @@ pub fn apply_single_rich_op(
                 }
                 other => {
                     return Err(ArtifactServiceError::InvalidInput(format!(
-                        "rich patch op[{op_idx}] (append_items): block '{block_id}' of type '{other}' does not support append_items (supported: timeline, checklist, status_grid, bar_chart, table, log, sketch)"
+                        "rich patch op[{op_idx}] (append_items): block '{block_id}' of type '{other}' does not support append_items (supported: timeline, checklist, status_grid, bar_chart, table, log, sketch, flow)"
                     )));
                 }
             };
@@ -490,6 +538,7 @@ pub fn apply_single_rich_op(
             let mut next_num = 2usize;
             assign_missing_sketch_ids_recursive(&mut tab_blocks, 0, &mut used, &mut next_num);
             let tab_sketch_ids = collect_sketch_block_ids(&tab_blocks);
+            let tab_flow_ids = collect_flow_block_ids(&tab_blocks);
 
             let mut normalized_tab = Map::new();
             normalized_tab.insert("id".into(), json!(tab_id));
@@ -543,6 +592,7 @@ pub fn apply_single_rich_op(
                 tabs_arr.push(tab_value);
             }
             push_unique_sketch_ids(touched_sketch_ids, tab_sketch_ids);
+            push_unique_sketch_ids(touched_flow_ids, tab_flow_ids);
             Ok(())
         }
         other => Err(ArtifactServiceError::InvalidInput(format!(

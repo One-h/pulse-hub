@@ -277,13 +277,22 @@ function extractRichBlockText(block: unknown, out: string[], depth = 0): void {
       }
       break;
     case 'flow':
+    case 'diagram':
       pushText(out, obj.label);
+      if (Array.isArray(obj.groups)) {
+        for (const group of obj.groups) {
+          if (group && typeof group === 'object') {
+            pushText(out, (group as Record<string, unknown>).label);
+          }
+        }
+      }
       if (Array.isArray(obj.nodes)) {
         for (const node of obj.nodes) {
           if (node && typeof node === 'object') {
             const rec = node as Record<string, unknown>;
             pushText(out, rec.label);
             pushText(out, rec.sublabel);
+            pushText(out, rec.sub);
           }
         }
       }

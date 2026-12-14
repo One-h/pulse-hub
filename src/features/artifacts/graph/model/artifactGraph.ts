@@ -1371,7 +1371,8 @@ function estimateSingleBlockSize(
         h: (hasLabel ? 18 : 0) + (isGallery ? (compact ? 102 : 118) : (compact ? 114 : 132)),
       };
     }
-    case 'flow': {
+    case 'flow':
+    case 'diagram': {
       const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
       return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
     }

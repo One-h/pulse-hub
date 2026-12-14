@@ -58,24 +58,25 @@ export function buildAutoDeliverArtifactsGuidance(
   if (locale === 'zh-CN') {
     return [
       `自动交付画布产物：已开启（sourceSessionId: "${sid}"）`,
-      '职责分工：画布卡片完整呈现过程与结果；对话极简导读（1–3 句结论、卡片标题、待决策事项或下一步）：',
-      '- 主力 -> kind: "rich" + canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: "sketch"：append_items 按 id 续画（from->to、gray/dashed、faded: true）+ append_block；layout: "stack"/560–640（勿硬压缩在同一张横图里，禁 default 无填充叠叠乐），columns: 2，group 分区，ellipse+fill 重点。sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) 示例 {"id":"ok","kind":"rect","label":"结论","text":"...","color":"green","fill":true}；callout(title,text,tone)。',
-      '- 代码 -> kind: "pr"。图谱 -> kind: "graph" + canvas_graph_patch：仅多分支/证伪（rejected/refutes）用（verified/rejected/decided、fileRef、evidence、blocks）。',
-      '- 文档 -> kind: "rich"（media_compare slider/gallery）、kind: "html"、kind: "markdown"：优先落盘 .md/.html 传 sourcePath 省 content。',
+      '职责分工：画布卡片完整呈现，对话极简导读（1–3 句结论、标题、下一步）：',
+      '- 主力 -> kind: "rich"+canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/flow/sketch）：',
+      '  · 流程/排查/流转/拓扑 -> 一律 type: "flow"（direction/nodes/edges/groups，禁手算坐标），append_items 按 id 演化；',
+      '  · 构图/看板 -> type: "sketch" layout: "stack"/560–640（禁 sketch(layout: "free") 手算 (x, y) 画流程图，禁 default 无填充堆叠），columns: 2，group，ellipse+fill；append_items 按 id 续画+append_block。sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {"id":"ok","kind":"rect","label":"结论","text":"...","color":"green","fill":true}；callout(title,text,tone)。',
+      '- 代码 -> kind: "pr"。图谱 -> kind: "graph"+canvas_graph_patch：多分支/证伪（rejected/refutes/verified/decided/fileRef/evidence/blocks）。',
+      '- 文档 -> media_compare(slider/gallery)、kind: "html"、kind: "markdown"（.md/.html 传 sourcePath）。',
       '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
-      '内容铁律：只画实质结论，禁工具流水账（不列 rg/文件/重试），按语义分色，禁内部 id（pivot-115）作标题。',
-      '语言对齐（zh-CN）：中文输出，路径/代码保持原文。',
+      '只画实质结论，禁流水账（rg/重试），语义分色，禁内部 id（pivot-115）作标题。语言对齐（zh-CN）：中文输出，代码原文。',
     ].join('\n');
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}")`,
     'Canvas holds full reports; chat = 1-3 sentence brief (card title, decisions/next steps):',
-    '- Primary -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch": append_items(id,from->to,gray,faded)+append_block, layout: "stack" 560-640 (no cramming), columns: 2, group, ellipse+fill. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {"id":"ok","kind":"rect","label":"OK","text":"...","color":"green","fill":true}; callout(title,text,tone).',
-    '- PR -> kind: "pr". Graph -> kind: "graph" + canvas_graph_patch: rejected/refutes, mesh (verified/rejected/decided, fileRef, evidence, blocks).',
-    '- Docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown": .md/.html sourcePath.',
-    '- Monitor -> canvas_deliver (liveProposal+acpFeedback). Q&A -> reply directly in text.',
-    'Show substance, not activity; semantic colors; no raw IDs (pivot-115).',
-    'Language (en-US): en-US text.',
+    '- Primary -> kind: "rich"+canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/flow/sketch):',
+    '  * Flows/triage -> type: "flow" (direction/nodes/edges/groups, no coords); append_items by id.',
+    '  * Boards -> type: "sketch" layout: "stack" 560-640 (no sketch(layout: "free") (x, y) flowcharts), columns: 2, group, ellipse+fill; append_items(id,from->to,gray,faded)+append_block. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {"id":"ok","kind":"rect","label":"OK","color":"green","fill":true}; callout.',
+    '- PR -> kind: "pr". Graph -> kind: "graph"+canvas_graph_patch(verified/rejected/refutes/decided,fileRef,evidence).',
+    '- Docs -> media_compare(slider/gallery),kind: "html",kind: "markdown"(sourcePath). Monitor -> canvas_deliver(liveProposal+acpFeedback). Q&A -> reply directly in text.',
+    'Substance only; no pivot-115 IDs; Language (en-US).',
   ].join('\n');
 }
 

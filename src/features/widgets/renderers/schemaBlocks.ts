@@ -1,4 +1,5 @@
 import { sanitizeCssColor } from '../catalog/configSchema';
+import { normalizeSketchColor, normalizeSketchStyle } from './schema-blocks/sketchLayout';
 import type { WidgetPermissions } from '@contracts';
 export {
   parseSafeMarkdown,
@@ -279,21 +280,36 @@ export interface CalloutBlock {
 }
 
 export type FlowDirection = 'LR' | 'TB';
+export type FlowNodeShape = 'rect' | 'ellipse' | 'diamond';
+export type FlowNodeState = 'todo' | 'doing' | 'done' | 'failed' | 'dim';
+
+export interface FlowGroupItem {
+  id: string;
+  label?: string;
+  color?: SketchColor;
+}
 
 export interface FlowNodeItem {
   id: string;
   label: string;
   sublabel?: string;
+  sub?: string;
+  shape?: FlowNodeShape;
+  color?: SketchColor;
+  state?: FlowNodeState;
   tone?: SchemaTone;
+  group?: string;
   targetTab?: string;
 }
 
 export interface FlowEdgeItem {
+  id?: string;
   from: string;
   to: string;
   label?: string;
   dashed?: boolean;
   tone?: SchemaTone;
+  color?: SketchColor;
 }
 
 export interface FlowBlock {
@@ -301,7 +317,10 @@ export interface FlowBlock {
   id?: string;
   faded?: boolean;
   label?: string;
+  title?: string;
+  style?: SketchStyle;
   direction?: FlowDirection;
+  groups?: FlowGroupItem[];
   nodes: FlowNodeItem[];
   edges: FlowEdgeItem[];
 }
@@ -399,6 +418,35 @@ export interface RichReplayMotionSignal {
   addedShapeIds: ReadonlySet<string>;
 }
 
+export function hasWhiteboardVisualBlock(blocks: unknown, depth = 0): boolean {
+  if (depth > 8 || !Array.isArray(blocks)) return false;
+  for (const block of blocks) {
+    if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+    const rec = block as Record<string, unknown>;
+    if (rec.type === 'sketch' || rec.type === 'flow' || rec.type === 'diagram') return true;
+    if (rec.type === 'row' || rec.type === 'grid') {
+      if (
+        hasWhiteboardVisualBlock(rec.children, depth + 1) ||
+        hasWhiteboardVisualBlock(rec.blocks, depth + 1)
+      ) {
+        return true;
+      }
+    } else if (rec.type === 'tabs' && Array.isArray(rec.tabs)) {
+      for (const tab of rec.tabs) {
+        if (
+          tab &&
+          typeof tab === 'object' &&
+          !Array.isArray(tab) &&
+          hasWhiteboardVisualBlock((tab as Record<string, unknown>).blocks, depth + 1)
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 export function hasSketchBlock(blocks: unknown, depth = 0): boolean {
   if (depth > 8 || !Array.isArray(blocks)) return false;
   for (const block of blocks) {
@@ -434,7 +482,7 @@ export function resolveRichSurfaceMode(
     if (norm === 'card') return 'card';
     if (norm === 'whiteboard') return 'whiteboard';
   }
-  return hasSketchBlock(state.blocks) ? 'whiteboard' : 'card';
+  return hasWhiteboardVisualBlock(state.blocks) ? 'whiteboard' : 'card';
 }
 
 function findFirstSketchStyle(blocks: unknown, depth = 0): SketchStyle | null {
@@ -442,10 +490,13 @@ function findFirstSketchStyle(blocks: unknown, depth = 0): SketchStyle | null {
   for (const block of blocks) {
     if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
     const rec = block as Record<string, unknown>;
-    if (rec.type === 'sketch') {
-      return typeof rec.style === 'string' && rec.style.trim().toLowerCase() === 'hand'
-        ? 'hand'
-        : 'clean';
+    if (rec.type === 'sketch' || rec.type === 'flow' || rec.type === 'diagram') {
+      if (typeof rec.style === 'string' && rec.style.trim().toLowerCase() === 'hand') {
+        return 'hand';
+      }
+      if (rec.type === 'sketch' || typeof rec.style === 'string') {
+        return 'clean';
+      }
     }
     if (rec.type === 'row' || rec.type === 'grid') {
       const found =
@@ -1118,12 +1169,23 @@ export function normalizeCalloutBlock(
   };
 }
 
+export interface NormalizedFlowGroup {
+  id: string;
+  label?: string;
+  color: SketchColor;
+}
+
 export interface NormalizedFlowNode {
   id: string;
   label: string;
   sublabel?: string;
+  shape: FlowNodeShape;
+  color: SketchColor;
+  hasExplicitColor: boolean;
+  state?: FlowNodeState;
   tone: SchemaTone;
   hasExplicitTone: boolean;
+  group?: string;
   targetTab?: string;
 }
 
@@ -1134,26 +1196,127 @@ export interface NormalizedFlowEdge {
   label?: string;
   dashed: boolean;
   tone?: SchemaTone;
+  color?: SketchColor;
 }
 
 export interface NormalizedFlow {
+  id?: string;
   label?: string;
+  style?: SketchStyle;
   direction: FlowDirection;
+  groups: NormalizedFlowGroup[];
   nodes: NormalizedFlowNode[];
   edges: NormalizedFlowEdge[];
 }
 
+function normalizeFlowNodeShape(raw: unknown): FlowNodeShape {
+  if (typeof raw !== 'string') return 'rect';
+  const s = raw.trim().toLowerCase();
+  if (s === 'ellipse' || s === 'circle' || s === 'oval') return 'ellipse';
+  if (s === 'diamond' || s === 'rhombus') return 'diamond';
+  return 'rect';
+}
+
+function normalizeFlowNodeState(raw: unknown): FlowNodeState | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const s = raw.trim().toLowerCase();
+  if (s === 'todo' || s === 'pending' || s === 'queued') return 'todo';
+  if (s === 'doing' || s === 'active' || s === 'running' || s === 'in_progress' || s === 'in-progress') {
+    return 'doing';
+  }
+  if (s === 'done' || s === 'completed' || s === 'complete' || s === 'success' || s === 'ok') {
+    return 'done';
+  }
+  if (s === 'failed' || s === 'fail' || s === 'error') return 'failed';
+  if (s === 'dim' || s === 'muted' || s === 'faded' || s === 'skipped') return 'dim';
+  return undefined;
+}
+
+function toneToSketchColor(tone: SchemaTone): SketchColor {
+  switch (tone) {
+    case 'success':
+      return 'green';
+    case 'warning':
+      return 'orange';
+    case 'danger':
+      return 'red';
+    case 'accent':
+      return 'blue';
+    case 'muted':
+      return 'gray';
+  }
+}
+
+function stateToToneAndColor(state: FlowNodeState): { tone: SchemaTone; color: SketchColor } {
+  switch (state) {
+    case 'done':
+      return { tone: 'success', color: 'green' };
+    case 'doing':
+      return { tone: 'accent', color: 'blue' };
+    case 'failed':
+      return { tone: 'danger', color: 'red' };
+    case 'dim':
+      return { tone: 'muted', color: 'gray' };
+    case 'todo':
+    default:
+      return { tone: 'muted', color: 'default' };
+  }
+}
+
+function sketchColorToTone(color: SketchColor): SchemaTone | null {
+  switch (color) {
+    case 'green':
+    case 'teal':
+      return 'success';
+    case 'orange':
+    case 'yellow':
+      return 'warning';
+    case 'red':
+    case 'pink':
+      return 'danger';
+    case 'blue':
+    case 'violet':
+      return 'accent';
+    case 'gray':
+      return 'muted';
+    case 'default':
+    default:
+      return null;
+  }
+}
+
 /**
- * Safely normalize a `flow` causal/process diagram block:
- * - Deduplicates nodes by id and filters malformed entries
- * - Drops dangling edges whose `from` or `to` does not match an existing node
+ * Safely normalize a `flow` (or `diagram` alias) causal/topology diagram block:
+ * - Normalizes `direction` (`"right" -> "LR"`, `"down" -> "TB"`)
+ * - Normalizes `shape`, `color` (10-color palette + aliases), `state`, `sublabel ?? sub`, and `groups`
+ * - Deduplicates nodes by id and drops dangling edges whose `from` or `to` does not exist
  * - Preserves self-loops so the layout engine can render them safely
  */
 export function normalizeFlowBlock(block: Partial<FlowBlock> | unknown): NormalizedFlow {
   const rec = isPlainRecord(block) ? block : {};
-  const label = trimOptionalString(rec.label);
+  const id = trimOptionalString(rec.id);
+  const label = trimOptionalString(rec.label) ?? trimOptionalString(rec.title);
+  const style =
+    typeof rec.style === 'string' && rec.style.trim()
+      ? normalizeSketchStyle(rec.style)
+      : undefined;
   const rawDir = typeof rec.direction === 'string' ? rec.direction.trim().toUpperCase() : '';
-  const direction: FlowDirection = rawDir === 'TB' ? 'TB' : 'LR';
+  const direction: FlowDirection = rawDir === 'TB' || rawDir === 'DOWN' ? 'TB' : 'LR';
+
+  const rawGroups = Array.isArray(rec.groups) ? rec.groups : [];
+  const seenGroupIds = new Set<string>();
+  const groups: NormalizedFlowGroup[] = [];
+  for (const entry of rawGroups) {
+    if (!isPlainRecord(entry)) continue;
+    const gid = trimOptionalString(entry.id);
+    if (!gid || seenGroupIds.has(gid)) continue;
+    seenGroupIds.add(gid);
+    groups.push({
+      id: gid,
+      label: trimOptionalString(entry.label) ?? trimOptionalString(entry.title),
+      color: normalizeSketchColor(entry.color),
+    });
+  }
 
   const rawNodes = Array.isArray(rec.nodes) ? rec.nodes : [];
   const seenNodeIds = new Set<string>();
@@ -1161,20 +1324,59 @@ export function normalizeFlowBlock(block: Partial<FlowBlock> | unknown): Normali
 
   for (const entry of rawNodes) {
     if (!isPlainRecord(entry)) continue;
-    const id = trimOptionalString(entry.id);
-    const nodeLabel = trimOptionalString(entry.label);
-    if (!id || !nodeLabel || seenNodeIds.has(id)) continue;
-    seenNodeIds.add(id);
+    const nid = trimOptionalString(entry.id);
+    const nodeLabel = trimOptionalString(entry.label) ?? trimOptionalString(entry.text);
+    if (!nid || !nodeLabel || seenNodeIds.has(nid)) continue;
+    seenNodeIds.add(nid);
 
-    const hasExplicitTone = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
-    const tone: SchemaTone = hasExplicitTone ? normalizeTone(entry.tone, 'accent') : 'muted';
+    const shape = normalizeFlowNodeShape(entry.shape);
+    const state = normalizeFlowNodeState(entry.state);
+    const hasExplicitColor = typeof entry.color === 'string' && entry.color.trim().length > 0;
+    const explicitToneStr = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
+
+    let tone: SchemaTone = 'muted';
+    let hasExplicitTone = false;
+    let color: SketchColor = 'default';
+
+    if (explicitToneStr) {
+      tone = normalizeTone(entry.tone, 'accent');
+      hasExplicitTone = true;
+      color = hasExplicitColor ? normalizeSketchColor(entry.color) : toneToSketchColor(tone);
+    } else if (hasExplicitColor) {
+      color = normalizeSketchColor(entry.color);
+      const mappedTone = sketchColorToTone(color);
+      if (mappedTone) {
+        tone = mappedTone;
+        hasExplicitTone = true;
+      } else if (state) {
+        const fromState = stateToToneAndColor(state);
+        tone = fromState.tone;
+        hasExplicitTone = state !== 'todo';
+      }
+    } else if (state) {
+      const fromState = stateToToneAndColor(state);
+      tone = fromState.tone;
+      color = fromState.color;
+      hasExplicitTone = state !== 'todo';
+    }
+
+    const group = trimOptionalString(entry.group);
+    if (group && !seenGroupIds.has(group)) {
+      seenGroupIds.add(group);
+      groups.push({ id: group, label: group, color: 'gray' });
+    }
 
     nodes.push({
-      id,
+      id: nid,
       label: nodeLabel,
-      sublabel: trimOptionalString(entry.sublabel),
+      sublabel: trimOptionalString(entry.sublabel) ?? trimOptionalString(entry.sub),
+      shape,
+      color,
+      hasExplicitColor: hasExplicitColor || Boolean(state && color !== 'default') || hasExplicitTone,
+      state,
       tone,
       hasExplicitTone,
+      group,
       targetTab: trimOptionalString(entry.targetTab),
     });
   }
@@ -1195,20 +1397,30 @@ export function normalizeFlowBlock(block: Partial<FlowBlock> | unknown): Normali
       typeof entry.tone === 'string' && entry.tone.trim().length > 0
         ? normalizeTone(entry.tone, 'accent')
         : undefined;
+    const color =
+      typeof entry.color === 'string' && entry.color.trim().length > 0
+        ? normalizeSketchColor(entry.color)
+        : tone
+          ? toneToSketchColor(tone)
+          : undefined;
 
     edges.push({
-      id: `edge-${idx}-${from}-${to}`,
+      id: trimOptionalString(entry.id) ?? `edge-${idx}-${from}-${to}`,
       from,
       to,
       label: trimOptionalString(entry.label),
       dashed: Boolean(entry.dashed),
       tone,
+      color,
     });
   }
 
   return {
+    id,
     label,
+    style,
     direction,
+    groups,
     nodes,
     edges,
   };

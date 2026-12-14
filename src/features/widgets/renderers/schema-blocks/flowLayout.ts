@@ -1,12 +1,19 @@
+import rough from 'roughjs';
+import type { Options as RoughOptions } from 'roughjs/bin/core';
 import {
   normalizeFlowBlock,
   type FlowBlock,
   type FlowDirection,
+  type FlowNodeShape,
+  type FlowNodeState,
   type NormalizedFlow,
   type NormalizedFlowEdge,
   type NormalizedFlowNode,
   type SchemaTone,
+  type SketchColor,
+  type SketchStyle,
 } from '../schemaBlocks';
+import { hashSketchSeed, roundedRectSvgPath } from './sketchLayout';
 
 export type FlowEdgeRouteKind = 'forward' | 'forward-skip' | 'back' | 'self';
 
@@ -15,12 +22,28 @@ export interface FlowLayoutPoint {
   y: number;
 }
 
+export interface FlowLayoutGroup {
+  id: string;
+  label?: string;
+  color: SketchColor;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  labelLines: string[];
+}
+
 export interface FlowLayoutNode {
   id: string;
   label: string;
   sublabel?: string;
+  shape: FlowNodeShape;
+  color: SketchColor;
+  hasExplicitColor: boolean;
+  state?: FlowNodeState;
   tone: SchemaTone;
   hasExplicitTone: boolean;
+  group?: string;
   targetTab?: string;
   rank: number;
   lane: number;
@@ -41,6 +64,7 @@ export interface FlowLayoutEdge {
   label?: string;
   dashed: boolean;
   tone?: SchemaTone;
+  color?: SketchColor;
   kind: FlowEdgeRouteKind;
   path: string;
   points: FlowLayoutPoint[];
@@ -51,8 +75,11 @@ export interface FlowLayoutEdge {
 
 export interface FlowLayoutResult {
   direction: FlowDirection;
+  style?: SketchStyle;
+  label?: string;
   width: number;
   height: number;
+  groups: FlowLayoutGroup[];
   nodes: FlowLayoutNode[];
   edges: FlowLayoutEdge[];
   nodeBounds: {
@@ -61,6 +88,32 @@ export interface FlowLayoutResult {
     maxX: number;
     maxY: number;
   };
+}
+
+export interface RenderedFlowGroup {
+  group: FlowLayoutGroup;
+  strokePaths: string[];
+  fillPaths: string[];
+}
+
+export interface RenderedFlowNode {
+  node: FlowLayoutNode;
+  seed: number;
+  fillPaths: string[];
+  strokePaths: string[];
+}
+
+export interface RenderedFlowEdge {
+  edge: FlowLayoutEdge;
+  seed: number;
+  strokePaths: string[];
+}
+
+export interface FlowRenderScene {
+  style: SketchStyle;
+  groups: RenderedFlowGroup[];
+  nodes: RenderedFlowNode[];
+  edges: RenderedFlowEdge[];
 }
 
 const NODE_PAD_X = 12;
@@ -217,8 +270,11 @@ function measureNodeBox(
   sublabelLines: string[];
 } {
   const minW = direction === 'TB' ? TB_NODE_MIN_WIDTH : LR_NODE_MIN_WIDTH;
-  const maxW = direction === 'TB' ? TB_NODE_MAX_WIDTH : LR_NODE_MAX_WIDTH;
-  const maxInnerW = maxW - NODE_PAD_X * 2;
+  const baseMaxW = direction === 'TB' ? TB_NODE_MAX_WIDTH : LR_NODE_MAX_WIDTH;
+  const maxInnerW =
+    node.shape === 'diamond'
+      ? Math.max(84, Math.round((baseMaxW - NODE_PAD_X * 2) * 0.86))
+      : baseMaxW - NODE_PAD_X * 2;
 
   const labelLines = wrapFlowText(node.label, maxInnerW, LABEL_FONT_SIZE, 2);
   const sublabelLines = node.sublabel
@@ -233,16 +289,86 @@ function measureNodeBox(
     contentMaxW = Math.max(contentMaxW, estimateFlowTextWidth(line, SUBLABEL_FONT_SIZE));
   }
 
-  const width = Math.round(Math.min(maxW, Math.max(minW, contentMaxW + NODE_PAD_X * 2 + 4)));
   const labelH = Math.max(1, labelLines.length) * LABEL_LINE_HEIGHT;
   const sublabelH =
     sublabelLines.length > 0
       ? LABEL_SUBLABEL_GAP + sublabelLines.length * SUBLABEL_LINE_HEIGHT
       : 0;
+
+  if (node.shape === 'diamond') {
+    const maxDiamondW = Math.max(baseMaxW + 44, 196);
+    const width = Math.round(
+      Math.min(maxDiamondW, Math.max(minW + 20, contentMaxW * 1.48 + 42)),
+    );
+    const minH = sublabelLines.length > 0 ? 84 : 70;
+    const height = Math.round(
+      Math.max(minH, (NODE_PAD_Y * 2 + labelH + sublabelH) * 1.52),
+    );
+    return { width, height, labelLines, sublabelLines };
+  }
+
+  if (node.shape === 'ellipse') {
+    const maxEllipseW = baseMaxW + 24;
+    const width = Math.round(
+      Math.min(maxEllipseW, Math.max(minW + 10, contentMaxW + NODE_PAD_X * 2 + 24)),
+    );
+    const minH = sublabelLines.length > 0 ? 60 : 50;
+    const height = Math.round(Math.max(minH, NODE_PAD_Y * 2 + labelH + sublabelH + 10));
+    return { width, height, labelLines, sublabelLines };
+  }
+
+  const width = Math.round(Math.min(baseMaxW, Math.max(minW, contentMaxW + NODE_PAD_X * 2 + 4)));
   const minH = sublabelLines.length > 0 ? 52 : 42;
   const height = Math.round(Math.max(minH, NODE_PAD_Y * 2 + labelH + sublabelH));
 
   return { width, height, labelLines, sublabelLines };
+}
+
+export type FlowNodePortSide = 'left' | 'right' | 'top' | 'bottom';
+
+/**
+ * Resolve an anchor point along the geometric perimeter of a node (`rect`, `ellipse`, or `diamond`).
+ * `offset` shifts laterally along the orthogonal axis; `pad` moves outward along the side normal
+ * (e.g. `pad = 2` places an incoming arrowhead 2px outside the boundary).
+ */
+export function resolveFlowNodePort(
+  node: Pick<FlowLayoutNode, 'x' | 'y' | 'width' | 'height' | 'cx' | 'cy' | 'shape'>,
+  side: FlowNodePortSide,
+  offset = 0,
+  pad = 0,
+): FlowLayoutPoint {
+  const rx = Math.max(1, node.width / 2);
+  const ry = Math.max(1, node.height / 2);
+
+  if (side === 'left' || side === 'right') {
+    const clampedDy = Math.max(-ry * 0.72, Math.min(ry * 0.72, offset));
+    let dx = rx;
+    if (node.shape === 'ellipse') {
+      const ratio = clampedDy / ry;
+      dx = rx * Math.sqrt(Math.max(0.06, 1 - ratio * ratio));
+    } else if (node.shape === 'diamond') {
+      const ratio = Math.min(0.78, Math.abs(clampedDy) / ry);
+      dx = rx * (1 - ratio);
+    }
+    return {
+      x: side === 'right' ? node.cx + dx + pad : node.cx - dx - pad,
+      y: node.cy + clampedDy,
+    };
+  }
+
+  const clampedDx = Math.max(-rx * 0.72, Math.min(rx * 0.72, offset));
+  let dy = ry;
+  if (node.shape === 'ellipse') {
+    const ratio = clampedDx / rx;
+    dy = ry * Math.sqrt(Math.max(0.06, 1 - ratio * ratio));
+  } else if (node.shape === 'diamond') {
+    const ratio = Math.min(0.78, Math.abs(clampedDx) / rx);
+    dy = ry * (1 - ratio);
+  }
+  return {
+    x: node.cx + clampedDx,
+    y: side === 'bottom' ? node.cy + dy + pad : node.cy - dy - pad,
+  };
 }
 
 /**
@@ -456,13 +582,16 @@ export function computeFlowLayout(
       ? (input as NormalizedFlow)
       : normalizeFlowBlock(input);
 
-  const { direction, nodes, edges } = normalized;
+  const { direction, style, label, groups, nodes, edges } = normalized;
 
   if (nodes.length === 0) {
     return {
       direction,
+      style,
+      label,
       width: 0,
       height: 0,
+      groups: [],
       nodes: [],
       edges: [],
       nodeBounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
@@ -471,6 +600,8 @@ export function computeFlowLayout(
 
   const orderMap = new Map<string, number>();
   nodes.forEach((node, idx) => orderMap.set(node.id, idx));
+  const groupOrderMap = new Map<string, number>();
+  groups.forEach((grp, idx) => groupOrderMap.set(grp.id, idx));
 
   const rankMap = assignRanks(nodes, edges);
 
@@ -500,24 +631,37 @@ export function computeFlowLayout(
   const laneIndexMap = new Map<string, number>();
   for (let r = 0; r <= maxRank; r += 1) {
     const group = rankGroups[r];
-    if (r > 0 && group.length > 1) {
+    if (group.length > 1) {
       group.sort((a, b) => {
-        const predsA = forwardPreds.get(a.id) ?? [];
-        const predsB = forwardPreds.get(b.id) ?? [];
-        const baryA =
-          predsA.length > 0
-            ? predsA.reduce((sum, id) => sum + (laneIndexMap.get(id) ?? 0), 0) / predsA.length
-            : Number.POSITIVE_INFINITY;
-        const baryB =
-          predsB.length > 0
-            ? predsB.reduce((sum, id) => sum + (laneIndexMap.get(id) ?? 0), 0) / predsB.length
-            : Number.POSITIVE_INFINITY;
-        if (baryA !== baryB) return baryA - baryB;
+        if (r > 0) {
+          const predsA = forwardPreds.get(a.id) ?? [];
+          const predsB = forwardPreds.get(b.id) ?? [];
+          const baryA =
+            predsA.length > 0
+              ? predsA.reduce((sum, id) => sum + (laneIndexMap.get(id) ?? 0), 0) / predsA.length
+              : Number.POSITIVE_INFINITY;
+          const baryB =
+            predsB.length > 0
+              ? predsB.reduce((sum, id) => sum + (laneIndexMap.get(id) ?? 0), 0) / predsB.length
+              : Number.POSITIVE_INFINITY;
+          if (baryA !== baryB) return baryA - baryB;
+        }
+        const gA = a.group !== undefined ? (groupOrderMap.get(a.group) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+        const gB = b.group !== undefined ? (groupOrderMap.get(b.group) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+        if (gA !== gB) return gA - gB;
         return (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0);
       });
     }
     group.forEach((node, lane) => laneIndexMap.set(node.id, lane));
   }
+
+  const laneGapBetween = (a: NormalizedFlowNode, b: NormalizedFlowNode): number => {
+    const baseGap = direction === 'LR' ? LR_LANE_GAP : TB_LANE_GAP;
+    if (a.group !== b.group && (a.group || b.group)) {
+      return baseGap + 28;
+    }
+    return baseGap;
+  };
 
   // Measure every node
   const measured = new Map<
@@ -537,16 +681,18 @@ export function computeFlowLayout(
     if (direction === 'LR') {
       const colW = group.reduce((m, n) => Math.max(m, measured.get(n.id)!.width), LR_NODE_MIN_WIDTH);
       rankPrimaryExtent.push(colW);
-      const totalH =
-        group.reduce((sum, n) => sum + measured.get(n.id)!.height, 0) +
-        Math.max(0, group.length - 1) * LR_LANE_GAP;
+      let totalH = group.reduce((sum, n) => sum + measured.get(n.id)!.height, 0);
+      for (let i = 0; i < group.length - 1; i += 1) {
+        totalH += laneGapBetween(group[i], group[i + 1]);
+      }
       rankCrossExtent.push(totalH);
     } else {
       const rowH = group.reduce((m, n) => Math.max(m, measured.get(n.id)!.height), 42);
       rankPrimaryExtent.push(rowH);
-      const totalW =
-        group.reduce((sum, n) => sum + measured.get(n.id)!.width, 0) +
-        Math.max(0, group.length - 1) * TB_LANE_GAP;
+      let totalW = group.reduce((sum, n) => sum + measured.get(n.id)!.width, 0);
+      for (let i = 0; i < group.length - 1; i += 1) {
+        totalW += laneGapBetween(group[i], group[i + 1]);
+      }
       rankCrossExtent.push(totalW);
     }
   }
@@ -569,6 +715,22 @@ export function computeFlowLayout(
         if (needed > rankGapAfter[rFrom]) {
           rankGapAfter[rFrom] = needed;
         }
+      }
+    }
+  }
+  for (let r = 0; r < maxRank; r += 1) {
+    const groupsCurr = new Set(rankGroups[r].map((n) => n.group).filter(Boolean));
+    const groupsNext = new Set(rankGroups[r + 1].map((n) => n.group).filter(Boolean));
+    if (groupsCurr.size > 0 || groupsNext.size > 0) {
+      let sharesGroup = false;
+      for (const g of groupsCurr) {
+        if (groupsNext.has(g)) {
+          sharesGroup = true;
+          break;
+        }
+      }
+      if (!sharesGroup) {
+        rankGapAfter[r] = Math.max(rankGapAfter[r], (direction === 'LR' ? LR_RANK_GAP : TB_RANK_GAP) + 28);
       }
     }
   }
@@ -595,8 +757,13 @@ export function computeFlowLayout(
         id: node.id,
         label: node.label,
         sublabel: node.sublabel,
+        shape: node.shape,
+        color: node.color,
+        hasExplicitColor: node.hasExplicitColor,
+        state: node.state,
         tone: node.tone,
         hasExplicitTone: node.hasExplicitTone,
+        group: node.group,
         targetTab: node.targetTab,
         rank: r,
         lane,
@@ -612,17 +779,55 @@ export function computeFlowLayout(
       layoutNodes.push(placed);
       nodeMap.set(placed.id, placed);
 
-      crossCursor += (direction === 'LR' ? height + LR_LANE_GAP : width + TB_LANE_GAP);
+      const gapNext = lane < group.length - 1 ? laneGapBetween(node, group[lane + 1]) : 0;
+      crossCursor += (direction === 'LR' ? height : width) + gapNext;
     }
 
     primaryCursor += rankPrimaryExtent[r] + rankGapAfter[r];
   }
 
+  // Compute group bounding boxes enclosing member nodes
+  const layoutGroups: FlowLayoutGroup[] = [];
+  for (const grp of groups) {
+    const members = layoutNodes.filter((n) => n.group === grp.id);
+    if (members.length === 0) continue;
+    const minGX = Math.min(...members.map((n) => n.x));
+    const minGY = Math.min(...members.map((n) => n.y));
+    const maxGX = Math.max(...members.map((n) => n.x + n.width));
+    const maxGY = Math.max(...members.map((n) => n.y + n.height));
+    const labelLines = grp.label ? wrapFlowText(grp.label, Math.max(120, maxGX - minGX), 11, 2) : [];
+    const padX = 16;
+    const padBottom = 15;
+    const padTop = labelLines.length > 0 ? 12 + labelLines.length * 14 : 15;
+    layoutGroups.push({
+      id: grp.id,
+      label: grp.label,
+      color: grp.color,
+      x: minGX - padX,
+      y: minGY - padTop,
+      width: maxGX - minGX + padX * 2,
+      height: maxGY - minGY + padTop + padBottom,
+      labelLines,
+    });
+  }
+
   const rawBounds = {
-    minX: Math.min(...layoutNodes.map((n) => n.x)),
-    minY: Math.min(...layoutNodes.map((n) => n.y)),
-    maxX: Math.max(...layoutNodes.map((n) => n.x + n.width)),
-    maxY: Math.max(...layoutNodes.map((n) => n.y + n.height)),
+    minX: Math.min(
+      ...layoutNodes.map((n) => n.x),
+      ...layoutGroups.map((g) => g.x),
+    ),
+    minY: Math.min(
+      ...layoutNodes.map((n) => n.y),
+      ...layoutGroups.map((g) => g.y),
+    ),
+    maxX: Math.max(
+      ...layoutNodes.map((n) => n.x + n.width),
+      ...layoutGroups.map((g) => g.x + g.width),
+    ),
+    maxY: Math.max(
+      ...layoutNodes.map((n) => n.y + n.height),
+      ...layoutGroups.map((g) => g.y + g.height),
+    ),
   };
 
   // Helpers to detect whether another node sits between a node and an outer corridor
@@ -699,40 +904,30 @@ export function computeFlowLayout(
       : undefined;
 
     if (direction === 'LR') {
-      const x1 = node.cx - 14;
-      const x2 = node.cx + 14;
-      const y0 = node.y;
+      const p1 = resolveFlowNodePort(node, 'top', -14, 0);
+      const p2 = resolveFlowNodePort(node, 'top', 14, 2);
       const peakY = node.y - SELF_LOOP_DEPTH - selfIdx * SELF_LOOP_STEP;
       minSelfTopY = Math.min(minSelfTopY, peakY - (edge.label ? 16 : 4));
-      const path = `M ${fmt(x1)} ${fmt(y0)} C ${fmt(x1 - 4)} ${fmt(peakY)}, ${fmt(x2 + 4)} ${fmt(peakY)}, ${fmt(x2)} ${fmt(y0 - 2)}`;
+      const path = `M ${fmt(p1.x)} ${fmt(p1.y)} C ${fmt(p1.x - 4)} ${fmt(peakY)}, ${fmt(p2.x + 4)} ${fmt(peakY)}, ${fmt(p2.x)} ${fmt(p2.y)}`;
       layoutEdges.push({
         ...edge,
         kind: 'self',
         path,
-        points: [
-          { x: x1, y: y0 },
-          { x: node.cx, y: peakY },
-          { x: x2, y: y0 - 2 },
-        ],
+        points: [p1, { x: node.cx, y: peakY }, p2],
         labelPos: edge.label ? { x: node.cx, y: peakY - 4 } : undefined,
         labelWidth,
       });
     } else {
-      const y1 = node.cy - 12;
-      const y2 = node.cy + 12;
-      const x0 = node.x + node.width;
-      const peakX = x0 + SELF_LOOP_DEPTH + 6 + selfIdx * SELF_LOOP_STEP;
+      const p1 = resolveFlowNodePort(node, 'right', -12, 0);
+      const p2 = resolveFlowNodePort(node, 'right', 12, 2);
+      const peakX = node.x + node.width + SELF_LOOP_DEPTH + 6 + selfIdx * SELF_LOOP_STEP;
       maxSelfRightX = Math.max(maxSelfRightX, peakX + (labelWidth ? labelWidth / 2 + 8 : 6));
-      const path = `M ${fmt(x0)} ${fmt(y1)} C ${fmt(peakX)} ${fmt(y1 - 4)}, ${fmt(peakX)} ${fmt(y2 + 4)}, ${fmt(x0 + 2)} ${fmt(y2)}`;
+      const path = `M ${fmt(p1.x)} ${fmt(p1.y)} C ${fmt(peakX)} ${fmt(p1.y - 4)}, ${fmt(peakX)} ${fmt(p2.y + 4)}, ${fmt(p2.x)} ${fmt(p2.y)}`;
       layoutEdges.push({
         ...edge,
         kind: 'self',
         path,
-        points: [
-          { x: x0, y: y1 },
-          { x: peakX, y: node.cy },
-          { x: x0 + 2, y: y2 },
-        ],
+        points: [p1, { x: peakX, y: node.cy }, p2],
         labelPos: edge.label ? { x: peakX + (labelWidth ? labelWidth / 2 : 0) + 4, y: node.cy } : undefined,
         labelWidth,
       });
@@ -760,10 +955,12 @@ export function computeFlowLayout(
       : undefined;
 
     if (direction === 'LR') {
-      const x1 = fromNode.x + fromNode.width;
-      const y1 = fromNode.cy + spread;
-      const x2 = toNode.x - 2;
-      const y2 = toNode.cy + spread;
+      const p1 = resolveFlowNodePort(fromNode, 'right', spread, 0);
+      const p2 = resolveFlowNodePort(toNode, 'left', spread, 2);
+      const x1 = p1.x;
+      const y1 = p1.y;
+      const x2 = p2.x;
+      const y2 = p2.y;
       const dx = Math.max(12, x2 - x1);
       const path =
         Math.abs(y1 - y2) < 1
@@ -773,10 +970,7 @@ export function computeFlowLayout(
         ...edge,
         kind: 'forward',
         path,
-        points: [
-          { x: x1, y: y1 },
-          { x: x2, y: y2 },
-        ],
+        points: [p1, p2],
         labelPos: edge.label
           ? {
               x: (x1 + x2) / 2,
@@ -786,10 +980,12 @@ export function computeFlowLayout(
         labelWidth,
       });
     } else {
-      const x1 = fromNode.cx + spread;
-      const y1 = fromNode.y + fromNode.height;
-      const x2 = toNode.cx + spread;
-      const y2 = toNode.y - 2;
+      const p1 = resolveFlowNodePort(fromNode, 'bottom', spread, 0);
+      const p2 = resolveFlowNodePort(toNode, 'top', spread, 2);
+      const x1 = p1.x;
+      const y1 = p1.y;
+      const x2 = p2.x;
+      const y2 = p2.y;
       const dy = Math.max(12, y2 - y1);
       const path =
         Math.abs(x1 - x2) < 1
@@ -799,10 +995,7 @@ export function computeFlowLayout(
         ...edge,
         kind: 'forward',
         path,
-        points: [
-          { x: x1, y: y1 },
-          { x: x2, y: y2 },
-        ],
+        points: [p1, p2],
         labelPos: edge.label
           ? {
               x: (x1 + x2) / 2,
@@ -827,28 +1020,24 @@ export function computeFlowLayout(
       const pts: FlowLayoutPoint[] = [];
       let railStartX: number;
       if (hasNodeAboveInRank(fromNode)) {
+        const pStart = resolveFlowNodePort(fromNode, 'right', 0, 0);
         railStartX = fromNode.x + fromNode.width + GUTTER_OFFSET;
-        pts.push(
-          { x: fromNode.x + fromNode.width, y: fromNode.cy },
-          { x: railStartX, y: fromNode.cy },
-          { x: railStartX, y: railY },
-        );
+        pts.push(pStart, { x: railStartX, y: pStart.y }, { x: railStartX, y: railY });
       } else {
-        railStartX = fromNode.cx;
-        pts.push({ x: railStartX, y: fromNode.y }, { x: railStartX, y: railY });
+        const pStart = resolveFlowNodePort(fromNode, 'top', 0, 0);
+        railStartX = pStart.x;
+        pts.push(pStart, { x: railStartX, y: railY });
       }
 
       let railEndX: number;
       if (hasNodeAboveInRank(toNode)) {
+        const pEnd = resolveFlowNodePort(toNode, 'left', 0, 2);
         railEndX = toNode.x - GUTTER_OFFSET;
-        pts.push(
-          { x: railEndX, y: railY },
-          { x: railEndX, y: toNode.cy },
-          { x: toNode.x - 2, y: toNode.cy },
-        );
+        pts.push({ x: railEndX, y: railY }, { x: railEndX, y: pEnd.y }, pEnd);
       } else {
-        railEndX = toNode.cx;
-        pts.push({ x: railEndX, y: railY }, { x: railEndX, y: toNode.y - 2 });
+        const pEnd = resolveFlowNodePort(toNode, 'top', 0, 2);
+        railEndX = pEnd.x;
+        pts.push({ x: railEndX, y: railY }, pEnd);
       }
 
       layoutEdges.push({
@@ -865,28 +1054,24 @@ export function computeFlowLayout(
       const pts: FlowLayoutPoint[] = [];
       let railStartY: number;
       if (hasNodeLeftInRank(fromNode)) {
+        const pStart = resolveFlowNodePort(fromNode, 'bottom', 0, 0);
         railStartY = fromNode.y + fromNode.height + GUTTER_OFFSET;
-        pts.push(
-          { x: fromNode.cx, y: fromNode.y + fromNode.height },
-          { x: fromNode.cx, y: railStartY },
-          { x: railX, y: railStartY },
-        );
+        pts.push(pStart, { x: pStart.x, y: railStartY }, { x: railX, y: railStartY });
       } else {
-        railStartY = fromNode.cy;
-        pts.push({ x: fromNode.x, y: railStartY }, { x: railX, y: railStartY });
+        const pStart = resolveFlowNodePort(fromNode, 'left', 0, 0);
+        railStartY = pStart.y;
+        pts.push(pStart, { x: railX, y: railStartY });
       }
 
       let railEndY: number;
       if (hasNodeLeftInRank(toNode)) {
+        const pEnd = resolveFlowNodePort(toNode, 'top', 0, 2);
         railEndY = toNode.y - GUTTER_OFFSET;
-        pts.push(
-          { x: railX, y: railEndY },
-          { x: toNode.cx, y: railEndY },
-          { x: toNode.cx, y: toNode.y - 2 },
-        );
+        pts.push({ x: railX, y: railEndY }, { x: pEnd.x, y: railEndY }, pEnd);
       } else {
-        railEndY = toNode.cy;
-        pts.push({ x: railX, y: railEndY }, { x: toNode.x - 2, y: railEndY });
+        const pEnd = resolveFlowNodePort(toNode, 'left', 0, 2);
+        railEndY = pEnd.y;
+        pts.push({ x: railX, y: railEndY }, pEnd);
       }
 
       layoutEdges.push({
@@ -961,40 +1146,24 @@ export function computeFlowLayout(
 
       let railStartX: number;
       if (hasNodeBelowInRank(fromNode)) {
+        const pStart = resolveFlowNodePort(fromNode, 'right', 0, 0);
         railStartX = fromNode.x + fromNode.width + GUTTER_OFFSET;
-        pts.push(
-          { x: fromNode.x + fromNode.width, y: fromNode.cy },
-          { x: railStartX, y: fromNode.cy },
-          { x: railStartX, y: railY },
-        );
+        pts.push(pStart, { x: railStartX, y: pStart.y }, { x: railStartX, y: railY });
       } else {
-        railStartX = Math.max(
-          fromNode.x + 16,
-          Math.min(fromNode.x + fromNode.width - 16, fromNode.cx + exitShift),
-        );
-        pts.push(
-          { x: railStartX, y: fromNode.y + fromNode.height },
-          { x: railStartX, y: railY },
-        );
+        const pStart = resolveFlowNodePort(fromNode, 'bottom', exitShift, 0);
+        railStartX = pStart.x;
+        pts.push(pStart, { x: railStartX, y: railY });
       }
 
       let railEndX: number;
       if (hasNodeBelowInRank(toNode)) {
+        const pEnd = resolveFlowNodePort(toNode, 'left', 0, 2);
         railEndX = toNode.x - GUTTER_OFFSET;
-        pts.push(
-          { x: railEndX, y: railY },
-          { x: railEndX, y: toNode.cy },
-          { x: toNode.x - 2, y: toNode.cy },
-        );
+        pts.push({ x: railEndX, y: railY }, { x: railEndX, y: pEnd.y }, pEnd);
       } else {
-        railEndX = Math.max(
-          toNode.x + 16,
-          Math.min(toNode.x + toNode.width - 16, toNode.cx + enterShift),
-        );
-        pts.push(
-          { x: railEndX, y: railY },
-          { x: railEndX, y: toNode.y + toNode.height + 2 },
-        );
+        const pEnd = resolveFlowNodePort(toNode, 'bottom', enterShift, 2);
+        railEndX = pEnd.x;
+        pts.push({ x: railEndX, y: railY }, pEnd);
       }
 
       layoutEdges.push({
@@ -1136,13 +1305,22 @@ export function computeFlowLayout(
     };
   });
 
+  const shiftedGroups: FlowLayoutGroup[] = layoutGroups.map((grp) => ({
+    ...grp,
+    x: Math.round((grp.x + offsetX) * 10) / 10,
+    y: Math.round((grp.y + offsetY) * 10) / 10,
+  }));
+
   const finalWidth = Math.ceil(maxX - minX + CANVAS_PAD * 2);
   const finalHeight = Math.ceil(maxY - minY + CANVAS_PAD * 2);
 
   return {
     direction,
+    style,
+    label,
     width: finalWidth,
     height: finalHeight,
+    groups: shiftedGroups,
     nodes: shiftedNodes,
     edges: shiftedEdges,
     nodeBounds: {
@@ -1151,6 +1329,107 @@ export function computeFlowLayout(
       maxX: Math.round((rawBounds.maxX + offsetX) * 10) / 10,
       maxY: Math.round((rawBounds.maxY + offsetY) * 10) / 10,
     },
+  };
+}
+
+/**
+ * Generate cached vector / hand-drawn `rough.js` paths for a laid-out `flow` diagram.
+ * Designed to run inside `useMemo` on `[layout, style]` so idle frames stay strictly 0 FPS.
+ */
+export function buildFlowRoughScene(
+  layout: FlowLayoutResult,
+  styleOverride?: SketchStyle,
+): FlowRenderScene {
+  const effectiveStyle: SketchStyle = styleOverride ?? layout.style ?? 'clean';
+  const isHand = effectiveStyle === 'hand';
+  const gen = rough.generator();
+
+  const groups: RenderedFlowGroup[] = layout.groups.map((group) => {
+    const seed = hashSketchSeed(`flow-group:${group.id}`);
+    const drawable = gen.path(roundedRectSvgPath(group.x, group.y, group.width, group.height, 12), {
+      roughness: isHand ? 0.85 : 0,
+      bowing: isHand ? 0.9 : 0,
+      disableMultiStroke: !isHand,
+      strokeWidth: 1.25,
+      stroke: 'currentColor',
+      fill: 'currentColor',
+      fillStyle: 'solid',
+      seed,
+    });
+    const fillPaths: string[] = [];
+    const strokePaths: string[] = [];
+    for (const p of gen.toPaths(drawable)) {
+      if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
+      if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
+    }
+    return { group, fillPaths, strokePaths };
+  });
+
+  const nodes: RenderedFlowNode[] = layout.nodes.map((node) => {
+    const seed = hashSketchSeed(`flow-node:${node.id}`);
+    const options: RoughOptions = {
+      roughness: isHand ? 0.95 : 0,
+      bowing: isHand ? 1.05 : 0,
+      disableMultiStroke: !isHand,
+      strokeWidth: isHand ? 1.4 : 1.3,
+      stroke: 'currentColor',
+      fill: 'currentColor',
+      fillStyle: 'solid',
+      seed,
+    };
+    const drawable =
+      node.shape === 'ellipse'
+        ? gen.ellipse(node.cx, node.cy, node.width, node.height, options)
+        : node.shape === 'diamond'
+          ? gen.polygon(
+              [
+                [node.cx, node.y],
+                [node.x + node.width, node.cy],
+                [node.cx, node.y + node.height],
+                [node.x, node.cy],
+              ],
+              options,
+            )
+          : gen.path(roundedRectSvgPath(node.x, node.y, node.width, node.height, 8), options);
+
+    const fillPaths: string[] = [];
+    const strokePaths: string[] = [];
+    for (const p of gen.toPaths(drawable)) {
+      if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
+      if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
+    }
+    return { node, seed, fillPaths, strokePaths };
+  });
+
+  const edges: RenderedFlowEdge[] = layout.edges.map((edge) => {
+    const seed = hashSketchSeed(`flow-edge:${edge.id}`);
+    if (!isHand) {
+      return { edge, seed, strokePaths: [edge.path] };
+    }
+    const drawable = gen.path(edge.path, {
+      roughness: 0.72,
+      bowing: 0.85,
+      disableMultiStroke: true,
+      strokeWidth: 1.6,
+      stroke: 'currentColor',
+      seed,
+    });
+    const strokePaths: string[] = [];
+    for (const p of gen.toPaths(drawable)) {
+      if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
+    }
+    return {
+      edge,
+      seed,
+      strokePaths: strokePaths.length > 0 ? strokePaths : [edge.path],
+    };
+  });
+
+  return {
+    style: effectiveStyle,
+    groups,
+    nodes,
+    edges,
   };
 }
 

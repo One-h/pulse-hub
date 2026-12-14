@@ -2,7 +2,9 @@ use crate::acp::{
     canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id,
     collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, OBSERVER_DELIVER_AUTHOR,
 };
-use crate::artifact::content::{collect_sketch_block_ids, sanitize_artifact_slug};
+use crate::artifact::content::{
+    collect_flow_block_ids, collect_sketch_block_ids, sanitize_artifact_slug,
+};
 use crate::artifact::error::ArtifactServiceError;
 use crate::artifact::logic_js::{build_artifact_live_logic_js, build_artifact_static_logic_js};
 use hub_app::WidgetService;
@@ -234,10 +236,12 @@ pub(super) fn resolve_observer_artifact_id(
 
     let mut sketch_tags = Vec::new();
     let mut sketch_ids = Vec::new();
+    let mut flow_ids = Vec::new();
     let mut fadeable_blocks = Vec::new();
     if let Some(st) = widget_service.get_state(&existing_pkg.manifest.id)? {
         if let Some(blocks) = st.state.get("blocks").and_then(Value::as_array) {
             sketch_ids = collect_sketch_block_ids(blocks);
+            flow_ids = collect_flow_block_ids(blocks);
             let mut anon_idx = 0usize;
             collect_sketch_summary_tags_recursive(blocks, 0, &mut anon_idx, &[], &mut sketch_tags);
             (fadeable_blocks, _) = collect_top_level_fade_summary(blocks, &[]);
@@ -247,7 +251,7 @@ pub(super) fn resolve_observer_artifact_id(
     let sketch_hint = if sketch_tags.is_empty() {
         String::new()
     } else {
-        format!(" Existing sketch: {}.", sketch_tags.join(" "))
+        format!(" Existing boards: {}.", sketch_tags.join(" "))
     };
     let fade_hint = if fadeable_blocks.is_empty() {
         String::new()
@@ -258,7 +262,7 @@ pub(super) fn resolve_observer_artifact_id(
         )
     };
     let message = format!(
-        "observer single-whiteboard rule: session '{main_session_id}' already has its canonical observer whiteboard artifactId=\"{existing_aid}\"; refusing to create a duplicate rich card with artifactId=\"{raw_artifact_id}\".{sketch_hint}{fade_hint} Use canvas_rich_patch(artifactId: \"{existing_aid}\", ...) instead: call append_items to continue drawing in-place on the same sketch, or update_block(faded: true) on old blocks + append_block for a new turn section + optional title update."
+        "observer single-whiteboard rule: session '{main_session_id}' already has its canonical observer whiteboard artifactId=\"{existing_aid}\"; refusing to create a duplicate rich card with artifactId=\"{raw_artifact_id}\".{sketch_hint}{fade_hint} Use canvas_rich_patch(artifactId: \"{existing_aid}\", ...) instead: call append_items to evolve the existing flow/sketch in-place, or update_block(faded: true) on old blocks + append_block for a new turn section + optional title update."
     );
     let data = json!({
         "code": "OBSERVER_SINGLE_BOARD_EXISTS",
@@ -266,6 +270,7 @@ pub(super) fn resolve_observer_artifact_id(
         "artifactId": existing_aid,
         "requestedArtifactId": raw_artifact_id,
         "sketchBlockIds": sketch_ids,
+        "flowBlockIds": flow_ids,
         "sketchSummary": sketch_tags,
         "fadeableBlockIds": fadeable_blocks,
         "recommendedTool": "canvas_rich_patch",
