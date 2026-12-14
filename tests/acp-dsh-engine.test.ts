@@ -3,12 +3,12 @@ import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import {
-  ACP_ENGINE_IDS,
   deriveDefaultAcpCardTitle,
   getAcpEngineMeta,
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acp-timeline/metadata';
+import { ACP_ENGINE_IDS } from '@features/agent/timeline/model/acp-timeline/types';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { getSourceAgentMeta } from '@features/hitl';
 import type { BusEvent, WidgetManifest } from '@contracts';

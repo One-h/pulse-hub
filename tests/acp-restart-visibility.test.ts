@@ -10,7 +10,7 @@ import {
   projectBoxToViewportRect,
 } from '../src/features/canvas/engine/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
-import { applyAcpLayoutUpdates } from '@features/agent';
+import { applyAcpLayoutUpdates } from '@features/agent/session/hooks/useAcpSessionActions';
 import { createAppCoordinator } from '@app/appCoordinator';
 
 function makeWidgetBundle(

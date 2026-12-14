@@ -3,14 +3,12 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
-  reduceAcpEvent,
-  classifyTimelineScrollEvent,
-  AcpTimelineView,
-  type AcpSessionRuntimeState,
-} from '@features/agent';
+import type { AcpSessionRuntimeState } from '@features/agent';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { appendUserPrompt } from '@features/agent/timeline/model/acp-timeline/queue';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import { classifyTimelineScrollEvent } from '@features/agent/timeline/model/acpTimelineWindow';
 import { I18nProvider } from '@shared/i18n';
 
 function buildRuntimeWithTurns(turnCount: number): AcpSessionRuntimeState {

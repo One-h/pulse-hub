@@ -27,12 +27,12 @@ import { canvasBusHandlers, type CanvasSyncCoordinator } from '@features/canvas'
 import { hitlBusHandlers } from '@features/hitl';
 import { notificationsBusHandlers } from '@features/notifications';
 import {
-  runToContextInSandbox,
-  verifyWidgetInSandbox,
+  widgetSandbox,
   widgetsBusHandlers,
-  type PersistWidgetStateFn,
   type WidgetRuntimeStore,
 } from '@features/widgets';
+
+type PersistWidgetStateFn = (widgetId: string, state: Record<string, unknown>) => void;
 import {
   dispatchRegisteredBusEvent,
   publishLocalBusEvents,
@@ -855,14 +855,14 @@ export function startAppBusLifecycle(params: StartAppBusLifecycleParams): () => 
 
       wsConn = connectBusSocket(info?.wsUrl ?? '', {
         onWidgetVerifyRequest: (req) =>
-          verifyWidgetInSandbox(
+          widgetSandbox.verifyWidgetInSandbox(
             req,
             params.activeThemeRef.current,
             undefined,
             params.resolvedLocaleRef.current,
           ),
         onWidgetContextRequest: (req) =>
-          runToContextInSandbox(req.logicJs, req.state ?? {}, req.config ?? {}),
+          widgetSandbox.runToContextInSandbox(req.logicJs, req.state ?? {}, req.config ?? {}),
         onNotificationFired: (notification) => params.applyNotificationTrigger(notification),
         onAcpRoutingUpdated: (entry) => params.applyAcpRoutingHistoryUpdate?.(entry),
         onBusEvent: (event) =>

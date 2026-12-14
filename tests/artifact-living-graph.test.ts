@@ -7,8 +7,8 @@ import {
   formatGraphStepCaption,
   projectGraphAtStep,
   resolveBranchOps,
-} from '@features/artifacts';
-import { extractArtifactCopyText } from '@features/artifacts';
+} from '@features/artifacts/graph/model/artifactGraph';
+import { extractArtifactCopyText } from '@features/artifacts/model/artifactDeliverables';
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord, WidgetBundle } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { enUS } from '@shared/i18n/en-US';

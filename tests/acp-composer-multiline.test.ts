@@ -8,10 +8,10 @@ import {
   computeComposerTargetHeightPx,
   shouldStopComposerWheelPropagation,
   shouldSubmitComposerKeyDown,
-  createInitialAcpRuntimeState,
-  reduceAcpEvent,
-  AcpTimelineView,
-} from '@features/agent';
+} from '@features/agent/composer/model/acpComposer';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
 import { I18nProvider } from '@shared/i18n';
 
 describe('L1: ACP Multiline Composer Textarea & Keyboard Behavior (Issue #151)', () => {

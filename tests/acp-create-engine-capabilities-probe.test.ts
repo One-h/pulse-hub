@@ -1,17 +1,19 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AddAcpSessionSection } from '@features/agent';
+import {
+  AcpEngineCapabilitiesProbeCoordinator,
+  shouldAutoProbeEngineCapabilities,
+  type AcpProbeInvokeFn,
+  type EngineCapabilitiesProbeState,
+} from '@features/agent/session/hooks/useAcpEngineCapabilitiesProbe';
 import {
   loadAcpCreateDefaults,
   recordAcpEngineRuntimePreferences,
   recordAcpSessionCreatedDefaults,
   type StorageLike,
-  AddAcpSessionSection,
-  AcpEngineCapabilitiesProbeCoordinator,
-  shouldAutoProbeEngineCapabilities,
-  type AcpProbeInvokeFn,
-  type EngineCapabilitiesProbeState,
-} from '@features/agent';
+} from '@features/agent/session/model/acpCreateDefaults';
 import type { AcpEngineCapabilitiesProbe, DetectedAcpAgent } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 

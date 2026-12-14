@@ -16,20 +16,22 @@ import {
   stepRichReplayPrev,
   tickRichReplayPlayback,
   toggleRichReplayPlay,
-} from '@features/artifacts';
+} from '@features/artifacts/rich/model/richReplay';
 import {
   buildRichVideoFilename,
   buildRichVideoFrameSchedule,
   computeRichCameraTarget,
   computeRichFocusBounds,
-  computeStaggeredShapeProgress,
   interpolateRichCamera,
   layoutRichDocument,
   planRichVideoKeyframes,
+  synthesizeSketchVideoSnapshots,
+} from '@features/artifacts/video-export/model/richVideo/planner';
+import {
+  computeStaggeredShapeProgress,
   sliceSketchSubpaths,
   splitAndSampleSketchSvgPath,
-  synthesizeSketchVideoSnapshots,
-} from '@features/artifacts';
+} from '@features/artifacts/video-export/model/richVideo/sketchRenderer';
 import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 
 function makeMeta(stepCount = 4): RichArtifactHistoryMeta {

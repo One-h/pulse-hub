@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildAutoDeliverArtifactsGuidance,
   buildDefaultAcpContextPrompt,
+} from '@features/agent/model/agentConfig';
+import {
   collectToolGroupArtifactRefs,
   extractTimelineArtifactRef,
-} from '@features/agent';
-import { parseNewArtifactDeliveryEvent } from '@features/artifacts';
+} from '@features/agent/timeline/model/acpTimelineArtifactLink';
+import { parseNewArtifactDeliveryEvent } from '@features/artifacts/model/offscreenArtifactLocate';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { getDictionary } from '@shared/i18n';
 

@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect } from 'vitest';
-import { normalizeSketchBlock, resolveShapeBox, wrapSketchText } from '@features/widgets';
+import {
+  normalizeSketchBlock,
+  resolveShapeBox,
+  wrapSketchText,
+} from '@features/widgets/renderers/schema-blocks/sketchLayout';
 import { browserIt } from '../helpers/browserTestHarness';
 import { sleep, withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 

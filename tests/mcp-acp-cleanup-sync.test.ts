@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildDefaultAcpContextPrompt,
   deriveAcpLineageGraph,
   formatParentLineageBadgeCopy,
   isActiveVisibleAcpSession,
   resolveParentCardInfo,
-} from '@features/agent';
+} from '@features/agent/lineage/model/acpLineage';
+import { buildDefaultAcpContextPrompt } from '@features/agent/model/agentConfig';
 import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 

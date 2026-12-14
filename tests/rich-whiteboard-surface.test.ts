@@ -3,7 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { RichArtifactView } from '@features/artifacts';
+import { RichArtifactView } from '@features/artifacts/rich/components/RichArtifactView';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { resolveRichInkStyle, resolveRichSurfaceMode } from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';

@@ -6,7 +6,7 @@ import type {
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import { computeRenderedBox } from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import { canvasGeometry, type ViewportState } from '@features/canvas';
 
 type ViewportVisibilityOptions = Parameters<typeof canvasGeometry.isBoxVisibleInViewport>[3];
@@ -36,7 +36,7 @@ export function computeArtifactCardRenderedBox(
   layout: Pick<CanvasLayoutItem, 'x' | 'y' | 'w' | 'h'>,
   pkg?: Pick<WidgetPackage, 'manifest'> | null,
 ): RenderedBox {
-  const base = computeRenderedBox(layout, pkg);
+  const base = widgetHelpers.computeRenderedBox(layout, pkg);
   const hasArtifactChrome = Boolean(pkg?.manifest.artifact) || (pkg == null);
   return hasArtifactChrome
     ? { ...base, height: base.height + ARTIFACT_SOURCE_BAR_HEIGHT }

@@ -2,15 +2,17 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildHudAcpStatusSummary,
   createAcpRuntimeStore,
-  createInitialAcpRuntimeState,
   HudAcpStatusMenu,
-  isHudTrackableAcpSession,
-  reduceAcpEvent,
-  resolveHudAcpClickOpenFocus,
   type AcpSessionRuntimeState,
 } from '@features/agent';
+import {
+  buildHudAcpStatusSummary,
+  isHudTrackableAcpSession,
+  resolveHudAcpClickOpenFocus,
+} from '@features/agent/hud/model/hudAcpStatus';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
 import { AppHudHeader } from '@app/AppHudHeader';
 import {
   ACP_DRAWER_SESSION_ID,

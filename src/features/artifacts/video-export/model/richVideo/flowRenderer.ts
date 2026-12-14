@@ -1,14 +1,14 @@
 import {
-  buildFlowRoughScene,
-  computeFlowLayout,
-  normalizeFlowBlock,
+  widgetSchemaHelpers,
   type FlowBlock,
-  type FlowLayoutEdge,
-  type RenderedFlowGroup,
-  type RenderedFlowNode,
   type SketchColor,
   type SketchStyle,
 } from '@features/widgets';
+
+type FlowLayoutEdge = ReturnType<typeof widgetSchemaHelpers.computeFlowLayout>['edges'][number];
+type FlowScene = ReturnType<typeof widgetSchemaHelpers.buildFlowRoughScene>;
+type RenderedFlowGroup = FlowScene['groups'][number];
+type RenderedFlowNode = FlowScene['nodes'][number];
 import { clamp01 } from '../graphVideo/motion';
 import type { GraphVideoThemePalette } from '../graphVideo/types';
 import {
@@ -259,10 +259,10 @@ export function drawFlowBlockForVideo(
   options: DrawFlowBlockVideoOptions,
 ): void {
   const { x, y, w, h, palette, addedShapeIds, transitionProgress, styleOverride } = options;
-  const normalized = normalizeFlowBlock(rawBlock);
-  const layout = computeFlowLayout(normalized);
+  const normalized = widgetSchemaHelpers.normalizeFlowBlock(rawBlock);
+  const layout = widgetSchemaHelpers.computeFlowLayout(normalized);
   const styleMode = styleOverride ?? layout.style ?? 'clean';
-  const scene = buildFlowRoughScene(layout, styleMode);
+  const scene = widgetSchemaHelpers.buildFlowRoughScene(layout, styleMode);
 
   const isLight = palette.mode === 'light';
   const boardBg = isLight ? '#fcfbf8' : '#13161d';

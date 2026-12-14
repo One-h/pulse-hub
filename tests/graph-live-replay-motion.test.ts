@@ -8,13 +8,13 @@ import {
   computeGraphStepMotionMeta,
   deriveGraphEdgeId,
   projectGraphAtStep,
-} from '@features/artifacts';
-import { ArtifactGraphCard } from '@features/artifacts';
+} from '@features/artifacts/graph/model/artifactGraph';
+import { ArtifactGraphCard } from '@features/artifacts/graph/components/ArtifactGraphCard';
 import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
 import {
   advanceGraphMotionTracker,
   createInitialGraphMotionTracker,
-} from '@features/artifacts';
+} from '@features/artifacts/graph/hooks/useGraphLiveMotion';
 import { I18nProvider } from '@shared/i18n';
 
 function makeMotionSnapshot(): GraphArtifactSnapshot {

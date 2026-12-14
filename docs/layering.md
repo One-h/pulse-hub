@@ -1,6 +1,6 @@
 # Pulse Hub 分层架构规范
 
-> 本文档为 Pulse Hub 架构分层整理（第一轮 Epic `#360` 已完成，第二轮 Epic `#397` 进行中）的唯一准绳，定义 Rust Workspace 与前端 `src/` 的目标分层、依赖边界、入口适配器规则、契约生成链、存储规范、过渡期规则与迁移进度。
+> 本文档为 Pulse Hub 架构分层整理（第一轮 Epic `#360` 与第二轮 Epic `#397` 均已全量收官）的唯一准绳，定义 Rust Workspace 与前端 `src/` 的目标分层、依赖边界、入口适配器规则、契约生成链、存储规范与演进进度。
 > 后续所有架构演进与重构 PR 均须严格遵循本文档，并与 [AGENTS.md](../AGENTS.md)、[docs/architecture.md](./architecture.md) 保持同步。
 
 ---
@@ -72,8 +72,7 @@ flowchart BT
 - **覆盖范围（第二轮扩展）**：**所有作为 Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload 被前端使用的类型**，一律定义在 `hub-contracts` 中（新增 `ipc` 模块，或按域放入现有模块），派生 `JsonSchema`。
 - **唯一真相链**：Rust 类型（`hub-contracts` / `widget-pkg`）→ `schemas/*.json` → **自动生成** `src/contracts/**/*.ts`（通过 `pnpm contracts:gen`）。
 - **禁止手改生成物**：`pnpm schema:check` 与 CI 重新生成后 `git diff --exit-code -- schemas src/contracts` 必须为空（字段级防漂移）。
-- **严格隔离手写类型，禁止手写后端对应类型与重名导出**：前端专用的手写类型不得放进 `src/contracts/`；前端**禁止**手写与后端对应的类型，`src/` 中不允许出现重名的 `export interface` / `export type`（详见 [§9.2](#92-契约所有跨-ipc-的类型都必须生成)）。
-- **过渡期规则（第二轮迁移中，见 `#399`）**：在 `#399` 合入并引入重名类型门禁前，存量手写后端对应类型允许暂时保留；**新增或修改的跨 Tauri command / MCP / Bus 事件类型必须直接进入 `hub-contracts` 生成链**，不得在前端手写或重名导出。
+- **严格隔离手写类型，禁止手写后端对应类型与重名导出**：前端专用的手写类型不得放进 `src/contracts/`；前端**禁止**手写与后端对应的类型，`src/` 中不允许出现重名的 `export interface` / `export type`，由 `pnpm types:dup-check`（`scripts/check-duplicate-exports.mjs`）在本地与 CI 强制校验（已随 `#399` 全量闭环，详见 [§9.2](#92-契约所有跨-ipc-的类型都必须生成)）。
 
 ---
 
@@ -89,10 +88,10 @@ flowchart BT
 
 ```text
 src/
-├── app/          # 组合根：App.tsx、providers、appCoordinator、useBusEvents、全局快捷键、AppModals、HUD 外壳
-├── platform/     # 宿主交互唯一出口：api/<domain>.ts（类型化 invoke）、events/（Bus WS + Tauri listen）、runtime.ts、preview/（mock 运行时）
-├── contracts/    # 生成的协议类型（取代 generated/）
-├── shared/       # ui/（含 settings-kit/）、hooks/、lib/、config/（仅应用级配置模型）、i18n/、theme/（仅 tokens 与主题）
+├── app/          # 组合根：App.tsx、providers、appCoordinator、busHandlers、useBusEvents、HUD 外壳、workspace/ 跨 feature 装配
+├── platform/     # 宿主交互唯一出口：api/<domain>.ts（类型化 Transport）、events/（Bus WS + Tauri listen + busRegistry）、runtime.ts、preview/（previewTransport mock 运行时）
+├── contracts/    # 自动生成的协议类型与跨边界常量（由 pnpm contracts:gen 生成）
+├── shared/       # ui/（含 settings-kit/）、hooks/、lib/（纯领域无关工具）、config/（仅应用级配置模型）、i18n/、theme/（仅 tokens 与主题）
 ├── features/
 │   ├── canvas/  widgets/  agent/  artifacts/
 │   ├── notifications/  hitl/  search/  settings/  desktop/
@@ -100,7 +99,7 @@ src/
 └── vite-env.d.ts
 ```
 
-**L0–L5 feature 层级与依赖方向**（第二轮迁移中，由 `#404`–`#408` 落地，完整规范见 [§9.5](#95-前端feature-分层与依赖方向)）：
+**L0–L5 feature 层级与依赖方向**（已由 `#404`–`#408` 全量落地，完整规范见 [§9.5](#95-前端feature-分层与依赖方向)）：
 
 ```text
 app/                         组合根：工作区装配、注册所有卡片类型和事件处理器、注入端口实现
@@ -120,7 +119,7 @@ canvas                       L0：画布引擎 + 卡片类型注册表 + 通用�
 platform · shared · contracts
 ```
 
-**依赖规则与顶层门禁**（顶层隔离与 `index.ts` 入口已由 `eslint` 与 `pnpm boundaries:check` 强制校验；L0–L5 层级与防循环规则处于第二轮迁移中，将在 `#408` 纳入 CI 门禁）：
+**依赖规则与 CI 门禁**（顶层目录隔离、L0–L5 单向依赖、feature 级与文件级防循环、跨边界 barrel-only、`isTauriRuntime`/`platform/preview` 隔离、`@tauri-apps/api` 隔离、`index.ts ≤ 40` 导出上限及禁止 `export *` 均已由 `eslint.config.js`、`pnpm boundaries:check`、`pnpm deps:check` 与 `pnpm exports:check` 在本地与 CI 强制校验）：
 
 | 层 | 可以 import | 不可以 import |
 |---|---|---|
@@ -132,13 +131,11 @@ platform · shared · contracts
 - **`shared/config/` 约束**：`shared/config/` 仅用于**应用级配置模型**（与桌面设置一一对应的默认值和规范化函数），不得放入任何 feature 领域逻辑。
 | `@tauri-apps/api/*` | 只允许在 `platform/` 中出现 | `app/`、`features/`、`shared/`、`contracts/` |
 
-> **过渡期说明（`#404`–`#408`）**：在对应子 issue 合入前，存量代码中的跨层/循环依赖、`isTauriRuntime()` 分支、`shared/lib` 既有领域逻辑及超过 40 个导出的 `index.ts` 允许保持原样；**任何新增代码必须严格遵守 L0–L5 单向依赖、注册式扩展（卡片类型 / Bus 事件处理器）、端口依赖倒置、预览逻辑只存在于 `platform/` 及 `shared/lib` 无领域逻辑等规则**（详见 [§9.5](#95-前端feature-分层与依赖方向)）。
-
 **feature 内部结构**：
 - `components/`：React 组件；同名 `.css` 与组件放在一起，由组件自己 import。
 - `hooks/`：该 feature 专属的 React hooks。
 - `model/`：纯 TS，不依赖 React，也不调用 `platform`，可直接单测。
-- `index.ts`：对外的唯一入口。
+- `index.ts`：对外的唯一入口（禁止 `export *` 规避统计，导出符号数严格 `≤ 40`；辅助工具组按语义收口为命名空间对象，如 `canvasGeometry`、`canvasShortcuts`、`widgetStores`、`widgetPorts`、`widgetSandbox`、`widgetSchemaHelpers`、`widgetHelpers`、`artifactHelpers`、`agentHelpers`）。
 
 **卡片类型注册表与工作区装配隔离（`#406`）**：
 - `src/features/canvas/`（L0）定义通用 `CardDescriptor` 与 `CardKindDefinition` 注册表（`registerCardKind`），提供通用画布引擎（几何、minimap、语义缩放、分区、手势、脉冲拓扑）和纯舞台组件 `CanvasStage`。`canvas` 严禁依赖任何其他 `@features/*`，由 `eslint.config.js` 强制校验，`src/features/canvas/index.ts` 对外导出收窄至 `≤ 40` 个符号。
@@ -174,7 +171,7 @@ platform · shared · contracts
    - SQLite 表结构（`#368` 的迁移机制除外）
    - UI 外观
 2. 一个 issue 对应一个 worktree、一个 PR，PR 正文写 `Closes #<id>`，遵守 [AGENTS.md §5](../AGENTS.md#5-issue-驱动迭代与-pr-视觉交付规则)。
-3. 按改动范围运行 `cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`、`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm test:browser`、`pnpm schema:check`（以及 [CONTRIBUTING.md](../CONTRIBUTING.md) 定义的本机快速门禁与云端 CI 全量回归），全部通过。
+3. 按改动范围运行 `cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`、`pnpm boundaries:check`、`pnpm deps:check`、`pnpm exports:check`、`pnpm types:dup-check`、`pnpm adapter:check`、`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm test:browser`、`pnpm schema:check`（以及 [CONTRIBUTING.md](../CONTRIBUTING.md) 定义的本机快速门禁与云端 CI 全量回归），全部通过。
 4. 前端迁移类 PR 必须真实启动应用冒烟（打开画布、`canvas-worker` 卡片、ACP 会话卡、设置页），附截图，并确认控制台 0 报错。
 5. 改变边界的 PR，需同步更新本文档末尾的「迁移进度」表。
 6. **并发约束**：
@@ -211,9 +208,7 @@ platform · shared · contracts
 
 ## 9. 第二版增补（Epic #397）
 
-> 第一轮规范（`#360`，见 §1–§8）继续有效。针对第一轮合入后暴露出的适配器语义膨胀、跨 IPC 类型未闭环、画布几何分散、多组合根与前端 feature 网状循环依赖等问题，第二轮整理（Epic `#397`）增补以下 6 条约束。
->
-> **过渡期处理原则**：Rust 轨道（`#399`–`#403`）已全部收官并纳入强制门禁；前端轨道（`#404`–`#408`）在对应子 issue 合入前，存量前端代码允许保持原样，**任何新增或修改的代码必须严格遵守本节所有新规则**，不得继续沿用旧写法。
+> 第一轮规范（`#360`，见 §1–§8）继续有效。针对第一轮合入后暴露出的适配器语义膨胀、跨 IPC 类型未闭环、画布几何分散、多组合根与前端 feature 网状循环依赖等问题，第二轮整理（Epic `#397`）增补以下 6 条约束。Rust 轨道（`#399`–`#403`）与前端轨道（`#404`–`#408`）均已全量落地并纳入 CI 强制门禁，所有新增与存量代码一律严格遵守。
 
 ### 9.1 入口适配器：从"字面纯度"升级为"语义纯度"
 
@@ -228,7 +223,7 @@ platform · shared · contracts
 ### 9.2 契约：所有跨 IPC 的类型都必须生成
 
 - 凡是作为 **Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload** 被前端使用的类型，一律定义在 `hub-contracts` 中（新增 `ipc` 模块，或按域放入现有模块），派生 `JsonSchema`，由 `schema-export` 导出，并生成到 `src/contracts`。
-- 前端**禁止**手写与后端对应的类型。`src/` 中不允许出现重名的 `export interface/type`，由 CI 检查（由 `#399` 落地并引入重名类型门禁；过渡期内存量手写类型暂留，新增跨 IPC 类型须直接进生成链）。
+- 前端**禁止**手写与后端对应的类型。`src/` 中不允许出现重名的 `export interface/type`，由 `pnpm types:dup-check`（`scripts/check-duplicate-exports.mjs`）在 CI 中强制校验（已由 `#399` 全量闭环落地）。
 
 ### 9.3 画布几何：单一归属
 
@@ -260,13 +255,13 @@ canvas                       L0：画布引擎 + 卡片类型注册表 + 通用�
 platform · shared · contracts
 ```
 
-- **只允许依赖更低层的 feature**，同层互不依赖，**禁止循环**。由 `dependency-cruiser` 或 `import/no-cycle` 加层级规则在 CI 中强制（`#408` 落地）。
+- **只允许依赖更低层的 feature**，同层互不依赖，**禁止 feature 级与文件级循环**。由 `scripts/check-frontend-deps.mjs`（`pnpm deps:check`，基于 TypeScript AST + Tarjan SCC）与 `eslint.config.js` 的 L0–L5 规则在本地及 CI `web-check` 强制校验（`#408` 落地）。
 - **卡片类型改为注册式**：`canvas` 提供 `registerCardKind({ kind, measure, render, minimapMeta, semanticMeta })`。`widgets`、`artifacts`、`agent` 各自注册，由 `app/` 统一调用注册。`canvas` 只认识通用的 `CardDescriptor`（`#406` 落地）。
 - **依赖倒置（端口与插槽）**：低层需要高层能力或扩展 UI 时，由低层定义端口接口或插槽注册表（`widgets` 定义 `WidgetAgentPort` / `WidgetNotificationPort` / `PackageApprovalDescriber` / `StandaloneSketchVideoExporter` 与 `WidgetFrameExtension`；`artifacts` 定义 `ArtifactSessionPort`），高层（`agent` / `artifacts` / `notifications`）分别实现并通过 `src/app/workspace/registerWorkspaceExtensions.ts` 在组合根统一注册注入（`#407` 落地）。
 - **Bus 事件处理器改为注册式**：各 feature 导出 `busHandlers`（`topic → handler`），`src/app/busHandlers.ts` 显式排序汇总并注入依赖后经由 `@platform/events` 的 `busRegistry` 调度，`src/app/useBusEvents.ts` 仅保留订阅汇总、去重与生命周期管理（≤ 300 行，`#407` 落地）。
-- **预览模式只存在于 `platform/`**：`platform/api` 是唯一端口，启动时选择 `tauriTransport` 或 `previewTransport`。preview 实现与 `TAURI_COMMANDS` 相同的命令表来模拟后端。`features/` 和 `app/` 中**不得**出现 `isTauriRuntime()` 分支，也不得 import `platform/preview`（`#404` 落地）。
+- **预览模式只存在于 `platform/`**：`platform/api` 是唯一端口，启动时选择 `tauriTransport` 或 `previewTransport`。preview 实现与 `TAURI_COMMANDS` 相同的命令表来模拟后端。`features/` 和 `app/` 中**不得**出现 `isTauriRuntime()` 分支，也不得 import `platform/preview`（`#404` 落地，`pnpm deps:check` 与 ESLint 强制拦截）。
 - `shared/` 只放与领域无关的工具，以及纯 UI 和 i18n；**领域逻辑不得进入 `shared/lib`**（`#405` 落地）。
-- 每个 feature 的 `index.ts` 导出数 ≤ 40（`#408` 落地）。
+- 每个 feature 的 `index.ts` 禁止 `export *` 且导出符号数 `≤ 40`，由 `scripts/check-feature-exports.mjs`（`pnpm exports:check`）在本地及 CI `web-check` 强制校验（`#408` 落地）。
 
 ### 9.6 全局约束（沿用 #360 §7）
 
@@ -278,7 +273,7 @@ platform · shared · contracts
 
 ---
 
-## 10. 第二轮迁移进度（Epic #397）
+## 10. 第二轮迁移进度（Epic #397 · 已完成）
 
 ```mermaid
 flowchart LR
@@ -308,4 +303,4 @@ flowchart LR
 | 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 已完成 |
 | 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 已完成 |
 | 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 已完成 |
-| 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 待开始 |
+| 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 已完成（前端第二轮收官） |

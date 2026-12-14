@@ -11,13 +11,8 @@ import type {
   WorkspaceSearchMatchRange,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
-import { isAcpObserverSessionId, type AcpSessionRuntimeState } from '@features/agent';
-import {
-  extractGraphSnapshotFromState,
-  getArtifactKindBadgeLabel,
-  isArchivedArtifact,
-  resolveArtifactDisplayTitle,
-} from '@features/artifacts';
+import { agentHelpers, type AcpSessionRuntimeState } from '@features/agent';
+import { artifactHelpers } from '@features/artifacts';
 import type {
   CommandPaletteItem,
   CommandPaletteSearchResult,
@@ -450,7 +445,7 @@ function extractPreviewArtifactText(bundle: WidgetBundle): string {
       for (const block of state.blocks) extractRichBlockText(block, out);
     }
   } else if (kind === 'graph') {
-    const snapshot = extractGraphSnapshotFromState(
+    const snapshot = artifactHelpers.extractGraphSnapshotFromState(
       state,
       bundle.package.manifest.artifact?.artifactId || 'graph',
     );
@@ -611,7 +606,7 @@ export function searchPreviewWorkspaceContent(
 
   for (const bundle of input.bundles) {
     const manifest = bundle.package.manifest;
-    if (!manifest.artifact || isArchivedArtifact(bundle)) continue;
+    if (!manifest.artifact || artifactHelpers.isArchivedArtifact(bundle)) continue;
     const canvasId = resolvePreviewBundleCanvasId(bundle, input.layoutsByCanvas, canvasFilter);
     if (!canvasId) continue;
 
@@ -622,7 +617,7 @@ export function searchPreviewWorkspaceContent(
     if (!match) continue;
 
     const title = redactPreviewSensitiveText(
-      resolveArtifactDisplayTitle(
+      artifactHelpers.resolveArtifactDisplayTitle(
         bundle,
         {
           artifactId: manifest.artifact.artifactId,
@@ -659,7 +654,7 @@ export function searchPreviewWorkspaceContent(
   for (const session of candidateSessions) {
     if (session.archived || session.archivedAt != null) continue;
     if (!session.visible && session.sessionId !== 'acp-drawer') continue;
-    if (isAcpObserverSessionId(session.sessionId)) continue;
+    if (agentHelpers.isAcpObserverSessionId(session.sessionId)) continue;
     const targetCanvasId = session.canvasId || 'default';
     if (canvasFilter && targetCanvasId !== canvasFilter) continue;
 
@@ -760,7 +755,7 @@ export function buildContentMatchItems(
     const canvasLabel = canvasNameMap.get(hit.canvasId) ?? hit.canvasName ?? hit.canvasId;
     const kindLabel =
       hit.kind === 'artifact' && hit.artifactKind
-        ? getArtifactKindBadgeLabel(hit.artifactKind, locale)
+        ? artifactHelpers.getArtifactKindBadgeLabel(hit.artifactKind, locale)
         : cp.groupLabels.sessions;
     const devMeta = options.developerMode
       ? hit.kind === 'artifact'

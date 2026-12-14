@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSketchBlock, resolveConnectorPoints, resolveShapeBox } from '@features/widgets';
+import {
+  normalizeSketchBlock,
+  resolveConnectorPoints,
+  resolveShapeBox,
+} from '@features/widgets/renderers/schema-blocks/sketchLayout';
 
 function intersectionArea(
   a: { x: number; y: number; w: number; h: number },

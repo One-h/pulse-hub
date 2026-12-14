@@ -2,18 +2,18 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  buildDefaultAcpContextPrompt,
-  buildLineageLayoutPlan,
   deriveAcpLineageGraph,
   resolveHighlightedLineage,
-} from '@features/agent';
+} from '@features/agent/lineage/model/acpLineage';
+import { buildLineageLayoutPlan } from '@features/agent/lineage/model/acpLineageGeometry';
+import { buildDefaultAcpContextPrompt } from '@features/agent/model/agentConfig';
+import { ARTIFACT_FRAME_EXTENSION_ID } from '@features/artifacts/frame/artifactFrameExtension';
 import {
-  ARTIFACT_FRAME_EXTENSION_ID,
   extractArtifactCopyText,
   formatArtifactSourceCopy,
   isSafeArtifactUrl,
   resolveArtifactSourceInfo,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import { resolveLineageEdgeStyle } from '../src/features/agent/lineage/model/acpLineageOverlay';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';

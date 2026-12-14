@@ -1,9 +1,5 @@
 import {
-  normalizeCalloutBlock,
-  normalizeChecklistItems,
-  normalizeKpiBlock,
-  normalizeSketchBlock,
-  normalizeTableColumns,
+  widgetSchemaHelpers,
   type SchemaBlock,
 } from '@features/widgets';
 import type {
@@ -1257,7 +1253,7 @@ function estimateSingleBlockSize(
 
   switch (rawBlock.type) {
     case 'kpi': {
-      const normalized = normalizeKpiBlock(rawBlock);
+      const normalized = widgetSchemaHelpers.normalizeKpiBlock(rawBlock);
       if (normalized?.kind === 'group') {
         const rows = Math.max(1, Math.ceil(normalized.items.length / normalized.columns));
         const hasLabel = Boolean(normalized.label);
@@ -1303,7 +1299,7 @@ function estimateSingleBlockSize(
       return { w, h };
     }
     case 'table': {
-      const cols = normalizeTableColumns(rawBlock.columns);
+      const cols = widgetSchemaHelpers.normalizeTableColumns(rawBlock.columns);
       const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
       const colCount = Math.max(1, cols.length);
       const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
@@ -1326,14 +1322,14 @@ function estimateSingleBlockSize(
       return { w: clampW(estW), h };
     }
     case 'callout': {
-      const detail = normalizeCalloutBlock(rawBlock)?.detail ?? '';
+      const detail = widgetSchemaHelpers.normalizeCalloutBlock(rawBlock)?.detail ?? '';
       const detailLines = detail ? Math.min(3, Math.max(1, Math.ceil(estimateCompactTextUnits(detail) / 36))) : 0;
       const w = clampW(detail ? (compact ? 264 : 304) : (compact ? 236 : 272));
       const h = (compact ? 32 : 38) + detailLines * (compact ? 14 : 16);
       return { w, h };
     }
     case 'checklist': {
-      const items = normalizeChecklistItems(rawBlock.items);
+      const items = widgetSchemaHelpers.normalizeChecklistItems(rawBlock.items);
       const count = Math.max(1, Math.min(items.length, 6));
       const hasHeader = Boolean(rawBlock.label || items.length > 0);
       return {
@@ -1391,7 +1387,7 @@ function estimateSingleBlockSize(
       return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
     }
     case 'sketch': {
-      const normalized = normalizeSketchBlock(rawBlock);
+      const normalized = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
       const w = clampW(compact ? 320 : 372);
       const aspectH = Math.round(((w - 16) * normalized.height) / Math.max(120, normalized.width));
       const maxSketchH = normalized.layout === 'stack' ? (compact ? 250 : 320) : (compact ? 196 : 236);

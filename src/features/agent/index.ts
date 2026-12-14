@@ -1,88 +1,89 @@
 /**
- * Public entrypoint for the `agent` feature.
+ * Public entrypoint for the `agent` feature (L3).
  * Cross-feature and app-level consumers MUST import from `@features/agent`
  * rather than reaching into internal subpaths (`components/`, `hooks/`, `model/`).
+ * Keep named exports strictly <= 40 symbols.
  */
 import './lineage/components/acp-lineage.css';
 import './drawer/components/agent-drawer.css';
 
-export * from './model/agentConfig';
+import { resolveActiveAgentSpec } from './model/agentConfig';
+import {
+  getNewAcpSessionShortcutHint,
+  isNewAcpSessionShortcut,
+} from './session/model/acpShortcuts';
+import {
+  loadAcpCreateDefaults,
+  resolveInitialAcpCreateFormValues,
+} from './session/model/acpCreateDefaults';
+import { isActiveVisibleAcpSession } from './lineage/model/acpLineage';
+import { acpRecordToCanvasLayoutItem } from './timeline/model/acp-timeline/layout';
+import {
+  deriveDefaultAcpCardTitle,
+  extractCwdName,
+  getAcpEngineMeta,
+} from './timeline/model/acp-timeline/metadata';
+import { isAcpObserverSessionId } from './timeline/model/acp-timeline/types';
+import { resolveTimelineArtifact } from './timeline/model/acpTimelineArtifactLink';
 
-// Session
-export * from './session/components/AcpSessionCard';
-export * from './session/components/AcpSessionControls';
-export * from './session/components/AcpInlineTitle';
-export * from './session/components/AcpCwdBadge';
-export * from './session/components/AcpPermissionModeSegmented';
-export * from './session/components/AddAcpSessionSection';
-export * from './session/components/ArchivedAcpSessionsSection';
-export * from './session/components/SessionCascadeModal';
-export * from './session/hooks/useAcpSessions';
-export * from './session/hooks/useAgentSession';
-export * from './session/hooks/useAcpEngineCapabilitiesProbe';
-export * from './session/hooks/useSessionCascadeDialog';
-export * from './session/hooks/useAcpSessionActions';
-export * from './session/hooks/useAcpSessionLoader';
-export * from './session/hooks/useAcpTurnActions';
-export * from './session/hooks/useAcpEventStream';
-export * from './session/model/acpCardGeometry';
-export * from './session/model/acpSemantic';
-export * from './session/model/acpShortcuts';
-export * from './session/model/acpCreateDefaults';
-export * from './session/model/acpTypes';
-export * from './session/model/acpRuntimeStore';
-export * from './registerAgentCardKinds';
-export * from './registerAgentExtensions';
-export * from './busHandlers';
+// 1-7: Components
+export { AcpDrawer } from './drawer/components/AcpDrawer';
+export { AcpFocusModal } from './focus/components/AcpFocusModal';
+export { AddAcpSessionSection } from './session/components/AddAcpSessionSection';
+export { AgentTab } from './settings/components/AgentTab';
+export { ArchivedAcpSessionsSection } from './session/components/ArchivedAcpSessionsSection';
+export { HudAcpStatusMenu } from './hud/components/HudAcpStatusMenu';
+export { SessionCascadeModal } from './session/components/SessionCascadeModal';
 
-// Timeline
-export * from './timeline/components/AcpTimelineView';
+// 8-17: Stores & Hooks
 export {
-  AcpAssistantMessageBlock,
-  AcpErrorBlock,
-  AcpPermissionBlock,
-  AcpProcessGroupBlock as AcpProcessGroupBlockView,
-  AcpTimelineBlock,
-  AcpTimelineHistoryList,
-  AcpUserMessageBlock,
-  type AcpTimelineBlockProps,
-  type AcpTimelineHistoryListProps,
-} from './timeline/components/AcpTimelineBlock';
-export * from './timeline/components/AcpTimelineAttachments';
-export * from './timeline/hooks/useAcpTimelineScroll';
-export * from './timeline/hooks/useTimelineArtifactLocate';
-export * from './timeline/model/acpSessionTimeline';
-export * from './timeline/model/acpTimelineWindow';
-export * from './timeline/model/acpTimelineArtifactLink';
+  AcpRuntimeStoreContext,
+  createAcpRuntimeStore,
+  useAcpRuntimeStore,
+  useAcpStatusVersion,
+  type AcpRuntimeStore,
+} from './session/model/acpRuntimeStore';
+export { useAcpFocusNavigation } from './focus/hooks/useAcpFocusNavigation';
+export { useAcpLineageEffects } from './lineage/hooks/useAcpLineageEffects';
+export { useAcpSessions } from './session/hooks/useAcpSessions';
+export { useAgentSession } from './session/hooks/useAgentSession';
+export { useSessionCascadeDialog } from './session/hooks/useSessionCascadeDialog';
+export { useTimelineArtifactLocate } from './timeline/hooks/useTimelineArtifactLocate';
 
-// Composer
-export * from './composer/components/AcpAttachmentPreviewBar';
-export * from './composer/hooks/useAcpComposerAttachments';
-export * from './composer/model/acpComposer';
-export * from './composer/model/acpAttachments';
+// 18-20: Registration & Bus
+export { registerAgentCardKinds } from './registerAgentCardKinds';
+export { registerAgentExtensions } from './registerAgentExtensions';
+export { agentBusHandlers } from './busHandlers';
 
-// Lineage
-export * from './lineage/hooks/useAcpLineageEffects';
-export * from './lineage/model/acpLineage';
-export * from './lineage/model/acpLineageGeometry';
-export * from './lineage/model/acpLineageOverlay';
+// 21: Grouped Helpers
+export const agentHelpers = {
+  acpRecordToCanvasLayoutItem,
+  deriveDefaultAcpCardTitle,
+  extractCwdName,
+  getAcpEngineMeta,
+  getNewAcpSessionShortcutHint,
+  isAcpObserverSessionId,
+  isActiveVisibleAcpSession,
+  isNewAcpSessionShortcut,
+  loadAcpCreateDefaults,
+  resolveActiveAgentSpec,
+  resolveInitialAcpCreateFormValues,
+  resolveTimelineArtifact,
+} as const;
 
-// Focus
-export * from './focus/components/AcpFocusModal';
-export * from './focus/components/AcpFocusArtifactPane';
-export * from './focus/components/AcpFocusLinkedArtifactsBar';
-export * from './focus/hooks/useAcpFocusLinkedArtifacts';
-export * from './focus/hooks/useAcpFocusNavigation';
-export * from './focus/model/acpFocusLinkedArtifacts';
-
-// Drawer
-export * from './drawer/components/AcpDrawer';
-
-// HUD
-export * from './hud/components/HudAcpStatusMenu';
-export * from './hud/model/hudAcpStatus';
-
-// Settings
-export * from './settings/components/AgentTab';
-export * from './settings/components/CanvasObserverSection';
-export * from './settings/components/defaultCwdPicker';
+// 22-31: Public Types
+export type { AcpCardRuntimeContext } from './registerAgentCardKinds';
+export type {
+  AcpComposerFocusRequest,
+  LocateAcpSessionOptions,
+} from './focus/hooks/useAcpFocusNavigation';
+export type { AcpSessionRuntimeState } from './timeline/model/acp-timeline/types';
+export type {
+  CreateAcpSessionCardInput,
+  RunQueuedPromptOptions,
+} from './session/model/acpTypes';
+export type {
+  ResolveTimelineArtifactFn,
+  ResolvedTimelineArtifact,
+  TimelineArtifactRef,
+} from './timeline/model/acpTimelineArtifactLink';

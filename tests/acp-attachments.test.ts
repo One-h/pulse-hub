@@ -11,14 +11,18 @@ import {
   isSafeImagePreviewUrl,
   isSafeRasterImageMime,
   validateAttachmentCandidate,
-  appendUserPrompt,
+} from '@features/agent/composer/model/acpAttachments';
+import { groupTimelineItems } from '@features/agent/timeline/model/acp-timeline/grouping';
+import {
   createInitialAcpRuntimeState,
+  hydrateRuntimeFromSnapshot,
+} from '@features/agent/timeline/model/acp-timeline/hydration';
+import {
+  appendUserPrompt,
   dequeuePromptAt,
   enqueuePrompt,
-  groupTimelineItems,
-  hydrateRuntimeFromSnapshot,
-  reduceAcpEvent,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acp-timeline/queue';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
 import type { AcpPromptAttachment } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

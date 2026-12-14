@@ -5,11 +5,11 @@ import { ACP_DRAWER_SESSION_ID, type AcpSessionCardRecord } from '@contracts';
 import {
   AcpDrawer,
   AcpFocusModal,
-  AcpSessionCard,
-  AcpSessionControls,
-  createInitialAcpRuntimeState,
-  getPreviewEngineModelPreset,
 } from '@features/agent';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
+import { AcpSessionControls } from '@features/agent/session/components/AcpSessionControls';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { getPreviewEngineModelPreset } from '@features/agent/timeline/model/acp-timeline/metadata';
 import {
   applyPreviewConfigPatch,
   buildDefaultPreviewDrawerRecord,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { detectNewlySpawnedLineageEdges } from '@features/agent/lineage/hooks/useAcpLineageEffects';
 import {
   buildLineageLayoutPlan,
   classifyParentChildDirections,
@@ -9,11 +10,10 @@ import {
   LINEAGE_SPAWN_REVEAL_MS,
   sampleLineagePath,
   traceLineagePathPartial,
-  createInitialAcpRuntimeState,
-  AcpSessionCard,
-  detectNewlySpawnedLineageEdges,
   type LineageEdgeInput,
-} from '@features/agent';
+} from '@features/agent/lineage/model/acpLineageGeometry';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
 import { parseColorToRgb } from '../src/features/canvas/effects/pulseBeam';
 import {
   collectVisibleCardNodes,

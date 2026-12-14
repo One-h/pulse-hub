@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
 import type { AutoLayoutStrategy } from '@features/canvas';
-import { computeRenderedBox } from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import {
-  loadAcpCreateDefaults,
-  resolveInitialAcpCreateFormValues,
+  agentHelpers,
   type AcpSessionRuntimeState,
   type CreateAcpSessionCardInput,
   type LocateAcpSessionOptions,
@@ -369,7 +368,7 @@ export function useCommandPalette({
               );
               if (addedBundle?.layout) {
                 onCenterOnBox(
-                  computeRenderedBox(addedBundle.layout, addedBundle.package),
+                  widgetHelpers.computeRenderedBox(addedBundle.layout, addedBundle.package),
                   undefined,
                   activeCanvasId,
                 );
@@ -403,8 +402,8 @@ export function useCommandPalette({
               }
               return;
             case 'new-acp-session': {
-              const stored = loadAcpCreateDefaults();
-              const resolved = resolveInitialAcpCreateFormValues({
+              const stored = agentHelpers.loadAcpCreateDefaults();
+              const resolved = agentHelpers.resolveInitialAcpCreateFormValues({
                 stored,
                 defaultEngine,
                 defaultCwd: defaultAcpCwd,

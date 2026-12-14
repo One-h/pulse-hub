@@ -2,12 +2,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
-import {
-  createInitialAcpRuntimeState,
-  shouldApplyHydratedSnapshot,
-  useAcpSessions,
-  type AcpStreamEventPayload,
-} from '@features/agent';
+import { useAcpSessions } from '@features/agent';
+import { shouldApplyHydratedSnapshot } from '@features/agent/session/hooks/useAcpSessionLoader';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import type { AcpStreamEventPayload } from '@features/agent/timeline/model/acp-timeline/types';
 import type { AcpSessionCardRecord, DesktopSettings, WidgetBundle } from '@contracts';
 import {
   applyPreviewConfigPatch,
@@ -23,7 +21,7 @@ import {
   buildConfigReevalEvent,
   extractBundleStatesAndConfigs,
   formatActionResponseSummary,
-} from '@features/widgets';
+} from '../src/features/widgets/model/widgetHelpers';
 import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanvasViewport';
 import { useCanvasState } from '../src/app/workspace/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';

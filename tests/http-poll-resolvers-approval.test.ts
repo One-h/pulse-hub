@@ -6,7 +6,7 @@ import {
   applyPreviewArtifactLivePause,
   applyPreviewArtifactPromote,
   describeArtifactLiveProposal,
-} from '@features/artifacts';
+} from '@features/artifacts/model/artifactDeliverables';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import type { ArtifactLiveProposal, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';

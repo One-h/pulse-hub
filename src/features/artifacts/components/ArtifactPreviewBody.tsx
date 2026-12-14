@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
 import {
-  EMPTY_WIDGET_STATE,
   HtmlSandboxCard,
-  resolvePackageHtml,
   SchemaCard,
   useWidgetState,
+  widgetHelpers,
+  widgetStores,
   type ActionAdoptSignal,
   type ActionExecutionOutcome,
 } from '@features/widgets';
@@ -75,7 +75,7 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
   const widgetState =
     widgetStateProp ??
     subscribedWidgetState ??
-    (bundle.state?.state !== undefined ? toPlainRecord(bundle.state.state) : EMPTY_WIDGET_STATE);
+    (bundle.state?.state !== undefined ? toPlainRecord(bundle.state.state) : widgetStores.EMPTY_WIDGET_STATE);
 
   const isHtmlRenderer = manifest.renderer === 'html-sandbox';
   const htmlStageRef = useRef<HTMLDivElement | null>(null);
@@ -138,7 +138,7 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
             key={`${widgetId}${sandboxSuffix}`}
             widgetId={`${widgetId}${sandboxSuffix}`}
             title={title}
-            html={resolvePackageHtml(bundle.package)}
+            html={widgetHelpers.resolvePackageHtml(bundle.package)}
             width={htmlStageSize.width}
             height={htmlStageSize.height}
             state={widgetState}

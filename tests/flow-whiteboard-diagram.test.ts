@@ -2,22 +2,23 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '@shared/i18n';
+import { SchemaCard, type FlowBlock } from '@features/widgets';
 import {
-  buildFlowRoughScene,
-  computeFlowLayout,
   normalizeFlowBlock,
   resolveRichInkStyle,
   resolveRichSurfaceMode,
-  SchemaCard,
-  type FlowBlock,
-} from '@features/widgets';
+} from '@features/widgets/renderers/schemaBlocks';
 import {
-  drawFlowBlockForVideo,
-  layoutRichDocument,
+  buildFlowRoughScene,
+  computeFlowLayout,
+} from '@features/widgets/renderers/schema-blocks/flowLayout';
+import { resolveGraphVideoPalette } from '@features/artifacts/video-export/model/graphVideoExport';
+import { drawFlowBlockForVideo } from '@features/artifacts/video-export/model/richVideo/flowRenderer';
+import { layoutRichDocument } from '@features/artifacts/video-export/model/richVideo/planner';
+import {
   planRichVideoKeyframes,
-  resolveGraphVideoPalette,
   synthesizeFlowVideoSnapshots,
-} from '@features/artifacts';
+} from '@features/artifacts/video-export/model/richVideoExport';
 
 describe('L1: Issue #417 Drawcast Automatic Topology Flow & Diagram Alias', () => {
   it('normalizes diagram alias, direction aliases, shapes, 10-color tokens, states, sub/sublabel, and groups', () => {

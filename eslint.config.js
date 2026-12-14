@@ -1,17 +1,19 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
-const FEATURE_DOMAINS = [
-  'canvas',
-  'widgets',
-  'agent',
-  'artifacts',
-  'notifications',
-  'hitl',
-  'search',
-  'settings',
-  'desktop',
-];
+const FEATURE_LAYERS = {
+  canvas: 0,
+  widgets: 1,
+  artifacts: 2,
+  agent: 3,
+  notifications: 4,
+  search: 4,
+  hitl: 4,
+  desktop: 4,
+  settings: 5,
+};
+
+const FEATURE_DOMAINS = Object.keys(FEATURE_LAYERS);
 
 const TAURI_API_PATTERNS = [
   {
@@ -51,9 +53,19 @@ const PREVIEW_LAYER_PATTERNS = [
       '**/platform/preview/**',
     ],
     message:
-      'features/ and app/ must not import @platform/preview directly; use @platform/api or @platform/events instead (#404).',
+      'features/ and app/ must not import @platform/preview directly; use @platform/api or @platform/events instead.',
   },
 ];
+
+const ALL_FEATURE_INTERNAL_PATTERNS = FEATURE_DOMAINS.map((feature) => ({
+  group: [
+    `@features/${feature}/*`,
+    `@features/${feature}/**`,
+    `**/features/${feature}/*`,
+    `**/features/${feature}/**`,
+  ],
+  message: `Cross-boundary imports into features/${feature} must go through @features/${feature} (its index.ts).`,
+}));
 
 const NO_DYNAMIC_TAURI_IMPORT_SYNTAX = {
   selector: 'ImportExpression[source.value=/^@tauri-apps\\/api/]',
@@ -63,51 +75,97 @@ const NO_DYNAMIC_TAURI_IMPORT_SYNTAX = {
 const NO_TAURI_RUNTIME_SYNTAX = {
   selector: 'Identifier[name="isTauriRuntime"]',
   message:
-    'features/ and app/ must not branch on isTauriRuntime(); use @platform/api / @platform/events transport (or getRuntimeMode() only for explicit UI mode badges) (#404).',
+    'features/ and app/ must not branch on isTauriRuntime(); use @platform/api / @platform/events transport.',
 };
 
-function createCrossFeatureInternalPatterns(currentFeature) {
-  const otherFeatures = FEATURE_DOMAINS.filter((name) => name !== currentFeature);
-  return otherFeatures.map((other) => ({
-    group: [
-      `@features/${other}/*`,
-      `**/features/${other}/*`,
-      `../${other}/*`,
-      `../../${other}/*`,
-      `../../../${other}/*`,
-    ],
-    message: `features/${currentFeature} must import @features/${other} (its index.ts) rather than internal paths of features/${other}.`,
-  }));
+const NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX = {
+  selector: 'ImportExpression[source.value=/(?:^@platform\\/preview|\\bplatform\\/preview)/]',
+  message: 'features/ and app/ must not dynamically import platform/preview.',
+};
+
+function createFeatureDependencyPatterns(currentFeature) {
+  const currentLevel = FEATURE_LAYERS[currentFeature];
+  const patterns = [];
+
+  for (const other of FEATURE_DOMAINS) {
+    if (other === currentFeature) continue;
+    const otherLevel = FEATURE_LAYERS[other];
+
+    if (currentLevel <= otherLevel) {
+      const relation = currentLevel === otherLevel ? 'same-layer' : 'upward';
+      patterns.push({
+        group: [
+          `@features/${other}`,
+          `@features/${other}/*`,
+          `@features/${other}/**`,
+          `../${other}`,
+          `../${other}/*`,
+          `../${other}/**`,
+          `../../${other}`,
+          `../../${other}/*`,
+          `../../${other}/**`,
+          `../../../${other}`,
+          `../../../${other}/*`,
+          `../../../${other}/**`,
+          `../../../../${other}`,
+          `../../../../${other}/*`,
+          `../../../../${other}/**`,
+          `**/features/${other}`,
+          `**/features/${other}/*`,
+          `**/features/${other}/**`,
+        ],
+        message: `Forbidden ${relation} dependency: ${currentFeature} (L${currentLevel}) cannot import ${other} (L${otherLevel}) (docs/layering.md §9.5).`,
+      });
+    } else {
+      patterns.push({
+        group: [
+          `@features/${other}/*`,
+          `@features/${other}/**`,
+          `**/features/${other}/*`,
+          `**/features/${other}/**`,
+          `../${other}/*`,
+          `../${other}/**`,
+          `../../${other}/*`,
+          `../../${other}/**`,
+          `../../../${other}/*`,
+          `../../../${other}/**`,
+          `../../../../${other}/*`,
+          `../../../../${other}/**`,
+        ],
+        message: `features/${currentFeature} must import @features/${other} (its index.ts) rather than internal paths of features/${other}.`,
+      });
+    }
+  }
+
+  return patterns;
 }
 
-const CANVAS_FORBIDDEN_FEATURE_PATTERNS = [
-  {
-    group: ['@features', '@features/*', '@features/**'],
-    message: 'L0 canvas must not import any @features/* module (docs/layering.md §9.5, #406).',
-  },
-  ...FEATURE_DOMAINS.filter((name) => name !== 'canvas').map((other) => ({
-    group: [
-      `../${other}`,
-      `../${other}/*`,
-      `../${other}/**`,
-      `../../${other}`,
-      `../../${other}/*`,
-      `../../${other}/**`,
-      `../../../${other}`,
-      `../../../${other}/*`,
-      `../../../${other}/**`,
-      `**/features/${other}`,
-      `**/features/${other}/*`,
-      `**/features/${other}/**`,
-    ],
-    message: `L0 canvas must not import features/${other} via relative path (#406).`,
-  })),
-];
+function createDynamicFeatureRules(currentFeature) {
+  const currentLevel = FEATURE_LAYERS[currentFeature];
+  const disallowed = FEATURE_DOMAINS.filter(
+    (other) => other !== currentFeature && currentLevel <= FEATURE_LAYERS[other],
+  );
+  const allowedLower = FEATURE_DOMAINS.filter(
+    (other) => other !== currentFeature && currentLevel > FEATURE_LAYERS[other],
+  );
 
-const NO_CANVAS_DYNAMIC_FEATURE_IMPORT_SYNTAX = {
-  selector: 'ImportExpression[source.value=/^@features\\//]',
-  message: 'L0 canvas must not dynamically import @features/* (#406).',
-};
+  const rules = [];
+  if (disallowed.length > 0) {
+    const pattern = new RegExp(`^@features/(?:${disallowed.join('|')})(?:/|$)`);
+    rules.push({
+      selector: `ImportExpression[source.value=${pattern}]`,
+      message: `${currentFeature} (L${currentLevel}) must not dynamically import same-layer or higher-layer @features/* modules.`,
+    });
+  }
+  if (allowedLower.length > 0) {
+    const internalPattern = new RegExp(`^@features/(?:${allowedLower.join('|')})/`);
+    rules.push({
+      selector: `ImportExpression[source.value=${internalPattern}]`,
+      message: `${currentFeature} must dynamically import @features/<lower> barrel rather than internal subpaths.`,
+    });
+  }
+  return rules;
+}
 
 export default tseslint.config(
   { ignores: ['dist', 'src-tauri', 'target', 'node_modules', 'src/contracts/**'] },
@@ -158,7 +216,7 @@ export default tseslint.config(
       ],
     },
   },
-  // Boundary rule (#404): features/ root files cannot import @platform/preview or branch on isTauriRuntime
+  // Boundary rule: features/ root files cannot import @platform/preview, app/, or branch on isTauriRuntime
   {
     files: ['src/features/*.{ts,tsx}'],
     rules: {
@@ -171,12 +229,12 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
       ],
     },
   },
-  // Boundary rule: features/<x>/ cannot import features/<y>/** internals, app/, or @platform/preview
-  // Additionally, L0 features/canvas/ cannot import ANY other feature (#406).
+  // Boundary rule: strict L0-L5 unidirectional feature layering + barrel-only cross-feature imports
   ...FEATURE_DOMAINS.map((feature) => ({
     files: [`src/features/${feature}/**/*.{ts,tsx}`],
     rules: {
@@ -187,33 +245,37 @@ export default tseslint.config(
             ...TAURI_API_PATTERNS,
             ...PREVIEW_LAYER_PATTERNS,
             ...APP_LAYER_PATTERNS,
-            ...(feature === 'canvas'
-              ? CANVAS_FORBIDDEN_FEATURE_PATTERNS
-              : createCrossFeatureInternalPatterns(feature)),
+            ...createFeatureDependencyPatterns(feature),
           ],
         },
       ],
       'no-restricted-syntax': [
         'error',
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
-        ...(feature === 'canvas' ? [NO_CANVAS_DYNAMIC_FEATURE_IMPORT_SYNTAX] : []),
+        ...createDynamicFeatureRules(feature),
       ],
     },
   })),
-  // Boundary rule (#404): app/ cannot import @platform/preview or branch on isTauriRuntime
+  // Boundary rule: app/ cannot import @platform/preview, branch on isTauriRuntime, or bypass feature barrels
   {
     files: ['src/app/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          patterns: [...TAURI_API_PATTERNS, ...PREVIEW_LAYER_PATTERNS],
+          patterns: [
+            ...TAURI_API_PATTERNS,
+            ...PREVIEW_LAYER_PATTERNS,
+            ...ALL_FEATURE_INTERNAL_PATTERNS,
+          ],
         },
       ],
       'no-restricted-syntax': [
         'error',
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
       ],
     },

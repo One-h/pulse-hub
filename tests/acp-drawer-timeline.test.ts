@@ -4,15 +4,15 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ACP_DRAWER_SESSION_ID, type AcpSessionCardRecord } from '@contracts';
+import { AcpDrawer } from '@features/agent';
+import { AcpTimelineBlock } from '@features/agent/timeline/components/AcpTimelineBlock';
+import { groupTimelineItems } from '@features/agent/timeline/model/acp-timeline/grouping';
 import {
   createInitialAcpRuntimeState,
-  groupTimelineItems,
   hydrateRuntimeFromSnapshot,
-  reduceAcpEvent,
-  stabilizeDisplayBlocks,
-  AcpDrawer,
-  AcpTimelineBlock,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acp-timeline/hydration';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import { stabilizeDisplayBlocks } from '@features/agent/timeline/model/acpTimelineWindow';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

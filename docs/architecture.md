@@ -51,9 +51,12 @@ flowchart LR
         ExtAgent["Claude Code / Codex / AGY / OpenCode / DSH ..."]
     end
 
-    subgraph Frontend["前端运行时 (WebView · features/ 分层)"]
+    subgraph Frontend["前端运行时 (WebView · L0-L5 单向分层与注册式扩展)"]
+        Platform["platform/\nTransport (tauri / preview) + busRegistry"]
+        CanvasL0["L0 canvas\n画布引擎 + CardKind 注册表 + CanvasStage"]
+        DomainFeats["L1 widgets -> L2 artifacts -> L3 agent -> L4 (notifications/search/hitl/desktop) -> L5 settings"]
+        AppRoot["app/ 组合根\nworkspace/ 装配 · busHandlers · 端口/插槽注入"]
         LogicW["Logic Web Worker\n(无 I/O, 50ms 超时)"]
-        Canvas["Hybrid Canvas & Agent Workspace UI\n底层 Canvas + Schema/SVG/HTML + ACP/Artifact/HITL/Search"]
         ViewW["View Worker Pool\n(OffscreenCanvas, ≤ 8ms/帧)"]
     end
 
@@ -63,11 +66,13 @@ flowchart LR
     App <--> Workspace
     Workspace <== "ACP (stdio JSON-RPC)\nsession/new 注入 MCP" ==> ExtAgent
     ExtAgent -. "调用 MCP Tools" .-> Workspace
-    Shell --> Workspace
-    Shell --> Canvas
+    Shell --> Platform
+    Platform --> AppRoot
+    AppRoot --> DomainFeats
+    DomainFeats --> CanvasL0
     Bus -- "原始事件 / State 增量" --> LogicW
-    LogicW -- "nextState 回写 & 渲染触发" --> Canvas
-    Canvas <--> ViewW
+    LogicW -- "nextState 回写 & 渲染触发" --> DomainFeats
+    DomainFeats <--> ViewW
 ```
 
 ### 主线一：卡片信息画布（Widget Canvas · 双路径模型）
@@ -112,7 +117,7 @@ flowchart LR
 
 ## 5. 仓库目录结构
 
-> 完整分层规则、依赖约束与迁移进度见 [docs/layering.md](./layering.md)（Epic `#360` Rust 8 Crate 分层与前端 `src/` `features/` 分层已全量完成）。
+> 完整分层规则、L0–L5 依赖方向、注册式扩展与演进进度见 [docs/layering.md](./layering.md)（第一轮 Epic `#360` 与第二轮 Epic `#397` 已全量完成并纳入 CI 门禁）。
 
 ```text
 pulse-hub/
@@ -127,28 +132,28 @@ pulse-hub/
 ├── widgets/                         # 内置示例卡片包（manifest.json + catalog.json）
 ├── crates/                          # Rust Workspace
 │   ├── hub-contracts/               # 跨边界 DTO 与纯校验（零本仓依赖）
-│   ├── widget-pkg/                  # 卡片包规范、导入导出、沙箱静态扫描与几何计算
+│   ├── widget-pkg/                  # 卡片包规范、导入导出与沙箱静态扫描
 │   ├── hub-store/                   # 单库 SQLite、user_version 迁移与按域 Repository
 │   ├── core-bus/                    # EventBus、Push 网关、Pull/CLI 调度、proxy、secrets、规则引擎
-│   ├── hub-app/                     # 非 Agent 域用例服务（WidgetService / CanvasService 等）
+│   ├── hub-app/                     # 非 Agent 域用例服务（WidgetService / CanvasService + canvas_geometry）
 │   ├── agent-workspace/             # ACP / Artifact / HITL / 检索 / MCP
 │   └── schema-export/               # bin：导出 schemas/*.json
-├── src-tauri/                       # desktop-shell（Tauri IPC 适配、窗口、托盘、组合根）
-├── src/                             # 前端分层（React + TypeScript；顶层由 boundaries:check 强制白名单）
-│   ├── app/                         # 组合根：App.tsx、providers、appCoordinator、useBusEvents、HUD 外壳
-│   ├── platform/                    # 宿主交互唯一出口（api/、events/、runtime.ts、preview/）
-│   ├── contracts/                   # 从 schemas/*.json 自动生成的 TS 类型
-│   ├── shared/                      # ui/、hooks/、lib/、i18n/、theme/（仅 tokens 与主题）
-│   ├── features/                    # 按业务域聚合（components/ + 同名 .css、hooks/、model/、index.ts）
-│   │   ├── canvas/                  # 混合画布、视口引擎、手势、脉冲光束、分区框、迷你地图
-│   │   ├── widgets/                 # 卡片渲染宿主、Worker/HTML 沙箱（含 workers/）与内置目录
-│   │   ├── agent/                   # ACP 会话卡、抽屉、血缘连线与伴随 observer UI
-│   │   ├── artifacts/               # rich / graph (Living Graph) / pr / html / markdown 交付卡
-│   │   ├── notifications/           # 通知中心与规则路由设置
-│   │   ├── hitl/                    # ui_ask / ui_present 人工介入托盘
-│   │   ├── search/                  # 全局命令面板（⌘K）与工作区检索
-│   │   ├── settings/                # 设置弹窗与页签注册
-│   │   └── desktop/                 # 贴边呼出、窗口/托盘状态与快捷键交互
+├── src-tauri/                       # desktop-shell（Tauri IPC 适配、窗口、托盘、唯一组合根 bootstrap.rs）
+├── src/                             # 前端 L0–L5 单向分层（由 boundaries:check / deps:check / exports:check / types:dup-check 强制校验）
+│   ├── app/                         # 组合根：App.tsx、providers、appCoordinator、busHandlers、useBusEvents、workspace/ 装配、HUD 外壳
+│   ├── platform/                    # 宿主交互唯一出口（api/ Transport、events/ busRegistry、runtime.ts、preview/ mock Transport）
+│   ├── contracts/                   # 从 schemas/*.json 自动生成的 TS 类型与跨边界常量
+│   ├── shared/                      # ui/、hooks/、lib/（纯工具）、config/（应用级配置模型）、i18n/、theme/（tokens 与主题）
+│   ├── features/                    # L0–L5 业务域（components/ + 同名 .css、hooks/、model/、index.ts 出口 ≤ 40）
+│   │   ├── canvas/                  # L0：画布引擎、视口、手势、脉冲光束、分区框、迷你地图、CardKind 注册表
+│   │   ├── widgets/                 # L1：卡片框架与扩展插槽、Worker/HTML 沙箱、端口定义与内置目录
+│   │   ├── artifacts/               # L2：rich / graph / pr / html / markdown 交付卡、帧扩展与会话端口
+│   │   ├── agent/                   # L3：ACP 会话卡、抽屉、血缘连线、伴随 observer UI 与端口实现
+│   │   ├── notifications/           # L4：通知中心、规则路由与帧扩展（同层互不依赖）
+│   │   ├── hitl/                    # L4：ui_ask / ui_present 人工介入托盘（同层互不依赖）
+│   │   ├── search/                  # L4：全局命令面板（⌘K）与工作区检索（同层互不依赖）
+│   │   ├── desktop/                 # L4：贴边呼出、窗口/托盘状态与快捷键交互（同层互不依赖）
+│   │   └── settings/                # L5：设置弹窗与页签注册（聚合各域设置页）
 │   ├── main.tsx                     # 前端挂载入口
 │   └── vite-env.d.ts                # Vite 类型声明
 └── tests/                           # L1 单测、L2 安全沙箱、L3 协议集成与 Tier 2 浏览器测试

@@ -1,9 +1,5 @@
 import {
-  computeFlowLayout,
-  normalizeCalloutBlock,
-  normalizeFlowBlock,
-  normalizeSketchBlock,
-  resolveShapeBox,
+  widgetSchemaHelpers,
   type FlowBlock,
   type SchemaBlock,
   type SketchBlock,
@@ -146,14 +142,14 @@ function layoutSingleBlock(
       break;
     }
     case 'callout': {
-      const detail = normalizeCalloutBlock(rawBlock)?.detail ?? '';
+      const detail = widgetSchemaHelpers.normalizeCalloutBlock(rawBlock)?.detail ?? '';
       const lines = detail ? estimateWrappedLineCount(detail, w - 28, 11.5) : 0;
       h = 30 + lines * 16;
       break;
     }
     case 'flow': {
-      const flow = normalizeFlowBlock(rawBlock);
-      const flowLayout = computeFlowLayout(flow);
+      const flow = widgetSchemaHelpers.normalizeFlowBlock(rawBlock);
+      const flowLayout = widgetSchemaHelpers.computeFlowLayout(flow);
       if (flowLayout.nodes.length === 0 || flowLayout.width <= 0 || flowLayout.height <= 0) {
         h = 54;
         break;
@@ -184,7 +180,7 @@ function layoutSingleBlock(
       h = 84;
       break;
     case 'sketch': {
-      const sketch = normalizeSketchBlock(rawBlock);
+      const sketch = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
       const headerOffset = 8 + (sketch.title ? 17 : 0) + (sketch.subtitle ? 15 : 0);
       const stageW = Math.max(80, w - 20);
       const scale = stageW / sketch.width;
@@ -192,10 +188,10 @@ function layoutSingleBlock(
       const stageY = y + headerOffset + 2;
       h = headerOffset + 2 + stageH + 10;
 
-      const boxById = new Map<string, ReturnType<typeof resolveShapeBox>>();
+      const boxById = new Map<string, ReturnType<typeof widgetSchemaHelpers.resolveShapeBox>>();
       for (const s of sketch.shapes) {
         if (s.kind !== 'line' && s.kind !== 'arrow') {
-          boxById.set(s.id, resolveShapeBox(s, sketch.width));
+          boxById.set(s.id, widgetSchemaHelpers.resolveShapeBox(s, sketch.width));
         }
       }
 
@@ -203,7 +199,7 @@ function layoutSingleBlock(
         let localMinY = s.y;
         let localMaxY = s.y + Math.max(24, s.h);
         if (s.kind === 'rect' || s.kind === 'ellipse' || s.kind === 'text' || s.kind === 'polygon') {
-          const box = boxById.get(s.id) ?? resolveShapeBox(s, sketch.width);
+          const box = boxById.get(s.id) ?? widgetSchemaHelpers.resolveShapeBox(s, sketch.width);
           localMinY = box.y;
           localMaxY = box.y + box.h;
         } else if (s.points.length > 0) {
@@ -473,7 +469,7 @@ export function synthesizeSketchVideoSnapshots(
     notePrefix?: string;
   } = {},
 ): RichArtifactStepSnapshot[] {
-  const normalized = normalizeSketchBlock(block);
+  const normalized = widgetSchemaHelpers.normalizeSketchBlock(block);
   const effectiveStyle = options.styleOverride ?? normalized.style;
   const totalShapes = normalized.shapes.length;
   const artifactId = options.artifactId ?? block.id ?? 'sketch-board';
@@ -534,7 +530,7 @@ export function synthesizeFlowVideoSnapshots(
     notePrefix?: string;
   } = {},
 ): RichArtifactStepSnapshot[] {
-  const normalized = normalizeFlowBlock(block);
+  const normalized = widgetSchemaHelpers.normalizeFlowBlock(block);
   const effectiveStyle = options.styleOverride ?? normalized.style ?? 'clean';
   const totalNodes = normalized.nodes.length;
   const artifactId = options.artifactId ?? block.id ?? 'flow-board';

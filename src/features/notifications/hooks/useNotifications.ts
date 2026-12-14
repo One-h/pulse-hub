@@ -29,7 +29,9 @@ import {
   sendTestOsNotification,
 } from '../model/osNotifications';
 import type { PulseSignal } from '@features/canvas';
-import type { WidgetAlertHighlight } from '@features/widgets';
+import type { WidgetCardFrame } from '@features/widgets';
+
+type WidgetAlertHighlight = NonNullable<React.ComponentProps<typeof WidgetCardFrame>['alertHighlight']>;
 import type { SettingsTab } from '@shared/ui/settings-kit';
 import type {
   AcpRouteDispatchEvent,

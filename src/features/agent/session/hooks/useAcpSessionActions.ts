@@ -25,7 +25,7 @@ import {
   type RenderedBox,
   type WidgetBundle,
 } from '@contracts';
-import { getLinkedArtifactsForSession } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 import { defaultToAcpPermissionMode } from '@shared/config/desktopSettings';
 import {
   computeNextAcpCardLayout,
@@ -469,7 +469,7 @@ export function useAcpSessionActions({
       const linkedCount =
         cascadeArtifacts === 'keep'
           ? 0
-          : getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
+          : artifactHelpers.getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
               includeArchived: cascadeArtifacts === 'delete',
             }).length;
 
@@ -530,7 +530,7 @@ export function useAcpSessionActions({
         cascadeArtifacts === 'archive' ? 'archive' : 'keep';
       const linkedCount =
         effectiveCascade === 'archive'
-          ? getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
+          ? artifactHelpers.getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
               includeArchived: false,
             }).length
           : 0;

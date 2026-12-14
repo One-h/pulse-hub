@@ -8,10 +8,10 @@ import {
   formatParentLineageBadgeCopy,
   resolveHighlightedLineage,
   resolveParentCardInfo,
-  computeNextAcpCardLayout,
-  createInitialAcpRuntimeState,
-  AcpSessionCard,
-} from '@features/agent';
+} from '@features/agent/lineage/model/acpLineage';
+import { AcpSessionCard } from '@features/agent/session/components/AcpSessionCard';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { computeNextAcpCardLayout } from '@features/agent/timeline/model/acp-timeline/layout';
 import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
 import {
   collectVisibleCardNodes,

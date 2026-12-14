@@ -10,11 +10,7 @@ import type {
 } from '@contracts';
 import type { AutoLayoutStrategy } from '@features/canvas';
 import { isEditableTarget, type ShortcutKeyLike } from '@shared/lib/domFocus';
-import {
-  extractCwdName,
-  getAcpEngineMeta,
-  getNewAcpSessionShortcutHint,
-} from '@features/agent';
+import { agentHelpers } from '@features/agent';
 import {
   getCurrentLocale,
   getDictionary,
@@ -24,11 +20,7 @@ import {
 } from '@shared/i18n';
 import { THEME_LIST, type ThemeId } from '@shared/theme/tokens';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
-import {
-  getArtifactKindBadgeLabel,
-  isArchivedArtifact,
-} from '@features/artifacts';
-import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
 import type { SettingsTab } from '@shared/ui/settings-kit';
 import { isMacPlatform } from '@shared/lib/platformInfo';
@@ -589,8 +581,8 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
     const archived = !session.visible || session.archivedAt != null;
     const targetCanvasId = session.canvasId || 'default';
     const canvasLabel = canvasNameMap.get(targetCanvasId) ?? targetCanvasId;
-    const cwdName = extractCwdName(session.cwd);
-    const engineMeta = getAcpEngineMeta(session.engine);
+    const cwdName = agentHelpers.extractCwdName(session.cwd);
+    const engineMeta = agentHelpers.getAcpEngineMeta(session.engine);
     const status = session.status ?? 'idle';
     const statusMeta = resolveSessionStatusMeta(status, archived, locale);
     const isCurrentCanvas = targetCanvasId === input.activeCanvasId;
@@ -683,7 +675,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
   for (const bundle of input.bundles) {
     const manifest = bundle.package.manifest;
     const widgetId = manifest.id;
-    const isArtifact = Boolean(manifest.artifact) || isArtifactWidgetId(widgetId);
+    const isArtifact = Boolean(manifest.artifact) || artifactHelpers.isArtifactWidgetId(widgetId);
     const placements = placementsByWidget.get(widgetId) ?? [];
 
     // Sort placements so active canvas comes first
@@ -695,8 +687,8 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
 
     if (isArtifact) {
       const artifactKind: WidgetArtifactKind = manifest.artifact?.kind ?? 'markdown';
-      const kindLabel = getArtifactKindBadgeLabel(artifactKind, locale);
-      const displayTitle = resolveArtifactDisplayTitle(
+      const kindLabel = artifactHelpers.getArtifactKindBadgeLabel(artifactKind, locale);
+      const displayTitle = artifactHelpers.resolveArtifactDisplayTitle(
         bundle,
         {
           artifactId: manifest.artifact?.artifactId ?? null,
@@ -714,7 +706,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
           ? rawStateSummary.trim()
           : undefined;
 
-      const archived = isArchivedArtifact(bundle);
+      const archived = artifactHelpers.isArchivedArtifact(bundle);
       if (archived) {
         const originCanvasId =
           manifest.artifact?.archivedFromCanvasId?.trim() || input.activeCanvasId;
@@ -1059,7 +1051,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
       group: 'actions',
       title: qa.newSessionTitle,
       subtitle: qa.newSessionDesc,
-      shortcutHint: getNewAcpSessionShortcutHint(isMac),
+      shortcutHint: agentHelpers.getNewAcpSessionShortcutHint(isMac),
       featuredOnEmpty: true,
       priority: 92,
       keywords: [

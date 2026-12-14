@@ -7,7 +7,7 @@ import {
   normalizeCalloutBlock,
   normalizeSketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
-import { estimateGraphNodeSize } from '@features/artifacts';
+import { estimateGraphNodeSize } from '@features/artifacts/graph/model/artifactGraph';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 function renderLocalizedCard(

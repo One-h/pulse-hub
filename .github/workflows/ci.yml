@@ -148,6 +148,14 @@ jobs:
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm boundaries:check
 
+      - name: Frontend layering dependency & cycle check
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm deps:check
+
+      - name: Feature index export budget check
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm exports:check
+
       - name: Duplicate exported type check
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm types:dup-check

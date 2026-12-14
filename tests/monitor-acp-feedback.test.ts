@@ -5,12 +5,14 @@ import {
   formatFeedbackLastTime,
 } from '@features/notifications';
 import {
-  artifactFeedbackRuleId,
   describeArtifactFeedbackProposal,
-  isArtifactFeedbackRuleForWidget,
   isArtifactFeedbackRuleId,
-  normalizeAcpFeedbackList,
 } from '@features/artifacts';
+import {
+  artifactFeedbackRuleId,
+  isArtifactFeedbackRuleForWidget,
+  normalizeAcpFeedbackList,
+} from '@features/artifacts/model/artifactFeedback';
 import type { AcpRoutingHistoryEntry, AcpSessionCardRecord, WidgetPackage } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

@@ -7,17 +7,19 @@ import {
   type AcpSessionCardRecord,
 } from '@contracts';
 import {
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
-  enqueuePrompt,
-  promoteQueuedPromptAt,
-  reduceAcpEvent,
   AcpDrawer,
   AcpFocusModal,
-  AcpTimelineView,
   type AcpSessionRuntimeState,
-  type AcpStreamEventPayload,
 } from '@features/agent';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import {
+  appendUserPrompt,
+  enqueuePrompt,
+  promoteQueuedPromptAt,
+} from '@features/agent/timeline/model/acp-timeline/queue';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import type { AcpStreamEventPayload } from '@features/agent/timeline/model/acp-timeline/types';
 import { runPreviewForceQueuedPrompt } from '@platform/preview/acpPreviewRuntime';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 

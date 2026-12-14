@@ -1,18 +1,18 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { AcpTimelineBlock } from '@features/agent/timeline/components/AcpTimelineBlock';
+import { AcpTimelineView } from '@features/agent/timeline/components/AcpTimelineView';
+import { groupTimelineItems } from '@features/agent/timeline/model/acp-timeline/grouping';
+import { createInitialAcpRuntimeState } from '@features/agent/timeline/model/acp-timeline/hydration';
+import { appendUserPrompt } from '@features/agent/timeline/model/acp-timeline/queue';
+import { reduceAcpEvent } from '@features/agent/timeline/model/acp-timeline/reducer';
+import type { AcpRuntimeTimelineItem } from '@features/agent/timeline/model/acp-timeline/types';
 import {
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
-  groupTimelineItems,
-  reduceAcpEvent,
-  type AcpRuntimeTimelineItem,
   estimateTimelineBlockHeight,
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
-  AcpTimelineBlock,
-  AcpTimelineView,
-} from '@features/agent';
+} from '@features/agent/timeline/model/acpTimelineWindow';
 import { I18nProvider, getDictionary } from '@shared/i18n';
 
 describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-permission (Issue #336)', () => {

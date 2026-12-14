@@ -28,7 +28,7 @@ import { sanitizeSvgMarkup } from '../src/features/widgets/renderers/SvgCard';
 import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
 import { I18nProvider } from '@shared/i18n';
 import type { SandboxVerifyRequest } from '@contracts';
-import { buildTargetedAgentPrompt } from '@features/agent';
+import { buildTargetedAgentPrompt } from '@features/agent/model/agentConfig';
 import { THEMES } from '@shared/theme/tokens';
 import {
   BUILTIN_WIDGET_CATALOG,

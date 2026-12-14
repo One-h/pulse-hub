@@ -11,7 +11,7 @@ import {
 import { LINEAGE_SPAWN_REVEAL_MS } from '../model/acpLineageGeometry';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
-import { resolveArtifactSourceInfo } from '@features/artifacts';
+import { artifactHelpers } from '@features/artifacts';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 const SPAWN_REVEAL_CLEANUP_BUFFER_MS = 40;
@@ -107,7 +107,7 @@ export function useAcpLineageEffects({
     for (const bundle of visibleBundles) {
       const artifact = bundle.package.manifest.artifact;
       if (!artifact?.sourceSessionId) continue;
-      const info = resolveArtifactSourceInfo(
+      const info = artifactHelpers.resolveArtifactSourceInfo(
         artifact,
         acpSessions,
         canvases,

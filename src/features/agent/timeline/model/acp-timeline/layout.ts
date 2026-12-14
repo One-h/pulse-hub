@@ -12,7 +12,7 @@ import {
   type WidgetBundle,
 } from '@contracts';
 import { canvasGeometry } from '@features/canvas';
-import { computeRenderedBox } from '@features/widgets';
+import { widgetHelpers } from '@features/widgets';
 import { computeAcpCardRenderedBox } from '../../../session/model/acpCardGeometry';
 
 function snapAfter(target: number, minExclusiveOrEqual: number): number {
@@ -230,7 +230,7 @@ export function computeNextAcpCardLayout(
     if (!b.layout || !canvasGeometry.isLayoutVisibleOnCanvas(b.layout, canvasId) || b.layout.pinned) {
       continue;
     }
-    const box = computeRenderedBox(b.layout, b.package);
+    const box = widgetHelpers.computeRenderedBox(b.layout, b.package);
     occupied.push({
       ...box,
       zIndex: b.layout.zIndex ?? 0,

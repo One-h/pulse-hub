@@ -10,12 +10,10 @@ const STORE_ISOLATION_HARNESS_HTML = `<!doctype html>
       import React, { Profiler, useCallback, useState } from 'react';
       import ReactDOM from 'react-dom/client';
       import { App } from '/src/app/App.tsx';
-      import {
-        AcpSessionCard,
-        createAcpRuntimeStore,
-        createInitialAcpRuntimeState,
-        reduceAcpEvent,
-      } from '/src/features/agent/index.ts';
+      import { createAcpRuntimeStore } from '/src/features/agent/index.ts';
+      import { AcpSessionCard } from '/src/features/agent/session/components/AcpSessionCard.tsx';
+      import { createInitialAcpRuntimeState } from '/src/features/agent/timeline/model/acp-timeline/hydration.ts';
+      import { reduceAcpEvent } from '/src/features/agent/timeline/model/acp-timeline/reducer.ts';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { AppModals } from '/src/app/AppModals.tsx';
       import { CanvasWorkspace } from '/src/app/workspace/CanvasWorkspace.tsx';

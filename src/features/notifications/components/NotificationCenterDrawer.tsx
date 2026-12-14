@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './notification-center.css';
-import {
-  deriveDefaultAcpCardTitle,
-  extractCwdName,
-} from '@features/agent';
+import { agentHelpers } from '@features/agent';
 import { localizePreviewSeedHistoryEntry } from '../model/notificationRules';
 import type {
   AcpRoutingHistoryEntry,
@@ -118,8 +115,8 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
     const map = new Map<string, string>();
     for (const s of acpSessions) {
       const displayTitle =
-        s.title?.trim() || deriveDefaultAcpCardTitle(s.engine, s.cwd, resolvedLocale);
-      const dir = extractCwdName(s.cwd);
+        s.title?.trim() || agentHelpers.deriveDefaultAcpCardTitle(s.engine, s.cwd, resolvedLocale);
+      const dir = agentHelpers.extractCwdName(s.cwd);
       const label =
         !dir || displayTitle.endsWith(dir) || displayTitle.includes(`· ${dir}`)
           ? displayTitle

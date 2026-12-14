@@ -2,6 +2,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  AcpFocusModal,
+  type AcpSessionRuntimeState,
+} from '@features/agent';
+import {
   ACP_FOCUS_DEFAULT_SPLIT_RATIO,
   ACP_FOCUS_MIN_LEFT_PX,
   ACP_FOCUS_MIN_RIGHT_PX,
@@ -15,9 +19,7 @@ import {
   getArtifactUpdatedAt,
   reconcileSelectedArtifactId,
   resolveAcpFocusLayoutMode,
-  AcpFocusModal,
-  type AcpSessionRuntimeState,
-} from '@features/agent';
+} from '@features/agent/focus/model/acpFocusLinkedArtifacts';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { getDictionary, I18nProvider } from '@shared/i18n';
 

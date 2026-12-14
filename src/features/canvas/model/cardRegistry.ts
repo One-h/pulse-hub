@@ -14,7 +14,21 @@ import type { DesignTokens } from '@shared/theme/tokens';
 import type { PinnedSafeInsets, ViewportDimensions } from '../engine/pinnedLayout';
 import type { SemanticCardSummaryModel, SemanticCardTone, SemanticZoomLod } from '../engine/semanticZoom';
 import type { ResizeCorner, ViewportState } from '../engine/Viewport';
-import type { DragPreviewState, ResizingPreviewState } from '../gestures/types';
+
+export interface DragPreviewState {
+  ids: Set<string>;
+  dx: number;
+  dy: number;
+}
+
+export interface ResizingPreviewState {
+  id: string;
+  corner: ResizeCorner;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export type MinimapCardKind = string;
 export type MinimapCardTone =

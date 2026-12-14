@@ -4,9 +4,8 @@ import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../../video-export/hooks/useRichVideoExport';
 import { RichReplayBar } from './RichReplayBar';
 import {
-  resolveRichInkStyle,
-  resolveRichSurfaceMode,
   SchemaCard,
+  widgetSchemaHelpers,
   type FlowBlock,
   type SketchBlock,
   type SketchStyle,
@@ -50,11 +49,11 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
   });
 
   const surfaceMode = useMemo(
-    () => resolveRichSurfaceMode(replay.displayedState),
+    () => widgetSchemaHelpers.resolveRichSurfaceMode(replay.displayedState),
     [replay.displayedState],
   );
   const derivedInkStyle = useMemo(
-    () => resolveRichInkStyle(replay.displayedState),
+    () => widgetSchemaHelpers.resolveRichInkStyle(replay.displayedState),
     [replay.displayedState],
   );
   const [inkStyle, setInkStyle] = useState<SketchStyle>(derivedInkStyle);

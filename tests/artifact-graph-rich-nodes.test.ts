@@ -6,10 +6,10 @@ import {
   projectGraphAtStep,
   type GraphNodeLayout,
   type GraphSceneLayout,
-} from '@features/artifacts';
-import { planGraphVideoKeyframes } from '@features/artifacts';
-import { renderGraphVideoFrame } from '@features/artifacts';
-import type { GraphVideoThemePalette } from '@features/artifacts';
+} from '@features/artifacts/graph/model/artifactGraph';
+import { planGraphVideoKeyframes } from '@features/artifacts/video-export/model/graphVideo/planner';
+import { renderGraphVideoFrame } from '@features/artifacts/video-export/model/graphVideo/renderer';
+import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
 import type { SchemaBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord } from '@contracts';
 

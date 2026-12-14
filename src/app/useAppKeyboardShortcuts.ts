@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { canvasShortcuts } from '@features/canvas';
-import { isNewAcpSessionShortcut } from '@features/agent';
+import { agentHelpers } from '@features/agent';
 import { isEditableTarget } from '@shared/lib/domFocus';
 import { shouldTriggerCommandPaletteShortcut } from '@features/search';
 import { isMacPlatform } from '@shared/lib/platformInfo';
@@ -92,7 +92,7 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
-      if (isNewAcpSessionShortcut(e)) {
+      if (agentHelpers.isNewAcpSessionShortcut(e)) {
         if (hasBlockingConfirmModal) {
           return;
         }

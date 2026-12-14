@@ -1,58 +1,104 @@
 /**
- * Public entrypoint for the `artifacts` feature.
+ * Public entrypoint for the `artifacts` feature (L2).
  * Cross-feature and app-level consumers MUST import from `@features/artifacts`
  * rather than reaching into internal subpaths (`components/`, `hooks/`, `model/`).
+ * Keep named exports strictly <= 40 symbols.
  */
 import './components/artifact-card.css';
 import './components/artifact-locate-highlight.css';
 import './archive/components/archived-artifacts.css';
 
-// Root artifacts
-export * from './components/ArtifactFocusModal';
-export * from './components/ArtifactPreviewBody';
-export * from './hooks/useOffscreenArtifactLocate';
-export * from './model/artifactDeliverables';
-export * from './model/artifactFeedback';
-export * from './model/artifactSemantic';
-export * from './model/offscreenArtifactLocate';
-export * from './model/sessionPort';
-export * from './frame/artifactFrameExtension';
-export * from './registerArtifactsCardKinds';
-export * from './registerArtifactsExtensions';
-export * from './busHandlers';
+import {
+  ARTIFACT_FRAME_EXTENSION_ID,
+} from './frame/artifactFrameExtension';
+import {
+  ARTIFACT_SOURCE_BAR_HEIGHT,
+  buildSessionArtifactsVisibilityPatch,
+  deriveSessionArtifactsCollapseMap,
+  getArtifactKindBadgeLabel,
+  getArtifactLiveStatus,
+  getLinkedArtifactsForSession,
+  hasArtifactLiveProposal,
+  isArchivedArtifact,
+  resolveArtifactSourceInfo,
+} from './model/artifactDeliverables';
+import {
+  DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
+  artifactFeedbackRuleId,
+  isArtifactFeedbackRuleForWidget,
+  normalizeAcpFeedbackList,
+  resolvePrimaryFeedbackTopic,
+} from './model/artifactFeedback';
+import {
+  ARTIFACT_WIDGET_ID_PREFIX,
+  isArtifactWidgetId,
+  resolveArtifactDisplayTitle,
+} from './model/offscreenArtifactLocate';
+import { extractGraphSnapshotFromState } from './graph/model/artifactGraph';
+import { isFileBackedArtifact } from './source-files/model/artifactSourceFiles';
 
-// Graph
-export * from './graph/components/ArtifactGraphCard';
-export * from './graph/components/ArtifactGraphForkModal';
-export * from './graph/hooks/useArtifactGraphFork';
-export * from './graph/hooks/useGraphLiveMotion';
-export * from './graph/hooks/useGraphStageGestures';
-export * from './graph/model/artifactGraph';
+// 1-8: Components
+export { ArchivedArtifactsSection } from './archive/components/ArchivedArtifactsSection';
+export { ArtifactFocusModal } from './components/ArtifactFocusModal';
+export { ArtifactGraphForkModal } from './graph/components/ArtifactGraphForkModal';
+export { ArtifactLiveApprovalModal } from './live/components/ArtifactLiveApprovalModal';
+export { ArtifactLiveControls } from './live/components/ArtifactLiveControls';
+export { ArtifactPreviewBody } from './components/ArtifactPreviewBody';
+export {
+  ArtifactSourceFileControls,
+  ArtifactSourceMissingBanner,
+} from './source-files/components/ArtifactSourceFileControls';
 
-// Rich
-export * from './rich/components/RichArtifactView';
-export * from './rich/components/RichReplayBar';
-export * from './rich/hooks/useRichArtifactReplay';
-export * from './rich/model/richHistory';
-export * from './rich/model/richReplay';
+// 9-13: Hooks
+export { useArtifactArchive } from './archive/hooks/useArtifactArchive';
+export { useArtifactGraphFork } from './graph/hooks/useArtifactGraphFork';
+export { useArtifactLive } from './live/hooks/useArtifactLive';
+export { useArtifactSourceFiles } from './source-files/hooks/useArtifactSourceFiles';
+export { useOffscreenArtifactLocate } from './hooks/useOffscreenArtifactLocate';
 
-// Live
-export * from './live/components/ArtifactLiveControls';
-export * from './live/components/ArtifactLiveApprovalModal';
-export * from './live/hooks/useArtifactLive';
+// 14-19: Registration, Bus & Direct Feedback Helpers
+export { registerArtifactsCardKinds } from './registerArtifactsCardKinds';
+export { registerArtifactsExtensions } from './registerArtifactsExtensions';
+export { registerArtifactSessionPort } from './model/sessionPort';
+export { artifactsBusHandlers } from './busHandlers';
+export {
+  describeArtifactFeedbackProposal,
+  isArtifactFeedbackRuleId,
+} from './model/artifactFeedback';
 
-// Source files
-export * from './source-files/components/ArtifactSourceFileControls';
-export * from './source-files/hooks/useArtifactSourceFiles';
-export * from './source-files/model/artifactSourceFiles';
+// 20: Grouped Helpers
+export const artifactHelpers = {
+  ARTIFACT_FRAME_EXTENSION_ID,
+  ARTIFACT_SOURCE_BAR_HEIGHT,
+  ARTIFACT_WIDGET_ID_PREFIX,
+  DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
+  artifactFeedbackRuleId,
+  buildSessionArtifactsVisibilityPatch,
+  deriveSessionArtifactsCollapseMap,
+  extractGraphSnapshotFromState,
+  getArtifactKindBadgeLabel,
+  getArtifactLiveStatus,
+  getLinkedArtifactsForSession,
+  hasArtifactLiveProposal,
+  isArchivedArtifact,
+  isArtifactFeedbackRuleForWidget,
+  isArtifactWidgetId,
+  isFileBackedArtifact,
+  normalizeAcpFeedbackList,
+  resolveArtifactDisplayTitle,
+  resolveArtifactSourceInfo,
+  resolvePrimaryFeedbackTopic,
+} as const;
 
-// Archive
-export * from './archive/components/ArchivedArtifactsSection';
-export * from './archive/hooks/useArtifactArchive';
-
-// Video export
-export * from './video-export/hooks/useGraphVideoExport';
-export * from './video-export/hooks/useRichVideoExport';
-export * from './video-export/model/graphVideoExport';
-export * from './video-export/model/richVideoExport';
-export { drawRichNodeBlocksPreview } from './video-export/model/graphVideo/richNodeRenderer';
+// 21-29: Public Types
+export type { ArtifactFrameExtensionData } from './frame/artifactFrameExtension';
+export type { ArtifactLiveCoordinator } from './live/hooks/useArtifactLive';
+export type { ArtifactLocateTarget } from './hooks/useOffscreenArtifactLocate';
+export type { ArtifactSourceUiState } from './source-files/model/artifactSourceFiles';
+export type { BusArtifactSignalKind } from './busHandlers';
+export type { GraphForkRequestPayload } from './graph/model/artifactGraph';
+export type {
+  ParentCardResolution,
+  ParentCardStatus,
+} from './model/sessionPort';
+export type { RestoredArtifactResult } from './archive/hooks/useArtifactArchive';

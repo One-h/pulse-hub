@@ -36,10 +36,13 @@ import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../../video-export/hooks/useGraphVideoExport';
 import { useI18n } from '@shared/i18n';
 import {
-  isInteractiveSchemaBlockTarget,
   SchemaBlockList,
-  type SchemaCompactOverflowLabels,
+  widgetSchemaHelpers,
 } from '@features/widgets';
+
+type SchemaCompactOverflowLabels = NonNullable<
+  React.ComponentProps<typeof SchemaBlockList>['compactOverflowLabels']
+>;
 import './artifact-graph.css';
 import './artifact-graph-rich-nodes.css';
 import './vertical-scroll-reading.css';
@@ -1326,11 +1329,11 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                     setHoveredNodeId((prev) => (prev === node.id ? null : prev))
                   }
                   onClick={(e) => {
-                    if (isInteractiveSchemaBlockTarget(e.target)) return;
+                    if (widgetSchemaHelpers.isInteractiveSchemaBlockTarget(e.target)) return;
                     setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
                   }}
                   onKeyDown={(e) => {
-                    if (isInteractiveSchemaBlockTarget(e.target)) return;
+                    if (widgetSchemaHelpers.isInteractiveSchemaBlockTarget(e.target)) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
