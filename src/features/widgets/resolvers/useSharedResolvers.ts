@@ -13,8 +13,8 @@ import type {
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 
 export const PREVIEW_SHARED_RESOLVERS_KEY = 'pulse-hub:preview:shared-resolvers';
 
@@ -64,7 +64,7 @@ function writePreviewEntries(entries: PreviewSharedResolverEntry[]): void {
 
 function computeSummaryFromPreviewEntry(
   entry: PreviewSharedResolverEntry,
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
 ): SharedResolverSummary {
   const { spec } = entry;
   const hasSensitiveVars = (spec.steps ?? []).some((step) =>
@@ -115,7 +115,7 @@ export interface PromoteWidgetResolverInput {
   allowedTargetHosts?: string[];
 }
 
-export function useSharedResolvers(bundles: readonly WidgetBundleDto[]) {
+export function useSharedResolvers(bundles: readonly WidgetBundle[]) {
   const [sharedResolvers, setSharedResolvers] = useState<SharedResolverSummary[]>([]);
   const [loading, setLoading] = useState(false);
 

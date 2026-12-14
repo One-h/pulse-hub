@@ -16,8 +16,8 @@ import {
 import { resolveLineageEdgeStyle } from '../src/features/canvas/effects/pulseTopology';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
-import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -51,16 +51,16 @@ function makeSession(overrides: Partial<AcpSessionCardRecord>): AcpSessionCardRe
 }
 
 function makeArtifactBundle(
-  overrides: Partial<WidgetBundleDto> & {
+  overrides: Partial<WidgetBundle> & {
     id?: string;
     name?: string;
     renderer?: 'schema' | 'html-sandbox';
-    artifact?: WidgetBundleDto['package']['manifest']['artifact'];
+    artifact?: WidgetBundle['package']['manifest']['artifact'];
     viewHtml?: string | null;
     stateData?: Record<string, unknown>;
     layoutOverrides?: Partial<CanvasLayoutItem>;
   } = {},
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   const id = overrides.id ?? 'com.pulsehub.artifact.spec-doc';
   const layout: CanvasLayoutItem = {
     canvasId: 'default',

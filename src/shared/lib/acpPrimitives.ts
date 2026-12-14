@@ -6,6 +6,7 @@ import type {
   AcpPermissionOption,
   AcpPromptAttachment,
   AcpPromptCapabilities,
+  AcpQueuedPromptItem,
   AcpSessionStatus,
   AcpThoughtLevelOption,
 } from '@contracts';
@@ -33,14 +34,7 @@ export interface AcpEngineMeta {
   toneClass: string;
 }
 
-export interface AcpQueuedPromptItem {
-  id: string;
-  text: string;
-  source?: AcpDispatchSource | null;
-  attachments?: AcpPromptAttachment[];
-}
-
-export type AcpTimelineItem =
+export type AcpRuntimeTimelineItem =
   | {
       id: string;
       kind: 'user';
@@ -181,7 +175,7 @@ export interface AcpSessionRuntimeState {
   observerEngine?: string | null;
   observerModel?: string | null;
   observerLastError?: string | null;
-  items: AcpTimelineItem[];
+  items: AcpRuntimeTimelineItem[];
   queuedPrompts: string[];
   queuedPromptSources?: Array<AcpDispatchSource | null>;
   queuedPromptAttachments?: Array<AcpPromptAttachment[] | null>;
@@ -196,7 +190,7 @@ export interface AcpSessionRuntimeState {
 export function createInitialAcpRuntimeState(
   status: AcpSessionStatus = 'idle',
   lastError: string | null = null,
-  initialItems: AcpTimelineItem[] = [],
+  initialItems: AcpRuntimeTimelineItem[] = [],
   historyMeta?: AcpTimelineHistoryMeta,
 ): AcpSessionRuntimeState {
   const totalCount =

@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AcpFocusModal, type AcpSessionRuntimeState } from '@features/agent';
 import { ArtifactFocusModal } from '@features/artifacts';
-import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import {
   clampFocusModalSize,
   computeResizedFocusModalSize,
@@ -52,7 +51,7 @@ function makeRuntime(): AcpSessionRuntimeState {
   };
 }
 
-function makeArtifactBundle(): WidgetBundleDto {
+function makeArtifactBundle(): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -86,6 +85,7 @@ function makeArtifactBundle(): WidgetBundleDto {
       state: { title: '交付简报', blocks: [] },
       updatedAt: 2000,
     },
+    allowAiRead: true,
     layout: {
       canvasId: 'default',
       widgetId: 'com.pulsehub.artifact.brief-322',

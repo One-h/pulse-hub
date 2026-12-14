@@ -2,19 +2,18 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
+  WidgetBundle,
 } from '@contracts';
 import {
   projectBundlesForCanvas,
   toPlainRecord,
   upsertCanvasLayoutMap,
-  type WidgetBundleDto,
 } from '@shared/lib/canvasPrimitives';
 
 export {
   projectBundlesForCanvas,
   toPlainRecord,
   upsertCanvasLayoutMap,
-  type WidgetBundleDto,
 };
 
 /**
@@ -33,9 +32,9 @@ export function isLayoutVisibleOnCanvas(
  * a canvas immediately hides cards from the previous canvas before async loading finishes.
  */
 export function clearStaleCanvasLayouts(
-  bundles: WidgetBundleDto[],
+  bundles: WidgetBundle[],
   targetCanvasId: string,
-): WidgetBundleDto[] {
+): WidgetBundle[] {
   let changed = false;
   const next = bundles.map((bundle) => {
     if (!bundle.layout || bundle.layout.canvasId === targetCanvasId) {

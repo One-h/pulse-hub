@@ -1,9 +1,8 @@
 use hub_contracts::acp::{
-    AcpDispatchSource, AcpModelOption, AcpPermissionDecision, AcpPermissionMode,
-    AcpPermissionOption, AcpPromptAttachment, AcpPromptCapabilities, AcpSessionStatus,
+    AcpModelOption, AcpPermissionMode, AcpPromptCapabilities, AcpSessionStatus,
     AcpThoughtLevelOption, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
 };
-use hub_contracts::canvas::RenderedBox;
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -30,16 +29,6 @@ pub enum AcpError {
     ConcurrencyLimitReached { running: usize, limit: usize },
     #[error("invalid ACP parameters: {0}")]
     InvalidParams(String),
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DetectedAcpAgent {
-    pub id: String,
-    pub label: String,
-    pub command: String,
-    pub args: Vec<String>,
-    pub installed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -93,220 +82,6 @@ pub struct AcpSessionCapabilitiesSnapshot {
     pub prompt_capabilities: Option<AcpPromptCapabilities>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpModelSetResult {
-    pub supported: bool,
-    pub applied_live: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_model_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpQueuedPromptItem {
-    pub id: String,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<AcpDispatchSource>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attachments: Vec<AcpPromptAttachment>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum AcpEvent {
-    UserPrompt {
-        #[serde(default, rename = "promptId", skip_serializing_if = "Option::is_none")]
-        prompt_id: Option<String>,
-        text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<AcpDispatchSource>,
-        #[serde(
-            default,
-            rename = "sourceLabel",
-            skip_serializing_if = "Option::is_none"
-        )]
-        source_label: Option<String>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        attachments: Vec<AcpPromptAttachment>,
-    },
-    QueueUpdated {
-        #[serde(rename = "queuedPrompts")]
-        queued_prompts: Vec<AcpQueuedPromptItem>,
-    },
-    TextChunk {
-        text: String,
-    },
-    ThoughtChunk {
-        text: String,
-    },
-    ToolCall {
-        #[serde(
-            default,
-            rename = "toolCallId",
-            skip_serializing_if = "Option::is_none"
-        )]
-        tool_call_id: Option<String>,
-        title: String,
-        status: String,
-        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
-        tool_kind: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        detail: Option<String>,
-        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
-        raw_input: Option<Value>,
-        #[serde(default, rename = "rawOutput", skip_serializing_if = "Option::is_none")]
-        raw_output: Option<Value>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        locations: Vec<String>,
-    },
-    ModelUpdated {
-        model: String,
-    },
-    TitleUpdated {
-        title: String,
-    },
-    PermissionRequest {
-        #[serde(rename = "requestId")]
-        request_id: String,
-        #[serde(
-            default,
-            rename = "toolCallId",
-            skip_serializing_if = "Option::is_none"
-        )]
-        tool_call_id: Option<String>,
-        title: String,
-        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
-        tool_kind: Option<String>,
-        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
-        raw_input: Option<Value>,
-        options: Vec<AcpPermissionOption>,
-    },
-    PermissionApproved {
-        title: String,
-    },
-    PermissionResolved {
-        #[serde(rename = "requestId")]
-        request_id: String,
-        decision: AcpPermissionDecision,
-        title: String,
-    },
-    TurnFinished {
-        stop_reason: String,
-    },
-    SessionMetaUpdated {
-        #[serde(
-            default,
-            rename = "remoteSessionId",
-            skip_serializing_if = "Option::is_none"
-        )]
-        remote_session_id: Option<String>,
-        #[serde(default, rename = "modelId", skip_serializing_if = "Option::is_none")]
-        model_id: Option<String>,
-        #[serde(
-            default,
-            rename = "availableModels",
-            skip_serializing_if = "Vec::is_empty"
-        )]
-        available_models: Vec<AcpModelOption>,
-        #[serde(
-            default,
-            rename = "modelSwitchSupported",
-            skip_serializing_if = "Option::is_none"
-        )]
-        model_switch_supported: Option<bool>,
-        #[serde(
-            default,
-            rename = "thoughtLevel",
-            skip_serializing_if = "Option::is_none"
-        )]
-        thought_level: Option<String>,
-        #[serde(
-            default,
-            rename = "availableThoughtLevels",
-            skip_serializing_if = "Option::is_none"
-        )]
-        available_thought_levels: Option<Vec<AcpThoughtLevelOption>>,
-        #[serde(
-            default,
-            rename = "thoughtLevelSwitchSupported",
-            skip_serializing_if = "Option::is_none"
-        )]
-        thought_level_switch_supported: Option<bool>,
-        #[serde(
-            default,
-            rename = "permissionMode",
-            skip_serializing_if = "Option::is_none"
-        )]
-        permission_mode: Option<AcpPermissionMode>,
-        #[serde(default, rename = "modeId", skip_serializing_if = "Option::is_none")]
-        mode_id: Option<String>,
-        #[serde(
-            default,
-            rename = "promptCapabilities",
-            skip_serializing_if = "Option::is_none"
-        )]
-        prompt_capabilities: Option<AcpPromptCapabilities>,
-        #[serde(
-            default,
-            rename = "autoDeliverArtifacts",
-            skip_serializing_if = "Option::is_none"
-        )]
-        auto_deliver_artifacts: Option<bool>,
-        #[serde(
-            default,
-            rename = "observerPaused",
-            skip_serializing_if = "Option::is_none"
-        )]
-        observer_paused: Option<bool>,
-    },
-    ObserverStatusChanged {
-        status: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        paused: Option<bool>,
-        #[serde(
-            default,
-            rename = "updateCount",
-            skip_serializing_if = "Option::is_none"
-        )]
-        update_count: Option<u32>,
-        #[serde(
-            default,
-            rename = "lastObservedSeq",
-            skip_serializing_if = "Option::is_none"
-        )]
-        last_observed_seq: Option<u64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        engine: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        model: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message: Option<String>,
-    },
-    StatusChanged {
-        status: AcpSessionStatus,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message: Option<String>,
-    },
-    Error {
-        message: String,
-    },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpSessionEvent {
-    pub session_id: String,
-    pub engine: String,
-    pub seq: u64,
-    pub ts: i64,
-    #[serde(flatten)]
-    pub event: AcpEvent,
 }
 
 #[derive(Debug, Clone)]
@@ -399,98 +174,6 @@ pub struct AcpSessionStatusInfo {
     pub prompt_capabilities: Option<AcpPromptCapabilities>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum AcpTimelineItemRecord {
-    User {
-        id: String,
-        #[serde(default, rename = "promptId", skip_serializing_if = "Option::is_none")]
-        prompt_id: Option<String>,
-        text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<AcpDispatchSource>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        attachments: Vec<AcpPromptAttachment>,
-        ts: i64,
-    },
-    Thought {
-        id: String,
-        text: String,
-        ts: i64,
-    },
-    Tool {
-        id: String,
-        #[serde(
-            default,
-            rename = "toolCallId",
-            skip_serializing_if = "Option::is_none"
-        )]
-        tool_call_id: Option<String>,
-        title: String,
-        status: String,
-        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
-        tool_kind: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        detail: Option<String>,
-        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
-        raw_input: Option<Value>,
-        #[serde(default, rename = "rawOutput", skip_serializing_if = "Option::is_none")]
-        raw_output: Option<Value>,
-        ts: i64,
-    },
-    Assistant {
-        id: String,
-        text: String,
-        ts: i64,
-    },
-    Permission {
-        id: String,
-        #[serde(rename = "requestId")]
-        request_id: String,
-        title: String,
-        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
-        tool_kind: Option<String>,
-        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
-        raw_input: Option<Value>,
-        options: Vec<AcpPermissionOption>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        resolution: Option<AcpPermissionDecision>,
-        ts: i64,
-    },
-    Error {
-        id: String,
-        message: String,
-        ts: i64,
-    },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpSessionTimelineSnapshot {
-    pub session_id: String,
-    pub status: AcpSessionStatus,
-    pub last_error: Option<String>,
-    pub items: Vec<AcpTimelineItemRecord>,
-    pub queued_prompts: Vec<AcpQueuedPromptItem>,
-    pub last_seq: u64,
-    #[serde(default)]
-    pub total_timeline_count: usize,
-    #[serde(default)]
-    pub has_more_history: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oldest_timeline_seq: Option<u64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpSendOutcome {
-    pub ok: bool,
-    pub session_id: String,
-    pub queued: bool,
-    pub status: AcpSessionStatus,
-    pub prompt_id: String,
-}
-
 #[derive(Debug, Clone)]
 pub struct AcpSpawnParams {
     pub canvas_id: String,
@@ -506,50 +189,12 @@ pub struct AcpSpawnParams {
     pub parent_label: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpSpawnLayout {
-    pub canvas_id: String,
-    pub x: f64,
-    pub y: f64,
-    pub w: u32,
-    pub h: u32,
-    pub visible: bool,
-    pub z_index: i32,
-    pub rendered_box: RenderedBox,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpSpawnOutcome {
-    pub session_id: String,
-    pub canvas_id: String,
-    pub status: AcpSessionStatus,
-    pub layout: AcpSpawnLayout,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpCancelOutcome {
-    pub ok: bool,
-    pub session_id: String,
-    pub cancelled: bool,
-    pub status: AcpSessionStatus,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpAutoResumeCandidate {
     pub session_id: String,
     pub canvas_id: String,
     pub updated_at: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpAutoResumeNotice {
-    pub count: usize,
-    pub session_ids: Vec<String>,
 }
 
 fn extract_compact_artifact_fields(obj: &serde_json::Map<String, Value>) -> Option<Value> {
@@ -707,16 +352,4 @@ pub struct AcpSessionConfigPatch {
     pub pinned: Option<bool>,
     pub auto_deliver_artifacts: Option<bool>,
     pub observer_paused: Option<bool>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpEngineCapabilitiesProbe {
-    pub engine: String,
-    pub available_models: Vec<AcpModelOption>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_model_id: Option<String>,
-    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_thought_level: Option<String>,
 }

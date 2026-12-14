@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { toggleWindowVisibility } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
 import { resolveArtifactSourceInfo } from '@features/artifacts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
 import { AcpDrawer, AcpFocusModal, SessionCascadeModal } from '@features/agent';
@@ -66,7 +66,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
   const onRequestGraphFork = graphFork.openForkModal;
 
   const handleLocateLinkedArtifactOnCanvas = useCallback(
-    async (bundle: WidgetBundleDto) => {
+    async (bundle: WidgetBundle) => {
       const manifest = bundle.package.manifest;
       const widgetId = manifest.id;
       const title = resolveWidgetName(manifest, desktop.resolvedLocale);

@@ -1,9 +1,6 @@
 use super::super::attachments::remove_managed_session_attachments;
 use super::super::protocol::{sanitize_acp_session_title, MAX_TIMELINE_ITEMS};
-use super::super::types::{
-    AcpError, AcpEvent, AcpModelSetResult, AcpSessionConfigPatch, AcpSessionSpec,
-    ACP_DRAWER_SESSION_ID,
-};
+use super::super::types::{AcpError, AcpSessionConfigPatch, AcpSessionSpec, ACP_DRAWER_SESSION_ID};
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
@@ -12,6 +9,7 @@ use hub_contracts::acp::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
     AcpTimelineItem,
 };
+use hub_contracts::ipc::{AcpEvent, AcpModelSetResult};
 use hub_store::CanvasDeleteOutcome;
 use serde_json::json;
 use std::path::Path;

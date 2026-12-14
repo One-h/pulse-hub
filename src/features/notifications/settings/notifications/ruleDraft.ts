@@ -14,8 +14,8 @@ import type {
   NotificationSettings,
   OsNotificationPermissionInfo,
   TopicSummary,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 
 export type { NotificationTopicFilter };
@@ -49,7 +49,7 @@ export interface RuleEditorDraft {
 }
 
 export type WidgetNotificationPreset = NonNullable<
-  WidgetBundleDto['package']['manifest']['notificationPresets']
+  WidgetBundle['package']['manifest']['notificationPresets']
 >[number];
 
 export interface WidgetNotificationPresetEntry {
@@ -59,7 +59,7 @@ export interface WidgetNotificationPresetEntry {
 }
 
 export interface NotificationsSettingsTabProps {
-  bundles: WidgetBundleDto[];
+  bundles: WidgetBundle[];
   acpSessions?: AcpSessionCardRecord[];
   rules: NotificationRule[];
   settings: NotificationSettings;

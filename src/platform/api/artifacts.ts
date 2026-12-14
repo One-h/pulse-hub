@@ -4,10 +4,10 @@ import type {
   ArtifactFileExportResult,
   ArtifactSourceReloadResult,
   NotificationRule,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
 import { TAURI_COMMANDS } from './commands';
-import type { WidgetBundleDto } from './types';
 
 export function activateArtifactLive(args: {
   widgetId: string;
@@ -42,12 +42,12 @@ export function archiveArtifact(widgetId: string): Promise<WidgetPackage> {
 export function restoreArtifact(args: {
   widgetId: string;
   fallbackCanvasId?: string | null;
-}): Promise<WidgetBundleDto> {
-  return invoke<WidgetBundleDto>(TAURI_COMMANDS.widgetRestoreArtifact, args);
+}): Promise<WidgetBundle> {
+  return invoke<WidgetBundle>(TAURI_COMMANDS.widgetRestoreArtifact, args);
 }
 
-export function listArchivedArtifacts(): Promise<WidgetBundleDto[]> {
-  return invoke<WidgetBundleDto[]>(TAURI_COMMANDS.widgetListArchivedArtifacts);
+export function listArchivedArtifacts(): Promise<WidgetBundle[]> {
+  return invoke<WidgetBundle[]>(TAURI_COMMANDS.widgetListArchivedArtifacts);
 }
 
 export function clearArchivedArtifacts(

@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import { shutdownAllAcpHosts } from '@platform/api/acp';
+import type { DetectedAcpAgent } from '@contracts';
 import {
   loadAgentPreference,
   saveAgentPreference,
   type AgentPreference,
-  type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
 import { getDictionary } from '@shared/i18n';

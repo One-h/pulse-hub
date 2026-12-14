@@ -15,8 +15,7 @@ import {
 } from '@features/search';
 import { ArchivedArtifactsSection } from '@features/artifacts';
 import { SessionCascadeModal } from '@features/agent';
-import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasInfo, WidgetArtifactKind, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 const CANVASES: CanvasInfo[] = [
@@ -33,7 +32,7 @@ function makeArtifactBundle(opts: {
   archivedAt?: number | null;
   archivedFromCanvasId?: string | null;
   liveStatus?: 'static' | 'pending_approval' | 'active';
-}): WidgetBundleDto {
+}): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -67,6 +66,7 @@ function makeArtifactBundle(opts: {
       updatedAt: 1700000000000,
     },
     config: null,
+    allowAiRead: true,
     layout:
       opts.archivedAt != null
         ? null

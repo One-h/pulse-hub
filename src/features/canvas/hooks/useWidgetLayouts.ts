@@ -19,7 +19,6 @@ import {
   removeWidgetFromAllCanvases,
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
-  type WidgetBundleDto,
 } from '../engine/canvasSync';
 import { getVisibleBarActions } from '../engine/cardGeometry';
 import {
@@ -31,6 +30,7 @@ import type {
   CanvasLayoutItem,
   DesktopSettings,
   RenderedBox,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, resolveWidgetName } from '@shared/i18n';
@@ -41,12 +41,12 @@ import type { ShowToastFn } from '@shared/hooks/useToast';
 export interface UseWidgetLayoutsParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   canvasSyncRef: React.MutableRefObject<CanvasSyncCoordinator | null>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
   secretKeySetRef: React.MutableRefObject<Set<string>>;
   applyBundles: (
-    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
-  ) => WidgetBundleDto[];
+    nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[]),
+  ) => WidgetBundle[];
   applyLayoutsByCanvas: (
     nextOrUpdater:
       | Record<string, CanvasLayoutItem[]>
@@ -302,7 +302,12 @@ export function useWidgetLayouts({
           await saveLayout(layout);
           await loadWidgets();
         } else {
-          const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
+          const nextBundle: WidgetBundle = {
+            package: pkg,
+            state: null,
+            layout,
+            allowAiRead: pkg.manifest.allowAiRead ?? true,
+          };
           applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
           applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
           const readiness = evaluateWidgetConfigReadiness(
@@ -345,7 +350,7 @@ export function useWidgetLayouts({
       setGalleryBusyId('__all__');
       try {
         let workingBundles = [...bundlesRef.current];
-        const addedBundles: WidgetBundleDto[] = [];
+        const addedBundles: WidgetBundle[] = [];
         const viewportWorldRect = getViewportWorldRect?.() ?? null;
         const activeAcpSessions = coordinator.getAcpSessions();
 
@@ -369,7 +374,12 @@ export function useWidgetLayouts({
             await installWidgetPackage(pkg);
             await saveLayout(layout);
           }
-          const bundle: WidgetBundleDto = { package: pkg, state: null, layout };
+          const bundle: WidgetBundle = {
+            package: pkg,
+            state: null,
+            layout,
+            allowAiRead: pkg.manifest.allowAiRead ?? true,
+          };
           workingBundles = [...workingBundles.filter((b) => b.package.manifest.id !== id), bundle];
           addedBundles.push(bundle);
         }

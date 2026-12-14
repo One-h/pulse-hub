@@ -14,8 +14,7 @@ import {
 } from '../src/features/canvas/engine/cardGeometry';
 import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/features/canvas/engine/Viewport';
 import { isBoxFullyInViewport } from '../src/features/canvas/engine/viewportVisibilityGuard';
-import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeAcpCard(
@@ -63,7 +62,7 @@ function makeWidgetBundle(
   w = 340,
   h = 240,
   canvasId = 'default',
-): WidgetBundleDto {
+): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -83,6 +82,7 @@ function makeWidgetBundle(
       viewJs: '',
     },
     state: null,
+    allowAiRead: true,
     layout: {
       canvasId,
       widgetId: id,

@@ -6,7 +6,6 @@ mod secrets;
 mod sources;
 
 pub use acp_routing::{HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
-pub use actions::{ActionExecutionResult, AiActionBackfillOutcome};
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
 pub use sources::effective_poll_interval;

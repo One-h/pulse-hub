@@ -5,6 +5,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   DefaultAcpPermissionMode,
+  DetectedAcpAgent,
 } from '@contracts';
 import type { AgentRuntimeInfo } from '../../session/hooks/useAgentSession';
 import {
@@ -31,7 +32,6 @@ import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
   type AgentPreference,
-  type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
 import { defaultToAcpPermissionMode } from '@features/settings';

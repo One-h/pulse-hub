@@ -1,13 +1,12 @@
 import React from 'react';
 import { resolveActionKind } from '../ai-actions/aiActionRuntime';
-import type { ActionSpec } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { ActionSpec, WidgetBundle } from '@contracts';
 import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails } from '@shared/ui/InfoTip';
 
 export interface PendingActionConfirm {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   action: ActionSpec;
   payload?: Record<string, unknown>;
 }

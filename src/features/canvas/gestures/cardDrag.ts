@@ -20,8 +20,7 @@ import {
   snapToGrid,
   type ResizeCorner,
 } from '../engine/Viewport';
-import type { CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
 import type { DragPointerGesture, PointerGesture, ResizePointerGesture } from './types';
 
 export function isInteractiveElement(target: EventTarget | null): boolean {
@@ -34,7 +33,7 @@ export function isInteractiveElement(target: EventTarget | null): boolean {
 export function buildCardDragGesture(params: {
   id: string;
   event: React.PointerEvent<HTMLDivElement>;
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   extraCardLayouts: CanvasLayoutItem[];
   cardFrameMap: Map<string, HTMLDivElement>;
   selectedIds: Set<string>;
@@ -170,7 +169,7 @@ export function buildCardResizeGesture(params: {
   layout: CanvasLayoutItem;
   event: React.PointerEvent<HTMLDivElement>;
   corner?: ResizeCorner;
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   cardFrameMap: Map<string, HTMLDivElement>;
   viewportSize: { width: number; height: number };
   pinnedSafeInsets?: PinnedSafeInsets;
@@ -418,7 +417,7 @@ export function finishCardResizeGesture(
 
 export interface UseCardDragHandlersParams {
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundleDto & { layout: CanvasLayoutItem }>>;
+  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
   extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
   selectedIdsRef: React.RefObject<Set<string>>;
   viewportSizeRef: React.RefObject<{ width: number; height: number }>;

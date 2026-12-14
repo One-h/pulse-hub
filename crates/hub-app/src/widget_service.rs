@@ -2,17 +2,17 @@ use crate::canvas_service::CanvasService;
 use crate::error::AppError;
 use crate::origin::Origin;
 use crate::paths::AppPaths;
-use core_bus::{ActionExecutionResult, BusError, EventBus};
+use core_bus::{BusError, EventBus};
 use hub_contracts::bus::{BusEvent, WidgetConfigRecord, WidgetStateRecord};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::ipc::ActionExecutionResult;
 use hub_contracts::notifications::TopicSummary;
 use hub_store::StateStore;
-use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use widget_pkg::WidgetPackage;
+use widget_pkg::{WidgetBundle, WidgetPackage};
 
 /// Optional layout placement policy applied during widget installation.
 #[derive(Debug, Clone)]
@@ -66,17 +66,6 @@ pub struct UpsertArtifactWidgetInput {
 pub struct UpsertArtifactWidgetOutcome {
     pub now_ms: i64,
     pub rich_step_seq: Option<u64>,
-}
-
-/// Complete widget bundle combining package, runtime state, canvas layout, config, and AI readability.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WidgetBundle {
-    pub package: WidgetPackage,
-    pub state: Option<WidgetStateRecord>,
-    pub layout: Option<CanvasLayoutItem>,
-    pub config: Option<WidgetConfigRecord>,
-    pub allow_ai_read: bool,
 }
 
 /// Cross-domain lifecycle hook notified when an artifact widget's feedback rules need

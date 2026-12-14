@@ -1,6 +1,6 @@
 use agent_workspace::{
-    build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord,
-    JsonRpcRequest, JsonRpcResponse, McpServer, SandboxVerifier,
+    build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionSpec, JsonRpcRequest,
+    JsonRpcResponse, McpServer, SandboxVerifier,
 };
 use async_trait::async_trait;
 use core_bus::{
@@ -9,6 +9,7 @@ use core_bus::{
 };
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::bus::WidgetVerifyResult;
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::future::Future;

@@ -1,8 +1,9 @@
 use crate::desktop;
-use crate::state::{AppContext, DesktopStateDto, RuntimeInfo};
+use crate::state::AppContext;
 use hub_app::{CreateCanvasInput, Origin, RenameCanvasInput};
 use hub_contracts::canvas::{CanvasInfo, CanvasViewport};
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
+use hub_contracts::ipc::{DesktopStateDto, EdgeDrawerResizeDto, RuntimeInfo};
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, State};
 
@@ -46,7 +47,7 @@ pub fn resize_edge_drawer(
     size_px: Option<f64>,
     size_percent: Option<u8>,
     persist: Option<bool>,
-) -> Result<desktop::EdgeDrawerResizeDto, String> {
+) -> Result<EdgeDrawerResizeDto, String> {
     desktop::resize_active_edge_drawer(&app, edge, size_px, size_percent, persist.unwrap_or(false))
 }
 

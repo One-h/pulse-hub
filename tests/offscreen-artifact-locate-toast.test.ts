@@ -12,8 +12,7 @@ import {
 } from '@features/artifacts';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
 import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/features/canvas/engine/cardGeometry';
-import type { BusEvent, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { BusEvent, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import {
   DEFAULT_ACTION_TOAST_DURATION_MS,
   DEFAULT_ERROR_TOAST_DURATION_MS,
@@ -36,7 +35,7 @@ function makeArtifactLayout(overrides: Partial<CanvasLayoutItem> = {}): CanvasLa
   };
 }
 
-function makeArtifactBundle(overrides: Partial<{ id: string; name: string; version: number }> = {}): WidgetBundleDto {
+function makeArtifactBundle(overrides: Partial<{ id: string; name: string; version: number }> = {}): WidgetBundle {
   const id = overrides.id ?? `${ARTIFACT_WIDGET_ID_PREFIX}plan`;
   const name = overrides.name ?? '实施计划';
   const version = overrides.version ?? 1;

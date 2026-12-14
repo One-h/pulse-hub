@@ -6,6 +6,7 @@ pub mod desktop;
 pub mod error;
 pub mod graph;
 pub mod hitl;
+pub mod ipc;
 pub mod notifications;
 pub mod rich;
 pub mod search;

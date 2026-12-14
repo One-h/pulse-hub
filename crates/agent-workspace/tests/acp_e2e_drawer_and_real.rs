@@ -1,7 +1,7 @@
 mod common;
 
 use agent_workspace::{
-    detect_available_agents, AcpAgentConfig, AcpClient, AcpDrawerEnsureParams, AcpError, AcpEvent,
+    detect_available_agents, AcpAgentConfig, AcpClient, AcpDrawerEnsureParams, AcpError,
     AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use common::{
@@ -12,6 +12,7 @@ use core_bus::EventBus;
 use hub_app::{compute_auto_layout_for_canvas, AutoLayoutStrategy};
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::desktop::{DefaultAcpPermissionMode, DesktopSettings};
+use hub_contracts::ipc::AcpEvent;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 

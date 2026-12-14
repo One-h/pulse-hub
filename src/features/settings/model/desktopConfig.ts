@@ -14,28 +14,6 @@ import {
   type ResolvedLocale,
 } from '@shared/i18n';
 
-export interface HotkeyRuntimeStatus {
-  registered: boolean;
-  shortcut: string;
-  error?: string | null;
-}
-
-export interface EdgeHotkeysStatus {
-  left: HotkeyRuntimeStatus;
-  right: HotkeyRuntimeStatus;
-  top: HotkeyRuntimeStatus;
-  bottom: HotkeyRuntimeStatus;
-}
-
-export interface DesktopStateDto {
-  settings: DesktopSettings;
-  hotkeyRegistered: boolean;
-  hotkeyError?: string | null;
-  edgeHotkeys?: EdgeHotkeysStatus;
-  activeEdge?: EdgeDirection | null;
-  windowHidden: boolean;
-}
-
 export interface HotkeyPreset {
   id: string;
   label: string;

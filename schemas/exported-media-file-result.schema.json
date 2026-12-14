@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExportedMediaFileResult",
+  "type": "object",
+  "required": [
+    "filename",
+    "path",
+    "sizeBytes"
+  ],
+  "properties": {
+    "filename": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    }
+  }
+}

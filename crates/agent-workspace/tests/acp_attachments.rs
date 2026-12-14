@@ -2,7 +2,7 @@ use agent_workspace::{
     build_acp_prompt_content_blocks, decode_base64, detect_safe_raster_image_mime, encode_base64,
     extract_raster_image_dimensions, parse_prompt_capabilities, prepare_attachment_from_local_path,
     read_managed_image_preview_data_url, remove_managed_session_attachments,
-    save_managed_attachment_bytes, AcpEvent, AcpSessionPool, AcpSessionSpec,
+    save_managed_attachment_bytes, AcpSessionPool, AcpSessionSpec,
 };
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
@@ -12,6 +12,7 @@ use hub_contracts::acp::{
     DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::path::PathBuf;

@@ -1,18 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import { getLinkedArtifactsForSession } from '@features/artifacts';
-import type { AcpSessionCardRecord, CascadeArtifactsPolicy } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, CascadeArtifactsPolicy, WidgetBundle } from '@contracts';
 import { isTauriRuntime } from '@platform/runtime';
 
 export interface SessionCascadeDialogState {
   mode: 'archive' | 'delete';
   session: AcpSessionCardRecord;
-  linkedArtifacts: WidgetBundleDto[];
+  linkedArtifacts: WidgetBundle[];
 }
 
 export interface UseSessionCascadeDialogParams {
   sessions: readonly AcpSessionCardRecord[];
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   archiveSessionCard: (
     sessionId: string,
     cascadeArtifacts?: CascadeArtifactsPolicy,

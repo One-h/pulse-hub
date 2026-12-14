@@ -1,7 +1,6 @@
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationsSettingsTab } from '@features/notifications';
 import { UpdatesTab } from '@features/desktop';
-import type { AcpSessionCardRecord, NotificationRule, TopicSummary } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, NotificationRule, TopicSummary, WidgetBundle } from '@contracts';
 import {
   getDictionary,
   type LocaleDictionary,
@@ -19,7 +18,7 @@ import type {
   SettingsTabGroupId,
 } from './types';
 
-const EMPTY_BUNDLES: WidgetBundleDto[] = [];
+const EMPTY_BUNDLES: WidgetBundle[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];

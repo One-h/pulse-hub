@@ -12,8 +12,8 @@ import type {
   NotificationTriggerEvent,
   RouteToAcpSessionAction,
   TopicSummary,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '@shared/i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
@@ -177,7 +177,7 @@ export function isPresetInstalled(
 
 export function collectDiscoveredTopics(
   liveTopics: TopicSummary[],
-  bundles: WidgetBundleDto[],
+  bundles: WidgetBundle[],
 ): TopicSummary[] {
   const map = new Map<string, TopicSummary>();
   for (const t of liveTopics) {

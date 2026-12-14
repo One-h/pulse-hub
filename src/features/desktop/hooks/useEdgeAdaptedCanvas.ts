@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { computeEdgeAdaptedLayout, type WidgetBundleDto } from '@features/canvas';
-import type { AcpSessionCardRecord, CanvasLayoutItem, EdgeDirection } from '@contracts';
+import { computeEdgeAdaptedLayout } from '@features/canvas';
+import type { AcpSessionCardRecord, CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
 
 const ACP_DRAWER_WIDTH_PX = 410;
 const ACP_DRAWER_RIGHT_OFFSET_PX = 16;
@@ -17,14 +17,14 @@ export interface UseEdgeAdaptedCanvasParams {
   acpDrawerOpen: boolean;
   activeCanvasId: string;
   viewportSize: { width: number; height: number };
-  rawVisibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  rawVisibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   rawVisibleAcpSessions: AcpSessionCardRecord[];
 }
 
 export interface UseEdgeAdaptedCanvasResult {
   isEdgeAdapted: boolean;
   edgeRightReservedWidth: number;
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   visibleAcpSessions: AcpSessionCardRecord[];
   originallyPinnedIds: ReadonlySet<string>;
 }

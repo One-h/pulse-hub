@@ -3,6 +3,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   RenderedBox,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
 import {
@@ -10,7 +11,6 @@ import {
   isBoxVisibleInViewport,
   type ViewportState,
   type ViewportVisibilityOptions,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import {
   getCurrentLocale,
@@ -317,7 +317,7 @@ export function evaluateNewArtifactVisibility({
 }
 
 export function resolveArtifactDisplayTitle(
-  bundle: WidgetBundleDto | null | undefined,
+  bundle: WidgetBundle | null | undefined,
   fallback: { titleHint?: string | null; artifactId?: string | null; widgetId: string },
   locale: ResolvedLocale = getCurrentLocale(),
 ): string {

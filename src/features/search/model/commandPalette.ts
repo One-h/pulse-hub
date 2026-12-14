@@ -4,13 +4,13 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   WidgetArtifactKind,
+  WidgetBundle,
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
 import type {
   AutoLayoutStrategy,
   ShortcutKeyLike,
-  WidgetBundleDto,
 } from '@features/canvas';
 import {
   getNewAcpSessionShortcutHint,
@@ -155,7 +155,7 @@ export interface CommandPaletteSearchResult {
 export interface CommandPaletteBuildInput {
   canvases: readonly CanvasInfo[];
   activeCanvasId: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   /** Optional map of canvasId -> CanvasLayoutItem[] covering non-active canvases as well. */
   layoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>;
   sessions: readonly AcpSessionCardRecord[];
@@ -446,7 +446,7 @@ function artifactKindSearchKeywords(kind: WidgetArtifactKind): string[] {
 }
 
 function collectVisibleLayoutsByCanvas(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   activeCanvasId: string,
   layoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>,
 ): Map<string, CanvasLayoutItem[]> {
@@ -477,7 +477,7 @@ function collectVisibleLayoutsByCanvas(
 }
 
 function collectHiddenLayoutsByCanvas(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   activeCanvasId: string,
   layoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>,
 ): Map<string, CanvasLayoutItem[]> {
@@ -669,7 +669,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
   });
 
   // Index bundles by widgetId for fast lookup
-  const bundleById = new Map<string, WidgetBundleDto>();
+  const bundleById = new Map<string, WidgetBundle>();
   for (const b of input.bundles) {
     bundleById.set(b.package.manifest.id, b);
   }

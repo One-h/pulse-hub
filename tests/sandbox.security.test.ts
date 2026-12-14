@@ -174,6 +174,7 @@ describe('L1: Viewport & FrameBudgetController', () => {
         },
         viewJs: 'export function render() { return false; }',
       },
+      allowAiRead: true,
     }));
 
     for (const strategy of ['grid', 'masonry', 'focus'] as const) {
@@ -834,6 +835,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       package: (typeof BUILTIN_WIDGET_CATALOG)[number]['package'];
       state: null;
       layout: ReturnType<typeof computeNextWidgetLayout>;
+      allowAiRead: boolean;
     }> = [];
 
     for (const entry of BUILTIN_WIDGET_CATALOG) {
@@ -852,7 +854,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
           layout.y + layout.h + 32 > existing.layout.y;
         expect(overlaps).toBe(false);
       }
-      installed.push({ package: entry.package, state: null, layout });
+      installed.push({ package: entry.package, state: null, layout, allowAiRead: true });
     }
   });
 });

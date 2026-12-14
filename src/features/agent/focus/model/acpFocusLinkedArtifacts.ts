@@ -1,5 +1,4 @@
-import type { WidgetArtifactKind, WidgetArtifactMeta } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetArtifactKind, WidgetArtifactMeta, WidgetBundle } from '@contracts';
 import { getArtifactLiveStatus, getLinkedArtifactsForSession } from '@features/artifacts';
 
 export const ACP_FOCUS_SPLIT_BREAKPOINT_PX = 1080;
@@ -44,7 +43,7 @@ function extractGraphLastStepTs(state: Record<string, unknown> | null | undefine
  * and optional external runtime update timestamps.
  */
 export function getArtifactUpdatedAt(
-  bundle: Pick<WidgetBundleDto, 'package' | 'state' | 'config'>,
+  bundle: Pick<WidgetBundle, 'package' | 'state' | 'config'>,
   runtimeUpdatedAt?: number,
 ): number {
   const rawState = bundle.state?.state;
@@ -68,10 +67,10 @@ export function getArtifactUpdatedAt(
  * first, then stable widget ID).
  */
 export function collectLinkedArtifactsForFocus(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessionId: string,
   runtimeTimestamps?: Readonly<Record<string, number>>,
-): WidgetBundleDto[] {
+): WidgetBundle[] {
   const linked = getLinkedArtifactsForSession(bundles, sessionId, { includeArchived: false });
   if (linked.length <= 1) return linked;
 
@@ -115,7 +114,7 @@ export function getArtifactPillLiveBadge(
  */
 export function reconcileSelectedArtifactId(
   currentSelectedId: string | null,
-  linkedArtifacts: readonly WidgetBundleDto[],
+  linkedArtifacts: readonly WidgetBundle[],
   previousOrderedIds?: readonly string[],
 ): string | null {
   if (linkedArtifacts.length === 0) return null;
@@ -152,7 +151,7 @@ export function reconcileSelectedArtifactId(
  */
 export function resolveFocusSplitAfterArtifactsChange(params: {
   prevCount: number;
-  nextArtifacts: readonly WidgetBundleDto[];
+  nextArtifacts: readonly WidgetBundle[];
   currentSelectedId: string | null;
   previousOrderedIds?: readonly string[];
   splitOpen: boolean;
@@ -186,7 +185,7 @@ export function resolveFocusSplitAfterArtifactsChange(params: {
  */
 export function detectNewLinkedArtifactIds(
   previousWidgetIds: ReadonlySet<string>,
-  nextLinkedArtifacts: readonly WidgetBundleDto[],
+  nextLinkedArtifacts: readonly WidgetBundle[],
 ): string[] {
   const newlyDelivered: string[] = [];
   for (const bundle of nextLinkedArtifacts) {
@@ -256,10 +255,10 @@ export function computeAcpFocusSplitRatioFromPointer(
  * Find a matching linked artifact bundle by `widgetId` or `artifactId`.
  */
 export function findLinkedArtifactByRef(
-  linkedArtifacts: readonly WidgetBundleDto[],
+  linkedArtifacts: readonly WidgetBundle[],
   widgetId: string | null | undefined,
   artifactId?: string | null,
-): WidgetBundleDto | null {
+): WidgetBundle | null {
   const cleanWidgetId = widgetId?.trim();
   if (cleanWidgetId) {
     const exact = linkedArtifacts.find((b) => b.package.manifest.id === cleanWidgetId);

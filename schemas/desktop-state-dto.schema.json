@@ -1,0 +1,395 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DesktopStateDto",
+  "type": "object",
+  "required": [
+    "edgeHotkeys",
+    "hotkeyRegistered",
+    "settings",
+    "windowHidden"
+  ],
+  "properties": {
+    "activeEdge": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EdgeDirection"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "edgeHotkeys": {
+      "$ref": "#/definitions/EdgeHotkeysStatus"
+    },
+    "hotkeyError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hotkeyRegistered": {
+      "type": "boolean"
+    },
+    "settings": {
+      "$ref": "#/definitions/DesktopSettings"
+    },
+    "windowHidden": {
+      "type": "boolean"
+    }
+  },
+  "definitions": {
+    "CanvasObserverSettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxUpdatesPerTurn": {
+          "default": 8,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "minDurationSec": {
+          "default": 15,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "minToolCalls": {
+          "default": 3,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thoughtLevel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "throttleSec": {
+          "default": 15,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "DefaultAcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_allow",
+        "plan"
+      ]
+    },
+    "DesktopSettings": {
+      "type": "object",
+      "properties": {
+        "activeCanvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "alwaysOnTop": {
+          "default": false,
+          "type": "boolean"
+        },
+        "autoDeliverCanvasArtifacts": {
+          "default": false,
+          "type": "boolean"
+        },
+        "autoResumeAcpSessionsOnRestart": {
+          "default": true,
+          "type": "boolean"
+        },
+        "canvasObserver": {
+          "default": {
+            "enabled": false,
+            "maxUpdatesPerTurn": 8,
+            "minDurationSec": 15,
+            "minToolCalls": 3,
+            "throttleSec": 15
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/CanvasObserverSettings"
+            }
+          ]
+        },
+        "checkUpdatesOnStartup": {
+          "default": true,
+          "type": "boolean"
+        },
+        "closeToTray": {
+          "default": true,
+          "type": "boolean"
+        },
+        "defaultAcpPermissionMode": {
+          "default": "ask",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DefaultAcpPermissionMode"
+            }
+          ]
+        },
+        "defaultCwd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edgeSummon": {
+          "default": {
+            "bottom": {
+              "autoAdaptLayout": true,
+              "autoHideOnBlur": true,
+              "canvasId": "default",
+              "enabled": false,
+              "hotkey": "CommandOrControl+Alt+ArrowDown",
+              "sizePercent": 35
+            },
+            "left": {
+              "autoAdaptLayout": true,
+              "autoHideOnBlur": true,
+              "canvasId": "default",
+              "enabled": false,
+              "hotkey": "CommandOrControl+Alt+ArrowLeft",
+              "sizePercent": 30
+            },
+            "right": {
+              "autoAdaptLayout": true,
+              "autoHideOnBlur": true,
+              "canvasId": "default",
+              "enabled": false,
+              "hotkey": "CommandOrControl+Alt+ArrowRight",
+              "sizePercent": 30
+            },
+            "top": {
+              "autoAdaptLayout": true,
+              "autoHideOnBlur": true,
+              "canvasId": "default",
+              "enabled": false,
+              "hotkey": "CommandOrControl+Alt+ArrowUp",
+              "sizePercent": 35
+            }
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonConfig"
+            }
+          ]
+        },
+        "framelessGlass": {
+          "default": false,
+          "type": "boolean"
+        },
+        "globalHotkey": {
+          "default": "CommandOrControl+Shift+P",
+          "type": "string"
+        },
+        "globalHotkeyEnabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "locale": {
+          "default": "system",
+          "allOf": [
+            {
+              "$ref": "#/definitions/LocalePreference"
+            }
+          ]
+        },
+        "maxActiveHtmlSandboxes": {
+          "default": 4,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "maxConcurrentAcpSessions": {
+          "default": 4,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "skippedUpdateVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    },
+    "EdgeHotkeysStatus": {
+      "type": "object",
+      "required": [
+        "bottom",
+        "left",
+        "right",
+        "top"
+      ],
+      "properties": {
+        "bottom": {
+          "$ref": "#/definitions/HotkeyRuntimeStatus"
+        },
+        "left": {
+          "$ref": "#/definitions/HotkeyRuntimeStatus"
+        },
+        "right": {
+          "$ref": "#/definitions/HotkeyRuntimeStatus"
+        },
+        "top": {
+          "$ref": "#/definitions/HotkeyRuntimeStatus"
+        }
+      }
+    },
+    "EdgeSummonConfig": {
+      "type": "object",
+      "properties": {
+        "bottom": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowDown",
+            "sizePercent": 35
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "left": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowLeft",
+            "sizePercent": 30
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "right": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowRight",
+            "sizePercent": 30
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "top": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowUp",
+            "sizePercent": 35
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        }
+      }
+    },
+    "EdgeSummonSlot": {
+      "type": "object",
+      "properties": {
+        "autoAdaptLayout": {
+          "default": true,
+          "type": "boolean"
+        },
+        "autoHideOnBlur": {
+          "default": true,
+          "type": "boolean"
+        },
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hotkey": {
+          "default": "",
+          "type": "string"
+        },
+        "sizePercent": {
+          "default": 30,
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HotkeyRuntimeStatus": {
+      "type": "object",
+      "required": [
+        "registered",
+        "shortcut"
+      ],
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "registered": {
+          "type": "boolean"
+        },
+        "shortcut": {
+          "type": "string"
+        }
+      }
+    },
+    "LocalePreference": {
+      "type": "string",
+      "enum": [
+        "system",
+        "zh-CN",
+        "en-US"
+      ]
+    }
+  }
+}

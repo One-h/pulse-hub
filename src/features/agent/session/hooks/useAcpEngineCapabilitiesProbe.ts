@@ -9,22 +9,14 @@ import {
   type AcpCreateDefaults,
   type StorageLike,
 } from '../model/acpCreateDefaults';
-import type { AcpModelOption, AcpThoughtLevelOption } from '@contracts';
+import type { AcpEngineCapabilitiesProbe } from '@contracts';
 
 export const ACP_ENGINE_CAPABILITIES_PROBE_DEBOUNCE_MS = 60;
-
-export interface AcpEngineCapabilitiesProbeDto {
-  engine: string;
-  availableModels?: AcpModelOption[];
-  currentModelId?: string | null;
-  availableThoughtLevels?: AcpThoughtLevelOption[];
-  currentThoughtLevel?: string | null;
-}
 
 export type AcpProbeInvokeFn = (
   cmd: 'acp_probe_engine_capabilities',
   payload: { args: { engine: string; cwd: string | null } },
-) => Promise<AcpEngineCapabilitiesProbeDto>;
+) => Promise<AcpEngineCapabilitiesProbe>;
 
 export interface EngineProbeContext {
   engineKey: string;

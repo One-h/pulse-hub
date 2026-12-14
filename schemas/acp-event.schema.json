@@ -1,0 +1,712 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpEvent",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPromptAttachment"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "userPrompt"
+          ]
+        },
+        "promptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpDispatchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "queuedPrompts"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "queueUpdated"
+          ]
+        },
+        "queuedPrompts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpQueuedPromptItem"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "textChunk"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "thoughtChunk"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "status",
+        "title"
+      ],
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "toolCall"
+          ]
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rawInput": true,
+        "rawOutput": true,
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "model"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "modelUpdated"
+          ]
+        },
+        "model": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "title"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "titleUpdated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "options",
+        "requestId",
+        "title"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "permissionRequest"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPermissionOption"
+          }
+        },
+        "rawInput": true,
+        "requestId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "title"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "permissionApproved"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "decision",
+        "kind",
+        "requestId",
+        "title"
+      ],
+      "properties": {
+        "decision": {
+          "$ref": "#/definitions/AcpPermissionDecision"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "permissionResolved"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "stop_reason"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "turnFinished"
+          ]
+        },
+        "stop_reason": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "autoDeliverArtifacts": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "availableModels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpModelOption"
+          }
+        },
+        "availableThoughtLevels": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/AcpThoughtLevelOption"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "sessionMetaUpdated"
+          ]
+        },
+        "modeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelSwitchSupported": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "observerPaused": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "permissionMode": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpPermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "promptCapabilities": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpPromptCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thoughtLevel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thoughtLevelSwitchSupported": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "status"
+      ],
+      "properties": {
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "observerStatusChanged"
+          ]
+        },
+        "lastObservedSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paused": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "updateCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "status"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "statusChanged"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/definitions/AcpSessionStatus"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "message"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "AcpAttachmentKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "file"
+      ]
+    },
+    "AcpDispatchSource": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "AcpModelOption": {
+      "type": "object",
+      "required": [
+        "modelId",
+        "name"
+      ],
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpPermissionDecision": {
+      "type": "string",
+      "enum": [
+        "allow_once",
+        "allow_session",
+        "reject"
+      ]
+    },
+    "AcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_session",
+        "read_only"
+      ]
+    },
+    "AcpPermissionOption": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "optionId"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optionId": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpPromptAttachment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "mimeType",
+        "name",
+        "sizeBytes"
+      ],
+      "properties": {
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/AcpAttachmentKind"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "AcpPromptCapabilities": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "default": false,
+          "type": "boolean"
+        },
+        "embeddedContext": {
+          "default": false,
+          "type": "boolean"
+        },
+        "image": {
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    "AcpQueuedPromptItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPromptAttachment"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpDispatchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    },
+    "AcpThoughtLevelOption": {
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -28,8 +28,8 @@ import type {
   AcpSessionStatus,
   CanvasLayoutItem,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -450,7 +450,7 @@ describe('ACP orthogonal lineage bus geometry, status semantics, reveal & spotli
       zIndex: 1,
       pinned: false,
     };
-    const widgetBundle: WidgetBundleDto & { layout: CanvasLayoutItem } = {
+    const widgetBundle: WidgetBundle & { layout: CanvasLayoutItem } = {
       package: {
         manifest: {
           schemaVersion: '1.0',
@@ -470,6 +470,7 @@ describe('ACP orthogonal lineage bus geometry, status semantics, reveal & spotli
         viewJs: 'export function render() { return false; }',
       },
       layout: widgetLayout,
+      allowAiRead: true,
     };
 
     const dimmedWidgetHtml = renderToStaticMarkup(

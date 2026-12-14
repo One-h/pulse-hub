@@ -4,7 +4,6 @@ import { isTauriRuntime } from '@platform/runtime';
 import {
   computeRenderedBox,
   type AutoLayoutStrategy,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -30,6 +29,7 @@ import type {
   DefaultAcpPermissionMode,
   RenderedBox,
   ResolvedLocale,
+  WidgetBundle,
   WorkspaceSearchHit,
 } from '@contracts';
 import { getDictionary } from '@shared/i18n';
@@ -40,8 +40,8 @@ import type { ShowToastFn } from '@shared/hooks/useToast';
 export interface UseCommandPaletteParams {
   canvases: readonly CanvasInfo[];
   activeCanvasId: string;
-  bundles: readonly WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: readonly WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   previewLayoutsByCanvasRef: React.MutableRefObject<Record<string, CanvasLayoutItem[]>>;
   sessions: readonly AcpSessionCardRecord[];
   drawerSession?: AcpSessionCardRecord | null;

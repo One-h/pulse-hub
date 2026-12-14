@@ -16,25 +16,25 @@ import {
   type AcpFocusLayoutMode,
   type AcpFocusNarrowTab,
 } from '../model/acpFocusLinkedArtifacts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 
 const NEW_ARRIVAL_BADGE_TTL_MS = 6000;
 const KEYBOARD_RATIO_STEP = 0.04;
 
 export interface UseAcpFocusLinkedArtifactsParams {
   sessionId: string | null;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
 }
 
 export interface UseAcpFocusLinkedArtifactsResult {
-  linkedArtifacts: WidgetBundleDto[];
+  linkedArtifacts: WidgetBundle[];
   hasLinkedArtifacts: boolean;
   layoutMode: AcpFocusLayoutMode;
   splitOpen: boolean;
   isSplitExpanded: boolean;
   narrowActiveTab: AcpFocusNarrowTab;
   selectedWidgetId: string | null;
-  selectedBundle: WidgetBundleDto | null;
+  selectedBundle: WidgetBundle | null;
   newlyDeliveredIds: ReadonlySet<string>;
   splitRatio: number;
   isResizing: boolean;

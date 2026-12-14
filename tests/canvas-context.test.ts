@@ -7,8 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { compileLogicModule, transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
-import type { WidgetManifest } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { WidgetManifest, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEME_LIST } from '@shared/theme/tokens';
 
@@ -194,7 +193,7 @@ describe('canvas_context toContext hooks & AI sharing UI', () => {
 
   it('renders the external AI read switch in WidgetConfigModal for both empty and populated config schemas', () => {
     const scratchpad = readBuiltinWidget('com.pulsehub.quick-scratchpad');
-    const bundle: WidgetBundleDto = {
+    const bundle: WidgetBundle = {
       package: {
         manifest: scratchpad.manifest,
         logicJs: scratchpad.logicJs,
@@ -256,7 +255,7 @@ describe('canvas_context toContext hooks & AI sharing UI', () => {
     expect(enHtmlBlocked).not.toMatch(/[\u4e00-\u9fff]/);
 
     const git = readBuiltinWidget('com.pulsehub.git-status');
-    const gitBundle: WidgetBundleDto = {
+    const gitBundle: WidgetBundle = {
       ...bundle,
       package: {
         manifest: git.manifest,

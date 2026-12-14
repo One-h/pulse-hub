@@ -1,11 +1,10 @@
 use super::attachments::remove_managed_session_attachments;
 use super::live_state::AcpLiveSessionMeta;
-use super::pool::{AcpObserverSessionStatusSnapshot, AcpSessionPool};
+use super::pool::AcpSessionPool;
 use super::protocol::{infer_acp_engine, resolve_agent_command_for_engine};
 use super::types::{
-    AcpCancelOutcome, AcpDrawerEnsureParams, AcpEngineCapabilitiesProbe, AcpError,
-    AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo,
-    AcpSessionTimelineSnapshot, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+    AcpDrawerEnsureParams, AcpError, AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo,
+    AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use crate::artifact::ArtifactService;
 use core_bus::{
@@ -24,6 +23,10 @@ use hub_contracts::acp::{
 };
 use hub_contracts::artifact::{AffectedArtifactsSummary, CascadeArtifactsPolicy};
 use hub_contracts::canvas::{CanvasInfo, CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::ipc::{
+    AcpAutoResumeNotice, AcpCancelOutcome, AcpEngineCapabilitiesProbe, AcpModelSetResult,
+    AcpObserverSessionStatusSnapshot, AcpSendOutcome, AcpSessionTimelineSnapshot, AcpSpawnOutcome,
+};
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -1852,7 +1855,7 @@ impl AcpSessionService {
         })
     }
 
-    pub fn take_auto_resume_notice(&self) -> Option<super::types::AcpAutoResumeNotice> {
+    pub fn take_auto_resume_notice(&self) -> Option<AcpAutoResumeNotice> {
         self.acp_pool.take_auto_resume_notice()
     }
 

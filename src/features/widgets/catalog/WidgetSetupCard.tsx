@@ -1,11 +1,11 @@
 import React from 'react';
 import type { ConfigReadinessResult } from './configSchema';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 
 interface WidgetSetupCardProps {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   readiness: ConfigReadinessResult;
   developerMode?: boolean;
   onConfigure: () => void;

@@ -1,8 +1,4 @@
 import type {
-  AcpDispatchSource,
-  AcpPermissionDecision,
-  AcpPermissionOption,
-  AcpPromptAttachment,
   AcpSessionCardRecord,
   AcpSessionStatus,
   AcpTimelineItem as ProtocolAcpTimelineItem,
@@ -19,11 +15,10 @@ import {
   type AcpEngineId,
   type AcpEngineMeta,
   type AcpObserverRuntimeStatus,
-  type AcpQueuedPromptItem,
+  type AcpRuntimeTimelineItem,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
   type AcpTimelineHistoryMeta,
-  type AcpTimelineItem,
 } from '@shared/lib/acpPrimitives';
 
 export {
@@ -38,11 +33,10 @@ export type {
   AcpEngineId,
   AcpEngineMeta,
   AcpObserverRuntimeStatus,
-  AcpQueuedPromptItem,
+  AcpRuntimeTimelineItem,
   AcpSessionRuntimeState,
   AcpStreamEventPayload,
   AcpTimelineHistoryMeta,
-  AcpTimelineItem,
 };
 
 export const ACP_TIMELINE_PAGE_LIMIT = 80;
@@ -74,55 +68,6 @@ export interface FriendlyAcpError {
   technicalDetail: string;
 }
 
-export type AcpTimelineSnapshotItem =
-  | {
-      id: string;
-      kind: 'user';
-      promptId?: string | null;
-      text: string;
-      source?: AcpDispatchSource | null;
-      attachments?: AcpPromptAttachment[];
-      ts: number;
-    }
-  | { id: string; kind: 'thought'; text: string; ts: number }
-  | {
-      id: string;
-      kind: 'tool';
-      toolCallId?: string | null;
-      title: string;
-      status: string;
-      toolKind?: string | null;
-      detail?: string | null;
-      rawInput?: unknown;
-      rawOutput?: unknown;
-      ts: number;
-    }
-  | { id: string; kind: 'assistant'; text: string; ts: number }
-  | {
-      id: string;
-      kind: 'permission';
-      requestId: string;
-      title: string;
-      toolKind?: string | null;
-      rawInput?: unknown;
-      options: AcpPermissionOption[];
-      resolution?: AcpPermissionDecision | null;
-      ts: number;
-    }
-  | { id: string; kind: 'error'; message: string; ts: number };
-
-export interface AcpSessionTimelineSnapshot {
-  sessionId: string;
-  status: AcpSessionStatus;
-  lastError?: string | null;
-  items: AcpTimelineSnapshotItem[];
-  queuedPrompts: AcpQueuedPromptItem[];
-  lastSeq: number;
-  totalTimelineCount?: number;
-  hasMoreHistory?: boolean;
-  oldestTimelineSeq?: number | null;
-}
-
 export type { ProtocolAcpTimelineItem };
 
 export type AcpProcessEntry =
@@ -134,8 +79,8 @@ export type AcpProcessEntry =
       preview: string;
       ts: number;
     }
-  | Extract<AcpTimelineItem, { kind: 'tool' }>
-  | Extract<AcpTimelineItem, { kind: 'permission' }>;
+  | Extract<AcpRuntimeTimelineItem, { kind: 'tool' }>
+  | Extract<AcpRuntimeTimelineItem, { kind: 'permission' }>;
 
 export interface AcpProcessGroupBlock {
   id: string;
@@ -161,11 +106,11 @@ export interface GroupTimelineItemsOptions {
 }
 
 export type AcpDisplayBlock =
-  | Extract<AcpTimelineItem, { kind: 'user' }>
+  | Extract<AcpRuntimeTimelineItem, { kind: 'user' }>
   | { id: string; kind: 'assistant'; text: string; ts: number }
   | AcpProcessGroupBlock
-  | Extract<AcpTimelineItem, { kind: 'permission' }>
-  | Extract<AcpTimelineItem, { kind: 'error' }>;
+  | Extract<AcpRuntimeTimelineItem, { kind: 'permission' }>
+  | Extract<AcpRuntimeTimelineItem, { kind: 'error' }>;
 
 export interface SortAcpSessionsOptions {
   canvasId?: string;

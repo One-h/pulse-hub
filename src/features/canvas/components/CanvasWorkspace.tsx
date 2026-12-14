@@ -19,9 +19,9 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import type { ZoneCardGeometry } from '../engine/canvasZones';
 import { useCanvasWorkspace } from '../model/canvasWorkspaceContext';
 import { BottomDock } from './BottomDock';
@@ -123,7 +123,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [adoptAiResult],
   );
   const handleOpenConfig = useCallback(
-    (bundle: WidgetBundleDto) => {
+    (bundle: WidgetBundle) => {
       setConfigTargetId(bundle.package.manifest.id);
     },
     [setConfigTargetId],

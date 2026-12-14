@@ -5,22 +5,11 @@ import type {
   ActionSpec,
   BusEvent,
   CanvasLayoutItem,
+  RuntimeInfo,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
-
-export interface RuntimeInfo {
-  baseUrl: string;
-  wsUrl: string;
-  mcpUrl: string;
-  token: string;
-}
-
-export interface PreviewAcpRouteDeliveryResult {
-  ok: boolean;
-  sessionLabel?: string;
-  error?: string;
-}
+import type { PreviewAcpRouteDeliveryResult } from '@features/notifications';
 
 export interface BusArtifactSignalEvent {
   kind: 'widget_updated' | 'layout_updated' | 'widget_deleted';
@@ -43,12 +32,12 @@ export type AppCoordinatorEventName = keyof AppCoordinatorEventMap;
 export interface AppCoordinatorCommandMap {
   dispatchEventsToWidgets: (
     events: BusEvent[],
-    targetBundles: WidgetBundleDto[],
+    targetBundles: WidgetBundle[],
     persistInTauri: boolean,
   ) => Promise<void>;
   emitPulseEvents: (events: readonly BusEvent[]) => void;
   executeAiAction: (
-    bundle: WidgetBundleDto,
+    bundle: WidgetBundle,
     action: ActionSpec,
     confirmed: boolean,
     payload?: Record<string, unknown>,
@@ -147,7 +136,7 @@ export class AppCoordinator {
 
   async dispatchEventsToWidgets(
     events: BusEvent[],
-    targetBundles: WidgetBundleDto[],
+    targetBundles: WidgetBundle[],
     persistInTauri: boolean,
   ): Promise<void> {
     const handler = this.handlers.dispatchEventsToWidgets;
@@ -161,7 +150,7 @@ export class AppCoordinator {
   }
 
   async executeAiAction(
-    bundle: WidgetBundleDto,
+    bundle: WidgetBundle,
     action: ActionSpec,
     confirmed: boolean,
     payload?: Record<string, unknown>,

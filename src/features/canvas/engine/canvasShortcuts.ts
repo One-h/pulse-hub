@@ -1,9 +1,10 @@
 import type { CanvasInfo } from '@contracts';
-import { isCanvasAcpEditableControl, type ShortcutTargetLike } from './canvasInteraction';
-
-export type CanvasShortcutAction =
-  | { type: 'index'; index: number }
-  | { type: 'step'; delta: -1 | 1 };
+import {
+  isCanvasAcpEditableControl,
+  type CanvasShortcutAction,
+  type EditableTargetLike,
+  type ShortcutTargetLike,
+} from './canvasInteraction';
 
 export interface ShortcutKeyLike {
   key: string;
@@ -21,13 +22,6 @@ export interface CanvasSwitchShortcutContext {
   activeElement: unknown;
   hasBlockingConfirmModal?: boolean;
   hasModalOpen?: boolean;
-}
-
-export interface EditableTargetLike {
-  tagName?: string;
-  isContentEditable?: boolean;
-  getAttribute?: (name: string) => string | null;
-  closest?: (selector: string) => unknown;
 }
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -207,11 +201,15 @@ export function resolveCanvasFromShortcut(
     return canvases[action.index] ?? null;
   }
 
-  const currentIndex = canvases.findIndex((c) => c.id === activeCanvasId);
-  if (currentIndex === -1) {
-    return action.delta > 0 ? canvases[0] : canvases[canvases.length - 1];
+  if (action.type === 'step') {
+    const currentIndex = canvases.findIndex((c) => c.id === activeCanvasId);
+    if (currentIndex === -1) {
+      return action.delta > 0 ? canvases[0] : canvases[canvases.length - 1];
+    }
+
+    const nextIndex = (currentIndex + action.delta + canvases.length) % canvases.length;
+    return canvases[nextIndex] ?? null;
   }
 
-  const nextIndex = (currentIndex + action.delta + canvases.length) % canvases.length;
-  return canvases[nextIndex] ?? null;
+  return null;
 }

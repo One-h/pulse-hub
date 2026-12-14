@@ -9,15 +9,15 @@ import type {
   AcpSessionCardRecord,
   CanvasInfo,
   DefaultAcpPermissionMode,
+  DetectedAcpAgent,
   EdgeDirection,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import {
   AddAcpSessionSection,
   ArchivedAcpSessionsSection,
   type CreateAcpSessionCardInput,
-  type DetectedAcpAgent,
 } from '@features/agent';
 import {
   resolveCanvasDisplayName,
@@ -104,7 +104,7 @@ interface BottomDockProps {
   activeCanvasId: string;
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
-  bundles: WidgetBundleDto[];
+  bundles: WidgetBundle[];
   galleryBusyId: string | null;
   pulseTopologyEnabled?: boolean;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
@@ -133,7 +133,7 @@ interface BottomDockProps {
   onAddCardOpenChange?: (open: boolean) => void;
   archivedAcpSessions?: readonly AcpSessionCardRecord[];
   linkedArtifactCountBySessionId?: Readonly<Record<string, number>>;
-  archivedArtifacts?: readonly WidgetBundleDto[];
+  archivedArtifacts?: readonly WidgetBundle[];
   creatingAcpSession?: boolean;
   onCreateAcpSessionCard?: (input: CreateAcpSessionCardInput) => Promise<unknown>;
   onPickAcpDirectory?: (defaultPath?: string) => Promise<string | null>;

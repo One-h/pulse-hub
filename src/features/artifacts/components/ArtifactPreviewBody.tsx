@@ -9,7 +9,8 @@ import {
   type ActionAdoptSignal,
   type ActionExecutionOutcome,
 } from '@features/widgets';
-import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
+import { toPlainRecord } from '@features/canvas';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
@@ -18,7 +19,7 @@ import { RichArtifactView } from '../rich/components/RichArtifactView';
 import './artifact-card.css';
 
 export interface ArtifactPreviewBodyProps {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   widgetState?: Record<string, unknown>;
   tokens: DesignTokens;
   windowHidden: boolean;

@@ -19,13 +19,13 @@ import {
   type ViewportState,
 } from '../src/features/canvas/engine/Viewport';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
-import type { AcpSessionCardRecord } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
+import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(
-  overrides: Partial<WidgetBundleDto['package']['manifest']> & {
+  overrides: Partial<WidgetBundle['package']['manifest']> & {
     state?: Record<string, unknown>;
     x?: number;
     y?: number;
@@ -33,7 +33,7 @@ function makeWidgetBundle(
     h?: number;
     pinned?: boolean;
   } = {},
-): WidgetBundleDto {
+): WidgetBundle {
   const id = overrides.id ?? 'com.pulsehub.demo-monitor';
   return {
     package: {
@@ -68,6 +68,7 @@ function makeWidgetBundle(
       zIndex: 1,
       pinned: overrides.pinned ?? false,
     },
+    allowAiRead: true,
   };
 }
 

@@ -31,8 +31,7 @@ import {
   DEFAULT_FIT_TOP_INSET_PX,
   type ViewportState,
 } from '../engine/Viewport';
-import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasZone, WidgetBundle } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { useCommittedViewport, useOptionalViewportStore } from '../model/ViewportContext';
 import type { WidgetAlertHighlight } from '@features/widgets';
@@ -56,7 +55,7 @@ interface MinimapDragSession {
 
 export interface CanvasMinimapProps {
   activeCanvasId: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   acpSessions: readonly AcpSessionCardRecord[];
   zones?: readonly CanvasZone[];
   acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;

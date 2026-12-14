@@ -11,12 +11,11 @@ import {
   type WidgetBounds,
 } from '../engine/canvasInteraction';
 import type { ViewportState } from '../engine/Viewport';
-import type { CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
 import type { MarqueePointerGesture } from './types';
 
 export function computeVisibleWidgetBounds(
-  visibleBundles: ReadonlyArray<WidgetBundleDto & { layout: CanvasLayoutItem }>,
+  visibleBundles: ReadonlyArray<WidgetBundle & { layout: CanvasLayoutItem }>,
   extraCardLayouts: readonly CanvasLayoutItem[],
   cardFrameMap: Map<string, HTMLDivElement>,
 ): WidgetBounds[] {

@@ -9,8 +9,7 @@ import {
   resolveBranchOps,
 } from '@features/artifacts';
 import { extractArtifactCopyText } from '@features/artifacts';
-import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { GraphArtifactSnapshot, GraphBranchMeta, GraphOpRecord, WidgetBundle } from '@contracts';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { enUS } from '@shared/i18n/en-US';
 import { zhCN } from '@shared/i18n/zh-CN';
@@ -219,7 +218,7 @@ describe('Living Graph deterministic projection, layout, replay & fork isolation
     const state = { title: 'Latency Debug', graph: snap };
     expect(extractGraphSnapshotFromState(state)?.artifactId).toBe('debug-latency');
 
-    const bundle: Pick<WidgetBundleDto, 'package'> = {
+    const bundle: Pick<WidgetBundle, 'package'> = {
       package: {
         manifest: {
           schemaVersion: '1.0',

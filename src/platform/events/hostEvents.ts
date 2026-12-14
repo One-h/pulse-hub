@@ -5,11 +5,11 @@ import type {
   AppUpdateProgress,
   AppUpdateState,
   DesktopSettings,
-  EdgeDirection,
+  DesktopStateDto,
+  EdgeModeChangedPayload,
   NotificationSettings,
   NotificationTriggerEvent,
 } from '@contracts';
-import type { DesktopStateDto } from '../api/types';
 
 export type { UnlistenFn };
 
@@ -42,7 +42,7 @@ export interface HostEventPayloadMap {
   'window-visibility-changed': boolean;
   'desktop-state-changed': DesktopStateDto;
   'desktop-settings-changed': DesktopSettings;
-  'edge-mode-changed': { edge: EdgeDirection | null; autoAdaptLayout: boolean };
+  'edge-mode-changed': EdgeModeChangedPayload;
   'canvas-switched': string;
   'canvas-list-changed': unknown;
   'open-settings': boolean;

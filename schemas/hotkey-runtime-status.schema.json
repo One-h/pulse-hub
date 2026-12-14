@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HotkeyRuntimeStatus",
+  "type": "object",
+  "required": [
+    "registered",
+    "shortcut"
+  ],
+  "properties": {
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "registered": {
+      "type": "boolean"
+    },
+    "shortcut": {
+      "type": "string"
+    }
+  }
+}

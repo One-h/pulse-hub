@@ -1,18 +1,8 @@
 import type {
   CanvasLayoutItem,
-  WidgetConfigRecord,
-  WidgetPackage,
-  WidgetStateRecord,
+  WidgetBundle,
 } from '@contracts';
 import type { DesignTokens } from '@shared/theme/tokens';
-
-export interface WidgetBundleDto {
-  package: WidgetPackage;
-  state?: WidgetStateRecord | null;
-  layout?: CanvasLayoutItem | null;
-  config?: WidgetConfigRecord | null;
-  allowAiRead?: boolean;
-}
 
 /**
  * Normalizes a dynamic JSON value (e.g. widget state or config record from Rust contracts)
@@ -29,10 +19,10 @@ export function toPlainRecord(value: unknown): Record<string, unknown> {
  * Projects `bundles` onto `targetCanvasId` using the given per-canvas layout map.
  */
 export function projectBundlesForCanvas(
-  bundles: WidgetBundleDto[],
+  bundles: WidgetBundle[],
   layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
   targetCanvasId: string,
-): WidgetBundleDto[] {
+): WidgetBundle[] {
   const canvasLayouts = layoutsByCanvas[targetCanvasId] ?? [];
   return bundles.map((bundle) => {
     const widgetId = bundle.package.manifest.id;

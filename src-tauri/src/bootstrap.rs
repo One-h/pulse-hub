@@ -1,7 +1,5 @@
 use crate::os_notifications::OsNotificationPolicyState;
-use crate::state::{
-    AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo, WindowPresentationState,
-};
+use crate::state::{AppContext, WindowPresentationState};
 use crate::updater::AppUpdaterManager;
 use agent_workspace::{
     build_hitl_router, build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService,
@@ -17,6 +15,7 @@ use hub_app::{
     SettingsService, SharedResolverService, WidgetService,
 };
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::ipc::{EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo};
 use hub_store::StateStore;
 use std::collections::HashMap;
 use std::path::PathBuf;

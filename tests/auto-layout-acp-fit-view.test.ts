@@ -27,8 +27,7 @@ import {
 } from '../src/features/canvas/engine/Viewport';
 import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
-import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -41,7 +40,7 @@ function makeWidgetBundle(
     visible?: boolean;
     hasActions?: boolean;
   } = {},
-): WidgetBundleDto {
+): WidgetBundle {
   const w = options.w ?? 320;
   const h = options.h ?? 180;
   return {
@@ -84,6 +83,7 @@ function makeWidgetBundle(
       pinned: options.pinned ?? false,
     },
     state: null,
+    allowAiRead: true,
   };
 }
 

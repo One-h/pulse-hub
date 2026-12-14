@@ -2,10 +2,7 @@ use super::super::host::AcpHostKey;
 use super::super::prompts::{build_observer_incremental_prompt, build_observer_system_prompt};
 use super::super::protocol::{detect_available_agents, resolve_agent_command_for_engine};
 use super::super::session::AcpSessionClient;
-use super::super::types::{
-    AcpClientOptions, AcpEngineCapabilitiesProbe, AcpError, AcpEvent, AcpSessionEvent,
-    ACP_DRAWER_SESSION_ID,
-};
+use super::super::types::{AcpClientOptions, AcpError, ACP_DRAWER_SESSION_ID};
 use super::AcpSessionPool;
 use core_bus::{normalize_engine_id, redact_sensitive_string, sanitize_context_value, EventBus};
 use hub_contracts::acp::{
@@ -14,6 +11,9 @@ use hub_contracts::acp::{
 };
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::desktop::{CanvasObserverSettings, ResolvedLocale};
+use hub_contracts::ipc::{
+    AcpEngineCapabilitiesProbe, AcpEvent, AcpObserverSessionStatusSnapshot, AcpSessionEvent,
+};
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -496,24 +496,6 @@ impl MainSessionObserverState {
             self.last_observed_seq = base_seq;
         }
     }
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpObserverSessionStatusSnapshot {
-    pub session_id: String,
-    pub observer_session_id: String,
-    pub status: String,
-    pub paused: bool,
-    pub last_observed_seq: u64,
-    pub updates_this_turn: u32,
-    pub engine: Option<String>,
-    pub model: Option<String>,
-    pub last_error: Option<String>,
-    pub cumulative_prompt_chars: usize,
-    pub estimated_tokens: usize,
-    pub rotation_count: u32,
-    pub pending_rotation: bool,
 }
 
 #[derive(Default)]

@@ -3,7 +3,7 @@ import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platfo
 import { isTauriRuntime } from '@platform/runtime';
 import { CanvasSyncCoordinator } from '@features/canvas';
 import { globalCanvasWorkerPool, globalHtmlSandboxPool } from '@features/widgets';
-import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
+import type { CanvasInfo, DesktopSettings, EdgeDirection, EdgeHotkeysStatus } from '@contracts';
 import {
   getDictionary,
   normalizeLocalePreference,
@@ -17,7 +17,6 @@ import {
   getEdgeDirectionMeta,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
-  type EdgeHotkeysStatus,
 } from '../model/desktopConfig';
 import {
   applyThemeTokensToDom,

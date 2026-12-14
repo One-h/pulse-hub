@@ -6,6 +6,7 @@ import metricsLogicJs from '../../../widgets/com.pulsehub.service-metrics/logic.
 import metricsViewJs from '../../../widgets/com.pulsehub.service-metrics/view.js?raw';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from './previewData';
 import type {
+  ActionExecutionResult,
   BusEvent,
   CanvasInfo,
   CanvasLayoutItem,
@@ -13,6 +14,7 @@ import type {
   RichArtifactHistoryMeta,
   RichArtifactStepSnapshot,
   RichStepMeta,
+  WidgetBundle,
   WidgetManifest,
   WidgetPackage,
   WidgetPermissions,
@@ -20,13 +22,11 @@ import type {
 import {
   actionRequiresConfirm,
   resolveActionKind,
-  type ActionExecutionResult,
 } from '@shared/lib/widgetAction';
 import {
   sanitizeViewportState,
   upsertCanvasLayoutMap,
   type ViewportState,
-  type WidgetBundleDto,
 } from '@shared/lib/canvasPrimitives';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
@@ -312,7 +312,7 @@ export function removePreviewCustomPackage(widgetId: string): void {
   }
 }
 
-export function loadPreviewBundles(): WidgetBundleDto[] {
+export function loadPreviewBundles(): WidgetBundle[] {
   const layoutsByCanvas = loadPreviewLayoutsByCanvas();
   const hasExplicitDefault = Object.prototype.hasOwnProperty.call(layoutsByCanvas, 'default');
   const defaultLayouts = layoutsByCanvas.default ?? [];
@@ -563,7 +563,7 @@ export function validateBusPublishTopic(
 }
 
 export async function executePreviewAction(
-  bundle: WidgetBundleDto,
+  bundle: WidgetBundle,
   actionId: string,
   confirmed: boolean,
   payloadOverride?: Record<string, unknown>,

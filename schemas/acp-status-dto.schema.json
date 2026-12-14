@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpStatusDto",
+  "type": "object",
+  "required": [
+    "connected",
+    "mcpUrl",
+    "permissionMode"
+  ],
+  "properties": {
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "connected": {
+      "type": "boolean"
+    },
+    "mcpUrl": {
+      "type": "string"
+    },
+    "permissionMode": {
+      "$ref": "#/definitions/AcpPermissionMode"
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "AcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_session",
+        "read_only"
+      ]
+    }
+  }
+}

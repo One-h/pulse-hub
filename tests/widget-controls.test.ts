@@ -22,8 +22,7 @@ import {
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,
 } from '../src/features/canvas/engine/Viewport';
-import type { BusEvent } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { BusEvent, WidgetBundle } from '@contracts';
 
 function runLogicFileInWorker(
   logicCode: string,
@@ -423,7 +422,7 @@ describe('L2: Action Permissions Whitelist & Confirmation Enforcement', () => {
       }).ok,
     ).toBe(false);
 
-    const bundle: WidgetBundleDto = {
+    const bundle: WidgetBundle = {
       package: {
         manifest: {
           schemaVersion: '1.0',
@@ -451,6 +450,7 @@ describe('L2: Action Permissions Whitelist & Confirmation Enforcement', () => {
         logicJs: null,
         viewJs: 'export function render() { return false; }',
       },
+      allowAiRead: true,
     };
 
     await expect(executePreviewAction(bundle, 'restart', false)).rejects.toThrow(

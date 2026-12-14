@@ -46,8 +46,8 @@ import type {
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import type { ResizingPreviewState } from '../gestures/useCanvasGestures';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { usePulseFeedStore, type PulseFeedItem } from '@features/widgets';
@@ -91,8 +91,8 @@ interface PulseOverlayCanvasProps {
   rootRef: React.RefObject<HTMLDivElement | null>;
   cardFrameRefs?: React.RefObject<Map<string, HTMLDivElement>>;
   activeCanvasId: string;
-  bundles: WidgetBundleDto[];
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  bundles: WidgetBundle[];
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   visibleAcpSessions?: AcpSessionCardRecord[];
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
   lineageSpawnedAtByKey?: ReadonlyMap<string, number>;

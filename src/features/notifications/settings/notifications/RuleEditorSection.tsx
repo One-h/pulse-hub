@@ -1,6 +1,5 @@
 import React from 'react';
-import type { AcpSessionCardRecord, ConditionOperator, TopicSummary } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, ConditionOperator, TopicSummary, WidgetBundle } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { RuleActionsEditor } from './RuleActionsEditor';
 import { RuleConditionsEditor } from './RuleConditionsEditor';
@@ -13,7 +12,7 @@ export interface RuleEditorSectionProps {
   isDevMode: boolean;
   discoveredTopics: readonly TopicSummary[];
   operatorOptions: ReadonlyArray<{ value: ConditionOperator; label: string }>;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   activeAcpSessions: readonly AcpSessionCardRecord[];
   acpSessionLabelById: ReadonlyMap<string, string>;
   onUpdateDraft: (updater: (prev: RuleEditorDraft) => RuleEditorDraft) => void;

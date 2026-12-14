@@ -1,10 +1,10 @@
 import { createContext, useContext } from 'react';
 import { KeyedExternalStore, useKeyedStoreValue } from '@shared/lib/keyedExternalStore';
 
-export type WidgetStateRecord = Record<string, unknown>;
-export type WidgetStateMap = Record<string, WidgetStateRecord>;
+export type WidgetRuntimeState = Record<string, unknown>;
+export type WidgetStateMap = Record<string, WidgetRuntimeState>;
 
-export const EMPTY_WIDGET_STATE: WidgetStateRecord = Object.freeze({});
+export const EMPTY_WIDGET_STATE: WidgetRuntimeState = Object.freeze({});
 
 /**
  * External per-widget runtime state store.
@@ -15,20 +15,20 @@ export const EMPTY_WIDGET_STATE: WidgetStateRecord = Object.freeze({});
  * `useSyncExternalStore`.
  */
 export class WidgetRuntimeStore {
-  private readonly store: KeyedExternalStore<WidgetStateRecord>;
+  private readonly store: KeyedExternalStore<WidgetRuntimeState>;
 
   constructor(initial?: Readonly<WidgetStateMap>) {
-    this.store = new KeyedExternalStore<WidgetStateRecord>(initial);
+    this.store = new KeyedExternalStore<WidgetRuntimeState>(initial);
   }
 
-  getState(widgetId: string): WidgetStateRecord | undefined {
+  getState(widgetId: string): WidgetRuntimeState | undefined {
     return this.store.get(widgetId);
   }
 
   getStateOrFallback(
     widgetId: string,
-    fallback: WidgetStateRecord = EMPTY_WIDGET_STATE,
-  ): WidgetStateRecord {
+    fallback: WidgetRuntimeState = EMPTY_WIDGET_STATE,
+  ): WidgetRuntimeState {
     return this.store.get(widgetId) ?? fallback;
   }
 
@@ -40,13 +40,13 @@ export class WidgetRuntimeStore {
     return this.store.getSnapshot();
   }
 
-  setState(widgetId: string, nextState: WidgetStateRecord): boolean {
+  setState(widgetId: string, nextState: WidgetRuntimeState): boolean {
     return this.store.set(widgetId, nextState);
   }
 
   updateState(
     widgetId: string,
-    updater: (prev: WidgetStateRecord | undefined) => WidgetStateRecord,
+    updater: (prev: WidgetRuntimeState | undefined) => WidgetRuntimeState,
   ): boolean {
     return this.store.update(widgetId, updater);
   }
@@ -76,7 +76,7 @@ export class WidgetRuntimeStore {
   }
 
   /** @internal */
-  getInternalStore(): KeyedExternalStore<WidgetStateRecord> {
+  getInternalStore(): KeyedExternalStore<WidgetRuntimeState> {
     return this.store;
   }
 }
@@ -99,7 +99,7 @@ export function useWidgetRuntimeStore(): WidgetRuntimeStore | null {
 export function useWidgetState(
   widgetId: string | null | undefined,
   storeOverride?: WidgetRuntimeStore | null,
-): WidgetStateRecord | undefined {
+): WidgetRuntimeState | undefined {
   const ctxStore = useWidgetRuntimeStore();
   const activeStore = storeOverride ?? ctxStore;
   return useKeyedStoreValue(activeStore?.getInternalStore(), widgetId);

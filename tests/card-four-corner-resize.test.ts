@@ -18,8 +18,7 @@ import {
 } from '../src/features/canvas/engine/Viewport';
 import { AcpSessionCard } from '@features/agent';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
-import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import {
   applyCardResizeMove,
   buildCardResizeGesture,
@@ -31,7 +30,7 @@ import { THEMES } from '@shared/theme/tokens';
 function makeWidgetBundle(
   id: string,
   layoutOverrides: Partial<CanvasLayoutItem> = {},
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   const layout: CanvasLayoutItem = {
     canvasId: 'default',
     widgetId: id,
@@ -67,6 +66,7 @@ function makeWidgetBundle(
       viewHtml: null,
     },
     state: null,
+    allowAiRead: true,
     layout,
   };
 }

@@ -29,8 +29,7 @@ import {
 } from '../src/features/canvas/effects/pulseTopology';
 import { PULSE_TRAVEL_DURATION_MS } from '../src/features/canvas/effects/pulseBeam';
 import { BottomDock } from '../src/features/canvas/components/BottomDock';
-import type { BusEvent, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -40,7 +39,7 @@ function makeWidgetBundle(options: {
   sourceTopics?: string[];
   withActions?: boolean;
   layout: CanvasLayoutItem | null;
-}): WidgetBundleDto {
+}): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -80,6 +79,7 @@ function makeWidgetBundle(options: {
     layout: options.layout,
     state: null,
     config: null,
+    allowAiRead: true,
   };
 }
 
@@ -114,7 +114,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
   });
 
   it('derives widget-to-widget vs hub-to-widget edges and skips self-loops and hub.* internal events', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({
         id: 'com.pulsehub.alpha',
         topics: ['ci.build', 'system.pulse'],
@@ -198,7 +198,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
   });
 
   it('filters out hidden, unplaced, and other-canvas widgets and falls back to Hub when source widget is off-canvas', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({
         id: 'com.pulsehub.visible-target',
         topics: ['ci.build'],
@@ -247,7 +247,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
   });
 
   it('coalesces high-frequency bursts within 250ms per edge and caps concurrent active pulses at 12', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({
         id: 'com.pulsehub.w1',
         topics: ['system.pulse', 'ci.build'],
@@ -432,7 +432,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
   });
 
   it('derives static hover topology links, theme colors across all 4 themes, and local preference persistence', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({
         id: 'com.pulsehub.radar',
         topics: ['system.pulse', 'ci.build'],

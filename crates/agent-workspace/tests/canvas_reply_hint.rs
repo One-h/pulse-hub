@@ -2,12 +2,12 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_canvas_deliver_reply_hint,
-    AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord, AcpToolCallDelta, JsonRpcRequest,
-    McpServer,
+    AcpSessionPool, AcpSessionSpec, AcpToolCallDelta, JsonRpcRequest, McpServer,
 };
 use common::{call_mcp_tool, in_memory_bus, structured_content};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 

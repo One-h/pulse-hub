@@ -4,13 +4,14 @@ use agent_workspace::{
     build_acp_context_delta_prompt_for_locale, build_acp_locale_change_notice,
     build_auto_deliver_artifacts_disabled_notice, build_mcp_router, AcpClient,
     AcpContextDeltaFlags, AcpSessionClient, AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec,
-    AcpTimelineItemRecord, JsonRpcRequest, McpRequestContext, McpServer, MCP_SESSION_ID_HEADER,
+    JsonRpcRequest, McpRequestContext, McpServer, MCP_SESSION_ID_HEADER,
 };
 use common::{create_temp_dir, in_memory_bus, make_acp_card, make_context_test_widget};
 use core_bus::bind_local_listener;
 use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpPermissionMode};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::path::PathBuf;

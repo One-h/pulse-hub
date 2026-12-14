@@ -173,12 +173,12 @@ async fn e2e_real_agy_loads_and_invokes_deliver_rich_patch_graph_patch_and_honor
 ) {
     use agent_workspace::{
         build_mcp_router, detect_available_agents, AcpSessionPool, AcpSessionSpec,
-        AcpTimelineItemRecord,
     };
     use common::{create_temp_dir, in_memory_bus, make_acp_card};
     use core_bus::bind_local_listener;
     use hub_contracts::acp::AcpPermissionMode;
     use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+    use hub_contracts::ipc::AcpTimelineItemRecord;
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
 

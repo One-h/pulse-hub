@@ -21,8 +21,7 @@ import {
   sanitizeViewportState,
   type ViewportState,
 } from '../engine/Viewport';
-import type { CanvasViewport, DesktopSettings, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasViewport, DesktopSettings, RenderedBox, WidgetBundle } from '@contracts';
 import type { CanvasViewportCoordinatorPort } from '../model/canvasCoordinatorPort';
 import { createViewportStore, type ViewportStore } from '../model/viewportStore';
 
@@ -82,7 +81,7 @@ export function measureViewportSafeMetrics(container?: ViewportContainerMetricsI
 
 export interface UseCanvasViewportParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   coordinator: CanvasViewportCoordinatorPort;
   viewportStore?: ViewportStore;
 }

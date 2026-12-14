@@ -3,8 +3,8 @@ use super::super::live_state::AcpLiveStore;
 use super::super::protocol::infer_turn_finished_status;
 use super::super::session::AcpSessionClient;
 use super::super::types::{
-    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec,
-    AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpSessionSpec, AcpSessionStatusInfo,
+    AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use super::super::{AcpPermissionDelta, AcpToolCallDelta};
 use super::session::{ActiveClientHandle, ManagedAcpSession};
@@ -20,6 +20,7 @@ use hub_contracts::acp::{
     DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
 };
 use hub_contracts::canvas::{RenderedBox, DEFAULT_CANVAS_ID};
+use hub_contracts::ipc::{AcpEvent, AcpSessionEvent, AcpSpawnLayout, AcpSpawnOutcome};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::Path;

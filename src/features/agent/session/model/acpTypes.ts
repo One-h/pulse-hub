@@ -5,34 +5,19 @@ import type {
   AcpPromptAttachment,
   AcpRouteDispatchEvent,
   AcpSessionCardRecord,
-  AcpThoughtLevelSetResult,
   BusEvent,
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
+  DetectedAcpAgent,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import type {
   AcpSessionRuntimeState,
   AcpStreamEventPayload,
 } from '../../timeline/model/acpSessionTimeline';
 import type { AcpRuntimeStore } from './acpRuntimeStore';
-import type { DetectedAcpAgent } from '../../model/agentConfig';
-
-export type { AcpThoughtLevelSetResult };
-
-export interface AcpModelSetResult {
-  supported: boolean;
-  appliedLive: boolean;
-  currentModelId?: string | null;
-  message?: string | null;
-}
-
-export interface AcpAutoResumeNotice {
-  count: number;
-  sessionIds: string[];
-}
 
 export interface CreateAcpSessionCardInput {
   engine: string;
@@ -97,7 +82,7 @@ export interface UseAcpSessionsParams {
   defaultPermissionMode?: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts?: boolean;
   defaultEngine?: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   agents: readonly DetectedAcpAgent[];
   acpRuntimeStore?: AcpRuntimeStore;
   coordinator?: AcpSessionsCoordinator;

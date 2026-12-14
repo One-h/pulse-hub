@@ -1,19 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  AcpPromptAttachment,
-  AcpSessionCardRecord,
-  AcpThoughtLevelSetResult,
-  AcpTimelineEntry,
-  AcpTimelinePage,
-  CascadeArtifactsPolicy,
-} from '@contracts';
-import { TAURI_COMMANDS } from './commands';
-import type {
   AcpArchiveSessionArgs,
   AcpAutoResumeNotice,
   AcpConnectArgs,
   AcpCreateSessionArgs,
-  AcpEngineCapabilitiesProbeDto,
+  AcpEngineCapabilitiesProbe,
   AcpEnsureDrawerArgs,
   AcpListTimelinePageArgs,
   AcpModelSetResult,
@@ -22,22 +13,30 @@ import type {
   AcpPickDirectoryArgs,
   AcpPrepareAttachmentPathsArgs,
   AcpProbeEngineCapabilitiesArgs,
+  AcpPromptAttachment,
   AcpRespondPermissionArgs,
   AcpRestoreSessionArgs,
   AcpSaveInlineAttachmentArgs,
+  AcpSendOutcome,
+  AcpSessionCardRecord,
   AcpSessionTimelineSnapshot,
   AcpSetPermissionModeArgs,
   AcpSetSessionModelArgs,
   AcpSetSessionThoughtLevelArgs,
   AcpStatusDto,
   AcpSyncSessionTimelineArgs,
+  AcpThoughtLevelSetResult,
+  AcpTimelineEntry,
+  AcpTimelinePage,
   AcpUpdateSessionConfigArgs,
   AcpUpdateSessionLayoutArgs,
-  DetectedAcpAgentDto,
-} from './types';
+  CascadeArtifactsPolicy,
+  DetectedAcpAgent,
+} from '@contracts';
+import { TAURI_COMMANDS } from './commands';
 
-export function detectAcpAgents(): Promise<DetectedAcpAgentDto[]> {
-  return invoke<DetectedAcpAgentDto[]>(TAURI_COMMANDS.acpDetectAgents);
+export function detectAcpAgents(): Promise<DetectedAcpAgent[]> {
+  return invoke<DetectedAcpAgent[]>(TAURI_COMMANDS.acpDetectAgents);
 }
 
 export function getDefaultAcpCwd(): Promise<string> {
@@ -86,8 +85,8 @@ export function sendAcpSessionPrompt(args: {
   text: string;
   displayText?: string | null;
   attachments?: AcpPromptAttachment[];
-}): Promise<unknown> {
-  return invoke<unknown>(TAURI_COMMANDS.acpSendSessionPrompt, args);
+}): Promise<AcpSendOutcome> {
+  return invoke<AcpSendOutcome>(TAURI_COMMANDS.acpSendSessionPrompt, args);
 }
 
 export function removeQueuedAcpPrompt(args: {
@@ -101,8 +100,8 @@ export function runQueuedAcpPrompt(args: {
   sessionId: string;
   index: number;
   force?: boolean;
-}): Promise<unknown> {
-  return invoke<unknown>(TAURI_COMMANDS.acpRunQueuedPrompt, args);
+}): Promise<AcpSendOutcome | null> {
+  return invoke<AcpSendOutcome | null>(TAURI_COMMANDS.acpRunQueuedPrompt, args);
 }
 
 export function getAcpSessionSnapshot(sessionId: string): Promise<AcpSessionTimelineSnapshot> {
@@ -236,8 +235,8 @@ export function takeAcpAutoResumeNotice(): Promise<AcpAutoResumeNotice | null> {
 
 export function probeAcpEngineCapabilities(
   args: AcpProbeEngineCapabilitiesArgs,
-): Promise<AcpEngineCapabilitiesProbeDto> {
-  return invoke<AcpEngineCapabilitiesProbeDto>(TAURI_COMMANDS.acpProbeEngineCapabilities, { args });
+): Promise<AcpEngineCapabilitiesProbe> {
+  return invoke<AcpEngineCapabilitiesProbe>(TAURI_COMMANDS.acpProbeEngineCapabilities, { args });
 }
 
 export function getAcpObserverStatus(

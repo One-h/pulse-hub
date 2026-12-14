@@ -1,12 +1,12 @@
 mod common;
 
 use agent_workspace::{
-    AcpSessionPool, AcpTimelineItemRecord, ACP_DRAWER_SESSION_ID, AUTO_RESUME_DISPATCH_KIND,
-    MAX_AUTO_RESUME_ATTEMPTS,
+    AcpSessionPool, ACP_DRAWER_SESSION_ID, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS,
 };
 use common::{create_temp_dir, file_bus, make_acp_card};
 use hub_contracts::acp::{AcpSessionCardRecord, AcpSessionStatus, AcpTimelineItem};
 use hub_contracts::desktop::DesktopSettings;
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use hub_store::StateStore;
 use serde_json::Value;
 use tokio::time::{timeout, Duration};

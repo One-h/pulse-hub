@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpSpawnOutcome",
+  "type": "object",
+  "required": [
+    "canvasId",
+    "layout",
+    "sessionId",
+    "status"
+  ],
+  "properties": {
+    "canvasId": {
+      "type": "string"
+    },
+    "layout": {
+      "$ref": "#/definitions/AcpSpawnLayout"
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/AcpSessionStatus"
+    }
+  },
+  "definitions": {
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    },
+    "AcpSpawnLayout": {
+      "type": "object",
+      "required": [
+        "canvasId",
+        "h",
+        "renderedBox",
+        "visible",
+        "w",
+        "x",
+        "y",
+        "zIndex"
+      ],
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "renderedBox": {
+          "$ref": "#/definitions/RenderedBox"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "RenderedBox": {
+      "type": "object",
+      "required": [
+        "height",
+        "width",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "double"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    }
+  }
+}

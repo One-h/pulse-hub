@@ -15,10 +15,9 @@ import {
   type CanvasSyncCoordinator,
   createUniquePreviewCanvasId,
 } from '../engine/canvasSync';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import type { CanvasCrudCoordinatorPort } from '../model/canvasCoordinatorPort';
-import type { DesktopStateDto } from '@features/settings';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 

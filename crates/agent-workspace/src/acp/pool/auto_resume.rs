@@ -1,7 +1,8 @@
 use super::super::prompts::build_auto_resume_prompt;
-use super::super::types::{AcpAutoResumeCandidate, AcpAutoResumeNotice, ACP_DRAWER_SESSION_ID};
+use super::super::types::{AcpAutoResumeCandidate, ACP_DRAWER_SESSION_ID};
 use super::AcpSessionPool;
 use hub_contracts::acp::{AcpDispatchSource, AcpSessionStatus};
+use hub_contracts::ipc::AcpAutoResumeNotice;
 use serde_json::json;
 use std::cmp::Reverse;
 use std::sync::atomic::Ordering;

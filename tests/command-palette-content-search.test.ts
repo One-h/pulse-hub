@@ -16,8 +16,8 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   WorkspaceSearchHit,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [
@@ -43,7 +43,7 @@ function makeArtifactBundle(params: {
   canvasId: string;
   state: Record<string, unknown>;
   viewHtml?: string | null;
-}): WidgetBundleDto {
+}): WidgetBundle {
   const layout: CanvasLayoutItem = {
     canvasId: params.canvasId,
     widgetId: params.widgetId,
@@ -85,6 +85,7 @@ function makeArtifactBundle(params: {
       updatedAt: 5000,
     },
     config: null,
+    allowAiRead: true,
     layout,
   };
 }

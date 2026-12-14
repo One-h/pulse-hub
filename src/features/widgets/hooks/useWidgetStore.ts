@@ -12,9 +12,9 @@ import {
   resolvePreviewBundlesForCanvas,
 } from '@platform/preview/canvasPreviewStorage';
 import { isTauriRuntime } from '@platform/runtime';
-import type { CanvasSyncCoordinator, WidgetBundleDto } from '@features/canvas';
+import type { CanvasSyncCoordinator } from '@features/canvas';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
-import type { BusEvent, CanvasLayoutItem, DesktopSettings } from '@contracts';
+import type { BusEvent, CanvasLayoutItem, DesktopSettings, WidgetBundle } from '@contracts';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
 import type { ShowToastFn } from '@shared/hooks/useToast';
@@ -27,7 +27,7 @@ export interface WidgetStoreCoordinatorPort {
   setRecentTopicEvent(topic: string, event: BusEvent): void;
   dispatchEventsToWidgets(
     events: BusEvent[],
-    targetBundles: WidgetBundleDto[],
+    targetBundles: WidgetBundle[],
     persistInTauri: boolean,
   ): Promise<void>;
 }
@@ -262,8 +262,8 @@ export function useWidgetStore({
   coordinator,
   showToast,
 }: UseWidgetStoreParams) {
-  const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
-  const bundlesRef = useRef<WidgetBundleDto[]>([]);
+  const [bundles, setBundles] = useState<WidgetBundle[]>([]);
+  const bundlesRef = useRef<WidgetBundle[]>([]);
   bundlesRef.current = bundles;
 
   const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
@@ -276,7 +276,7 @@ export function useWidgetStore({
   );
 
   const applyBundles = useCallback(
-    (nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[])) => {
+    (nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[])) => {
       const next =
         typeof nextOrUpdater === 'function' ? nextOrUpdater(bundlesRef.current) : nextOrUpdater;
       bundlesRef.current = next;

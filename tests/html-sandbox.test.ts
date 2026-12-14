@@ -285,6 +285,7 @@ describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () 
       const res = await executePreviewAction(
         {
           package: { manifest, logicJs: null, viewJs: '', viewHtml: html },
+          allowAiRead: true,
         },
         firstAction.id,
         false,

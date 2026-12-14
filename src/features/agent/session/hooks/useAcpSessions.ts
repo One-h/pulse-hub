@@ -72,12 +72,9 @@ function useAcpCoordinatorHandler<K extends keyof AcpSessionsCoordinatorCommandM
 }
 
 export type {
-  AcpAutoResumeNotice,
-  AcpModelSetResult,
   AcpSessionsCoordinator,
   AcpSessionsCoordinatorCommandMap,
   AcpSessionsCoordinatorEventMap,
-  AcpThoughtLevelSetResult,
   CreateAcpSessionCardInput,
   RunQueuedPromptOptions,
   SendAcpPromptOptions,

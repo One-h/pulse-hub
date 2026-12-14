@@ -6,13 +6,13 @@ use agent_workspace::{
     build_acp_initial_wire_prompt_with_options_for_locale, build_acp_locale_change_notice,
     build_acp_locale_delta_prompt, build_auto_deliver_artifacts_disabled_notice,
     build_auto_deliver_artifacts_guidance_for_locale, build_default_acp_context_prompt_for_locale,
-    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord, JsonRpcRequest,
-    McpServer,
+    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
 };
 use common::{call_mcp_tool, create_temp_dir, in_memory_bus, structured_content};
 use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpPermissionMode, AcpTimelineItem};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use widget_pkg::{RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize};

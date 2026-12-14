@@ -281,7 +281,7 @@ flowchart LR
 | 轨道 | Issue | 事项 | 依赖 | 当前状态 |
 |---|---|---|---|---|
 | 规范 | `#398` | 分层规范第二版写入 `docs/layering.md` 与 `AGENTS.md` | — | 已完成 |
-| 契约 | `#399` | Tauri / MCP 跨 IPC DTO 全部纳入 `hub-contracts` 生成链，删除前端手写类型并新增重名类型门禁 | `#398` | 待开始 |
+| 契约 | `#399` | Tauri / MCP 跨 IPC DTO 全部纳入 `hub-contracts` 生成链，删除前端手写类型并新增重名类型门禁 | `#398` | 已完成 |
 | Rust | `#400` | 画布几何集中到 `hub-app::canvas_geometry`，`CanvasService::place_card` 成为唯一落位入口 | `#398` | 待开始 |
 | Rust | `#401` | 按子用例拆分 `AcpSessionService`（`service/` 目录，单文件 ≤ 800 行） | `#399` | 待开始 |
 | Rust | `#402` | 新建 `DeliverService`：交付与 Rich Patch 用例迁出 MCP 适配器，服务不再依赖适配器 | `#400`, `#399` | 待开始 |

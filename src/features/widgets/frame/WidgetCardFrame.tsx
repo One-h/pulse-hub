@@ -38,14 +38,13 @@ import {
   type ResizingPreviewState,
   type SemanticZoomLod,
   type ViewportDimensions,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,
 } from '../catalog/configSchema';
 import { resolvePackageHtml } from '../sandbox/HtmlSandboxProtocol';
-import type { AcpSessionCardRecord, ActionSpec, CanvasLayoutItem, RenderedBox } from '@contracts';
+import type { AcpSessionCardRecord, ActionSpec, CanvasLayoutItem, RenderedBox, WidgetBundle } from '@contracts';
 import type { ActionExecutionOutcome } from '../ai-actions/aiActionRuntime';
 import type { ActionAdoptSignal, CardAiRunState } from '../ai-actions/useCardAiActions';
 import {
@@ -83,7 +82,7 @@ export interface WidgetAlertHighlight {
 }
 
 interface WidgetCardFrameProps {
-  bundle: WidgetBundleDto & { layout: CanvasLayoutItem };
+  bundle: WidgetBundle & { layout: CanvasLayoutItem };
   widgetState?: Record<string, unknown>;
   widgetConfig: Record<string, unknown> | null;
   secretKeySet: Set<string>;
@@ -138,10 +137,10 @@ interface WidgetCardFrameProps {
     corner?: ResizeCorner,
   ) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
-  onOpenConfig: (bundle: WidgetBundleDto) => void;
-  onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
+  onOpenConfig: (bundle: WidgetBundle) => void;
+  onOpenWidgetNotifications?: (bundle: WidgetBundle) => void;
   onDismissWidgetHighlight?: (widgetId: string) => void;
-  onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
+  onTriggerAction: (bundle: WidgetBundle, action: ActionSpec) => void;
   onTriggerActionById: (
     widgetId: string,
     actionId: string,

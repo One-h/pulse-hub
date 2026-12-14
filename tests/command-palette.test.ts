@@ -15,8 +15,7 @@ import {
   shouldTriggerCommandPaletteShortcut,
   type CommandPaletteBuildInput,
 } from '@features/search';
-import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [
@@ -53,7 +52,7 @@ function makeWidgetBundle(params: {
     artifactId: string;
     summary?: string;
   };
-}): WidgetBundleDto {
+}): WidgetBundle {
   const layout: CanvasLayoutItem | null = params.canvasId
     ? {
         canvasId: params.canvasId,
@@ -100,6 +99,7 @@ function makeWidgetBundle(params: {
         }
       : null,
     config: null,
+    allowAiRead: true,
     layout,
   };
 }

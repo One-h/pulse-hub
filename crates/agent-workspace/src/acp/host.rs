@@ -9,9 +9,10 @@ use super::protocol::{
     parse_models_snapshot, parse_modes_snapshot, parse_thought_level_snapshot,
     resolve_command_path,
 };
-use super::types::{AcpError, AcpEvent, AcpSessionCapabilitiesSnapshot};
+use super::types::{AcpError, AcpSessionCapabilitiesSnapshot};
 use core_bus::{normalize_engine_id, LocalCommandEnv};
 use hub_contracts::acp::{AcpPermissionDecision, AcpPermissionMode, AcpPromptCapabilities};
+use hub_contracts::ipc::AcpEvent;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

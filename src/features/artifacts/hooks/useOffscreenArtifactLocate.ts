@@ -5,7 +5,6 @@ import {
   isLayoutVisibleOnCanvas,
   measureViewportSafeMetrics,
   type ViewportState,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import {
   ARTIFACT_LOCATE_HIGHLIGHT_MS,
@@ -28,6 +27,7 @@ import type {
   DesktopSettings,
   RenderedBox,
   ResolvedLocale,
+  WidgetBundle,
 } from '@contracts';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 import '../components/artifact-locate-highlight.css';
@@ -84,7 +84,7 @@ export interface UseOffscreenArtifactLocateParams {
   coordinator: ArtifactLocateCoordinator;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   windowHiddenRef: React.MutableRefObject<boolean>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
   viewportRef: React.MutableRefObject<ViewportState>;
   resolvedLocale: ResolvedLocale;
@@ -246,7 +246,7 @@ export function useOffscreenArtifactLocate({
     [canvasesRef, locateArtifact, showToast],
   );
 
-  const seedKnownArtifacts = useCallback((bundles: readonly WidgetBundleDto[]) => {
+  const seedKnownArtifacts = useCallback((bundles: readonly WidgetBundle[]) => {
     for (const bundle of bundles) {
       const id = bundle.package.manifest.id;
       if (isArtifactWidgetId(id)) {
@@ -263,7 +263,7 @@ export function useOffscreenArtifactLocate({
   const flushEvaluations = useCallback(() => {
     const activeCanvasId = desktopSettingsRef.current.activeCanvasId ?? 'default';
     const bundles = bundlesRef.current;
-    const bundlesById = new Map<string, WidgetBundleDto>();
+    const bundlesById = new Map<string, WidgetBundle>();
     for (const bundle of bundles) {
       bundlesById.set(bundle.package.manifest.id, bundle);
     }

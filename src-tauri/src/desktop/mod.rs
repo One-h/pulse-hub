@@ -12,7 +12,7 @@ pub use edge_summon::handle_window_geometry_drift;
 #[allow(unused_imports)]
 pub use edge_summon::{
     emit_edge_mode_changed, resize_active_edge_drawer, summon_edge_with_options,
-    trigger_edge_summon, EdgeDrawerResizeDto, EdgeModeChangedPayload,
+    trigger_edge_summon,
 };
 #[allow(unused_imports)]
 pub use hotkeys::{
@@ -28,8 +28,9 @@ pub use window_state::{
 
 use crate::os_notifications::OsNotificationEvalContext;
 use crate::state::AppContext;
-use agent_workspace::{AcpEvent, AcpSessionEvent, HitlEvent};
+use agent_workspace::HitlEvent;
 use core_bus::{EventBus, NotificationRuleEngine};
+use hub_contracts::ipc::{AcpEvent, AcpSessionEvent};
 use hub_contracts::notifications::NotificationTriggerEvent;
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};

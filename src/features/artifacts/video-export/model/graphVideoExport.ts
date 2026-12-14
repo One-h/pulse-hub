@@ -68,10 +68,10 @@ export {
   type InterpolatedGraphSceneFrame,
   type ParsedSvgPath,
   type ParsedSvgSegment,
-  type Point2D,
   type SampledSvgPath,
   type SlicedSvgPath,
 } from './graphVideo/motion';
+export type { Point2D } from '@features/canvas';
 
 export { renderGraphVideoFrame } from './graphVideo/renderer';
 

@@ -8,8 +8,7 @@ import {
   useAcpSessions,
   type AcpStreamEventPayload,
 } from '@features/agent';
-import type { AcpSessionCardRecord, DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, DesktopSettings, WidgetBundle } from '@contracts';
 import {
   applyPreviewConfigPatch,
   buildDefaultPreviewDrawerRecord,
@@ -29,7 +28,7 @@ import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanv
 import { useCanvasState } from '../src/features/canvas/hooks/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 
-function makeMinimalBundle(overrides?: Partial<WidgetBundleDto>): WidgetBundleDto {
+function makeMinimalBundle(overrides?: Partial<WidgetBundle>): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -64,6 +63,7 @@ function makeMinimalBundle(overrides?: Partial<WidgetBundleDto>): WidgetBundleDt
     },
     config: null,
     layout: null,
+    allowAiRead: true,
     ...overrides,
   };
 }

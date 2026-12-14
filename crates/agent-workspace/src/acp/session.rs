@@ -7,13 +7,12 @@ use super::permissions::{
 use super::protocol::{
     extract_session_title_from_value, is_method_unsupported_error, parse_thought_level_snapshot,
 };
-use super::types::{
-    AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult, AcpSessionCapabilitiesSnapshot,
-};
+use super::types::{AcpClientOptions, AcpError, AcpSessionCapabilitiesSnapshot};
 use hub_contracts::acp::{
     AcpPermissionDecision, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
     AcpThoughtLevelSetResult,
 };
+use hub_contracts::ipc::{AcpEvent, AcpModelSetResult};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};

@@ -1,5 +1,4 @@
 export * from './commands';
-export * from './types';
 export * from './acp';
 export * from './artifacts';
 export * from './canvas';

@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpSetPermissionModeArgs",
+  "type": "object",
+  "required": [
+    "permissionMode",
+    "sessionId"
+  ],
+  "properties": {
+    "permissionMode": {
+      "$ref": "#/definitions/AcpPermissionMode"
+    },
+    "sessionId": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "AcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_session",
+        "read_only"
+      ]
+    }
+  }
+}

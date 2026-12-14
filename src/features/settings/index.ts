@@ -13,7 +13,6 @@ export {
 } from './components/tabRegistry';
 export {
   copyMcpConfigToClipboard,
-  type RuntimeInfo,
   type SettingsModalProps,
   type SettingsTab,
   type SettingsTabContext,

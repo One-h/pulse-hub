@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
+import type {
+  ArtifactRichHistoryMetaArgs,
+  ArtifactRichStepReadArgs,
+  RichArtifactHistoryMeta,
+  RichArtifactStepSnapshot,
+} from '@contracts';
 import { TAURI_COMMANDS } from './commands';
-import type { ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs } from './types';
 
 export function readRichArtifactHistoryMeta(
   args: ArtifactRichHistoryMetaArgs,

@@ -14,8 +14,8 @@ import {
   applyPreviewArtifactPromote,
   buildPreviewArtifactLiveEvent,
 } from '../../model/artifactDeliverables';
-import type { BusEvent, WidgetPackage } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
+import type { BusEvent, WidgetBundle, WidgetPackage } from '@contracts';
+import { toPlainRecord } from '@features/canvas';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { ShowToastFn } from '@shared/hooks/useToast';
@@ -31,19 +31,19 @@ export interface ArtifactLiveCoordinator {
   ) => Promise<void>;
   dispatchEventsToWidgets: (
     events: BusEvent[],
-    targetBundles: WidgetBundleDto[],
+    targetBundles: WidgetBundle[],
     persistInTauri: boolean,
   ) => Promise<void>;
   evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => void;
 }
 
 export interface UseArtifactLiveParams {
-  bundles: WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
   applyBundles: (
-    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
-  ) => WidgetBundleDto[];
+    nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[]),
+  ) => WidgetBundle[];
   loadWidgets: (canvasId?: string) => Promise<void>;
   coordinator: ArtifactLiveCoordinator;
   showToast: ShowToastFn;

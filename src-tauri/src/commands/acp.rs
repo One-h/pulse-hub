@@ -1,18 +1,9 @@
-use crate::state::{
-    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
-    AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
-    AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs,
-    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
-    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
-    AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
-};
+use crate::state::AppContext;
 use agent_workspace::{
     decode_base64, detect_available_agents, prepare_attachment_from_local_path,
     read_managed_image_preview_data_url, save_managed_attachment_bytes, AcpArchiveSessionParams,
     AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteSessionParams, AcpDrawerEnsureParams,
-    AcpEngineCapabilitiesProbe, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
-    AcpRestoreSessionParams, AcpSendOutcome, AcpSessionConfigPatch, AcpSessionError,
-    AcpSessionTimelineSnapshot, AcpUpdateSessionLayoutParams, DetectedAcpAgent,
+    AcpRestoreSessionParams, AcpSessionConfigPatch, AcpSessionError, AcpUpdateSessionLayoutParams,
     ACP_DRAWER_SESSION_ID,
 };
 use core_bus::expand_tilde_path;
@@ -22,6 +13,16 @@ use hub_contracts::acp::{
     DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 use hub_contracts::artifact::CascadeArtifactsPolicy;
+use hub_contracts::ipc::{
+    AcpArchiveSessionArgs, AcpAutoResumeNotice, AcpConnectArgs, AcpCreateSessionArgs,
+    AcpEngineCapabilitiesProbe, AcpEnsureDrawerArgs, AcpListTimelinePageArgs, AcpModelSetResult,
+    AcpObserverSessionStatusSnapshot, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
+    AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs,
+    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
+    AcpSendOutcome, AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs, AcpSetSessionModelArgs,
+    AcpSetSessionThoughtLevelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs,
+    AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, DetectedAcpAgent,
+};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
@@ -741,9 +742,7 @@ pub async fn acp_disconnect(
 }
 
 #[tauri::command]
-pub fn acp_take_auto_resume_notice(
-    ctx: State<'_, AppContext>,
-) -> Option<agent_workspace::AcpAutoResumeNotice> {
+pub fn acp_take_auto_resume_notice(ctx: State<'_, AppContext>) -> Option<AcpAutoResumeNotice> {
     ctx.acp_service.take_auto_resume_notice()
 }
 
@@ -820,23 +819,21 @@ mod tests {
 
     #[test]
     fn acp_create_session_args_accepts_optional_model_and_thought_level() {
-        let with_prefs: crate::state::AcpCreateSessionArgs =
-            serde_json::from_value(serde_json::json!({
-                "engine": "codex",
-                "cwd": "/tmp/demo",
-                "modelId": "gpt-5.4-mini",
-                "thoughtLevel": "high"
-            }))
-            .expect("deserialize args with modelId and thoughtLevel");
+        let with_prefs: super::AcpCreateSessionArgs = serde_json::from_value(serde_json::json!({
+            "engine": "codex",
+            "cwd": "/tmp/demo",
+            "modelId": "gpt-5.4-mini",
+            "thoughtLevel": "high"
+        }))
+        .expect("deserialize args with modelId and thoughtLevel");
         assert_eq!(with_prefs.model_id.as_deref(), Some("gpt-5.4-mini"));
         assert_eq!(with_prefs.thought_level.as_deref(), Some("high"));
 
-        let legacy: crate::state::AcpCreateSessionArgs =
-            serde_json::from_value(serde_json::json!({
-                "engine": "claude",
-                "cwd": "/tmp/demo"
-            }))
-            .expect("deserialize legacy args without thoughtLevel");
+        let legacy: super::AcpCreateSessionArgs = serde_json::from_value(serde_json::json!({
+            "engine": "claude",
+            "cwd": "/tmp/demo"
+        }))
+        .expect("deserialize legacy args without thoughtLevel");
         assert_eq!(legacy.model_id, None);
         assert_eq!(legacy.thought_level, None);
     }

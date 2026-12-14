@@ -6,7 +6,7 @@ import {
   createInitialAcpRuntimeState,
   groupTimelineItems,
   reduceAcpEvent,
-  type AcpTimelineItem,
+  type AcpRuntimeTimelineItem,
   estimateTimelineBlockHeight,
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
@@ -214,7 +214,7 @@ describe('L1: Per-Turn ACP Timeline Process Group (Issue #249)', () => {
   });
 
   it('groups multi-turn timelines and leading non-user turns cleanly', () => {
-    const items: AcpTimelineItem[] = [
+    const items: AcpRuntimeTimelineItem[] = [
       { id: 'th-0', kind: 'thought', text: 'Hydrated initial thought', ts: 10 },
       { id: 'tc-0', kind: 'tool', title: 'Initial check', status: 'completed', ts: 11 },
       { id: 'a-0', kind: 'assistant', text: 'Initial reply', ts: 12 },

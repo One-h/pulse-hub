@@ -20,7 +20,6 @@ import {
   projectBundlesForCanvas,
   toPlainRecord,
   type ViewportState,
-  type WidgetBundleDto,
 } from '@shared/lib/canvasPrimitives';
 import { resolveWidgetConfig } from '@shared/lib/widgetConfig';
 import type {
@@ -28,6 +27,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
+  WidgetBundle,
 } from '@contracts';
 import { buildSampleEventsForWidget } from './previewRuntime';
 import { getCurrentLocale } from '@shared/i18n';
@@ -64,10 +64,10 @@ export function loadInitialPreviewSecretKeys(): string[] {
 }
 
 export function resolvePreviewBundlesForCanvas(
-  currentBundles: readonly WidgetBundleDto[],
+  currentBundles: readonly WidgetBundle[],
   layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
   targetCanvasId: string,
-): WidgetBundleDto[] {
+): WidgetBundle[] {
   const basePreview = loadPreviewBundles();
   const aiReadOverrides = loadPreviewAiReadOverrides();
   const baseIds = new Set(basePreview.map((b) => b.package.manifest.id));
@@ -84,7 +84,7 @@ export function resolvePreviewBundlesForCanvas(
   return projectBundlesForCanvas([...basePreview, ...extraInstalled], layoutsByCanvas, targetCanvasId);
 }
 
-export function extractBundleStatesAndConfigs(list: readonly WidgetBundleDto[]): {
+export function extractBundleStatesAndConfigs(list: readonly WidgetBundle[]): {
   states: Record<string, Record<string, unknown>>;
   configs: Record<string, Record<string, unknown>>;
 } {
@@ -104,7 +104,7 @@ export function extractBundleStatesAndConfigs(list: readonly WidgetBundleDto[]):
 }
 
 export function buildConfigReevalEvent(
-  bundle: WidgetBundleDto,
+  bundle: WidgetBundle,
   currentState: Record<string, unknown>,
   prevEvent: BusEvent | undefined,
   isTauri: boolean,

@@ -1,12 +1,11 @@
 import { useCallback } from 'react';
 import { resizeEdgeDrawer, summonEdge } from '@platform/api/desktop';
 import { isTauriRuntime } from '@platform/runtime';
-import type { CanvasInfo, DesktopSettings, EdgeDirection } from '@contracts';
+import type { CanvasInfo, DesktopSettings, DesktopStateDto, EdgeDirection } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   getEdgeDirectionMeta,
-  type DesktopStateDto,
 } from '@features/settings';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 

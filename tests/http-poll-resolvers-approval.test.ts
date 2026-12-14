@@ -8,8 +8,7 @@ import {
   describeArtifactLiveProposal,
 } from '@features/artifacts';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
-import type { ArtifactLiveProposal } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { ArtifactLiveProposal, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 
@@ -104,7 +103,7 @@ const RESOLVER_AND_POST_PROPOSAL: ArtifactLiveProposal = {
   ],
 };
 
-function makeBundle(proposal: ArtifactLiveProposal = RESOLVER_AND_POST_PROPOSAL): WidgetBundleDto {
+function makeBundle(proposal: ArtifactLiveProposal = RESOLVER_AND_POST_PROPOSAL): WidgetBundle {
   return {
     package: {
       manifest: {

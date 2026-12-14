@@ -25,5 +25,5 @@ pub use shared_resolver_service::{PromoteWidgetResolverInput, SharedResolverServ
 pub use widget_service::{
     remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk,
     ArtifactSourceSync, InstallOptions, Placement, RichStepInput, UpsertArtifactWidgetInput,
-    UpsertArtifactWidgetOutcome, WidgetBundle, WidgetLifecycleHook, WidgetService,
+    UpsertArtifactWidgetOutcome, WidgetLifecycleHook, WidgetService,
 };

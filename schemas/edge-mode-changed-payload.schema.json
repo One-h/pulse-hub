@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EdgeModeChangedPayload",
+  "type": "object",
+  "required": [
+    "autoAdaptLayout"
+  ],
+  "properties": {
+    "autoAdaptLayout": {
+      "type": "boolean"
+    },
+    "edge": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EdgeDirection"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    }
+  }
+}

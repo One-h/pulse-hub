@@ -14,9 +14,9 @@ import {
   type ArtifactSourceUiState,
 } from '../source-files/model/artifactSourceFiles';
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
-import type { ActionExecutionOutcome } from '@features/widgets';
-import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
-import type { ActionAdoptSignal } from '@features/widgets';
+import type { ActionExecutionOutcome, ActionAdoptSignal } from '@features/widgets';
+import type { WidgetBundle } from '@contracts';
+import { toPlainRecord } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
@@ -33,7 +33,7 @@ import './artifact-card.css';
 import '../archive/components/archived-artifacts.css';
 
 export interface ArtifactFocusModalProps {
-  bundle: WidgetBundleDto | null;
+  bundle: WidgetBundle | null;
   widgetState?: Record<string, unknown>;
   sourceInfo?: ParentCardResolution | null;
   tokens: DesignTokens;

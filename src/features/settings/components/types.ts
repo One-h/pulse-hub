@@ -4,28 +4,27 @@ import type {
   AppUpdateState,
   CanvasInfo,
   DesktopSettings,
+  DetectedAcpAgent,
   EdgeDirection,
+  EdgeHotkeysStatus,
   EdgeSummonSlot,
   NotificationRule,
   NotificationSettings,
   OsNotificationPermissionInfo,
   ResolvedLocale,
+  RuntimeInfo,
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
   TopicSummary,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
-import type { RuntimeInfoDto } from '@platform/api/types';
 import type { PromoteWidgetResolverInput } from '@features/widgets';
 import { getDictionary } from '@shared/i18n';
-import type { AgentPreference, DetectedAcpAgent } from '@features/agent';
-import type { EdgeHotkeysStatus } from '../model/desktopConfig';
+import type { AgentPreference } from '@features/agent';
 import type { DesignTokens, ThemeId } from '@shared/theme/tokens';
 import type { NotificationTopicFilter } from '@features/notifications';
-
-export type RuntimeInfo = RuntimeInfoDto;
 
 export type SettingsTab =
   | 'appearance'
@@ -55,7 +54,7 @@ export interface SettingsModalProps {
   agentPref: AgentPreference;
   installedWidgetIds: Set<string>;
   galleryBusyId: string | null;
-  bundles?: WidgetBundleDto[];
+  bundles?: WidgetBundle[];
   acpSessions?: AcpSessionCardRecord[];
   notificationRules?: NotificationRule[];
   notificationSettings?: NotificationSettings;

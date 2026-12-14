@@ -1,8 +1,6 @@
 mod common;
 
-use agent_workspace::{
-    AcpEvent, AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord, JsonRpcResponse, McpServer,
-};
+use agent_workspace::{AcpSessionPool, AcpSessionSpec, JsonRpcResponse, McpServer};
 use common::{
     assistant_texts, call_mcp_tool, create_temp_dir, file_bus, in_memory_bus, make_acp_card,
     make_node_session_spec, pool_with_node_mock, spawn_mcp_http_server, spawned_session_id,
@@ -12,6 +10,7 @@ use core_bus::HUB_NOTIFICATION_ROUTED_TOPIC;
 use hub_contracts::acp::{AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::DesktopSettings;
+use hub_contracts::ipc::{AcpEvent, AcpTimelineItemRecord};
 use hub_contracts::notifications::{
     AcpRouteStatus, ConditionMatchMode, ConditionOperator, NotificationActions,
     NotificationCondition, NotificationRule, NotificationSettings, RouteToAcpSessionAction,

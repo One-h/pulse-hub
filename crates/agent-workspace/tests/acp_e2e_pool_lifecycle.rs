@@ -1,7 +1,7 @@
 mod common;
 
 use agent_workspace::{
-    render_ai_prompt_template, run_acp_prompt_once, AcpEvent, AcpRunOutcome, AcpSessionPool,
+    render_ai_prompt_template, run_acp_prompt_once, AcpRunOutcome, AcpSessionPool,
 };
 use common::{
     create_temp_dir, in_memory_bus, make_acp_card, make_node_session_spec, node_agent_config,
@@ -12,6 +12,7 @@ use hub_contracts::acp::{
     AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
     AcpTimelineItem,
 };
+use hub_contracts::ipc::AcpEvent;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};

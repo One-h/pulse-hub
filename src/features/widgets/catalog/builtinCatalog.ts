@@ -14,12 +14,12 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
   type ViewportDimensions,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import type {
   AcpSessionCardRecord,
   CanvasLayoutItem,
   RenderedBox,
+  WidgetBundle,
   WidgetManifest,
   WidgetPackage,
   WidgetSize,
@@ -241,7 +241,7 @@ export function extractConfigDefaults(
 const SLOT_GAP_PX = 20;
 
 export function computeNextWidgetLayout(
-  existingBundles: WidgetBundleDto[],
+  existingBundles: WidgetBundle[],
   widgetId: string,
   defaultSize: WidgetSize,
   canvasId = 'default',
@@ -390,9 +390,9 @@ export function computeNextWidgetLayout(
   };
 }
 
-export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDto[] {
+export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundle[] {
   const starters = BUILTIN_WIDGET_CATALOG.filter((entry) => entry.starter);
-  const bundles: WidgetBundleDto[] = [];
+  const bundles: WidgetBundle[] = [];
   for (const entry of starters) {
     const layout =
       entry.id === 'com.pulsehub.pulse-radar'
@@ -428,6 +428,7 @@ export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDt
       package: entry.package,
       state: null,
       layout,
+      allowAiRead: entry.package.manifest.allowAiRead ?? true,
     });
   }
   return bundles;

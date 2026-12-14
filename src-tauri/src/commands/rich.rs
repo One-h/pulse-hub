@@ -1,21 +1,7 @@
 use crate::state::AppContext;
+use hub_contracts::ipc::{ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs};
 use hub_contracts::rich::{RichArtifactHistoryMeta, RichArtifactStepSnapshot};
-use serde::Deserialize;
 use tauri::State;
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ArtifactRichHistoryMetaArgs {
-    pub artifact_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ArtifactRichStepReadArgs {
-    pub artifact_id: String,
-    #[serde(default)]
-    pub up_to_seq: Option<u64>,
-}
 
 #[tauri::command]
 pub fn artifact_rich_history_meta(

@@ -13,10 +13,11 @@ pub use source::{
 
 use crate::layout::compute_restore_artifact_layout;
 use core_bus::{BusError, EventBus};
-use hub_app::{AppError, AppPaths, WidgetBundle, WidgetLifecycleHook};
+use hub_app::{AppError, AppPaths, WidgetLifecycleHook};
 use hub_contracts::artifact::{ArtifactFileExportResult, WidgetArtifactKind};
 use hub_store::StateStore;
 use std::path::{Path, PathBuf};
+use widget_pkg::WidgetBundle;
 use widget_pkg::WidgetPackage;
 
 /// Exportable content and dialog defaults prepared by [`ArtifactService::prepare_export`].
