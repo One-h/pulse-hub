@@ -37,7 +37,7 @@ pub fn decide_toggle_action(
 }
 
 pub fn load_or_default_settings(ctx: &AppContext) -> DesktopSettings {
-    ctx.settings_service.load_or_default_desktop_settings()
+    ctx.services.settings.load_or_default_desktop_settings()
 }
 
 pub fn apply_window_settings(window: &WebviewWindow, settings: &DesktopSettings) {
@@ -245,7 +245,8 @@ pub fn persist_and_apply_settings(
     }
 
     let saved = ctx
-        .settings_service
+        .services
+        .settings
         .save_desktop_settings(&normalized)
         .map_err(|e| e.to_string())?;
 
@@ -298,11 +299,13 @@ pub fn switch_active_canvas(app: &AppHandle, canvas_id: &str) -> Result<DesktopS
     settings.active_canvas_id = canvas_id.trim().to_string();
 
     let saved = ctx
-        .settings_service
+        .services
+        .settings
         .save_desktop_settings(&settings)
         .map_err(|e| e.to_string())?;
 
-    ctx.acp_pool
+    ctx.services
+        .acp_pool
         .sync_drawer_canvas_id_sync(&saved.active_canvas_id);
 
     refresh_tray_menu(app);
@@ -316,7 +319,7 @@ pub fn quit_application(app: &AppHandle) {
     ctx.quitting.store(true, Ordering::SeqCst);
     ctx.bus.set_window_hidden(true);
 
-    let acp_pool = ctx.acp_pool.clone();
+    let acp_pool = ctx.services.acp_pool.clone();
     if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

@@ -2,9 +2,9 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_canvas_deliver_reply_hint,
-    AcpSessionPool, AcpSessionSpec, AcpToolCallDelta, JsonRpcRequest, McpServer,
+    AcpSessionPool, AcpSessionSpec, AcpToolCallDelta, JsonRpcRequest,
 };
-use common::{call_mcp_tool, in_memory_bus, structured_content};
+use common::{call_mcp_tool, in_memory_bus, structured_content, test_mcp_server_from_bus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
 use hub_contracts::ipc::AcpTimelineItemRecord;
@@ -97,11 +97,11 @@ fn build_canvas_deliver_reply_hint_matches_resolved_locale() {
 #[tokio::test]
 async fn mcp_canvas_deliver_returns_localized_reply_hint_and_documents_role_division() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-reply-hint"),
-        "tok".into(),
+        "tok",
     );
 
     // 1. Tool description documents positive Canvas-vs-Chat division for external MCP callers

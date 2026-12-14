@@ -2,11 +2,12 @@ mod common;
 
 use agent_workspace::{
     build_mcp_router, AcpSessionConfigPatch, AcpSessionPool, JsonRpcRequest, McpRequestContext,
-    McpServer, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
+    MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
     OBSERVER_ALLOWED_MCP_TOOLS,
 };
 use common::{
-    create_temp_dir, in_memory_bus, make_node_session_spec, spawn_mcp_http_server, wait_until,
+    create_temp_dir, in_memory_bus, make_node_session_spec, spawn_mcp_http_server,
+    test_mcp_server_with_pool, wait_until,
 };
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{is_acp_observer_session_id, AcpSessionStatus};
@@ -41,13 +42,7 @@ async fn mcp_observer_role_enforces_hard_tool_allowlist_and_forced_source_sessio
         String::new(),
         "obs-tok".into(),
     ));
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
-        export_dir.clone(),
-        "obs-tok".into(),
-    )
-    .with_acp_pool(pool.clone());
+    let mcp = test_mcp_server_with_pool(&store, &bus, export_dir.clone(), "obs-tok", pool.clone());
     let router = build_mcp_router(mcp.clone());
     let _ = router;
 

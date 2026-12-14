@@ -3,8 +3,8 @@ use crate::state::{AppContext, WindowPresentationState};
 use crate::updater::AppUpdaterManager;
 use agent_workspace::{
     build_hitl_router, build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService,
-    ArtifactService, GraphService, HitlCoordinator, HitlRouterState, McpServer, RichService,
-    SearchService, WidgetAiActionService,
+    ArtifactService, DeliverService, GraphService, HitlCoordinator, HitlRouterState, McpConfig,
+    McpServer, RichService, SearchService, Services, WidgetAiActionService,
 };
 use core_bus::{
     bind_local_listener, build_bus_router_with_ws_sync, BusServerState,
@@ -196,7 +196,6 @@ pub fn init_app_context() -> AppContext {
         WidgetService::new(store.clone(), bus.clone(), app_paths.clone())
             .with_lifecycle_hook(artifact_service.clone()),
     );
-    let seed_canvas_service = CanvasService::new(store.clone(), bus.clone(), app_paths.clone());
     let secret_service = Arc::new(SecretService::new(bus.clone(), secrets));
     let settings_service = Arc::new(
         SettingsService::new(store.clone(), bus.clone())
@@ -216,7 +215,6 @@ pub fn init_app_context() -> AppContext {
 
     let (listener, bound_addr) = rt
         .block_on(async {
-            seed_or_schedule_widgets(&widget_service, &seed_canvas_service);
             match bind_local_listener(preferred_port).await {
                 Ok(pair) => Ok(pair),
                 Err(_) => bind_local_listener(0).await,
@@ -257,15 +255,48 @@ pub fn init_app_context() -> AppContext {
         RichService::new(store.clone(), bus.clone(), widget_service.clone())
             .with_locale_detector(crate::desktop::detect_system_locale),
     );
+    let deliver_service = Arc::new(
+        DeliverService::new(
+            store.clone(),
+            widget_service.clone(),
+            canvas_service.clone(),
+            settings_service.clone(),
+            graph_service.clone(),
+            acp_pool.clone(),
+        )
+        .with_artifacts_dir(artifacts_dir.clone()),
+    );
     let widget_ai_action_service = Arc::new(WidgetAiActionService::new(
-        store.clone(),
+        store,
         bus.clone(),
         ai_action_runs,
         mcp_url.clone(),
         token.clone(),
     ));
 
-    let hitl_ws = hitl.clone();
+    let services = Services {
+        widget: widget_service,
+        canvas: canvas_service,
+        secret: secret_service,
+        settings: settings_service,
+        shared_resolver: shared_resolver_service,
+        artifact: artifact_service,
+        deliver: deliver_service,
+        graph: graph_service,
+        rich: rich_service,
+        search: search_service,
+        analytics: analytics_service,
+        widget_ai_action: widget_ai_action_service,
+        acp_session: acp_service,
+        hitl,
+        acp_pool,
+    };
+
+    rt.block_on(async {
+        seed_or_schedule_widgets(&services.widget, &services.canvas);
+    });
+
+    let hitl_ws = services.hitl.clone();
     let bus_router = build_bus_router_with_ws_sync(
         BusServerState {
             bus: bus.clone(),
@@ -274,22 +305,14 @@ pub fn init_app_context() -> AppContext {
         Some(Arc::new(move || hitl_ws.initial_ws_sync_events())),
     );
     let hitl_router = build_hitl_router(HitlRouterState {
-        hitl: hitl.clone(),
+        hitl: services.hitl.clone(),
         bearer_token: token.clone(),
     });
-    let mcp_router = build_mcp_router(
-        McpServer::new(store, bus.clone(), export_dir.clone(), token.clone())
-            .with_hitl(hitl.clone())
-            .with_acp_session_service(acp_service.clone())
-            .with_acp_attachments_dir(acp_attachments_dir.clone())
-            .with_artifacts_dir(artifacts_dir.clone())
-            .with_widget_service(widget_service.clone())
-            .with_canvas_service(canvas_service.clone())
-            .with_settings_service(settings_service.clone())
-            .with_artifact_service(artifact_service.clone())
-            .with_graph_service(graph_service.clone())
-            .with_rich_service(rich_service.clone()),
-    );
+    let mcp_router = build_mcp_router(McpServer::new(
+        services.clone(),
+        bus.clone(),
+        McpConfig::new(export_dir.clone(), token.clone()),
+    ));
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -297,7 +320,7 @@ pub fn init_app_context() -> AppContext {
     let app_router = bus_router.merge(hitl_router).merge(mcp_router).layer(cors);
 
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
-    let acp_resumer = acp_pool.clone();
+    let acp_resumer = services.acp_pool.clone();
 
     std::thread::spawn(move || {
         rt.block_on(async move {
@@ -319,7 +342,10 @@ pub fn init_app_context() -> AppContext {
         });
     });
 
-    let initial_settings = settings_service.load_desktop_settings().unwrap_or_default();
+    let initial_settings = services
+        .settings
+        .load_desktop_settings()
+        .unwrap_or_default();
     let hotkey_status = Arc::new(StdMutex::new(HotkeyRuntimeStatus {
         registered: false,
         shortcut: initial_settings.global_hotkey.clone(),
@@ -351,20 +377,7 @@ pub fn init_app_context() -> AppContext {
 
     AppContext {
         bus,
-        hitl,
-        widget_service,
-        canvas_service,
-        secret_service,
-        settings_service,
-        shared_resolver_service,
-        artifact_service,
-        graph_service,
-        rich_service,
-        search_service,
-        analytics_service,
-        widget_ai_action_service,
-        acp_pool,
-        acp_service,
+        services,
         runtime: RuntimeInfo {
             base_url,
             ws_url,
@@ -372,7 +385,6 @@ pub fn init_app_context() -> AppContext {
             token,
         },
         export_dir,
-        acp_attachments_dir,
         quitting: Arc::new(AtomicBool::new(false)),
         window_focused: Arc::new(AtomicBool::new(true)),
         hotkey_recording_mode: Arc::new(AtomicBool::new(false)),

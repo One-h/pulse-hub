@@ -179,7 +179,8 @@ impl McpServer {
     ) -> Result<Value, McpError> {
         let req = parse_rich_patch_request(args, caller)?;
         let outcome = self
-            .deliver_service
+            .services
+            .deliver
             .patch_rich(req, Origin::McpCanvasRichPatch)?;
         Ok(rich_patch_outcome_to_json(outcome))
     }

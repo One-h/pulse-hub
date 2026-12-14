@@ -1,9 +1,12 @@
-use super::{McpError, McpServer, ResolvedCallerSession};
-use crate::acp::{
-    detect_available_agents, AcpArchiveSessionParams, AcpDeleteSessionParams, AcpListForMcpParams,
-    AcpReadForMcpParams, AcpSpawnParams,
+use super::{
+    opt_bool_strict, opt_trimmed_str, req_trimmed_str, McpError, McpServer, ResolvedCallerSession,
 };
-use core_bus::{expand_tilde_path, normalize_engine_id};
+use crate::acp::{
+    AcpArchiveSessionParams, AcpDeleteSessionParams, AcpListForMcpParams, AcpReadForMcpParams,
+    AcpSessionService, AcpSpawnParams,
+};
+use crate::services::resolve_target_canvas_for_caller;
+use core_bus::expand_tilde_path;
 use hub_contracts::acp::normalize_acp_permission_mode;
 use hub_contracts::artifact::CascadeArtifactsPolicy;
 use serde_json::{json, Value};
@@ -145,110 +148,46 @@ impl McpServer {
         args: Value,
         caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
-        let title = args
-            .get("title")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'title'".into()))?
-            .to_string();
-
-        let raw_cwd = args
-            .get("cwd")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'cwd'".into()))?;
-        let cwd = expand_tilde_path(raw_cwd);
+        let title = req_trimmed_str(&args, "title")?;
+        let raw_cwd = req_trimmed_str(&args, "cwd")?;
+        let cwd = expand_tilde_path(&raw_cwd);
         if !Path::new(&cwd).is_dir() {
             return Err(McpError::InvalidParams(format!(
                 "invalid working directory '{cwd}'"
             )));
         }
 
-        let canvas = self.resolve_target_canvas_for_caller(
+        let canvas = resolve_target_canvas_for_caller(
+            &self.services,
             args.get("canvasId").and_then(Value::as_str),
-            caller,
+            caller.map(|c| c.session_id.as_str()),
+            caller.map(|c| c.canvas_id.as_str()),
         )?;
-
-        let engine = match args
-            .get("engine")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(raw_engine) => normalize_engine_id(raw_engine)
-                .ok_or_else(|| {
-                    McpError::InvalidParams(format!("unknown ACP engine '{raw_engine}'"))
-                })?
-                .to_string(),
-            None => detect_available_agents()
-                .into_iter()
-                .find(|a| a.installed)
-                .map(|a| a.id)
-                .unwrap_or_else(|| "claude".to_string()),
-        };
-
-        let permission_mode = match args
-            .get("permissionMode")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(raw_mode) => Some(normalize_acp_permission_mode(raw_mode).ok_or_else(|| {
+        let engine =
+            AcpSessionService::resolve_spawn_engine(args.get("engine").and_then(Value::as_str))?;
+        let permission_mode = match opt_trimmed_str(&args, "permissionMode") {
+            Some(raw_mode) => Some(normalize_acp_permission_mode(&raw_mode).ok_or_else(|| {
                 McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
             })?),
             None => None,
         };
-
-        let auto_deliver_artifacts = match args.get("autoDeliverArtifacts") {
-            None | Some(Value::Null) => None,
-            Some(val) => Some(val.as_bool().ok_or_else(|| {
-                McpError::InvalidParams("'autoDeliverArtifacts' must be a boolean".into())
-            })?),
-        };
-
-        let model = args
-            .get("model")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
-
-        let initial_prompt = args
-            .get("initialPrompt")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
-
-        let system_prompt = args
-            .get("systemPrompt")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
-
-        let parent_session_id = args
-            .get("parentSessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
+        let auto_deliver_artifacts = opt_bool_strict(&args, "autoDeliverArtifacts")?;
+        let parent_session_id = opt_trimmed_str(&args, "parentSessionId")
             .or_else(|| caller.map(|c| c.session_id.clone()));
 
         let outcome = self
-            .acp_service
+            .services
+            .acp_session
             .spawn(AcpSpawnParams {
                 canvas_id: canvas.id,
                 title,
                 engine,
                 cwd,
-                initial_prompt,
-                system_prompt,
+                initial_prompt: opt_trimmed_str(&args, "initialPrompt"),
+                system_prompt: opt_trimmed_str(&args, "systemPrompt"),
                 permission_mode,
                 auto_deliver_artifacts,
-                model,
+                model: opt_trimmed_str(&args, "model"),
                 parent_session_id,
                 parent_label: None,
             })
@@ -258,25 +197,16 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_send(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
-        let prompt = args
-            .get("prompt")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'prompt'".into()))?;
+        let session_id = req_trimmed_str(&args, "sessionId")?;
+        let prompt = req_trimmed_str(&args, "prompt")?;
         let source = self
-            .acp_service
+            .services
+            .acp_session
             .resolve_dispatch_source(args.get("source"), "acp_send")?;
-
         let out = self
-            .acp_service
-            .send_prompt(session_id, prompt, Some(source))
+            .services
+            .acp_session
+            .send_prompt(&session_id, &prompt, Some(source))
             .await?;
         Ok(json!({
             "ok": out.ok,
@@ -288,54 +218,27 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_cancel(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
-        let out = self.acp_service.cancel_with_outcome(session_id).await?;
+        let session_id = req_trimmed_str(&args, "sessionId")?;
+        let out = self
+            .services
+            .acp_session
+            .cancel_with_outcome(&session_id)
+            .await?;
         Ok(serde_json::to_value(out)?)
     }
 
     pub(super) async fn tool_acp_archive(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
-
-        let force = match args.get("force") {
-            None | Some(Value::Null) => false,
-            Some(val) => val
-                .as_bool()
-                .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
-        };
-
-        let cascade_policy = match args.get("cascadeArtifacts") {
-            None | Some(Value::Null) => CascadeArtifactsPolicy::Keep,
-            Some(Value::String(raw)) => match CascadeArtifactsPolicy::parse(raw) {
-                Some(policy) => policy,
-                None => {
-                    return Err(McpError::InvalidParams(format!(
-                        "unsupported cascadeArtifacts '{raw}' for acp_archive (expected 'keep' or 'archive')"
-                    )))
-                }
-            },
-            Some(_) => {
-                return Err(McpError::InvalidParams(
-                    "'cascadeArtifacts' must be a string ('keep' or 'archive')".into(),
-                ))
-            }
-        };
+        let session_id = req_trimmed_str(&args, "sessionId")?;
+        let force = opt_bool_strict(&args, "force")?.unwrap_or(false);
+        let cascade_artifacts = parse_cascade_policy(&args, "acp_archive", false)?;
 
         let outcome = self
-            .acp_service
+            .services
+            .acp_session
             .archive(AcpArchiveSessionParams {
-                session_id: session_id.to_string(),
+                session_id,
                 timeline: None,
-                cascade_artifacts: cascade_policy,
+                cascade_artifacts,
                 force,
                 origin: "mcp:acp_archive".to_string(),
             })
@@ -352,48 +255,19 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_delete(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
-
-        let confirmed = match args.get("confirmed") {
-            None | Some(Value::Null) => false,
-            Some(val) => val
-                .as_bool()
-                .ok_or_else(|| McpError::InvalidParams("'confirmed' must be a boolean".into()))?,
-        };
-
-        let force = match args.get("force") {
-            None | Some(Value::Null) => false,
-            Some(val) => val
-                .as_bool()
-                .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
-        };
-
-        let cascade_policy = match args.get("cascadeArtifacts") {
-            None | Some(Value::Null) => CascadeArtifactsPolicy::Keep,
-            Some(Value::String(raw)) => CascadeArtifactsPolicy::parse(raw).ok_or_else(|| {
-                McpError::InvalidParams(format!(
-                    "unsupported cascadeArtifacts '{raw}' for acp_delete (expected 'keep', 'archive', or 'delete')"
-                ))
-            })?,
-            Some(_) => {
-                return Err(McpError::InvalidParams(
-                    "'cascadeArtifacts' must be a string ('keep', 'archive', or 'delete')".into(),
-                ))
-            }
-        };
+        let session_id = req_trimmed_str(&args, "sessionId")?;
+        let confirmed = opt_bool_strict(&args, "confirmed")?.unwrap_or(false);
+        let force = opt_bool_strict(&args, "force")?.unwrap_or(false);
+        let cascade_artifacts = parse_cascade_policy(&args, "acp_delete", true)?;
 
         let outcome = self
-            .acp_service
+            .services
+            .acp_session
             .delete(AcpDeleteSessionParams {
-                session_id: session_id.to_string(),
+                session_id,
                 confirmed,
                 force,
-                cascade_artifacts: cascade_policy,
+                cascade_artifacts,
                 origin: "mcp:acp_delete".to_string(),
             })
             .await?;
@@ -407,42 +281,23 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_list(&self, args: Value) -> Result<Value, McpError> {
-        let canvas_id = args
-            .get("canvasId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
-        let include_archived = args
-            .get("includeArchived")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let exclude_session_id = args
-            .get("excludeSessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
-
         let result = self
-            .acp_service
+            .services
+            .acp_session
             .list_for_mcp(AcpListForMcpParams {
-                canvas_id,
-                include_archived,
-                exclude_session_id,
+                canvas_id: opt_trimmed_str(&args, "canvasId"),
+                include_archived: args
+                    .get("includeArchived")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                exclude_session_id: opt_trimmed_str(&args, "excludeSessionId"),
             })
             .await?;
         Ok(serde_json::to_value(result)?)
     }
 
     pub(super) async fn tool_acp_read(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("sessionId is required".into()))?
-            .to_string();
+        let session_id = req_trimmed_str(&args, "sessionId")?;
         let limit = args
             .get("limit")
             .and_then(Value::as_u64)
@@ -455,7 +310,8 @@ impl McpServer {
             .unwrap_or(false);
 
         let result = self
-            .acp_service
+            .services
+            .acp_session
             .read_for_mcp(AcpReadForMcpParams {
                 session_id,
                 limit,
@@ -464,5 +320,28 @@ impl McpServer {
             })
             .await?;
         Ok(serde_json::to_value(result)?)
+    }
+}
+
+fn parse_cascade_policy(
+    args: &Value,
+    tool_name: &str,
+    allow_delete: bool,
+) -> Result<CascadeArtifactsPolicy, McpError> {
+    let expected = if allow_delete {
+        "'keep', 'archive', or 'delete'"
+    } else {
+        "'keep' or 'archive'"
+    };
+    match args.get("cascadeArtifacts") {
+        None | Some(Value::Null) => Ok(CascadeArtifactsPolicy::Keep),
+        Some(Value::String(raw)) => CascadeArtifactsPolicy::parse(raw).ok_or_else(|| {
+            McpError::InvalidParams(format!(
+                "unsupported cascadeArtifacts '{raw}' for {tool_name} (expected {expected})"
+            ))
+        }),
+        Some(_) => Err(McpError::InvalidParams(format!(
+            "'cascadeArtifacts' must be a string ({expected})"
+        ))),
     }
 }

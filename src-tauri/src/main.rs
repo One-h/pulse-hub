@@ -39,7 +39,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let ctx = app.state::<AppContext>();
-            let mut acp_rx = ctx.acp_pool.subscribe();
+            let mut acp_rx = ctx.services.acp_pool.subscribe();
             let acp_handle = handle.clone();
             let _ = ctx.bus.spawn_source(async move {
                 loop {

@@ -6,7 +6,10 @@ use agent_workspace::{
     canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id,
     resolve_rich_artifact_widget, AcpSessionPool, JsonRpcRequest, McpRequestContext, McpServer,
 };
-use common::{create_temp_dir, in_memory_bus, make_node_session_spec, structured_content};
+use common::{
+    create_temp_dir, in_memory_bus, make_node_session_spec, structured_content,
+    test_mcp_server_with_pool,
+};
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::desktop::ResolvedLocale;
 use serde_json::{json, Value};
@@ -71,8 +74,7 @@ async fn observer_locks_single_whiteboard_across_turns_blocks_duplicates_and_all
         String::new(),
         "tok".into(),
     ));
-    let mcp = McpServer::new(store.clone(), bus.clone(), dir.clone(), "tok".into())
-        .with_acp_pool(pool.clone());
+    let mcp = test_mcp_server_with_pool(&store, &bus, dir.clone(), "tok", pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-350",
         "claude",
@@ -476,8 +478,7 @@ async fn main_session_exempt_from_observer_single_board_and_summary_surfaces_can
         String::new(),
         "tok".into(),
     ));
-    let mcp =
-        McpServer::new(store.clone(), bus, dir.clone(), "tok".into()).with_acp_pool(pool.clone());
+    let mcp = test_mcp_server_with_pool(&store, &bus, dir.clone(), "tok", pool.clone());
     pool.register_session(make_node_session_spec(
         "acp-main-exempt",
         "claude",

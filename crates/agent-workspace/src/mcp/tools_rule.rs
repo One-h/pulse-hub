@@ -1,192 +1,10 @@
-use super::{McpError, McpServer};
+use super::{opt_bool_strict, req_trimmed_str, McpError, McpServer};
 use core_bus::notifications::topic_matches;
-use hub_app::Origin;
+use hub_app::{
+    reject_unknown_rule_keys, Origin, ALLOWED_RULE_DELETE_FIELDS, ALLOWED_RULE_LIST_FIELDS,
+};
 use hub_contracts::notifications::NotificationRule;
 use serde_json::{json, Value};
-
-const ALLOWED_RULE_FIELDS: &[&str] = &[
-    "id",
-    "name",
-    "enabled",
-    "topic",
-    "matchMode",
-    "conditions",
-    "forSec",
-    "cooldownSec",
-    "dedupKeyTemplate",
-    "dedupTtlSec",
-    "actions",
-    "sourceWidgetId",
-    "createdAt",
-    "updatedAt",
-];
-
-const ALLOWED_CONDITION_FIELDS: &[&str] = &["path", "op", "value"];
-const ALLOWED_CONDITION_OPS: &[&str] =
-    &["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"];
-const ALLOWED_ACTION_FIELDS: &[&str] = &[
-    "osNotification",
-    "highlightWidgetId",
-    "summonEdge",
-    "routeToAcpSession",
-];
-const ALLOWED_OS_NOTIFICATION_FIELDS: &[&str] = &["enabled", "title", "body"];
-const ALLOWED_ROUTE_ACP_FIELDS: &[&str] = &["enabled", "targetSessionId", "promptTemplate"];
-const ALLOWED_SUMMON_EDGES: &[&str] = &["left", "right", "top", "bottom"];
-const ALLOWED_RULE_LIST_FIELDS: &[&str] = &["topic", "targetSessionId"];
-const ALLOWED_RULE_DELETE_FIELDS: &[&str] = &["id", "confirmed"];
-
-fn reject_unknown_keys(
-    obj: &serde_json::Map<String, Value>,
-    allowed: &[&str],
-    context: &str,
-) -> Result<(), McpError> {
-    for key in obj.keys() {
-        if !allowed.contains(&key.as_str()) {
-            let hint = match (context, key.as_str()) {
-                ("rule_upsert", "dedupKey") => " (use 'dedupKeyTemplate')",
-                ("rule_upsert", "targetSessionId") => {
-                    " (place inside 'actions.routeToAcpSession.targetSessionId')"
-                }
-                (
-                    "rule_upsert",
-                    "autoRoutingPaused" | "notificationsMuted" | "quietHours" | "settings",
-                ) => " (global mute/pause settings cannot be modified by agents)",
-                (_, "operator") if context.starts_with("conditions[") => " (use 'op')",
-                _ => "",
-            };
-            return Err(McpError::InvalidParams(format!(
-                "unknown field '{key}' in {context}{hint}"
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn validate_and_prepare_rule_upsert_payload(args: Value) -> Result<NotificationRule, McpError> {
-    let mut root = match args {
-        Value::Object(map) => map,
-        _ => {
-            return Err(McpError::InvalidParams(
-                "rule_upsert arguments must be a JSON object".into(),
-            ));
-        }
-    };
-
-    reject_unknown_keys(&root, ALLOWED_RULE_FIELDS, "rule_upsert")?;
-
-    let has_name = root
-        .get("name")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.trim().is_empty());
-    if !has_name {
-        return Err(McpError::InvalidParams("missing 'name'".into()));
-    }
-
-    let has_topic = root
-        .get("topic")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.trim().is_empty());
-    if !has_topic {
-        return Err(McpError::InvalidParams("missing 'topic'".into()));
-    }
-
-    if let Some(match_mode) = root.get("matchMode").filter(|v| !v.is_null()) {
-        let mode_str = match_mode
-            .as_str()
-            .ok_or_else(|| McpError::InvalidParams("'matchMode' must be a string".into()))?;
-        if !matches!(mode_str, "all" | "any") {
-            return Err(McpError::InvalidParams(format!(
-                "invalid matchMode '{mode_str}'; expected 'all' or 'any'"
-            )));
-        }
-    }
-
-    if let Some(conditions_val) = root.get("conditions").filter(|v| !v.is_null()) {
-        let conditions = conditions_val
-            .as_array()
-            .ok_or_else(|| McpError::InvalidParams("'conditions' must be an array".into()))?;
-        for (idx, item) in conditions.iter().enumerate() {
-            let cond_obj = item.as_object().ok_or_else(|| {
-                McpError::InvalidParams(format!("conditions[{idx}] must be a JSON object"))
-            })?;
-            let ctx = format!("conditions[{idx}]");
-            reject_unknown_keys(cond_obj, ALLOWED_CONDITION_FIELDS, &ctx)?;
-
-            let op_val = cond_obj.get("op").ok_or_else(|| {
-                McpError::InvalidParams(format!("missing 'op' at conditions[{idx}]"))
-            })?;
-            let op_str = op_val.as_str().ok_or_else(|| {
-                McpError::InvalidParams(format!("'op' at conditions[{idx}] must be a string"))
-            })?;
-            if !ALLOWED_CONDITION_OPS.contains(&op_str) {
-                return Err(McpError::InvalidParams(format!(
-                    "invalid condition operator '{op_str}' at conditions[{idx}].op; expected one of: {}",
-                    ALLOWED_CONDITION_OPS.join(", ")
-                )));
-            }
-        }
-    }
-
-    if let Some(actions_val) = root.get_mut("actions").filter(|v| !v.is_null()) {
-        let actions_obj = actions_val
-            .as_object_mut()
-            .ok_or_else(|| McpError::InvalidParams("'actions' must be a JSON object".into()))?;
-        reject_unknown_keys(actions_obj, ALLOWED_ACTION_FIELDS, "actions")?;
-
-        if let Some(edge_val) = actions_obj.get("summonEdge").filter(|v| !v.is_null()) {
-            let edge_str = edge_val.as_str().ok_or_else(|| {
-                McpError::InvalidParams("'actions.summonEdge' must be a string".into())
-            })?;
-            if !ALLOWED_SUMMON_EDGES.contains(&edge_str) {
-                return Err(McpError::InvalidParams(format!(
-                    "invalid actions.summonEdge '{edge_str}'; expected one of: {}",
-                    ALLOWED_SUMMON_EDGES.join(", ")
-                )));
-            }
-        }
-
-        if let Some(os_val) = actions_obj
-            .get_mut("osNotification")
-            .filter(|v| !v.is_null())
-        {
-            let os_obj = os_val.as_object_mut().ok_or_else(|| {
-                McpError::InvalidParams("'actions.osNotification' must be a JSON object".into())
-            })?;
-            reject_unknown_keys(
-                os_obj,
-                ALLOWED_OS_NOTIFICATION_FIELDS,
-                "actions.osNotification",
-            )?;
-            if !os_obj.contains_key("title") || os_obj.get("title") == Some(&Value::Null) {
-                os_obj.insert("title".into(), Value::String(String::new()));
-            }
-            if !os_obj.contains_key("body") || os_obj.get("body") == Some(&Value::Null) {
-                os_obj.insert("body".into(), Value::String(String::new()));
-            }
-        }
-
-        if let Some(acp_val) = actions_obj
-            .get("routeToAcpSession")
-            .filter(|v| !v.is_null())
-        {
-            let acp_obj = acp_val.as_object().ok_or_else(|| {
-                McpError::InvalidParams("'actions.routeToAcpSession' must be a JSON object".into())
-            })?;
-            reject_unknown_keys(
-                acp_obj,
-                ALLOWED_ROUTE_ACP_FIELDS,
-                "actions.routeToAcpSession",
-            )?;
-        }
-    }
-
-    let parsed: NotificationRule = serde_json::from_value(Value::Object(root))
-        .map_err(|e| McpError::InvalidParams(format!("invalid rule payload: {e}")))?;
-    parsed
-        .normalized()
-        .map_err(|e| McpError::InvalidParams(e.to_string()))
-}
 
 impl McpServer {
     pub(super) fn rule_tool_definitions() -> Vec<Value> {
@@ -276,7 +94,7 @@ impl McpServer {
         let obj = match &args {
             Value::Null => None,
             Value::Object(map) => {
-                reject_unknown_keys(map, ALLOWED_RULE_LIST_FIELDS, "rule_list")?;
+                reject_unknown_rule_keys(map, ALLOWED_RULE_LIST_FIELDS, "rule_list")?;
                 Some(map)
             }
             _ => {
@@ -319,8 +137,8 @@ impl McpServer {
             None => None,
         };
 
-        let all_rules = self.settings_service.list_notification_rules()?;
-        let settings = self.settings_service.get_notification_settings()?;
+        let all_rules = self.services.settings.list_notification_rules()?;
+        let settings = self.services.settings.get_notification_settings()?;
 
         let filtered: Vec<NotificationRule> = all_rules
             .into_iter()
@@ -360,10 +178,10 @@ impl McpServer {
     }
 
     pub(super) fn tool_rule_upsert(&self, args: Value) -> Result<Value, McpError> {
-        let normalized = validate_and_prepare_rule_upsert_payload(args)?;
         let outcome = self
-            .settings_service
-            .upsert_notification_rule_with_event(&normalized, Origin::McpRuleUpsert)?;
+            .services
+            .settings
+            .upsert_notification_rule_from_json(args, Origin::McpRuleUpsert)?;
 
         Ok(json!({
             "ok": true,
@@ -379,21 +197,10 @@ impl McpServer {
         let obj = args.as_object().ok_or_else(|| {
             McpError::InvalidParams("rule_delete arguments must be a JSON object".into())
         })?;
-        reject_unknown_keys(obj, ALLOWED_RULE_DELETE_FIELDS, "rule_delete")?;
+        reject_unknown_rule_keys(obj, ALLOWED_RULE_DELETE_FIELDS, "rule_delete")?;
 
-        let id = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
-
-        let confirmed = match obj.get("confirmed") {
-            None => false,
-            Some(val) => val
-                .as_bool()
-                .ok_or_else(|| McpError::InvalidParams("'confirmed' must be a boolean".into()))?,
-        };
+        let id = req_trimmed_str(&args, "id")?;
+        let confirmed = opt_bool_strict(&args, "confirmed")?.unwrap_or(false);
         if !confirmed {
             return Err(McpError::ConfirmationRequired(format!(
                 "rule_delete('{id}') requires explicit confirmed: true"
@@ -401,8 +208,9 @@ impl McpServer {
         }
 
         let deleted = self
-            .settings_service
-            .delete_notification_rule_with_event(id, Origin::McpRuleDelete)?;
+            .services
+            .settings
+            .delete_notification_rule_with_event(&id, Origin::McpRuleDelete)?;
 
         Ok(json!({
             "ok": true,
@@ -415,6 +223,7 @@ impl McpServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hub_app::validate_rule_upsert_payload;
 
     #[test]
     fn rule_tool_definitions_use_underscore_names_without_dots() {
@@ -428,7 +237,7 @@ mod tests {
 
     #[test]
     fn validate_rule_upsert_rejects_unknown_fields_and_invalid_operators() {
-        let err_unknown = validate_and_prepare_rule_upsert_payload(json!({
+        let err_unknown = validate_rule_upsert_payload(json!({
             "name": "Test",
             "topic": "alerts.*",
             "dedupKey": "{{id}}"
@@ -436,7 +245,7 @@ mod tests {
         .expect_err("unknown dedupKey field must fail");
         assert!(err_unknown.to_string().contains("dedupKeyTemplate"));
 
-        let err_pause = validate_and_prepare_rule_upsert_payload(json!({
+        let err_pause = validate_rule_upsert_payload(json!({
             "name": "Bypass",
             "topic": "alerts.*",
             "autoRoutingPaused": false
@@ -444,7 +253,7 @@ mod tests {
         .expect_err("autoRoutingPaused bypass field must fail");
         assert!(err_pause.to_string().contains("autoRoutingPaused"));
 
-        let err_op = validate_and_prepare_rule_upsert_payload(json!({
+        let err_op = validate_rule_upsert_payload(json!({
             "name": "Bad Op",
             "topic": "alerts.*",
             "conditions": [{ "path": "msg", "op": "regex", "value": ".*" }]
@@ -452,7 +261,7 @@ mod tests {
         .expect_err("invalid operator must fail");
         assert!(err_op.to_string().contains("regex"));
 
-        let err_dedup = validate_and_prepare_rule_upsert_payload(json!({
+        let err_dedup = validate_rule_upsert_payload(json!({
             "name": "Bad Dedup",
             "topic": "alerts.*",
             "dedupKeyTemplate": "{{unclosed"

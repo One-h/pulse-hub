@@ -3,9 +3,9 @@ mod common;
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_existing_artifacts_summary_for_session,
     build_mcp_observer_instructions, build_observer_incremental_prompt,
-    build_observer_system_prompt, resolve_rich_artifact_widget, McpServer,
+    build_observer_system_prompt, resolve_rich_artifact_widget,
 };
-use common::{call_mcp_tool, in_memory_bus, structured_content};
+use common::{call_mcp_tool, in_memory_bus, structured_content, test_mcp_server_from_bus};
 use hub_contracts::desktop::ResolvedLocale;
 use serde_json::{json, Value};
 
@@ -13,11 +13,11 @@ use serde_json::{json, Value};
 async fn sketch_auto_assigns_deterministic_block_ids_and_supports_append_items_upsert_remove_and_history(
 ) {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-sketch-upsert-338"),
-        "tok".into(),
+        "tok",
     );
 
     // Step 1: canvas_deliver(rich) with surface/inkStyle/faded and two sketch blocks missing IDs
@@ -325,11 +325,11 @@ async fn sketch_auto_assigns_deterministic_block_ids_and_supports_append_items_u
 #[tokio::test]
 async fn existing_artifacts_summary_caps_tail_non_connector_shapes_at_six() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-summary-cap-338"),
-        "tok".into(),
+        "tok",
     );
 
     let mut shapes = Vec::new();

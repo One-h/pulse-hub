@@ -2,7 +2,7 @@ mod common;
 
 use agent_workspace::*;
 use async_trait::async_trait;
-use common::test_mcp_server;
+use common::{test_mcp_server, test_mcp_server_from_bus};
 use core_bus::{
     bind_local_listener, build_bus_router, AcpRouteDeliverer, AcpRouteDeliveryOutcome, BusError,
     BusServerState, EventBus, HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
@@ -669,7 +669,7 @@ async fn mcp_http_and_ws_broadcast_syncs_rules_across_reopen_and_realtime_settin
             core_bus::NetworkProxy::new(Arc::new(core_bus::MemorySecretResolver::default()))
                 .expect("proxy");
         let bus = EventBus::new(store.clone(), proxy);
-        let mcp = McpServer::new(store, bus.clone(), dir.join("exports"), "rule-tok".into());
+        let mcp = test_mcp_server_from_bus(&store, &bus, dir.join("exports"), "rule-tok");
 
         let app = build_bus_router(BusServerState {
             bus: bus.clone(),

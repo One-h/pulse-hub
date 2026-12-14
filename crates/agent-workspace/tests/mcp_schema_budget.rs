@@ -215,13 +215,13 @@ async fn e2e_real_agy_loads_and_invokes_deliver_rich_patch_graph_patch_and_honor
         mcp_url.clone(),
         token.clone(),
     ));
-    let server = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let server = common::test_mcp_server_with_pool(
+        &store,
+        &bus,
         dir.join("exports"),
         token.clone(),
-    )
-    .with_acp_pool(pool.clone());
+        pool.clone(),
+    );
     let server_handle = tokio::spawn(async move {
         let _ = axum::serve(listener, build_mcp_router(server)).await;
     });

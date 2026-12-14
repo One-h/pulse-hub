@@ -9,7 +9,7 @@ use hub_contracts::notifications::{
     NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 use hub_store::StateStore;
-use serde_json::json;
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// Outcome returned by [`SettingsService::upsert_notification_rule_with_event`].
@@ -255,4 +255,196 @@ impl SettingsService {
     pub fn clear_acp_routing_history(&self) -> Result<usize, AppError> {
         Ok(self.bus.notifications().clear_acp_routing_history()?)
     }
+
+    pub fn upsert_notification_rule_from_json(
+        &self,
+        args: Value,
+        origin: Origin,
+    ) -> Result<NotificationRuleUpsertOutcome, AppError> {
+        let normalized = validate_rule_upsert_payload(args)?;
+        self.upsert_notification_rule_with_event(&normalized, origin)
+    }
+}
+
+pub const ALLOWED_RULE_FIELDS: &[&str] = &[
+    "id",
+    "name",
+    "enabled",
+    "topic",
+    "matchMode",
+    "conditions",
+    "forSec",
+    "cooldownSec",
+    "dedupKeyTemplate",
+    "dedupTtlSec",
+    "actions",
+    "sourceWidgetId",
+    "createdAt",
+    "updatedAt",
+];
+pub const ALLOWED_CONDITION_FIELDS: &[&str] = &["path", "op", "value"];
+pub const ALLOWED_CONDITION_OPS: &[&str] =
+    &["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"];
+pub const ALLOWED_ACTION_FIELDS: &[&str] = &[
+    "osNotification",
+    "highlightWidgetId",
+    "summonEdge",
+    "routeToAcpSession",
+];
+pub const ALLOWED_OS_NOTIFICATION_FIELDS: &[&str] = &["enabled", "title", "body"];
+pub const ALLOWED_ROUTE_ACP_FIELDS: &[&str] = &["enabled", "targetSessionId", "promptTemplate"];
+pub const ALLOWED_SUMMON_EDGES: &[&str] = &["left", "right", "top", "bottom"];
+pub const ALLOWED_RULE_LIST_FIELDS: &[&str] = &["topic", "targetSessionId"];
+pub const ALLOWED_RULE_DELETE_FIELDS: &[&str] = &["id", "confirmed"];
+
+pub fn reject_unknown_rule_keys(
+    obj: &Map<String, Value>,
+    allowed: &[&str],
+    context: &str,
+) -> Result<(), AppError> {
+    for key in obj.keys() {
+        if !allowed.contains(&key.as_str()) {
+            let hint = match (context, key.as_str()) {
+                ("rule_upsert", "dedupKey") => " (use 'dedupKeyTemplate')",
+                ("rule_upsert", "targetSessionId") => {
+                    " (place inside 'actions.routeToAcpSession.targetSessionId')"
+                }
+                (
+                    "rule_upsert",
+                    "autoRoutingPaused" | "notificationsMuted" | "quietHours" | "settings",
+                ) => " (global mute/pause settings cannot be modified by agents)",
+                (_, "operator") if context.starts_with("conditions[") => " (use 'op')",
+                _ => "",
+            };
+            return Err(AppError::InvalidInput(format!(
+                "unknown field '{key}' in {context}{hint}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_rule_upsert_payload(args: Value) -> Result<NotificationRule, AppError> {
+    let mut root = match args {
+        Value::Object(map) => map,
+        _ => {
+            return Err(AppError::InvalidInput(
+                "rule_upsert arguments must be a JSON object".into(),
+            ));
+        }
+    };
+
+    reject_unknown_rule_keys(&root, ALLOWED_RULE_FIELDS, "rule_upsert")?;
+
+    let has_name = root
+        .get("name")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if !has_name {
+        return Err(AppError::InvalidInput("missing 'name'".into()));
+    }
+
+    let has_topic = root
+        .get("topic")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if !has_topic {
+        return Err(AppError::InvalidInput("missing 'topic'".into()));
+    }
+
+    if let Some(match_mode) = root.get("matchMode").filter(|v| !v.is_null()) {
+        let mode_str = match_mode
+            .as_str()
+            .ok_or_else(|| AppError::InvalidInput("'matchMode' must be a string".into()))?;
+        if !matches!(mode_str, "all" | "any") {
+            return Err(AppError::InvalidInput(format!(
+                "invalid matchMode '{mode_str}'; expected 'all' or 'any'"
+            )));
+        }
+    }
+
+    if let Some(conditions_val) = root.get("conditions").filter(|v| !v.is_null()) {
+        let conditions = conditions_val
+            .as_array()
+            .ok_or_else(|| AppError::InvalidInput("'conditions' must be an array".into()))?;
+        for (idx, item) in conditions.iter().enumerate() {
+            let cond_obj = item.as_object().ok_or_else(|| {
+                AppError::InvalidInput(format!("conditions[{idx}] must be a JSON object"))
+            })?;
+            let ctx = format!("conditions[{idx}]");
+            reject_unknown_rule_keys(cond_obj, ALLOWED_CONDITION_FIELDS, &ctx)?;
+
+            let op_val = cond_obj.get("op").ok_or_else(|| {
+                AppError::InvalidInput(format!("missing 'op' at conditions[{idx}]"))
+            })?;
+            let op_str = op_val.as_str().ok_or_else(|| {
+                AppError::InvalidInput(format!("'op' at conditions[{idx}] must be a string"))
+            })?;
+            if !ALLOWED_CONDITION_OPS.contains(&op_str) {
+                return Err(AppError::InvalidInput(format!(
+                    "invalid condition operator '{op_str}' at conditions[{idx}].op; expected one of: {}",
+                    ALLOWED_CONDITION_OPS.join(", ")
+                )));
+            }
+        }
+    }
+
+    if let Some(actions_val) = root.get_mut("actions").filter(|v| !v.is_null()) {
+        let actions_obj = actions_val
+            .as_object_mut()
+            .ok_or_else(|| AppError::InvalidInput("'actions' must be a JSON object".into()))?;
+        reject_unknown_rule_keys(actions_obj, ALLOWED_ACTION_FIELDS, "actions")?;
+
+        if let Some(edge_val) = actions_obj.get("summonEdge").filter(|v| !v.is_null()) {
+            let edge_str = edge_val.as_str().ok_or_else(|| {
+                AppError::InvalidInput("'actions.summonEdge' must be a string".into())
+            })?;
+            if !ALLOWED_SUMMON_EDGES.contains(&edge_str) {
+                return Err(AppError::InvalidInput(format!(
+                    "invalid actions.summonEdge '{edge_str}'; expected one of: {}",
+                    ALLOWED_SUMMON_EDGES.join(", ")
+                )));
+            }
+        }
+
+        if let Some(os_val) = actions_obj
+            .get_mut("osNotification")
+            .filter(|v| !v.is_null())
+        {
+            let os_obj = os_val.as_object_mut().ok_or_else(|| {
+                AppError::InvalidInput("'actions.osNotification' must be a JSON object".into())
+            })?;
+            reject_unknown_rule_keys(
+                os_obj,
+                ALLOWED_OS_NOTIFICATION_FIELDS,
+                "actions.osNotification",
+            )?;
+            if !os_obj.contains_key("title") || os_obj.get("title") == Some(&Value::Null) {
+                os_obj.insert("title".into(), Value::String(String::new()));
+            }
+            if !os_obj.contains_key("body") || os_obj.get("body") == Some(&Value::Null) {
+                os_obj.insert("body".into(), Value::String(String::new()));
+            }
+        }
+
+        if let Some(acp_val) = actions_obj
+            .get("routeToAcpSession")
+            .filter(|v| !v.is_null())
+        {
+            let acp_obj = acp_val.as_object().ok_or_else(|| {
+                AppError::InvalidInput("'actions.routeToAcpSession' must be a JSON object".into())
+            })?;
+            reject_unknown_rule_keys(
+                acp_obj,
+                ALLOWED_ROUTE_ACP_FIELDS,
+                "actions.routeToAcpSession",
+            )?;
+        }
+    }
+
+    let parsed: NotificationRule = serde_json::from_value(Value::Object(root))
+        .map_err(|e| AppError::InvalidInput(format!("invalid rule payload: {e}")))?;
+    parsed
+        .normalized()
+        .map_err(|e| AppError::InvalidInput(e.to_string()))
 }

@@ -923,7 +923,7 @@ pub async fn restart_to_apply_update(app: &AppHandle) -> Result<(), String> {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     ctx.bus.set_window_hidden(true);
 
-    let acp_pool = ctx.acp_pool.clone();
+    let acp_pool = ctx.services.acp_pool.clone();
     let _ = tokio::time::timeout(Duration::from_millis(800), acp_pool.shutdown_all()).await;
 
     #[cfg(target_os = "windows")]

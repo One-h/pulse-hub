@@ -2,20 +2,20 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_mcp_observer_instructions,
-    build_observer_system_prompt, McpServer,
+    build_observer_system_prompt,
 };
-use common::{call_mcp_tool, in_memory_bus, structured_content};
+use common::{call_mcp_tool, in_memory_bus, structured_content, test_mcp_server_from_bus};
 use hub_contracts::desktop::ResolvedLocale;
 use serde_json::{json, Value};
 
 #[tokio::test]
 async fn mcp_deliver_and_rich_patch_normalize_aliases_and_return_non_blocking_layout_warnings() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-issue-331-mcp"),
-        "tok".into(),
+        "tok",
     );
 
     // 1. Repro payload: rect missing w/h with label only + overlapping sibling + ellipse + callout with content

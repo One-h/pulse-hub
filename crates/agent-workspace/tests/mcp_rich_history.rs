@@ -1,17 +1,17 @@
 mod common;
 
-use agent_workspace::{resolve_rich_artifact_widget, McpServer};
-use common::{call_mcp_tool, in_memory_bus, structured_content};
+use agent_workspace::resolve_rich_artifact_widget;
+use common::{call_mcp_tool, in_memory_bus, structured_content, test_mcp_server_from_bus};
 use serde_json::{json, Value};
 
 #[tokio::test]
 async fn mcp_deliver_and_rich_patch_record_step_history_diffs_and_restore_by_up_to_seq() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-mcp-rich-history"),
-        "tok".into(),
+        "tok",
     );
 
     // Step 1: canvas_deliver(kind: "rich") with KPI + sketch (2 initial shapes)

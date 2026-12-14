@@ -22,12 +22,12 @@ pub use acp::{
     build_mcp_session_instructions, build_observer_incremental_prompt,
     build_observer_system_prompt, build_restored_context_prompt,
     canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id, decode_base64,
-    detect_available_agents, detect_safe_raster_image_mime, encode_base64,
+    default_acp_cwd, detect_available_agents, detect_safe_raster_image_mime, encode_base64,
     extract_raster_image_dimensions, extract_session_title_from_value, extract_structured_json,
     format_observer_delta_entries, format_observer_delta_entries_with_budget, infer_acp_engine,
     infer_turn_finished_status, parse_prompt_capabilities, parse_thought_level_snapshot,
     permission_mode_for_acp_mode_id, prepare_attachment_from_local_path,
-    read_managed_image_preview_data_url, remove_managed_session_attachments,
+    read_managed_image_preview_data_url, remove_managed_session_attachments, resolve_acp_cwd,
     resolve_acp_mode_id_for_permission, resolve_agent_command_for_engine, resolve_command_path,
     resolve_shared_host_base_cwd, run_acp_prompt_once, sanitize_acp_session_title,
     sanitize_managed_segment, save_managed_attachment_bytes, shorten_head_tail, AcpAgentConfig,
@@ -54,15 +54,16 @@ pub use artifact::{
 pub use hitl::{build_hitl_router, HitlCoordinator, HitlError, HitlEvent, HitlRouterState};
 pub use mcp::{
     build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, build_mcp_router,
-    ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpCallerRole, McpError, McpRequestContext,
+    JsonRpcRequest, JsonRpcResponse, McpCallerRole, McpConfig, McpError, McpRequestContext,
     McpServer, SandboxVerifier, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER,
     MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER, OBSERVER_ALLOWED_MCP_TOOLS,
 };
 pub use services::{
     default_artifact_export_filename, fork_artifact_graph, render_ai_prompt_template,
     resolve_graph_artifact_widget, resolve_rich_artifact_widget, AdoptWidgetAiActionInput,
-    AnalyticsService, ArtifactGraphForkParams, ArtifactService, DeliverOutcome, DeliverRequest,
-    DeliverService, GraphMcpReadOutcome, GraphPatchInput, GraphPatchOutcome, GraphService,
-    PreparedArtifactExport, RichPatchInput, RichPatchOutcome, RichPatchRequest, RichService,
-    SearchService, StartWidgetAiActionInput, WidgetAiActionService,
+    AnalyticsService, ArtifactGraphForkParams, ArtifactService, ContextEvaluator, DeliverOutcome,
+    DeliverRequest, DeliverService, GraphMcpReadOutcome, GraphPatchInput, GraphPatchOutcome,
+    GraphService, PreparedArtifactExport, RichPatchInput, RichPatchOutcome, RichPatchRequest,
+    RichService, SearchService, Services, StartWidgetAiActionInput, WidgetAiActionService,
+    WsContextEvaluator,
 };

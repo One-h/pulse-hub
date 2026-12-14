@@ -2,9 +2,9 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_mcp_observer_instructions,
-    build_observer_incremental_prompt, build_observer_system_prompt, McpServer,
+    build_observer_incremental_prompt, build_observer_system_prompt,
 };
-use common::{call_mcp_tool, in_memory_bus};
+use common::{call_mcp_tool, in_memory_bus, test_mcp_server_from_bus};
 use hub_contracts::desktop::ResolvedLocale;
 use serde_json::json;
 
@@ -103,11 +103,11 @@ fn observer_and_main_prompts_prefer_rich_sketch_stack_and_restrict_graph_in_both
 #[tokio::test]
 async fn mcp_deliver_and_rich_patch_accept_stack_sketch_without_explicit_coordinates() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-mcp-sketch-autostack"),
-        "tok".into(),
+        "tok",
     );
 
     let deliver_resp = call_mcp_tool(

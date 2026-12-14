@@ -1,6 +1,7 @@
 pub mod canvas_geometry;
 pub mod canvas_service;
 pub mod error;
+pub mod media_export;
 pub mod origin;
 pub mod paths;
 pub mod secret_service;
@@ -21,10 +22,17 @@ pub use canvas_service::{
     CreateCanvasInput, RenameCanvasInput, SaveLayoutsInput, SaveLayoutsOutcome,
 };
 pub use error::AppError;
+pub use media_export::{
+    resolve_exported_media_path_in_dir, save_exported_media_bytes_to_dir,
+    validate_exported_media_filename, MAX_EXPORTED_MEDIA_BYTES,
+};
 pub use origin::Origin;
 pub use paths::AppPaths;
 pub use secret_service::SecretService;
-pub use settings_service::{NotificationRuleUpsertOutcome, SettingsService};
+pub use settings_service::{
+    reject_unknown_rule_keys, validate_rule_upsert_payload, NotificationRuleUpsertOutcome,
+    SettingsService, ALLOWED_RULE_DELETE_FIELDS, ALLOWED_RULE_LIST_FIELDS,
+};
 pub use shared_resolver_service::{PromoteWidgetResolverInput, SharedResolverService};
 pub use widget_service::{
     remove_managed_artifact_file_if_owned, remove_widget_from_disk, write_widget_to_disk,

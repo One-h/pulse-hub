@@ -1,16 +1,13 @@
+use crate::platform;
 use crate::state::AppContext;
 use agent_workspace::{
-    decode_base64, detect_available_agents, prepare_attachment_from_local_path,
-    read_managed_image_preview_data_url, save_managed_attachment_bytes, AcpArchiveSessionParams,
-    AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteSessionParams, AcpDrawerEnsureParams,
-    AcpRestoreSessionParams, AcpSessionConfigPatch, AcpSessionError, AcpUpdateSessionLayoutParams,
+    default_acp_cwd, detect_available_agents, AcpArchiveSessionParams, AcpConnectSessionParams,
+    AcpDeleteSessionParams, AcpRestoreSessionParams, AcpSessionConfigPatch, AcpSessionError,
     ACP_DRAWER_SESSION_ID,
 };
-use core_bus::expand_tilde_path;
 use hub_contracts::acp::{
     AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult, AcpTimelineEntry,
-    AcpTimelinePage, ACP_MAX_ATTACHMENTS_PER_PROMPT, ACP_MAX_FILE_ATTACHMENT_BYTES,
-    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
+    AcpTimelinePage, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 use hub_contracts::artifact::CascadeArtifactsPolicy;
 use hub_contracts::ipc::{
@@ -24,9 +21,8 @@ use hub_contracts::ipc::{
     AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, DetectedAcpAgent,
 };
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use std::path::Path;
+use tauri::{AppHandle, State};
 
 fn map_acp_session_error(err: AcpSessionError) -> String {
     match err {
@@ -52,7 +48,8 @@ pub async fn acp_list_sessions(
     ctx: State<'_, AppContext>,
     canvas_id: Option<String>,
 ) -> Result<Vec<AcpSessionCardRecord>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .list_canvas_cards(canvas_id.as_deref())
         .await
         .map_err(map_acp_session_error)
@@ -63,22 +60,10 @@ pub async fn acp_get_drawer_session(
     ctx: State<'_, AppContext>,
     args: Option<AcpEnsureDrawerArgs>,
 ) -> Result<AcpSessionCardRecord, String> {
-    let opts = args.unwrap_or_default();
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
-        .ensure_drawer(
-            AcpDrawerEnsureParams {
-                canvas_id: opts.canvas_id,
-                engine: opts.engine,
-                title: opts.title,
-                cwd: opts.cwd,
-                permission_mode: opts.permission_mode,
-                model_id: opts.model_id,
-                system_prompt: opts.system_prompt,
-                auto_deliver_artifacts: opts.auto_deliver_artifacts,
-            },
-            Some(&fallback_cwd),
-        )
+    ctx.services
+        .acp_session
+        .ensure_drawer(args.unwrap_or_default().into(), Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)
 }
@@ -88,27 +73,9 @@ pub async fn acp_create_session(
     ctx: State<'_, AppContext>,
     args: AcpCreateSessionArgs,
 ) -> Result<AcpSessionCardRecord, String> {
-    ctx.acp_service
-        .create(AcpCreateSessionParams {
-            session_id: args.session_id,
-            canvas_id: args.canvas_id,
-            title: args.title,
-            engine: args.engine,
-            command: args.command,
-            args: args.args,
-            cwd: args.cwd,
-            system_prompt: args.system_prompt,
-            model_id: args.model_id,
-            thought_level: args.thought_level,
-            permission_mode: args.permission_mode,
-            auto_deliver_artifacts: args.auto_deliver_artifacts,
-            x: args.x,
-            y: args.y,
-            w: args.w,
-            h: args.h,
-            z_index: args.z_index,
-            pinned: args.pinned,
-        })
+    ctx.services
+        .acp_session
+        .create(args.into())
         .await
         .map_err(map_acp_session_error)
 }
@@ -118,18 +85,9 @@ pub fn acp_update_session_layout(
     ctx: State<'_, AppContext>,
     args: AcpUpdateSessionLayoutArgs,
 ) -> Result<bool, String> {
-    ctx.acp_service
-        .update_layout(AcpUpdateSessionLayoutParams {
-            session_id: args.session_id,
-            canvas_id: args.canvas_id,
-            x: args.x,
-            y: args.y,
-            w: args.w,
-            h: args.h,
-            visible: args.visible,
-            z_index: args.z_index,
-            pinned: args.pinned,
-        })
+    ctx.services
+        .acp_session
+        .update_layout(args.into())
         .map_err(map_acp_session_error)
 }
 
@@ -139,20 +97,10 @@ pub async fn acp_update_session_config(
     args: AcpUpdateSessionConfigArgs,
 ) -> Result<AcpSessionCardRecord, String> {
     let fallback_cwd = default_acp_cwd();
-    let patch = AcpSessionConfigPatch {
-        title: args.title,
-        engine: args.engine,
-        command: args.command,
-        args: args.args,
-        cwd: args.cwd,
-        system_prompt: args.system_prompt,
-        clear_system_prompt: args.clear_system_prompt.unwrap_or(false),
-        pinned: args.pinned,
-        auto_deliver_artifacts: args.auto_deliver_artifacts,
-        observer_paused: args.observer_paused,
-    };
-    ctx.acp_service
-        .update_config(&args.session_id, patch, Some(&fallback_cwd))
+    let (session_id, patch) = AcpSessionConfigPatch::from_update_args(args);
+    ctx.services
+        .acp_session
+        .update_config(&session_id, patch, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)
 }
@@ -166,7 +114,8 @@ pub async fn acp_prompt_session(
     attachments: Option<Vec<AcpPromptAttachment>>,
 ) -> Result<Value, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .prompt_with_attachments(
             &session_id,
             &text,
@@ -187,7 +136,8 @@ pub async fn acp_send_session_prompt(
     attachments: Option<Vec<AcpPromptAttachment>>,
 ) -> Result<AcpSendOutcome, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .send_prompt_with_attachments(
             &session_id,
             &text,
@@ -206,7 +156,8 @@ pub async fn acp_remove_queued_prompt(
     session_id: String,
     index: usize,
 ) -> Result<bool, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .remove_queued_prompt(&session_id, index)
         .await
         .map_err(map_acp_session_error)
@@ -219,7 +170,8 @@ pub async fn acp_run_queued_prompt(
     index: usize,
     force: Option<bool>,
 ) -> Result<Option<AcpSendOutcome>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .run_queued_prompt(&session_id, index, force.unwrap_or(false))
         .await
         .map_err(map_acp_session_error)
@@ -231,7 +183,8 @@ pub async fn acp_get_session_snapshot(
     session_id: String,
 ) -> Result<AcpSessionTimelineSnapshot, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .get_session_timeline(&session_id, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)
@@ -242,7 +195,8 @@ pub fn acp_get_session_timeline(
     ctx: State<'_, AppContext>,
     session_id: String,
 ) -> Result<Vec<AcpTimelineEntry>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .get_timeline(&session_id)
         .map_err(map_acp_session_error)
 }
@@ -256,7 +210,8 @@ pub fn acp_get_session_timeline_page(
         .limit
         .unwrap_or(DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
         .clamp(1, MAX_ACP_TIMELINE_PAGE_LIMIT);
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .get_timeline_page(&args.session_id, args.before_seq, limit)
         .map_err(map_acp_session_error)
 }
@@ -266,7 +221,8 @@ pub async fn acp_cancel_session(
     ctx: State<'_, AppContext>,
     session_id: String,
 ) -> Result<bool, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .cancel(&session_id)
         .await
         .map_err(map_acp_session_error)
@@ -277,7 +233,8 @@ pub async fn acp_respond_permission(
     ctx: State<'_, AppContext>,
     args: AcpRespondPermissionArgs,
 ) -> Result<(), String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .respond_permission(&args.session_id, &args.request_id, args.decision)
         .await
         .map_err(map_acp_session_error)
@@ -288,7 +245,8 @@ pub async fn acp_disconnect_session(
     ctx: State<'_, AppContext>,
     session_id: String,
 ) -> Result<bool, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .disconnect(&session_id)
         .await
         .map_err(map_acp_session_error)
@@ -296,7 +254,7 @@ pub async fn acp_disconnect_session(
 
 #[tauri::command]
 pub async fn acp_shutdown_all_hosts(ctx: State<'_, AppContext>) -> Result<usize, String> {
-    Ok(ctx.acp_service.shutdown_all_hosts().await)
+    Ok(ctx.services.acp_session.shutdown_all_hosts().await)
 }
 
 #[tauri::command]
@@ -305,7 +263,8 @@ pub async fn acp_reset_session(
     session_id: String,
 ) -> Result<bool, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .reset(&session_id, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)?;
@@ -318,14 +277,14 @@ pub async fn acp_destroy_session(
     session_id: String,
     cascade_artifacts: Option<CascadeArtifactsPolicy>,
 ) -> Result<bool, String> {
-    let policy = cascade_artifacts.unwrap_or(CascadeArtifactsPolicy::Keep);
     let outcome = ctx
-        .acp_service
+        .services
+        .acp_session
         .delete(AcpDeleteSessionParams {
             session_id,
             confirmed: true,
             force: true,
-            cascade_artifacts: policy,
+            cascade_artifacts: cascade_artifacts.unwrap_or(CascadeArtifactsPolicy::Keep),
             origin: "ui:acp_destroy".to_string(),
         })
         .await
@@ -339,7 +298,8 @@ pub async fn acp_set_session_model(
     args: AcpSetSessionModelArgs,
 ) -> Result<AcpModelSetResult, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .set_model(&args.session_id, &args.model_id, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)
@@ -351,7 +311,8 @@ pub async fn acp_set_session_thought_level(
     args: AcpSetSessionThoughtLevelArgs,
 ) -> Result<AcpThoughtLevelSetResult, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .set_thought_level(&args.session_id, &args.thought_level, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)
@@ -363,7 +324,8 @@ pub async fn acp_set_session_permission_mode(
     args: AcpSetPermissionModeArgs,
 ) -> Result<bool, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .set_permission_mode(&args.session_id, args.permission_mode, Some(&fallback_cwd))
         .await
         .map_err(map_acp_session_error)?;
@@ -375,7 +337,8 @@ pub async fn acp_sync_session_timeline(
     ctx: State<'_, AppContext>,
     args: AcpSyncSessionTimelineArgs,
 ) -> Result<bool, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .sync_timeline(&args.session_id, args.timeline)
         .await
         .map_err(map_acp_session_error)?;
@@ -387,15 +350,15 @@ pub async fn acp_archive_session(
     ctx: State<'_, AppContext>,
     args: AcpArchiveSessionArgs,
 ) -> Result<Option<AcpSessionCardRecord>, String> {
-    let policy = args
-        .cascade_artifacts
-        .unwrap_or(CascadeArtifactsPolicy::Keep);
     let outcome = ctx
-        .acp_service
+        .services
+        .acp_session
         .archive(AcpArchiveSessionParams {
             session_id: args.session_id,
             timeline: args.timeline,
-            cascade_artifacts: policy,
+            cascade_artifacts: args
+                .cascade_artifacts
+                .unwrap_or(CascadeArtifactsPolicy::Keep),
             force: true,
             origin: "ui:acp_archive".to_string(),
         })
@@ -409,7 +372,8 @@ pub async fn acp_restore_session(
     ctx: State<'_, AppContext>,
     args: AcpRestoreSessionArgs,
 ) -> Result<Option<AcpSessionCardRecord>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .restore(AcpRestoreSessionParams {
             session_id: args.session_id,
             fallback_canvas_id: args.fallback_canvas_id,
@@ -420,7 +384,8 @@ pub async fn acp_restore_session(
 
 #[tauri::command]
 pub fn acp_list_recent_cwds(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .list_recent_cwds()
         .map_err(map_acp_session_error)
 }
@@ -430,7 +395,8 @@ pub fn acp_remove_recent_cwd(
     ctx: State<'_, AppContext>,
     args: AcpRecentCwdArgs,
 ) -> Result<Vec<String>, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .remove_recent_cwd(&args.cwd)
         .map_err(map_acp_session_error)
 }
@@ -440,52 +406,15 @@ pub async fn acp_pick_directory(
     app: AppHandle,
     args: Option<AcpPickDirectoryArgs>,
 ) -> Result<Option<String>, String> {
-    if app
-        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
-        .is_none()
-    {
-        return Err("system folder picker is unavailable".to_string());
-    }
     let opts = args.unwrap_or_default();
-    let mut builder = app.dialog().file();
-    if let Some(title) = opts
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        builder = builder.set_title(title);
-    }
-    if let Some(raw_dir) = opts
-        .default_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let expanded = expand_tilde_path(raw_dir);
-        let p = PathBuf::from(&expanded);
-        if p.is_dir() {
-            builder = builder.set_directory(p);
-        }
-    } else {
-        let fallback = PathBuf::from(default_acp_cwd());
-        if fallback.is_dir() {
-            builder = builder.set_directory(fallback);
-        }
-    }
-    if let Some(window) = app.get_webview_window("main") {
-        builder = builder.set_parent(&window);
-    }
-
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    builder.pick_folder(move |selected| {
-        let resolved = selected
-            .and_then(|fp| fp.into_path().ok())
-            .map(|p| p.to_string_lossy().to_string());
-        let _ = tx.send(resolved);
-    });
-    rx.await
-        .map_err(|_| "folder picker closed unexpectedly".to_string())
+    let fallback = default_acp_cwd();
+    platform::pick_folder_dialog(
+        &app,
+        opts.title.as_deref(),
+        opts.default_path.as_deref(),
+        Some(Path::new(&fallback)),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -494,64 +423,13 @@ pub async fn acp_pick_attachments(
     ctx: State<'_, AppContext>,
     args: AcpPickAttachmentsArgs,
 ) -> Result<Vec<AcpPromptAttachment>, String> {
-    if app
-        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
-        .is_none()
-    {
-        return Err("system file picker is unavailable".to_string());
-    }
-    let mut builder = app.dialog().file();
-    if let Some(title) = args
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        builder = builder.set_title(title);
-    }
-    if let Some(raw_dir) = args
-        .default_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let expanded = expand_tilde_path(raw_dir);
-        let p = PathBuf::from(&expanded);
-        if p.is_dir() {
-            builder = builder.set_directory(p);
-        }
-    }
-    if let Some(window) = app.get_webview_window("main") {
-        builder = builder.set_parent(&window);
-    }
-
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    builder.pick_files(move |selected| {
-        let resolved: Vec<PathBuf> = selected
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|fp| fp.into_path().ok())
-            .collect();
-        let _ = tx.send(resolved);
-    });
-    let paths = rx
-        .await
-        .map_err(|_| "file picker closed unexpectedly".to_string())?;
-    if paths.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
-        return Err(format!(
-            "too many attachments: {} exceeds maximum of {}",
-            paths.len(),
-            ACP_MAX_ATTACHMENTS_PER_PROMPT
-        ));
-    }
-    let mut prepared = Vec::with_capacity(paths.len());
-    for path in paths {
-        let att =
-            prepare_attachment_from_local_path(&ctx.acp_attachments_dir, &args.session_id, &path)
-                .map_err(|e| e.to_string())?;
-        prepared.push(att);
-    }
-    Ok(prepared)
+    let paths =
+        platform::pick_files_dialog(&app, args.title.as_deref(), args.default_path.as_deref())
+            .await?;
+    ctx.services
+        .acp_session
+        .prepare_attachment_paths(&args.session_id, &paths)
+        .map_err(map_acp_session_error)
 }
 
 #[tauri::command]
@@ -559,28 +437,10 @@ pub fn acp_prepare_attachment_paths(
     ctx: State<'_, AppContext>,
     args: AcpPrepareAttachmentPathsArgs,
 ) -> Result<Vec<AcpPromptAttachment>, String> {
-    if args.paths.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
-        return Err(format!(
-            "too many attachments: {} exceeds maximum of {}",
-            args.paths.len(),
-            ACP_MAX_ATTACHMENTS_PER_PROMPT
-        ));
-    }
-    let mut prepared = Vec::with_capacity(args.paths.len());
-    for raw in args.paths {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let att = prepare_attachment_from_local_path(
-            &ctx.acp_attachments_dir,
-            &args.session_id,
-            Path::new(trimmed),
-        )
-        .map_err(|e| e.to_string())?;
-        prepared.push(att);
-    }
-    Ok(prepared)
+    ctx.services
+        .acp_session
+        .prepare_attachment_path_strings(&args.session_id, &args.paths)
+        .map_err(map_acp_session_error)
 }
 
 #[tauri::command]
@@ -588,27 +448,16 @@ pub fn acp_save_inline_attachment(
     ctx: State<'_, AppContext>,
     args: AcpSaveInlineAttachmentArgs,
 ) -> Result<AcpPromptAttachment, String> {
-    // Reject absurdly oversized base64 strings before allocating decoded bytes.
-    let max_b64_len = (ACP_MAX_FILE_ATTACHMENT_BYTES as usize)
-        .saturating_mul(4)
-        .div_ceil(3)
-        .saturating_add(1024);
-    if args.base64_data.len() > max_b64_len {
-        return Err(format!(
-            "attachment payload exceeds maximum size of {} bytes",
-            ACP_MAX_FILE_ATTACHMENT_BYTES
-        ));
-    }
-    let bytes = decode_base64(&args.base64_data).map_err(|e| e.to_string())?;
-    save_managed_attachment_bytes(
-        &ctx.acp_attachments_dir,
-        &args.session_id,
-        &args.name,
-        &args.mime_type,
-        &bytes,
-        args.kind,
-    )
-    .map_err(|e| e.to_string())
+    ctx.services
+        .acp_session
+        .save_inline_attachment(
+            &args.session_id,
+            &args.name,
+            &args.mime_type,
+            &args.base64_data,
+            args.kind,
+        )
+        .map_err(map_acp_session_error)
 }
 
 #[tauri::command]
@@ -616,8 +465,10 @@ pub fn acp_read_attachment_preview(
     ctx: State<'_, AppContext>,
     args: AcpReadAttachmentPreviewArgs,
 ) -> Result<String, String> {
-    read_managed_image_preview_data_url(&ctx.acp_attachments_dir, Path::new(&args.path))
-        .map_err(|e| e.to_string())
+    ctx.services
+        .acp_session
+        .read_attachment_preview(&args.path)
+        .map_err(map_acp_session_error)
 }
 
 #[tauri::command]
@@ -625,61 +476,12 @@ pub async fn acp_status(
     ctx: State<'_, AppContext>,
     session_id: Option<String>,
 ) -> Result<AcpStatusDto, String> {
-    let snap = ctx.acp_service.status(session_id.as_deref()).await;
-    Ok(AcpStatusDto {
-        connected: snap.connected,
-        command: snap.command,
-        session_id: snap.session_id,
-        mcp_url: snap.mcp_url,
-        permission_mode: snap.permission_mode,
-    })
-}
-
-fn is_non_project_gui_cwd(dir: &Path, exe_dir: Option<&Path>) -> bool {
-    if dir.parent().is_none() {
-        return true;
-    }
-    if exe_dir.is_some_and(|exe| exe == dir) {
-        return true;
-    }
-    let raw = dir.to_string_lossy();
-    let trimmed = raw.trim_end_matches(['/', '\\']);
-    trimmed
-        .rsplit(['/', '\\'])
-        .next()
-        .is_some_and(|n| n.eq_ignore_ascii_case("system32"))
-}
-
-fn resolve_acp_cwd(
-    requested: Option<String>,
-    current_dir: Option<PathBuf>,
-    exe_dir: Option<PathBuf>,
-    home_dir: Option<PathBuf>,
-) -> String {
-    if let Some(explicit) = requested.filter(|s| !s.trim().is_empty()) {
-        return explicit;
-    }
-    if let Some(cwd) = current_dir.as_ref() {
-        if !is_non_project_gui_cwd(cwd, exe_dir.as_deref()) {
-            return cwd.to_string_lossy().to_string();
-        }
-    }
-    home_dir
-        .or(current_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .to_string_lossy()
-        .to_string()
-}
-
-pub(super) fn default_acp_cwd() -> String {
-    let current_dir = std::env::current_dir().ok();
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf));
-    let home_dir = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
-    resolve_acp_cwd(None, current_dir, exe_dir, home_dir)
+    Ok(ctx
+        .services
+        .acp_session
+        .status(session_id.as_deref())
+        .await
+        .into())
 }
 
 #[tauri::command]
@@ -688,24 +490,15 @@ pub async fn acp_connect(
     args: AcpConnectArgs,
 ) -> Result<AcpStatusDto, String> {
     let snap = ctx
-        .acp_service
-        .connect(AcpConnectSessionParams {
-            session_id: args.session_id,
-            command: args.command,
-            args: args.args,
-            cwd: args.cwd,
-            permission_mode: args.permission_mode,
-            fallback_cwd: default_acp_cwd(),
-        })
+        .services
+        .acp_session
+        .connect(AcpConnectSessionParams::from_connect_args(
+            args,
+            default_acp_cwd(),
+        ))
         .await
         .map_err(map_acp_session_error)?;
-    Ok(AcpStatusDto {
-        connected: snap.connected,
-        command: snap.command,
-        session_id: snap.session_id,
-        mcp_url: snap.mcp_url,
-        permission_mode: snap.permission_mode,
-    })
+    Ok(snap.into())
 }
 
 #[tauri::command]
@@ -716,7 +509,8 @@ pub async fn acp_prompt(
     display_text: Option<String>,
 ) -> Result<Value, String> {
     let fallback_cwd = default_acp_cwd();
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .prompt_with_display(
             session_id.as_deref(),
             &text,
@@ -737,13 +531,13 @@ pub async fn acp_disconnect(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(ACP_DRAWER_SESSION_ID);
-    let _ = ctx.acp_service.disconnect(sid).await;
+    let _ = ctx.services.acp_session.disconnect(sid).await;
     Ok(())
 }
 
 #[tauri::command]
 pub fn acp_take_auto_resume_notice(ctx: State<'_, AppContext>) -> Option<AcpAutoResumeNotice> {
-    ctx.acp_service.take_auto_resume_notice()
+    ctx.services.acp_session.take_auto_resume_notice()
 }
 
 #[tauri::command]
@@ -751,7 +545,8 @@ pub async fn acp_probe_engine_capabilities(
     ctx: State<'_, AppContext>,
     args: AcpProbeEngineCapabilitiesArgs,
 ) -> Result<AcpEngineCapabilitiesProbe, String> {
-    ctx.acp_service
+    ctx.services
+        .acp_session
         .probe_engine_capabilities(&args.engine, args.cwd.as_deref())
         .await
         .map_err(map_acp_session_error)
@@ -762,12 +557,14 @@ pub fn acp_get_observer_status(
     ctx: State<'_, AppContext>,
     session_id: String,
 ) -> Option<AcpObserverSessionStatusSnapshot> {
-    ctx.acp_service.get_observer_status_snapshot(&session_id)
+    ctx.services
+        .acp_session
+        .get_observer_status_snapshot(&session_id)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_acp_cwd;
+    use agent_workspace::resolve_acp_cwd;
     use std::path::PathBuf;
 
     #[test]
