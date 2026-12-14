@@ -54,10 +54,10 @@ pub use protocol::{
     resolve_command_path, sanitize_acp_session_title, ParsedThoughtLevelSnapshot,
 };
 pub use service::{
-    AcpArchiveOutcome, AcpArchiveSessionParams, AcpConnectSessionParams, AcpCreateSessionParams,
-    AcpDeleteOutcome, AcpDeleteSessionParams, AcpListForMcpParams, AcpReadForMcpParams,
-    AcpRestoreSessionParams, AcpSessionError, AcpSessionService, AcpSessionStatusSnapshot,
-    AcpUpdateSessionLayoutParams, MergedAcpSession,
+    default_acp_cwd, resolve_acp_cwd, AcpArchiveOutcome, AcpArchiveSessionParams,
+    AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams,
+    AcpListForMcpParams, AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError,
+    AcpSessionService, AcpSessionStatusSnapshot, AcpUpdateSessionLayoutParams, MergedAcpSession,
 };
 pub use session::AcpSessionClient;
 pub use types::{

@@ -5,9 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   checkAdapterPurity,
+  countRustProductionLines,
   formatViolationsReport,
+  isRuntimeComplexityException,
+  LINE_BUDGET_RUNTIME_EXCEPTIONS,
   maskCfgTestBlocks,
   runAdapterPurityCli,
+  scanFileLineBudget,
   scanReverseAdapterImports,
   scanRustProductionSource,
   stripRustCommentsAndStrings,
@@ -21,8 +25,8 @@ function writeTempFile(root: string, relPath: string, content: string): void {
   fs.writeFileSync(full, content, 'utf8');
 }
 
-describe('L1: Entry Adapter Purity Gate (scripts/check-adapter-purity.mjs)', () => {
-  it('detects .store(), schedule_widget_sources, and stop_widget_sources in production code with exact file:line', () => {
+describe('L1: Entry Adapter Purity & Line Budget Gate (scripts/check-adapter-purity.mjs)', () => {
+  it('detects .store(), schedule_widget_sources, stop_widget_sources, StateStore, Service::new, and legacy flags in production code', () => {
     const sample = [
       'pub fn ok_handler() {}',
       'pub fn bad_store(ctx: &Ctx) {',
@@ -34,6 +38,9 @@ describe('L1: Entry Adapter Purity Gate (scripts/check-adapter-purity.mjs)', () 
       'pub fn bad_stop(bus: &Bus, id: &str) {',
       '    bus.stop_widget_sources(id);',
       '}',
+      'struct BadAdapter { store: StateStore, has_custom_widget_service: bool }',
+      'fn bad_ctor() { let _ = CanvasService::new(); }',
+      'fn bad_rebuild() { rebuild_default_canvas_service(); }',
     ].join('\n');
 
     const violations = scanRustProductionSource('src-tauri/src/commands/widgets.rs', sample);
@@ -56,18 +63,42 @@ describe('L1: Entry Adapter Purity Gate (scripts/check-adapter-purity.mjs)', () 
         rule: 'stop_widget_sources',
         snippet: 'bus.stop_widget_sources(id);',
       },
+      {
+        file: 'src-tauri/src/commands/widgets.rs',
+        line: 11,
+        rule: 'has_custom_*/rebuild_default_*',
+        snippet: 'struct BadAdapter { store: StateStore, has_custom_widget_service: bool }',
+      },
+      {
+        file: 'src-tauri/src/commands/widgets.rs',
+        line: 11,
+        rule: 'StateStore',
+        snippet: 'struct BadAdapter { store: StateStore, has_custom_widget_service: bool }',
+      },
+      {
+        file: 'src-tauri/src/commands/widgets.rs',
+        line: 12,
+        rule: 'Service::new',
+        snippet: 'fn bad_ctor() { let _ = CanvasService::new(); }',
+      },
+      {
+        file: 'src-tauri/src/commands/widgets.rs',
+        line: 13,
+        rule: 'has_custom_*/rebuild_default_*',
+        snippet: 'fn bad_rebuild() { rebuild_default_canvas_service(); }',
+      },
     ]);
   });
 
   it('ignores comments, string literals, raw strings, and AtomicBool::store(val, Ordering)', () => {
     const sample = `
-// ctx.bus.store().list_widgets();
+// ctx.bus.store().list_widgets(); StateStore CanvasService::new()
 /*
    nested /* bus.schedule_widget_sources(pkg) */
    bus.stop_widget_sources("id");
 */
 pub fn safe_with_lifetimes<'a>(flag: &'a AtomicBool, label: &'a str) -> &'a str {
-    let s1 = "ctx.bus.store()";
+    let s1 = "ctx.bus.store() StateStore CanvasService::new()";
     let s2 = r#"schedule_widget_sources and stop_widget_sources"#;
     let s3 = r##"with "quotes" and .store()"##;
     let ch = '"';
@@ -119,6 +150,65 @@ pub fn safe_with_lifetimes<'a>(flag: &'a AtomicBool, label: &'a str) -> &'a str 
         snippet: 'let _ = bus.store().list_canvases();',
       },
     ]);
+  });
+
+  it('counts production lines excluding #[cfg(test)] blocks and enforces mcp/tools, commands, and service budgets', () => {
+    const prodLines = Array.from({ length: 400 }, (_, idx) => `fn f_${idx}() {}`).join('\n');
+    const testLines = Array.from({ length: 60 }, (_, idx) => `    #[test] fn t_${idx}() {}`).join('\n');
+    const withinBudgetWithTests = `${prodLines}\n#[cfg(test)]\nmod tests {\n${testLines}\n}\n`;
+
+    expect(countRustProductionLines(withinBudgetWithTests)).toBe(400);
+    expect(
+      scanFileLineBudget('crates/agent-workspace/src/mcp/tools_widget.rs', withinBudgetWithTests),
+    ).toBeNull();
+
+    const over400 = `${prodLines}\nfn extra_line() {}\n`;
+    expect(countRustProductionLines(over400)).toBe(401);
+    expect(scanFileLineBudget('crates/agent-workspace/src/mcp/tools_widget.rs', over400)).toEqual({
+      file: 'crates/agent-workspace/src/mcp/tools_widget.rs',
+      line: 401,
+      rule: 'line-budget(<=400)',
+      snippet: '401 production lines exceeds budget of 400',
+    });
+
+    const over600 = Array.from({ length: 601 }, (_, idx) => `fn c_${idx}() {}`).join('\n');
+    expect(scanFileLineBudget('src-tauri/src/commands/acp.rs', over600)).toEqual({
+      file: 'src-tauri/src/commands/acp.rs',
+      line: 601,
+      rule: 'line-budget(<=600)',
+      snippet: '601 production lines exceeds budget of 600',
+    });
+
+    const over1000 = Array.from({ length: 1001 }, (_, idx) => `fn s_${idx}() {}`).join('\n');
+    expect(scanFileLineBudget('crates/hub-app/src/canvas_service.rs', over1000)).toEqual({
+      file: 'crates/hub-app/src/canvas_service.rs',
+      line: 1001,
+      rule: 'line-budget(<=1000)',
+      snippet: '1001 production lines exceeds budget of 1000',
+    });
+    expect(scanFileLineBudget('crates/agent-workspace/src/acp/service/query.rs', over1000)).toEqual({
+      file: 'crates/agent-workspace/src/acp/service/query.rs',
+      line: 1001,
+      rule: 'line-budget(<=1000)',
+      snippet: '1001 production lines exceeds budget of 1000',
+    });
+  });
+
+  it('exempts acp/pool/**, observer.rs, and host.rs as documented runtime-internal exceptions', () => {
+    expect(LINE_BUDGET_RUNTIME_EXCEPTIONS.map((e) => e.pattern)).toEqual([
+      'crates/agent-workspace/src/acp/pool/**',
+      'crates/agent-workspace/src/acp/pool/observer.rs',
+      'crates/agent-workspace/src/acp/host.rs',
+    ]);
+    for (const entry of LINE_BUDGET_RUNTIME_EXCEPTIONS) {
+      expect(entry.reason.length).toBeGreaterThan(10);
+    }
+    expect(isRuntimeComplexityException('crates/agent-workspace/src/acp/pool/turns.rs')).toBe(true);
+    expect(isRuntimeComplexityException('crates/agent-workspace/src/acp/pool/observer.rs')).toBe(true);
+    expect(isRuntimeComplexityException('crates/agent-workspace/src/acp/host.rs')).toBe(true);
+    const huge = Array.from({ length: 1500 }, (_, idx) => `fn r_${idx}() {}`).join('\n');
+    expect(scanFileLineBudget('crates/agent-workspace/src/acp/host.rs', huge)).toBeNull();
+    expect(scanFileLineBudget('crates/agent-workspace/src/acp/pool/observer.rs', huge)).toBeNull();
   });
 
   it('excludes tests/ subdirectories and *_tests.rs files and exits non-zero on production violations', () => {

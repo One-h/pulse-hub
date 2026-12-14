@@ -2,7 +2,9 @@ mod common;
 
 use agent_workspace::*;
 use async_trait::async_trait;
-use common::{make_context_test_widget, test_mcp_server, test_mcp_server_with_store};
+use common::{
+    make_context_test_widget, test_mcp_server, test_mcp_server_with_store, test_services,
+};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::bus::SandboxContextResult;
 use hub_contracts::canvas::CanvasLayoutItem;
@@ -501,12 +503,12 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
             duration_ms: 0.3,
         }),
     });
-    let mcp = McpServer::with_context_evaluator(
-        store,
+    let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
+    let services = test_services(&store, &bus, &export_dir, "mcp-tok");
+    let mcp = McpServer::new(
+        services,
         bus,
-        std::env::temp_dir().join("pulse-hub-test-exports"),
-        "mcp-tok".into(),
-        stub_eval,
+        McpConfig::new(export_dir, "mcp-tok").with_context_evaluator(stub_eval),
     );
 
     // Verify tool registration in tools/list.
@@ -706,12 +708,12 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
         }),
     });
     let captured_eval = Arc::clone(&stub_eval);
-    let mcp = McpServer::with_context_evaluator(
-        store,
+    let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
+    let services = test_services(&store, &bus, &export_dir, "mcp-tok");
+    let mcp = McpServer::new(
+        services,
         bus,
-        std::env::temp_dir().join("pulse-hub-test-exports"),
-        "mcp-tok".into(),
-        stub_eval,
+        McpConfig::new(export_dir, "mcp-tok").with_context_evaluator(stub_eval),
     );
 
     let detail_resp = mcp

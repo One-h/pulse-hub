@@ -2,9 +2,9 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_mcp_observer_instructions,
-    build_observer_system_prompt, McpServer,
+    build_observer_system_prompt,
 };
-use common::{call_mcp_tool, in_memory_bus};
+use common::{call_mcp_tool, in_memory_bus, test_mcp_server_from_bus};
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::sketch::{MAX_SKETCH_HEIGHT, MAX_SKETCH_SHAPES};
 use serde_json::{json, Value};
@@ -15,11 +15,11 @@ async fn canvas_deliver_and_rich_patch_support_3600px_vertical_scroll_sketch_wit
     assert_eq!(MAX_SKETCH_SHAPES, 300);
 
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-vertical-scroll-sketch"),
-        "tok".into(),
+        "tok",
     );
 
     let shapes: Vec<Value> = (0..220)

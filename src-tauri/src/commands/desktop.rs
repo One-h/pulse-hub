@@ -53,7 +53,7 @@ pub fn resize_edge_drawer(
 
 #[tauri::command]
 pub fn list_canvases(ctx: State<'_, AppContext>) -> Result<Vec<CanvasInfo>, String> {
-    ctx.canvas_service.list().map_err(|e| e.to_string())
+    ctx.services.canvas.list().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -64,7 +64,8 @@ pub fn create_canvas(
     id: Option<String>,
 ) -> Result<CanvasInfo, String> {
     let created = ctx
-        .canvas_service
+        .services
+        .canvas
         .create(CreateCanvasInput {
             id,
             name,
@@ -84,7 +85,8 @@ pub fn rename_canvas(
     name: String,
 ) -> Result<bool, String> {
     let updated = ctx
-        .canvas_service
+        .services
+        .canvas
         .rename(RenameCanvasInput {
             id: id.clone(),
             name,
@@ -105,12 +107,14 @@ pub async fn delete_canvas(
     id: String,
 ) -> Result<bool, String> {
     let result = ctx
-        .canvas_service
+        .services
+        .canvas
         .delete(&id, Origin::UiCanvasDelete)
         .await
         .map_err(|e| e.to_string())?;
     if result.outcome.deleted {
-        ctx.acp_pool
+        ctx.services
+            .acp_pool
             .sync_drawer_canvas_id_sync(&result.active_canvas_id);
         if let Some(ref settings) = result.updated_settings {
             let _ = app.emit("desktop-settings-changed", settings);
@@ -130,7 +134,8 @@ pub fn switch_canvas(app: AppHandle, canvas_id: String) -> Result<DesktopSetting
 pub fn list_canvas_viewports(
     ctx: State<'_, AppContext>,
 ) -> Result<HashMap<String, CanvasViewport>, String> {
-    ctx.canvas_service
+    ctx.services
+        .canvas
         .list_viewports()
         .map_err(|e| e.to_string())
 }
@@ -141,7 +146,8 @@ pub fn save_canvas_viewport(
     canvas_id: String,
     viewport: CanvasViewport,
 ) -> Result<CanvasViewport, String> {
-    ctx.canvas_service
+    ctx.services
+        .canvas
         .save_viewport(&canvas_id, viewport)
         .map_err(|e| e.to_string())
 }

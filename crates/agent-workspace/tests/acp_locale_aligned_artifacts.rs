@@ -6,9 +6,11 @@ use agent_workspace::{
     build_acp_initial_wire_prompt_with_options_for_locale, build_acp_locale_change_notice,
     build_acp_locale_delta_prompt, build_auto_deliver_artifacts_disabled_notice,
     build_auto_deliver_artifacts_guidance_for_locale, build_default_acp_context_prompt_for_locale,
-    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
+    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, JsonRpcRequest,
 };
-use common::{call_mcp_tool, create_temp_dir, in_memory_bus, structured_content};
+use common::{
+    call_mcp_tool, create_temp_dir, in_memory_bus, structured_content, test_mcp_server_from_bus,
+};
 use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpPermissionMode, AcpTimelineItem};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
@@ -471,12 +473,7 @@ async fn mid_session_locale_switch_injects_concise_delta_without_restarting_proc
 async fn mcp_canvas_context_exposes_app_locale_and_deliver_graph_tools_are_language_neutral() {
     let dir = create_temp_dir("pulse-hub-mcp-locale");
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
-        dir.join("exports"),
-        "tok".into(),
-    );
+    let mcp = test_mcp_server_from_bus(&store, &bus, dir.join("exports"), "tok");
 
     // Seed a visible AI-readable widget so we can verify both summary & detail modes
     let pkg = WidgetPackage {

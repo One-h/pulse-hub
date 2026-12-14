@@ -1,17 +1,23 @@
 use agent_workspace::{
-    build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionSpec, JsonRpcRequest,
-    JsonRpcResponse, McpServer, SandboxVerifier,
+    build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionService, AcpSessionSpec,
+    AnalyticsService, ArtifactService, DeliverService, GraphService, HitlCoordinator,
+    JsonRpcRequest, JsonRpcResponse, McpConfig, McpServer, RichService, SandboxVerifier,
+    SearchService, Services, WidgetAiActionService,
 };
 use async_trait::async_trait;
 use core_bus::{
-    bind_local_listener, build_bus_router, BusServerState, EventBus, MemorySecretResolver,
-    NetworkProxy,
+    bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
+    MemorySecretResolver, NetworkProxy,
+};
+use hub_app::{
+    AppPaths, CanvasService, SecretService, SettingsService, SharedResolverService, WidgetService,
 };
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::bus::WidgetVerifyResult;
 use hub_contracts::ipc::AcpTimelineItemRecord;
 use hub_store::StateStore;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -69,6 +75,226 @@ pub fn create_temp_dir(prefix: &str) -> PathBuf {
 }
 
 #[allow(dead_code)]
+pub fn default_test_app_paths(export_dir: &Path) -> AppPaths {
+    let base_parent = if export_dir.file_name().and_then(|s| s.to_str()) == Some("exports") {
+        export_dir.parent().map(Path::to_path_buf)
+    } else {
+        None
+    };
+    AppPaths {
+        widgets_dir: match &base_parent {
+            Some(parent) => parent.join("widgets"),
+            None => export_dir.join("pulse-hub-widgets"),
+        },
+        artifacts_dir: match &base_parent {
+            Some(parent) => parent.join("artifacts"),
+            None => export_dir.join("pulse-hub-artifacts"),
+        },
+        export_dir: export_dir.to_path_buf(),
+        acp_attachments_dir: match &base_parent {
+            Some(parent) => parent.join("acp-attachments"),
+            None => export_dir.join("pulse-hub-acp-attachments"),
+        },
+    }
+}
+
+#[allow(dead_code)]
+pub struct TestServicesOptions {
+    pub paths: AppPaths,
+    pub mcp_url: String,
+    pub bearer_token: String,
+    pub acp_pool: Option<Arc<AcpSessionPool>>,
+    pub widget_service: Option<Arc<WidgetService>>,
+    pub artifact_service: Option<Arc<ArtifactService>>,
+    pub acp_session_service: Option<Arc<AcpSessionService>>,
+}
+
+impl TestServicesOptions {
+    #[allow(dead_code)]
+    pub fn for_export_dir(export_dir: &Path, bearer_token: impl Into<String>) -> Self {
+        Self {
+            paths: default_test_app_paths(export_dir),
+            mcp_url: String::new(),
+            bearer_token: bearer_token.into(),
+            acp_pool: None,
+            widget_service: None,
+            artifact_service: None,
+            acp_session_service: None,
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub fn test_services_with_options(
+    store: &StateStore,
+    bus: &EventBus,
+    opts: TestServicesOptions,
+) -> Services {
+    let paths = opts.paths;
+    let acp_pool = opts.acp_session_service.as_ref().map_or_else(
+        || {
+            opts.acp_pool.unwrap_or_else(|| {
+                Arc::new(AcpSessionPool::new(
+                    store.clone(),
+                    bus.clone(),
+                    opts.mcp_url.clone(),
+                    opts.bearer_token.clone(),
+                ))
+            })
+        },
+        |svc| svc.acp_pool().clone(),
+    );
+    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
+    let artifact = opts.artifact_service.unwrap_or_else(|| {
+        Arc::new(ArtifactService::new(
+            store.clone(),
+            bus.clone(),
+            paths.clone(),
+        ))
+    });
+    let widget = opts.widget_service.unwrap_or_else(|| {
+        Arc::new(
+            WidgetService::new(store.clone(), bus.clone(), paths.clone())
+                .with_lifecycle_hook(artifact.clone()),
+        )
+    });
+    let canvas = Arc::new(
+        CanvasService::new(store.clone(), bus.clone(), paths.clone())
+            .with_deletion_hook(acp_pool.clone()),
+    );
+    let secret = Arc::new(SecretService::new(
+        bus.clone(),
+        Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [0u8; 32])),
+    ));
+    let settings = Arc::new(SettingsService::new(store.clone(), bus.clone()));
+    let shared_resolver = Arc::new(SharedResolverService::new(bus.clone(), paths.clone()));
+    let graph = Arc::new(GraphService::new(
+        store.clone(),
+        bus.clone(),
+        acp_pool.clone(),
+    ));
+    let rich = Arc::new(RichService::new(store.clone(), bus.clone(), widget.clone()));
+    let deliver = Arc::new(
+        DeliverService::new(
+            store.clone(),
+            widget.clone(),
+            canvas.clone(),
+            settings.clone(),
+            graph.clone(),
+            acp_pool.clone(),
+        )
+        .with_artifacts_dir(paths.artifacts_dir.clone()),
+    );
+    let search = Arc::new(SearchService::new(store.clone(), bus.clone()));
+    let analytics = Arc::new(AnalyticsService::new(store.clone()));
+    let widget_ai_action = Arc::new(WidgetAiActionService::new(
+        store.clone(),
+        bus.clone(),
+        Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        opts.mcp_url,
+        opts.bearer_token,
+    ));
+    let acp_session = opts.acp_session_service.unwrap_or_else(|| {
+        let mut svc = AcpSessionService::new(store.clone(), bus.clone(), acp_pool.clone())
+            .with_artifact_service(artifact.clone());
+        if let Some(dir) = acp_pool.acp_attachments_dir() {
+            svc = svc.with_acp_attachments_dir(dir);
+        }
+        Arc::new(svc)
+    });
+
+    Services {
+        widget,
+        canvas,
+        secret,
+        settings,
+        shared_resolver,
+        artifact,
+        deliver,
+        graph,
+        rich,
+        search,
+        analytics,
+        widget_ai_action,
+        acp_session,
+        hitl,
+        acp_pool,
+    }
+}
+
+#[allow(dead_code)]
+pub fn test_services(
+    store: &StateStore,
+    bus: &EventBus,
+    export_dir: &Path,
+    bearer_token: &str,
+) -> Services {
+    test_services_with_options(
+        store,
+        bus,
+        TestServicesOptions::for_export_dir(export_dir, bearer_token),
+    )
+}
+
+#[allow(dead_code)]
+pub fn test_mcp_server_from_bus(
+    store: &StateStore,
+    bus: &EventBus,
+    export_dir: PathBuf,
+    bearer_token: impl Into<String>,
+) -> McpServer {
+    let token = bearer_token.into();
+    let services = test_services(store, bus, &export_dir, &token);
+    McpServer::new(services, bus.clone(), McpConfig::new(export_dir, token))
+}
+
+#[allow(dead_code)]
+pub fn test_mcp_server_with_pool(
+    store: &StateStore,
+    bus: &EventBus,
+    export_dir: PathBuf,
+    bearer_token: impl Into<String>,
+    pool: Arc<AcpSessionPool>,
+) -> McpServer {
+    let token = bearer_token.into();
+    let mut opts = TestServicesOptions::for_export_dir(&export_dir, &token);
+    opts.acp_pool = Some(pool);
+    let services = test_services_with_options(store, bus, opts);
+    McpServer::new(services, bus.clone(), McpConfig::new(export_dir, token))
+}
+
+#[allow(dead_code)]
+pub struct TestHarness {
+    pub store: StateStore,
+    pub bus: EventBus,
+    pub services: Services,
+    pub mcp: McpServer,
+    pub paths: AppPaths,
+}
+
+impl TestHarness {
+    #[allow(dead_code)]
+    pub fn with_export_dir(export_dir: PathBuf, bearer_token: impl Into<String>) -> Self {
+        let token = bearer_token.into();
+        let (store, bus) = in_memory_bus();
+        let paths = default_test_app_paths(&export_dir);
+        let services = test_services(&store, &bus, &export_dir, &token);
+        let mcp = McpServer::new(
+            services.clone(),
+            bus.clone(),
+            McpConfig::new(export_dir, token),
+        );
+        Self {
+            store,
+            bus,
+            services,
+            mcp,
+            paths,
+        }
+    }
+}
+
+#[allow(dead_code)]
 pub async fn spawn_mcp_http_server(
     store: StateStore,
     bus: EventBus,
@@ -76,7 +302,7 @@ pub async fn spawn_mcp_http_server(
     token: String,
 ) -> (SocketAddr, JoinHandle<()>) {
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
-    let app = build_mcp_router(McpServer::new(store, bus, export_dir, token));
+    let app = build_mcp_router(test_mcp_server_from_bus(&store, &bus, export_dir, token));
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
@@ -91,13 +317,12 @@ pub async fn spawn_bus_and_mcp_http_server(
     token: String,
 ) -> (SocketAddr, JoinHandle<()>) {
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let mcp = test_mcp_server_from_bus(&store, &bus, export_dir, token.clone());
     let app = build_bus_router(BusServerState {
         bus: bus.clone(),
-        bearer_token: token.clone(),
+        bearer_token: token,
     })
-    .merge(build_mcp_router(McpServer::new(
-        store, bus, export_dir, token,
-    )));
+    .merge(build_mcp_router(mcp));
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
@@ -521,12 +746,11 @@ pub fn test_mcp_server_with_store() -> (StateStore, McpServer, EventBus) {
             needs_next_frame: Some(false),
         },
     });
-    let mcp = McpServer::with_verifier(
-        store.clone(),
+    let services = test_services(&store, &bus, &export_dir, "mcp-tok");
+    let mcp = McpServer::new(
+        services,
         bus.clone(),
-        export_dir,
-        "mcp-tok".into(),
-        verifier,
+        McpConfig::new(export_dir, "mcp-tok").with_verifier(verifier),
     );
     (store, mcp, bus)
 }

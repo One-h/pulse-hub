@@ -10,7 +10,8 @@ use widget_pkg::{
 pub fn list_shared_resolvers(
     ctx: State<'_, AppContext>,
 ) -> Result<Vec<SharedResolverSummary>, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .list()
         .map_err(|e| e.to_string())
 }
@@ -20,14 +21,16 @@ pub fn save_shared_resolver(
     ctx: State<'_, AppContext>,
     spec: SharedResolverSpec,
 ) -> Result<SharedResolverSummary, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .save(spec)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_shared_resolver(ctx: State<'_, AppContext>, id: String) -> Result<bool, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .delete(&id)
         .map_err(|e| e.to_string())
 }
@@ -37,7 +40,8 @@ pub fn reset_shared_resolver(
     ctx: State<'_, AppContext>,
     id: String,
 ) -> Result<SharedResolverSummary, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .reset(&id)
         .map_err(|e| e.to_string())
 }
@@ -48,7 +52,8 @@ pub async fn test_shared_resolver(
     id: Option<String>,
     spec: Option<SharedResolverSpec>,
 ) -> Result<SharedResolverTestResult, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .test(id.as_deref(), spec)
         .await
         .map_err(|e| e.to_string())
@@ -64,7 +69,8 @@ pub fn promote_widget_resolver_to_shared(
     description: Option<String>,
     allowed_target_hosts: Option<Vec<String>>,
 ) -> Result<PromoteWidgetResolverResult, String> {
-    ctx.shared_resolver_service
+    ctx.services
+        .shared_resolver
         .promote_widget_resolver(PromoteWidgetResolverInput {
             widget_id,
             private_resolver_id,

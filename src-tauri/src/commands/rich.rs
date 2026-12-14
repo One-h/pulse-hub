@@ -8,7 +8,8 @@ pub fn artifact_rich_history_meta(
     ctx: State<'_, AppContext>,
     args: ArtifactRichHistoryMetaArgs,
 ) -> Result<RichArtifactHistoryMeta, String> {
-    ctx.rich_service
+    ctx.services
+        .rich
         .history_meta(&args.artifact_id)
         .map_err(|e| e.to_string())
 }
@@ -18,7 +19,8 @@ pub fn artifact_rich_step_read(
     ctx: State<'_, AppContext>,
     args: ArtifactRichStepReadArgs,
 ) -> Result<RichArtifactStepSnapshot, String> {
-    ctx.rich_service
+    ctx.services
+        .rich
         .read_step(&args.artifact_id, args.up_to_seq)
         .map_err(|e| e.to_string())
 }

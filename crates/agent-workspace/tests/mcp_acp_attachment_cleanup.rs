@@ -1,7 +1,10 @@
 mod common;
 
 use agent_workspace::*;
-use common::test_mcp_server_with_store;
+use common::{
+    test_mcp_server_with_pool, test_mcp_server_with_store, test_services_with_options,
+    TestServicesOptions,
+};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
     AcpAttachmentKind, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
@@ -126,7 +129,7 @@ async fn mcp_acp_delete_cleans_db_records_and_managed_attachments_dir() {
     std::fs::create_dir_all(&attachments_dir).expect("create attachments dir");
     let cwd = root.to_string_lossy().to_string();
 
-    let (store, base_mcp, bus) = test_mcp_server_with_store();
+    let (store, _base_mcp, bus) = test_mcp_server_with_store();
     let pool = Arc::new(
         AcpSessionPool::new(
             store.clone(),
@@ -136,9 +139,12 @@ async fn mcp_acp_delete_cleans_db_records_and_managed_attachments_dir() {
         )
         .with_acp_attachments_dir(attachments_dir.clone()),
     );
-    let mcp = base_mcp
-        .with_acp_pool(pool.clone())
-        .with_acp_attachments_dir(attachments_dir.clone());
+    let export_dir = root.join("exports");
+    let mut opts = TestServicesOptions::for_export_dir(&export_dir, "tok");
+    opts.paths.acp_attachments_dir = attachments_dir.clone();
+    opts.acp_pool = Some(pool.clone());
+    let services = test_services_with_options(&store, &bus, opts);
+    let mcp = McpServer::new(services, bus.clone(), McpConfig::new(export_dir, "tok"));
 
     let png = sample_png_bytes();
 
@@ -278,7 +284,7 @@ async fn mcp_acp_delete_cleans_db_records_and_managed_attachments_dir() {
 
     // 7. McpServer inheriting acp_attachments_dir from AcpSessionPool also cleans disk
     let mcp_via_pool =
-        McpServer::new(store, bus, root.join("exports"), "tok".into()).with_acp_pool(pool.clone());
+        test_mcp_server_with_pool(&store, &bus, root.join("exports"), "tok", pool.clone());
     let deleted_survivor = call_tool(
         &mcp_via_pool,
         6,
@@ -398,7 +404,7 @@ async fn delete_canvas_cleans_non_drawer_attachments_and_exclusive_delivered_art
     std::fs::create_dir_all(&attachments_dir).expect("create attachments dir");
     let cwd = root.to_string_lossy().to_string();
 
-    let (store, base_mcp, bus) = test_mcp_server_with_store();
+    let (store, _base_mcp, bus) = test_mcp_server_with_store();
     store
         .create_canvas("sprint-1", "Sprint 1")
         .expect("create sprint-1");
@@ -406,15 +412,18 @@ async fn delete_canvas_cleans_non_drawer_attachments_and_exclusive_delivered_art
     let pool = Arc::new(
         AcpSessionPool::new(
             store.clone(),
-            bus,
+            bus.clone(),
             "http://127.0.0.1:4820/mcp".into(),
             "tok".into(),
         )
         .with_acp_attachments_dir(attachments_dir.clone()),
     );
-    let mcp = base_mcp
-        .with_acp_pool(pool.clone())
-        .with_acp_attachments_dir(attachments_dir.clone());
+    let export_dir = root.join("exports");
+    let mut opts = TestServicesOptions::for_export_dir(&export_dir, "tok");
+    opts.paths.acp_attachments_dir = attachments_dir.clone();
+    opts.acp_pool = Some(pool.clone());
+    let services = test_services_with_options(&store, &bus, opts);
+    let mcp = McpServer::new(services, bus, McpConfig::new(export_dir, "tok"));
 
     let png = sample_png_bytes();
 

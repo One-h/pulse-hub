@@ -1,7 +1,10 @@
 mod common;
 
-use agent_workspace::McpServer;
-use common::{call_mcp_tool, create_temp_dir, in_memory_bus, structured_content};
+use agent_workspace::{McpConfig, McpServer};
+use common::{
+    call_mcp_tool, create_temp_dir, in_memory_bus, structured_content, test_services_with_options,
+    TestServicesOptions,
+};
 use hub_app::{AppPaths, WidgetService};
 use serde_json::json;
 use std::sync::Arc;
@@ -52,9 +55,15 @@ async fn mcp_widget_write_creates_mirror_and_widget_delete_cleans_mirror_and_man
         bus.clone(),
         paths.clone(),
     ));
-    let mcp = McpServer::new(store, bus, paths.export_dir.clone(), "tok-cleanup".into())
-        .with_artifacts_dir(paths.artifacts_dir.clone())
-        .with_widget_service(widget_service);
+    let mut opts = TestServicesOptions::for_export_dir(&paths.export_dir, "tok-cleanup");
+    opts.paths = paths.clone();
+    opts.widget_service = Some(widget_service);
+    let services = test_services_with_options(&store, &bus, opts);
+    let mcp = McpServer::new(
+        services,
+        bus,
+        McpConfig::new(paths.export_dir.clone(), "tok-cleanup"),
+    );
 
     // 1. MCP widget_write for a non-artifact widget MUST create a disk mirror directory
     let pkg = make_regular_package("com.pulsehub.mcp-mirror-test");

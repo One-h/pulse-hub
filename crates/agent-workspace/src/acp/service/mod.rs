@@ -1,11 +1,14 @@
+mod attachments;
 mod config;
 mod lifecycle;
 mod query;
 mod recent_cwds;
 mod turns;
 
+pub use attachments::{default_acp_cwd, resolve_acp_cwd};
+
 use super::pool::AcpSessionPool;
-use super::types::{AcpDrawerEnsureParams, AcpError, ACP_DRAWER_SESSION_ID};
+use super::types::{AcpDrawerEnsureParams, AcpError, AcpSessionConfigPatch, ACP_DRAWER_SESSION_ID};
 use crate::artifact::ArtifactService;
 use core_bus::{BusError, EventBus};
 use hub_app::AppPaths;
@@ -14,6 +17,10 @@ use hub_contracts::acp::{
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::artifact::{AffectedArtifactsSummary, CascadeArtifactsPolicy};
+use hub_contracts::ipc::{
+    AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs, AcpStatusDto,
+    AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs,
+};
 use hub_store::StateStore;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -183,6 +190,105 @@ pub struct AcpSessionStatusSnapshot {
     pub session_id: Option<String>,
     pub mcp_url: String,
     pub permission_mode: AcpPermissionMode,
+}
+
+impl From<AcpSessionStatusSnapshot> for AcpStatusDto {
+    fn from(snap: AcpSessionStatusSnapshot) -> Self {
+        Self {
+            connected: snap.connected,
+            command: snap.command,
+            session_id: snap.session_id,
+            mcp_url: snap.mcp_url,
+            permission_mode: snap.permission_mode,
+        }
+    }
+}
+
+impl From<AcpEnsureDrawerArgs> for AcpDrawerEnsureParams {
+    fn from(opts: AcpEnsureDrawerArgs) -> Self {
+        Self {
+            canvas_id: opts.canvas_id,
+            engine: opts.engine,
+            title: opts.title,
+            cwd: opts.cwd,
+            permission_mode: opts.permission_mode,
+            model_id: opts.model_id,
+            system_prompt: opts.system_prompt,
+            auto_deliver_artifacts: opts.auto_deliver_artifacts,
+        }
+    }
+}
+
+impl From<AcpCreateSessionArgs> for AcpCreateSessionParams {
+    fn from(args: AcpCreateSessionArgs) -> Self {
+        Self {
+            session_id: args.session_id,
+            canvas_id: args.canvas_id,
+            title: args.title,
+            engine: args.engine,
+            command: args.command,
+            args: args.args,
+            cwd: args.cwd,
+            system_prompt: args.system_prompt,
+            model_id: args.model_id,
+            thought_level: args.thought_level,
+            permission_mode: args.permission_mode,
+            auto_deliver_artifacts: args.auto_deliver_artifacts,
+            x: args.x,
+            y: args.y,
+            w: args.w,
+            h: args.h,
+            z_index: args.z_index,
+            pinned: args.pinned,
+        }
+    }
+}
+
+impl From<AcpUpdateSessionLayoutArgs> for AcpUpdateSessionLayoutParams {
+    fn from(args: AcpUpdateSessionLayoutArgs) -> Self {
+        Self {
+            session_id: args.session_id,
+            canvas_id: args.canvas_id,
+            x: args.x,
+            y: args.y,
+            w: args.w,
+            h: args.h,
+            visible: args.visible,
+            z_index: args.z_index,
+            pinned: args.pinned,
+        }
+    }
+}
+
+impl AcpSessionConfigPatch {
+    pub fn from_update_args(args: AcpUpdateSessionConfigArgs) -> (String, Self) {
+        let patch = Self {
+            title: args.title,
+            engine: args.engine,
+            command: args.command,
+            args: args.args,
+            cwd: args.cwd,
+            system_prompt: args.system_prompt,
+            clear_system_prompt: args.clear_system_prompt.unwrap_or(false),
+            pinned: args.pinned,
+            auto_deliver_artifacts: args.auto_deliver_artifacts,
+            observer_paused: args.observer_paused,
+        };
+        (args.session_id, patch)
+    }
+}
+
+impl AcpConnectSessionParams {
+    pub fn from_connect_args(args: AcpConnectArgs, fallback_cwd: String) -> Self {
+        Self {
+            session_id: args.session_id,
+            command: args.command,
+            args: args.args,
+            cwd: args.cwd,
+            permission_mode: args.permission_mode,
+            fallback_cwd,
+        }
+    }
 }
 
 /// Application service orchestrating ACP session lifecycle, persistence,

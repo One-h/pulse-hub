@@ -3,11 +3,11 @@ mod common;
 use agent_workspace::{
     build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
     build_acp_initial_wire_prompt_with_options, build_default_acp_context_prompt,
-    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, McpServer,
-    AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 use common::{
     call_mcp_tool, create_temp_dir, in_memory_bus, spawned_session_id, structured_content,
+    test_mcp_server_from_bus,
 };
 use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpPermissionMode, AcpSessionStatus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
@@ -442,12 +442,7 @@ async fn mcp_acp_spawn_inherits_global_setting_and_acp_list_read_expose_auto_del
     let dir = create_temp_dir("pulse-hub-mcp-auto-deliver");
     let cwd = dir.to_string_lossy().to_string();
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
-        dir.join("exports"),
-        "tok".into(),
-    );
+    let mcp = test_mcp_server_from_bus(&store, &bus, dir.join("exports"), "tok");
 
     // 1. Default DesktopSettings.autoDeliverCanvasArtifacts == false
     let resp_inherit_false = call_mcp_tool(

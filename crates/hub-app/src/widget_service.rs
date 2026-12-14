@@ -435,6 +435,18 @@ impl WidgetService {
         }
         out
     }
+
+    pub fn save_exported_media_bytes(
+        &self,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Result<hub_contracts::ipc::ExportedMediaFileResult, AppError> {
+        crate::media_export::save_exported_media_bytes_app(&self.paths.export_dir, filename, bytes)
+    }
+
+    pub fn resolve_exported_media_path(&self, raw_path: &str) -> Result<PathBuf, AppError> {
+        crate::media_export::resolve_exported_media_path_app(&self.paths.export_dir, raw_path)
+    }
 }
 
 fn is_safe_widget_dir_segment(widget_id: &str) -> bool {

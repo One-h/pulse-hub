@@ -1,3 +1,5 @@
+mod common;
+
 use agent_workspace::{
     build_mcp_router, detect_available_agents, infer_acp_engine, AcpAgentConfig, AcpClient,
     AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
@@ -147,7 +149,8 @@ async fn mcp_tool_schemas_include_dsh_and_acp_spawn_accepts_dsh_engine() {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);
-    let mcp = McpServer::new(store, bus, std::env::temp_dir(), "tok-dsh-schema".into());
+    let mcp =
+        common::test_mcp_server_from_bus(&store, &bus, std::env::temp_dir(), "tok-dsh-schema");
 
     let tools_val = McpServer::tool_definitions();
     let tools = tools_val.as_array().expect("tool definitions array");
@@ -672,7 +675,12 @@ async fn e2e_real_dsh_acp_handshake_mcp_config_prompt_cancel_and_resume() {
     let token = "real-dsh-e2e-tok".to_string();
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
     let export_dir = std::env::temp_dir().join("pulse-hub-dsh-exports");
-    let app = build_mcp_router(McpServer::new(store, bus, export_dir, token.clone()));
+    let app = build_mcp_router(common::test_mcp_server_from_bus(
+        &store,
+        &bus,
+        export_dir,
+        token.clone(),
+    ));
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });

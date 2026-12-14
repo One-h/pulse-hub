@@ -9,11 +9,47 @@ export const ADAPTER_PURITY_TARGETS = Object.freeze([
 ]);
 
 export const AGENT_WORKSPACE_SRC_ROOT = 'crates/agent-workspace/src';
+export const CRATES_ROOT = 'crates';
+
+export const LINE_BUDGET_LIMITS = Object.freeze({
+  mcpToolsMaxLines: 400,
+  tauriCommandsMaxLines: 600,
+  serviceMaxLines: 1000,
+});
+
+/**
+ * Runtime-internal complexity exceptions exempt from the 1000-line service file budget.
+ * These modules implement low-level ACP process multiplexing, pooling, and sidecar observation
+ * rather than entry adapters or application services.
+ */
+export const LINE_BUDGET_RUNTIME_EXCEPTIONS = Object.freeze([
+  {
+    pattern: 'crates/agent-workspace/src/acp/pool/**',
+    match: (rel) => rel.startsWith('crates/agent-workspace/src/acp/pool/'),
+    reason: 'Runtime-internal ACP process pool multiplexing, turn queueing, and session lifecycle',
+  },
+  {
+    pattern: 'crates/agent-workspace/src/acp/pool/observer.rs',
+    match: (rel) => rel === 'crates/agent-workspace/src/acp/pool/observer.rs',
+    reason: 'Runtime-internal sidecar visual observer loop and prompt delta builder',
+  },
+  {
+    pattern: 'crates/agent-workspace/src/acp/host.rs',
+    match: (rel) => rel === 'crates/agent-workspace/src/acp/host.rs',
+    reason: 'Runtime-internal shared ACP engine host process multiplexer',
+  },
+]);
 
 const FORBIDDEN_PATTERNS = Object.freeze([
   { name: '.store()', regex: /\.store\s*\(\s*\)/g },
   { name: 'schedule_widget_sources', regex: /\bschedule_widget_sources\b/g },
   { name: 'stop_widget_sources', regex: /\bstop_widget_sources\b/g },
+  { name: 'StateStore', regex: /\bStateStore\b/g },
+  { name: 'Service::new', regex: /\b[A-Za-z0-9_]+Service::new\b/g },
+  {
+    name: 'has_custom_*/rebuild_default_*',
+    regex: /\b(?:has_custom|rebuild_default)_[A-Za-z0-9_]*/g,
+  },
 ]);
 
 const REVERSE_ADAPTER_PATTERNS = Object.freeze([
@@ -227,35 +263,22 @@ export function stripRustCommentsAndStrings(source) {
   return out.join('');
 }
 
-/**
- * Mask out `#[cfg(test)]` items (modules, functions, etc.) while preserving newlines so line numbers
- * of subsequent production code remain unchanged. Expects comments and strings already stripped.
- */
-export function maskCfgTestBlocks(strippedSource) {
-  const chars = [...strippedSource];
-  const len = chars.length;
-
-  const maskSpan = (start, end) => {
-    for (let k = start; k < end; k++) {
-      if (chars[k] !== '\n') {
-        chars[k] = ' ';
-      }
-    }
-  };
+function extractCfgTestSpans(strippedSource) {
+  const len = strippedSource.length;
+  const spans = [];
 
   let i = 0;
   while (i < len) {
-    if (chars[i] !== '#') {
+    if (strippedSource[i] !== '#') {
       i++;
       continue;
     }
 
-    // Match #[ ... ] (non-inner #![...])
     let j = i + 1;
-    while (j < len && /\s/.test(chars[j])) {
+    while (j < len && /\s/.test(strippedSource[j])) {
       j++;
     }
-    if (chars[j] !== '[') {
+    if (strippedSource[j] !== '[') {
       i++;
       continue;
     }
@@ -263,8 +286,8 @@ export function maskCfgTestBlocks(strippedSource) {
     let attrDepth = 1;
     let attrEnd = j + 1;
     while (attrEnd < len && attrDepth > 0) {
-      if (chars[attrEnd] === '[') attrDepth++;
-      else if (chars[attrEnd] === ']') attrDepth--;
+      if (strippedSource[attrEnd] === '[') attrDepth++;
+      else if (strippedSource[attrEnd] === ']') attrDepth--;
       attrEnd++;
     }
     if (attrDepth !== 0) {
@@ -272,29 +295,28 @@ export function maskCfgTestBlocks(strippedSource) {
       continue;
     }
 
-    const attrText = chars.slice(j + 1, attrEnd - 1).join('');
+    const attrText = strippedSource.slice(j + 1, attrEnd - 1);
     if (!/^\s*cfg\s*\([\s\S]*\btest\b[\s\S]*\)\s*$/.test(attrText)) {
       i = attrEnd;
       continue;
     }
 
-    // Advance past any subsequent sibling attributes like #[allow(...)] before the item body.
     let cursor = attrEnd;
     while (cursor < len) {
-      while (cursor < len && /\s/.test(chars[cursor])) {
+      while (cursor < len && /\s/.test(strippedSource[cursor])) {
         cursor++;
       }
-      if (chars[cursor] === '#') {
+      if (strippedSource[cursor] === '#') {
         let nextBracket = cursor + 1;
-        while (nextBracket < len && /\s/.test(chars[nextBracket])) {
+        while (nextBracket < len && /\s/.test(strippedSource[nextBracket])) {
           nextBracket++;
         }
-        if (chars[nextBracket] === '[') {
+        if (strippedSource[nextBracket] === '[') {
           let d = 1;
           cursor = nextBracket + 1;
           while (cursor < len && d > 0) {
-            if (chars[cursor] === '[') d++;
-            else if (chars[cursor] === ']') d--;
+            if (strippedSource[cursor] === '[') d++;
+            else if (strippedSource[cursor] === ']') d--;
             cursor++;
           }
           continue;
@@ -303,11 +325,10 @@ export function maskCfgTestBlocks(strippedSource) {
       break;
     }
 
-    // Scan the item up to either a balanced `{ ... }` block or a top-level `;` (e.g. `mod tests;`).
     let braceDepth = 0;
     let seenBrace = false;
     while (cursor < len) {
-      const c = chars[cursor];
+      const c = strippedSource[cursor];
       if (c === '{') {
         braceDepth++;
         seenBrace = true;
@@ -328,11 +349,120 @@ export function maskCfgTestBlocks(strippedSource) {
       }
     }
 
-    maskSpan(i, cursor);
+    spans.push({ start: i, end: cursor });
     i = cursor;
   }
 
+  return spans;
+}
+
+/**
+ * Mask out `#[cfg(test)]` items (modules, functions, etc.) while preserving newlines so line numbers
+ * of subsequent production code remain unchanged. Expects comments and strings already stripped.
+ */
+export function maskCfgTestBlocks(strippedSource) {
+  const chars = [...strippedSource];
+  for (const { start, end } of extractCfgTestSpans(strippedSource)) {
+    for (let k = start; k < end; k++) {
+      if (chars[k] !== '\n') {
+        chars[k] = ' ';
+      }
+    }
+  }
   return chars.join('');
+}
+
+/**
+ * Count total production lines in a Rust source file, excluding `#[cfg(test)]` blocks.
+ */
+export function countRustProductionLines(source) {
+  if (!source) {
+    return 0;
+  }
+  const stripped = stripRustCommentsAndStrings(source);
+  const spans = extractCfgTestSpans(stripped);
+
+  let count = 0;
+  let lineStart = 0;
+  let spanIdx = 0;
+  const len = source.length;
+
+  const isLineInCfgTest = (start, end) => {
+    while (spanIdx < spans.length && spans[spanIdx].end <= start) {
+      spanIdx++;
+    }
+    if (spanIdx >= spans.length) {
+      return false;
+    }
+    const span = spans[spanIdx];
+    if (start >= span.start && start < span.end) {
+      return true;
+    }
+    if (span.start >= start && span.start <= end) {
+      return stripped.slice(start, span.start).trim().length === 0;
+    }
+    return false;
+  };
+
+  while (lineStart < len) {
+    const nl = source.indexOf('\n', lineStart);
+    const lineEnd = nl === -1 ? len : nl;
+    if (!isLineInCfgTest(lineStart, lineEnd)) {
+      count++;
+    }
+    if (nl === -1) {
+      break;
+    }
+    lineStart = nl + 1;
+  }
+
+  return count;
+}
+
+export function isRuntimeComplexityException(relPosixPath) {
+  const norm = toPosixPath(relPosixPath);
+  return LINE_BUDGET_RUNTIME_EXCEPTIONS.some((entry) => entry.match(norm));
+}
+
+export function resolveLineBudgetForFile(
+  relPosixPath,
+  limits = LINE_BUDGET_LIMITS,
+) {
+  const norm = toPosixPath(relPosixPath);
+  if (isExcludedPath(norm) || isRuntimeComplexityException(norm)) {
+    return null;
+  }
+  const base = path.posix.basename(norm);
+  if (norm.startsWith('crates/agent-workspace/src/mcp/tools_') && norm.endsWith('.rs')) {
+    return {
+      rule: `line-budget(<=${limits.mcpToolsMaxLines})`,
+      maxLines: limits.mcpToolsMaxLines,
+    };
+  }
+  if (
+    norm.startsWith('src-tauri/src/commands/') &&
+    !norm.slice('src-tauri/src/commands/'.length).includes('/') &&
+    norm.endsWith('.rs')
+  ) {
+    return {
+      rule: `line-budget(<=${limits.tauriCommandsMaxLines})`,
+      maxLines: limits.tauriCommandsMaxLines,
+    };
+  }
+  if (/^crates\/[^/]+\/src\//.test(norm) && norm.endsWith('.rs')) {
+    const segments = norm.split('/');
+    const isServiceFile =
+      base.includes('service') ||
+      segments.includes('services') ||
+      segments.includes('service');
+    if (isServiceFile) {
+      return {
+        rule: `line-budget(<=${limits.serviceMaxLines})`,
+        maxLines: limits.serviceMaxLines,
+      };
+    }
+  }
+  return null;
 }
 
 function lineNumberAt(text, index) {
@@ -378,18 +508,45 @@ export function scanReverseAdapterImports(filePath, source) {
   return scanWithPatterns(filePath, source, REVERSE_ADAPTER_PATTERNS);
 }
 
+export function scanFileLineBudget(filePath, source, limits = LINE_BUDGET_LIMITS) {
+  const budget = resolveLineBudgetForFile(filePath, limits);
+  if (!budget) {
+    return null;
+  }
+  const productionLines = countRustProductionLines(source);
+  if (productionLines <= budget.maxLines) {
+    return null;
+  }
+  return {
+    file: toPosixPath(filePath),
+    line: productionLines,
+    rule: budget.rule,
+    snippet: `${productionLines} production lines exceeds budget of ${budget.maxLines}`,
+  };
+}
+
 export function checkAdapterPurity({
   repoRoot = process.cwd(),
   targets = ADAPTER_PURITY_TARGETS,
   reverseDepRoot = AGENT_WORKSPACE_SRC_ROOT,
+  cratesRoot = CRATES_ROOT,
+  lineBudgetLimits = LINE_BUDGET_LIMITS,
 } = {}) {
   const files = collectRustFiles(repoRoot, targets);
   const violations = [];
   const scannedSet = new Set();
+  const contentCache = new Map();
+
+  const readCached = (file) => {
+    if (!contentCache.has(file.rel)) {
+      contentCache.set(file.rel, fs.readFileSync(file.abs, 'utf8'));
+    }
+    return contentCache.get(file.rel);
+  };
 
   for (const file of files) {
     scannedSet.add(file.rel);
-    const content = fs.readFileSync(file.abs, 'utf8');
+    const content = readCached(file);
     violations.push(...scanRustProductionSource(file.rel, content));
   }
 
@@ -400,8 +557,25 @@ export function checkAdapterPurity({
     );
     for (const file of workspaceFiles) {
       scannedSet.add(file.rel);
-      const content = fs.readFileSync(file.abs, 'utf8');
+      const content = readCached(file);
       violations.push(...scanReverseAdapterImports(file.rel, content));
+    }
+  }
+
+  const budgetCandidateRoots = [...targets];
+  if (cratesRoot) {
+    budgetCandidateRoots.push(cratesRoot);
+  }
+  const budgetFiles = collectRustFiles(repoRoot, budgetCandidateRoots);
+  for (const file of budgetFiles) {
+    if (!resolveLineBudgetForFile(file.rel, lineBudgetLimits)) {
+      continue;
+    }
+    scannedSet.add(file.rel);
+    const content = readCached(file);
+    const budgetViolation = scanFileLineBudget(file.rel, content, lineBudgetLimits);
+    if (budgetViolation) {
+      violations.push(budgetViolation);
     }
   }
 
@@ -418,7 +592,7 @@ export function formatViolationsReport(result) {
     return `adapter-purity: OK (${result.scannedFiles.length} production files checked, 0 violations)`;
   }
   const lines = [
-    `adapter-purity: FAILED (${result.violations.length} violation(s) found in production entry adapters):`,
+    `adapter-purity: FAILED (${result.violations.length} violation(s) found in production entry adapters / layer budgets):`,
   ];
   for (const v of result.violations) {
     lines.push(`  ${v.file}:${v.line} forbidden ${v.rule} -> ${v.snippet}`);

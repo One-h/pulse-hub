@@ -4,8 +4,9 @@ use agent_workspace::{
     AcpArchiveSessionParams, AcpCreateSessionParams, AcpDeleteSessionParams, AcpListForMcpParams,
     AcpLiveSessionMeta, AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError,
     AcpSessionPool, AcpSessionService, AcpSessionSpec, AcpUpdateSessionLayoutParams,
-    ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer, ACP_DRAWER_SESSION_ID,
+    ArtifactService, JsonRpcRequest, JsonRpcResponse, McpConfig, McpServer, ACP_DRAWER_SESSION_ID,
 };
+use common::{test_services_with_options, TestServicesOptions};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_app::AppPaths;
 use hub_contracts::acp::{
@@ -105,12 +106,15 @@ fn make_service_and_mcp(
     );
     let service = Arc::new(
         AcpSessionService::new(store.clone(), bus.clone(), pool.clone())
-            .with_acp_attachments_dir(attachments_dir)
+            .with_acp_attachments_dir(attachments_dir.clone())
             .with_widgets_dir(widgets_dir),
     );
-    let mcp = McpServer::new(store, bus.clone(), export_dir, "svc-tok".into())
-        .with_acp_session_service(service.clone())
-        .with_artifacts_dir(artifacts_dir);
+    let mut opts = TestServicesOptions::for_export_dir(&export_dir, "svc-tok");
+    opts.paths.artifacts_dir = artifacts_dir;
+    opts.paths.acp_attachments_dir = attachments_dir;
+    opts.acp_session_service = Some(service.clone());
+    let services = test_services_with_options(&store, &bus, opts);
+    let mcp = McpServer::new(services, bus.clone(), McpConfig::new(export_dir, "svc-tok"));
     (bus, pool, service, mcp)
 }
 

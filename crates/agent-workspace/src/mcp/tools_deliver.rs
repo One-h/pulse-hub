@@ -241,7 +241,8 @@ impl McpServer {
     ) -> Result<Value, McpError> {
         let req = parse_deliver_request(args, caller)?;
         let outcome = self
-            .deliver_service
+            .services
+            .deliver
             .deliver(req, Origin::McpCanvasDeliver)?;
         Ok(deliver_outcome_to_json(outcome))
     }

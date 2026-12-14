@@ -17,7 +17,7 @@
 2. **`widget-pkg`**
    - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何工具函数与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`）。
    - 允许依赖：`hub-contracts`（严禁重导出其他领域 DTO 或新增其他领域 DTO）。
-   - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境（纯画布几何与唯一落位算法由第二轮 `#400` 统一收口至 `hub-app::canvas_geometry` 与 `CanvasService::place_card`，第二轮迁移中，见 [docs/layering.md §9.3](./docs/layering.md#93-画布几何单一归属)）。
+   - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API；严禁放入其他领域的 DTO、做代码生成或读取系统环境（纯画布几何与唯一落位算法已由 `#400` 统一收口至 `hub-app::canvas_geometry` 与 `CanvasService::place_card`，见 [docs/layering.md §9.3](./docs/layering.md#93-画布几何单一归属)）。
 3. **`hub-store`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
    - 允许依赖：`hub-contracts`、`widget-pkg`。
@@ -27,33 +27,31 @@
    - 允许依赖：`hub-store`、`widget-pkg`、`hub-contracts`。
    - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求；严禁出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑，对上层需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`）。
 5. **`hub-app`**（见 [docs/layering.md](./docs/layering.md)）
-   - 职责：非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位，第二轮 `#400` 迁移中）、`SettingsService`、`SecretService` 等。
+   - 职责：非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位）、`SettingsService`、`SecretService` 等。
    - 允许依赖：`core-bus` 及以下。
    - **红线**：严禁依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入。
 6. **`agent-workspace`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：ACP host / pool / observer、`AcpSessionService`、artifact（`live` / `source` / `archive` / `graph` / `rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（仅作为适配器）。
    - 允许依赖：`hub-app` 及以下。
-   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；严禁服务或领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 不得持有 `StateStore` 或自行 `Service::new`（第二轮迁移中，见 [docs/layering.md §9.1、§9.4](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）；未发起对话前严禁预先常驻外部 Agent 进程。
+   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；严禁服务或领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 不得持有 `StateStore` 或自行 `Service::new`（见 [docs/layering.md §9.1、§9.4](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）；未发起对话前严禁预先常驻外部 Agent 进程。
 7. **`src-tauri`**（`desktop-shell`）
    - 职责：Tauri IPC 适配、窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号、快捷键、更新器，以及唯一组合根（只在 `src-tauri/src/bootstrap.rs` 中完成 `Services` 装配与注入）。
    - 允许依赖：全部。
-   - **红线**：严禁在 command 内直接编排业务；严禁在 `bootstrap.rs` 之外另建组合根（第二轮迁移中，见 [docs/layering.md §9.4](./docs/layering.md#94-组合根唯一)）；严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
+   - **红线**：严禁在 command 内直接编排业务；严禁在 `bootstrap.rs` 之外另建组合根（见 [docs/layering.md §9.4](./docs/layering.md#94-组合根唯一)）；严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
 8. **`schema-export`**（bin，见 [docs/layering.md](./docs/layering.md)）
    - 职责：从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`（导出命令：`cargo run -p schema-export -- schemas`）。
    - 允许依赖：`hub-contracts`、`widget-pkg`。
 
 ### 入口适配器规则与唯一组合根（摘要）
 
-> **过渡期说明（第二轮迁移中，见 [docs/layering.md §9–§10](./docs/layering.md#9-第二版增补epic-397)）**：在对应子 issue（`#400`–`#403`）合入前，存量代码允许保持原样，**但任何新增或修改的代码必须遵守以下第二轮规则**。
-
 适用于 Tauri command、MCP tool、HTTP handler（详见 [docs/layering.md §2](./docs/layering.md#2-入口适配器规则) 与 [§9.1](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）：
 - **语义纯度（只做三件事）**：解析和校验入参 → 调用**单个** `<Domain>Service` 方法 → 映射错误并序列化结果。不得在入口内做内容归一化、state 构造、落位计算或多步编排。
 - **单向依赖（服务不得反向依赖适配器）**：服务和领域模块严禁 import 适配器模块（`crate::mcp::*`、`src-tauri::commands::*`）；适配器与服务共用的函数或常量须放入领域模块。
-- **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件 `publish` 或文件系统副作用。
-- **行数预算（不含测试，第二轮迁移中，由 `#403` 纳入 CI 门禁）**：单个 `mcp/tools_*.rs` **≤ 400 行**；单个 `src-tauri/src/commands/*.rs` **≤ 600 行**；单个服务文件 **≤ 1000 行**（超过须按子用例拆成目录）。
+- **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、`StateStore`、`*Service::new`、业务事件 `publish` 或文件系统副作用。
+- **行数预算（不含测试）**：单个 `mcp/tools_*.rs` **≤ 400 行**；单个 `src-tauri/src/commands/*.rs` **≤ 600 行**；`crates/*/src` 下 `*service*.rs` 或 `services/` / `service/` 内单个文件 **≤ 1000 行**（超过须按子用例拆成目录；`acp/pool/**`、`observer.rs`、`host.rs` 列为运行时内部复杂度例外）。
 - **读操作同样走服务**，不得以「只是查询」绕过服务层；事件来源 `Origin` 字符串（如 `"ui:install"`、`"mcp:widget_write"`）由入口构造并透传，保持不变。
-- **唯一组合根（第二轮迁移中，由 `#403` 落地）**：服务只在 `src-tauri/src/bootstrap.rs` 中构造一次，通过 `Services` 结构体（`Arc` 集合）注入 `AppContext` 和 `McpServer`；`McpServer` 等适配器不持有 `StateStore`，不自行调用 `Service::new`（测试通过共享夹具 `test_services()` 构造服务）。
-- **CI 门禁强制**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**`、`crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验，严禁回退直连。
+- **唯一组合根**：组合根只在 `src-tauri/src/bootstrap.rs` 中（服务仅构造一次），通过 `Services` 结构体（`Arc` 集合）注入 `AppContext` 和 `McpServer`；`McpServer` 等适配器不持有 `StateStore`，不自行调用 `Service::new`（测试通过共享夹具 `test_services()` 构造服务）。
+- **CI 门禁强制**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**`、`crates/core-bus/src/server.rs` 与 `crates/*/src` 服务文件生产代码的入口语义纯度、逆向依赖（`crate::mcp`）及行数预算由门禁命令 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验，严禁回退直连或突破预算。
 
 ### 前端运行时与沙箱红线（`features/` & `canvas-runtime`）
 

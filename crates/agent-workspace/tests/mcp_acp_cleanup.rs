@@ -1,7 +1,7 @@
 mod common;
 
 use agent_workspace::*;
-use common::{test_mcp_server, test_mcp_server_with_store};
+use common::{test_mcp_server, test_mcp_server_with_pool, test_mcp_server_with_store};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
     AcpDispatchSource, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
@@ -605,8 +605,8 @@ rl.on('line', (line) => {
         token.clone(),
     ));
     pool.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js.into()]);
-    let mcp = McpServer::new(store.clone(), bus.clone(), tmp_root.join("exports"), token)
-        .with_acp_pool(pool.clone());
+    let mcp =
+        test_mcp_server_with_pool(&store, &bus, tmp_root.join("exports"), token, pool.clone());
 
     // 1. Spawn a RUNNING session
     let spawn_running = call_tool(
