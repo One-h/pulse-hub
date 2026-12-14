@@ -2,16 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   blurStaleEditableFocus,
   hasOpenPopupOrModal,
-  isCanvasAcpEditableControl,
   OPEN_POPUP_OR_MODAL_SELECTOR,
   resolveCanvasShortcut,
-  shouldBlurCanvasAcpControlOnEscape,
   type EditableTargetLike,
 } from '../src/features/canvas/engine/canvasInteraction';
+import {
+  isCanvasAcpEditableControl,
+  shouldBlurCanvasAcpControlOnEscape,
+} from '../src/features/agent/session/model/acpShortcuts';
 import {
   isFitToViewShortcut,
   shouldTriggerCanvasSwitchShortcut,
 } from '../src/features/canvas/engine/canvasShortcuts';
+import { registerAgentCardKinds } from '../src/features/agent';
+
+registerAgentCardKinds();
 
 function createMockElement(opts: {
   tagName: string;

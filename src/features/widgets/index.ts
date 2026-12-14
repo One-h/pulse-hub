@@ -11,12 +11,15 @@ import './catalog/widget-catalog-groups.css';
 export * from './model/widgetRuntimeStore';
 export * from './model/pulseFeedStore';
 export * from './model/widgetHelpers';
+export * from './model/widgetGeometry';
 export * from './hooks/useWidgetStore';
 
 // Frame & Actions
 export * from './frame/WidgetCardFrame';
+export * from './frame/widgetSemantic';
 export * from './frame/ActionConfirmModal';
 export * from './frame/useWidgetActions';
+export * from './registerWidgetsCardKinds';
 
 // Renderers & Schema Blocks
 export * from './renderers/SchemaCard';

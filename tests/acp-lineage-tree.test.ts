@@ -16,11 +16,16 @@ import {
 } from '@features/agent';
 import { parseColorToRgb } from '../src/features/canvas/effects/pulseBeam';
 import {
-  collectVisibleAcpNodes,
+  collectVisibleCardNodes,
   renderPulseTopologyCanvas,
+} from '../src/features/canvas/effects/pulseTopology';
+import {
+  drawStaticLineageEdges,
   resolveLineageEdgeStyle,
   type StaticLineageEdge,
-} from '../src/features/canvas/effects/pulseTopology';
+} from '../src/features/agent/lineage/model/acpLineageOverlay';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import { DEFAULT_VIEWPORT } from '../src/features/canvas/engine/Viewport';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type {
@@ -325,7 +330,10 @@ describe('ACP orthogonal lineage bus geometry, status semantics, reveal & spotli
     // Render running edge with reducedMotion = false vs true -> flow comet strokes/arcs only when animated
     const parent = makeSession('p', { x: 60, y: 80 });
     const child = makeSession('c', { x: 460, y: 420, parentSessionId: 'p', status: 'running' });
-    const visibleNodes = collectVisibleAcpNodes([parent, child], 'default');
+    registerWorkspaceCardKinds();
+    const visibleNodes = collectVisibleCardNodes(
+      resolveCardDescriptors([parent, child], { canvasId: 'default' }),
+    );
     const edge: StaticLineageEdge = {
       key: 'lineage:p->c',
       parentSessionId: 'p',
@@ -343,7 +351,10 @@ describe('ACP orthogonal lineage bus geometry, status semantics, reveal & spotli
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges: [edge],
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(animatedMock.ctx, [edge], screenBoxById, dark, 850, false),
+      ],
       visibleNodes,
       viewport: DEFAULT_VIEWPORT,
       stageOrigin: { x: 0, y: 0 },
@@ -361,7 +372,10 @@ describe('ACP orthogonal lineage bus geometry, status semantics, reveal & spotli
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges: [edge],
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(reducedMock.ctx, [edge], screenBoxById, dark, 850, true),
+      ],
       visibleNodes,
       viewport: DEFAULT_VIEWPORT,
       stageOrigin: { x: 0, y: 0 },

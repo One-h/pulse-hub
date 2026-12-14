@@ -101,7 +101,7 @@ export function useCanvasCrud({
         commitDesktopSettingsState(saved, desktopSettingsRef.current.activeCanvasId ?? 'default');
         await Promise.all([
           loadWidgets(savedCanvasId),
-          coordinator.loadAcpSessions(savedCanvasId),
+          coordinator.onCanvasActivated?.(savedCanvasId),
         ]);
         if ((desktopSettingsRef.current.activeCanvasId ?? 'default') === savedCanvasId) {
           coordinator.emit('canvasHydrated', {
@@ -210,7 +210,10 @@ export function useCanvasCrud({
             const dto = await refreshDesktopState();
             const nextCanvasId =
               dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default';
-            await Promise.all([loadWidgets(nextCanvasId), coordinator.loadAcpSessions(nextCanvasId)]);
+            await Promise.all([
+              loadWidgets(nextCanvasId),
+              coordinator.onCanvasActivated?.(nextCanvasId),
+            ]);
             if (desktopSettingsRef.current.activeCanvasId === nextCanvasId) {
               coordinator.emit('canvasHydrated', { canvasId: nextCanvasId, reason: 'switch' });
             }

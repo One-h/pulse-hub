@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { AutoLayoutStrategy } from '../engine/AutoLayout';
+import { getNewAcpSessionShortcutHint } from '@features/agent';
 import { isArchivedArtifact } from '@features/artifacts';
-import { getNewAcpSessionShortcutHint } from '../engine/canvasShortcuts';
-import { isLayoutVisibleOnCanvas } from '../engine/canvasSync';
+import {
+  canvasGeometry,
+  CanvasSwitcher,
+  useViewportZoomPercent,
+  type AutoLayoutStrategy,
+  type ViewportState,
+} from '@features/canvas';
 import { isMacPlatform } from '@shared/lib/platformInfo';
-import { zoomViewportAt, type ViewportState } from '../engine/Viewport';
 import type {
   AcpSessionCardRecord,
   CanvasInfo,
@@ -24,15 +28,10 @@ import {
   resolveWidgetName,
   useI18n,
 } from '@shared/i18n';
-import { useViewportZoomPercent } from '../model/ViewportContext';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getRendererCategoryLabel } from '@shared/i18n/uiCopy';
 import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '@features/widgets';
 import { ArchivedArtifactsSection } from '@features/artifacts';
-import { CanvasSwitcher } from './CanvasSwitcher';
-import './viewport-fit.css';
-import './canvas-offscreen-perf.css';
-import './canvas-zones.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
@@ -293,7 +292,9 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   );
 
   const availableInstalledCount = useMemo(
-    () => activeBundles.filter((b) => !isLayoutVisibleOnCanvas(b.layout, activeCanvasId)).length,
+    () =>
+      activeBundles.filter((b) => !canvasGeometry.isLayoutVisibleOnCanvas(b.layout, activeCanvasId))
+        .length,
     [activeBundles, activeCanvasId],
   );
 
@@ -368,7 +369,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
           aria-label={dk.zoomOutAria}
           onClick={() =>
             onViewportChange((v) =>
-              zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2),
+              canvasGeometry.zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2),
             )
           }
         >
@@ -392,7 +393,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
           aria-label={dk.zoomInAria}
           onClick={() =>
             onViewportChange((v) =>
-              zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2),
+              canvasGeometry.zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2),
             )
           }
         >
@@ -595,7 +596,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
                   <div className="canvas-popover-list">
                     {activeBundles.map((b) => {
                       const id = b.package.manifest.id;
-                      const onCanvas = isLayoutVisibleOnCanvas(b.layout, activeCanvasId);
+                      const onCanvas = canvasGeometry.isLayoutVisibleOnCanvas(
+                        b.layout,
+                        activeCanvasId,
+                      );
                       return (
                         <div key={id} className="canvas-popover-row">
                           <div className="canvas-popover-meta">
@@ -666,7 +670,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
                       </div>
                       {group.entries.map((entry) => {
                         const installed = bundleById.get(entry.id);
-                        const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
+                        const onCanvas = canvasGeometry.isLayoutVisibleOnCanvas(
+                          installed?.layout,
+                          activeCanvasId,
+                        );
                         const { manifest } = entry.package;
                         const requiresApproval =
                           (manifest.permissions?.network?.length ?? 0) > 0 ||

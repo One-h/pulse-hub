@@ -1,16 +1,10 @@
 import type React from 'react';
-import { getVisibleBarActions } from '../engine/cardGeometry';
+import { totalChromeHeight } from '../engine/cardGeometry';
 import { resolveSemanticZoomLod, type SemanticZoomLod } from '../engine/semanticZoom';
 import { panViewport, type ViewportState, zoomViewportAt } from '../engine/Viewport';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../engine/wheelGestureLock';
-import {
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-  type CanvasLayoutItem,
-  type EdgeDirection,
-  type WidgetBundle,
-} from '@contracts';
+import { WIDGET_FRAME_BORDER_PX, type EdgeDirection } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
 
 export const WHEEL_IDLE_COMMIT_MS = 105;
 
@@ -37,8 +31,7 @@ export interface EdgeAdaptedWheelContext {
   dx: number;
   dy: number;
   viewportSize: { width: number; height: number };
-  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
-  extraCardLayouts: CanvasLayoutItem[];
+  cards: readonly CardDescriptor[];
   activeEdge: EdgeDirection | null;
   rightReservedWidth: number;
   cardFrameMap: Map<string, HTMLDivElement>;
@@ -49,30 +42,18 @@ export function resolveEdgeAdaptedWheelViewport({
   dx,
   dy,
   viewportSize,
-  visibleBundles,
-  extraCardLayouts,
+  cards,
   activeEdge,
   rightReservedWidth,
   cardFrameMap,
 }: EdgeAdaptedWheelContext): ViewportState {
-  const allLayouts = [...visibleBundles.map((b) => b.layout), ...extraCardLayouts].filter(
-    (layout) => !layout.pinned,
-  );
+  const unpinnedCards = cards.filter((c) => !c.pinned);
   if (activeEdge === 'left' || activeEdge === 'right') {
-    const bundleMap = new Map(visibleBundles.map((b) => [b.package.manifest.id, b]));
-    const totalBottom = allLayouts.reduce((max, layout) => {
-      const el = cardFrameMap.get(layout.widgetId);
+    const totalBottom = unpinnedCards.reduce((max, card) => {
+      const el = cardFrameMap.get(card.id);
       const measuredOuterH = el && el.offsetHeight > 0 ? el.offsetHeight : null;
-      const bundle = bundleMap.get(layout.widgetId);
-      const hasActions = bundle
-        ? getVisibleBarActions(bundle.package.manifest).length > 0
-        : false;
-      const fallbackOuterH =
-        layout.h +
-        WIDGET_HEADER_HEIGHT +
-        (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-        WIDGET_FRAME_BORDER_PX;
-      return Math.max(max, layout.y + (measuredOuterH ?? fallbackOuterH) + 84);
+      const fallbackOuterH = card.layout.h + totalChromeHeight(card.chrome);
+      return Math.max(max, card.layout.y + (measuredOuterH ?? fallbackOuterH) + 84);
     }, viewportSize.height);
     const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
     const nextOffsetY = Math.max(minOffsetY, Math.min(0, base.offsetY - dy));
@@ -87,8 +68,8 @@ export function resolveEdgeAdaptedWheelViewport({
   }
 
   const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-  const totalRight = allLayouts.reduce(
-    (max, layout) => Math.max(max, layout.x + layout.w + WIDGET_FRAME_BORDER_PX + 32),
+  const totalRight = unpinnedCards.reduce(
+    (max, card) => Math.max(max, card.layout.x + card.layout.w + WIDGET_FRAME_BORDER_PX + 32),
     viewportSize.width,
   );
   const visibleWidth = Math.max(240, viewportSize.width - Math.max(0, rightReservedWidth));
@@ -112,8 +93,7 @@ export interface WheelFrameCoalescerParams {
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
   isEdgeAdaptedRef: React.RefObject<boolean>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
-  extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
+  cardsRef: React.RefObject<readonly CardDescriptor[]>;
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;
   onFastPathViewportRef?: React.RefObject<
@@ -136,8 +116,7 @@ export function createWheelFrameCoalescer({
   rightReservedWidthRef,
   activeEdgeRef,
   isEdgeAdaptedRef,
-  visibleBundlesRef,
-  extraCardLayoutsRef,
+  cardsRef,
   cardFrameRefs,
   onViewportChangeRef,
   onFastPathViewportRef,
@@ -179,8 +158,7 @@ export function createWheelFrameCoalescer({
         dx: edgeDelta.dx,
         dy: edgeDelta.dy,
         viewportSize: viewportSizeRef.current,
-        visibleBundles: visibleBundlesRef.current,
-        extraCardLayouts: extraCardLayoutsRef.current,
+        cards: cardsRef.current,
         activeEdge: activeEdgeRef.current,
         rightReservedWidth: rightReservedWidthRef.current,
         cardFrameMap: cardFrameRefs.current,

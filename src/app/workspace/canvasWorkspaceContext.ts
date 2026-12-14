@@ -11,13 +11,12 @@ import type {
   useArtifactGraphFork,
   useOffscreenArtifactLocate,
 } from '@features/artifacts';
+import type { useCanvasMinimap, useCanvasZones } from '@features/canvas';
 import type { useEdgeSummon } from '@features/desktop';
 import type { useNotifications } from '@features/notifications';
 import type { useDesktopSettings } from '@features/settings';
 import type { useCardAiActions } from '@features/widgets';
-import type { useCanvasMinimap } from '../hooks/useCanvasMinimap';
-import type { useCanvasState } from '../hooks/useCanvasState';
-import type { useCanvasZones } from '../hooks/useCanvasZones';
+import type { useCanvasState } from './useCanvasState';
 
 export interface CanvasWorkspaceBusController {
   pulseTopologyEnabled: boolean;

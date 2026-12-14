@@ -1,21 +1,12 @@
 import type { CanvasInfo } from '@contracts';
+import { isEditableTarget, type ShortcutKeyLike } from '@shared/lib/domFocus';
 import {
-  isCanvasAcpEditableControl,
+  isCanvasCardEditableControl,
   type CanvasShortcutAction,
-  type EditableTargetLike,
   type ShortcutTargetLike,
 } from './canvasInteraction';
 
-export interface ShortcutKeyLike {
-  key: string;
-  code?: string;
-  keyCode?: number;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-  isComposing?: boolean;
-}
+export { isEditableTarget, type ShortcutKeyLike };
 
 export interface CanvasSwitchShortcutContext {
   target: unknown;
@@ -24,47 +15,10 @@ export interface CanvasSwitchShortcutContext {
   hasModalOpen?: boolean;
 }
 
-const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-const EDITABLE_ANCESTOR_SELECTOR =
-  'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]';
-
-/**
- * Returns true when keyboard focus is inside an interactive text/form control
- * where global canvas-switching shortcuts must not hijack input.
- */
-export function isEditableTarget(target: unknown): boolean {
-  if (!target || typeof target !== 'object') {
-    return false;
-  }
-
-  const el = target as EditableTargetLike;
-  if (typeof el.tagName === 'string' && EDITABLE_TAGS.has(el.tagName.toUpperCase())) {
-    return true;
-  }
-
-  if (el.isContentEditable === true) {
-    return true;
-  }
-
-  const attr = el.getAttribute?.('contenteditable');
-  if (attr !== null && attr !== undefined) {
-    const normalized = attr.trim().toLowerCase();
-    if (normalized === '' || normalized === 'true' || normalized === 'plaintext-only') {
-      return true;
-    }
-  }
-
-  if (typeof el.closest === 'function' && el.closest(EDITABLE_ANCESTOR_SELECTOR)) {
-    return true;
-  }
-
-  return false;
-}
-
 /**
  * Returns true for `Cmd+N` / `Ctrl+N` when no Alt/Shift modifier or IME composition is active.
  */
-export function isNewAcpSessionShortcut(e: ShortcutKeyLike): boolean {
+export function isCmdOrCtrlNShortcut(e: ShortcutKeyLike): boolean {
   if (e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey) {
     return false;
   }
@@ -75,9 +29,9 @@ export function isNewAcpSessionShortcut(e: ShortcutKeyLike): boolean {
 }
 
 /**
- * Returns the platform-appropriate shortcut label for opening the New ACP Session entry.
+ * Returns the platform-appropriate shortcut label for `Cmd+N` / `Ctrl+N`.
  */
-export function getNewAcpSessionShortcutHint(isMac: boolean): string {
+export function getCmdOrCtrlNShortcutHint(isMac: boolean): string {
   return isMac ? '⌘N' : 'Ctrl+N';
 }
 
@@ -178,7 +132,7 @@ export function shouldTriggerCanvasSwitchShortcut(
     return false;
   }
   const focusCandidate = activeEditable ? ctx.activeElement : ctx.target;
-  return isCanvasAcpEditableControl(focusCandidate as ShortcutTargetLike);
+  return isCanvasCardEditableControl(focusCandidate as ShortcutTargetLike);
 }
 
 /**

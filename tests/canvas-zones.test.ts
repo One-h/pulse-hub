@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   collectZoneCardGeometries,
   computeEmptyZoneAtViewportCenter,
@@ -168,7 +170,11 @@ describe('canvasZones pure logic', () => {
     const zoneLow = makeZone({ id: 'z-low', x: 40, y: 80, w: 640, h: 480, zIndex: 1 });
     const zoneHigh = makeZone({ id: 'z-high', x: 380, y: 80, w: 600, h: 480, zIndex: 5, collapsed: true });
 
-    const cards = collectZoneCardGeometries({ canvasId: 'default', bundles, acpSessions });
+    registerWorkspaceCardKinds();
+    const cards = collectZoneCardGeometries({
+      canvasId: 'default',
+      cards: resolveCardDescriptors([...bundles, ...acpSessions], { canvasId: 'default' }),
+    });
     const membership = computeZoneMemberships([zoneLow, zoneHigh], cards);
 
     expect(membership.cardToZoneId.get('w-in-low')).toBe('z-low');
@@ -192,10 +198,10 @@ describe('canvasZones pure logic', () => {
       makeWidgetBundle({ id: 'w2', x: 460, y: 200, w: 300, h: 160 }),
       makeWidgetBundle({ id: 'w3-pinned', x: 20, y: 20, pinned: true }),
     ];
+    registerWorkspaceCardKinds();
     const cards = collectZoneCardGeometries({
       canvasId: 'default',
-      bundles,
-      acpSessions: [],
+      cards: resolveCardDescriptors(bundles, { canvasId: 'default' }),
     });
 
     const created = computeZoneCreationFromSelection({
@@ -234,7 +240,11 @@ describe('canvasZones pure logic', () => {
     ];
     const acpSessions = [makeAcpSession({ sessionId: 'acp-in', x: 260, y: 260 })];
 
-    const cards = collectZoneCardGeometries({ canvasId: 'default', bundles, acpSessions });
+    registerWorkspaceCardKinds();
+    const cards = collectZoneCardGeometries({
+      canvasId: 'default',
+      cards: resolveCardDescriptors([...bundles, ...acpSessions], { canvasId: 'default' }),
+    });
     const { cardsByZoneId } = computeZoneMemberships([zone], cards);
     const members = cardsByZoneId.get('z1') ?? [];
     expect(members.map((m) => m.id).sort()).toEqual(['acp-in', 'w-in']);
@@ -269,10 +279,10 @@ describe('canvasZones pure logic', () => {
       makeWidgetBundle({ id: 'w-outside', x: 1100, y: 220, w: 320, h: 180 }),
     ];
 
+    registerWorkspaceCardKinds();
     const cards = collectZoneCardGeometries({
       canvasId: 'default',
-      bundles,
-      acpSessions: [],
+      cards: resolveCardDescriptors(bundles, { canvasId: 'default' }),
     });
     const { cardsByZoneId } = computeZoneMemberships([zone], cards);
     const members = cardsByZoneId.get('z-local') ?? [];
@@ -346,10 +356,10 @@ describe('canvasZones pure logic', () => {
       color: 'teal',
     });
 
+    registerWorkspaceCardKinds();
     const cardsGeo = collectZoneCardGeometries({
       canvasId: 'default',
-      bundles,
-      acpSessions: [],
+      cards: resolveCardDescriptors(bundles, { canvasId: 'default' }),
     });
     const membership = computeZoneMemberships([zCollapsed, zOpen], cardsGeo);
     const minimapZones = collectMinimapZones('default', [zCollapsed, zOpen]);
@@ -358,8 +368,7 @@ describe('canvasZones pure logic', () => {
 
     const minimapCards = collectMinimapCards({
       canvasId: 'default',
-      bundles,
-      acpSessions: [],
+      cards: resolveCardDescriptors(bundles, { canvasId: 'default' }),
       collapsedCardIds: membership.collapsedCardIds,
     });
     expect(minimapCards.map((c) => c.id)).toEqual(['w-visible']);

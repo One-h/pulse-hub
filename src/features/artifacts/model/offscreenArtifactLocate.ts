@@ -6,12 +6,10 @@ import type {
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import {
-  computeRenderedBox,
-  isBoxVisibleInViewport,
-  type ViewportState,
-  type ViewportVisibilityOptions,
-} from '@features/canvas';
+import { computeRenderedBox } from '@features/widgets';
+import { canvasGeometry, type ViewportState } from '@features/canvas';
+
+type ViewportVisibilityOptions = Parameters<typeof canvasGeometry.isBoxVisibleInViewport>[3];
 import {
   getCurrentLocale,
   getDictionary,
@@ -295,7 +293,12 @@ export function evaluateNewArtifactVisibility({
 
   const visibleInViewport =
     renderedBox !== null &&
-    isBoxVisibleInViewport(renderedBox, viewport, containerSize, visibilityOptions);
+    canvasGeometry.isBoxVisibleInViewport(
+      renderedBox,
+      viewport,
+      containerSize,
+      visibilityOptions,
+    );
 
   if (visibleInViewport) {
     return {

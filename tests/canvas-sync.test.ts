@@ -6,16 +6,18 @@ import {
   savePreviewCanvases,
   savePreviewLayout,
 } from '@platform/preview/browserPreview';
+import { previewUpsertCanvasLayoutMap as upsertCanvasLayoutMap } from '@platform/preview/previewHelpers';
 import {
   CanvasSyncCoordinator,
-  clearStaleCanvasLayouts,
   createUniquePreviewCanvasId,
   isLayoutVisibleOnCanvas,
-  projectBundlesForCanvas,
   removeWidgetFromAllCanvases,
   removeWidgetFromCanvasLayoutMap,
-  upsertCanvasLayoutMap,
 } from '../src/features/canvas/engine/canvasSync';
+import {
+  clearStaleCanvasLayouts,
+  projectBundlesForCanvas,
+} from '../src/features/widgets/model/widgetHelpers';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '@platform/preview/previewData';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetBundle } from '@contracts';
 import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';

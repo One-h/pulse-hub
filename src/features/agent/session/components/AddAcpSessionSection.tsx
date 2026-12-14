@@ -13,7 +13,7 @@ import {
   getAcpEngineMeta,
   normalizeAcpEngineId,
 } from '../../timeline/model/acpSessionTimeline';
-import { getNewAcpSessionShortcutHint } from '@features/canvas';
+import { getNewAcpSessionShortcutHint } from '../model/acpShortcuts';
 import { isMacPlatform } from '@shared/lib/platformInfo';
 import type {
   AcpPermissionMode,

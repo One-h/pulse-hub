@@ -6,7 +6,7 @@ import {
   type ResolveTimelineArtifactFn,
   type TimelineArtifactRef,
 } from '../model/acpTimelineArtifactLink';
-import { isLayoutVisibleOnCanvas } from '@features/canvas';
+import { canvasGeometry } from '@features/canvas';
 import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale, WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 import type { ArtifactLocateTarget } from '@features/artifacts';
@@ -78,7 +78,7 @@ export function useTimelineArtifactLocate({
           try {
             const list = await listWidgetsWithState(cid);
             const found = list.find((b) => b.package.manifest.id === resolved.widgetId);
-            if (found?.layout && isLayoutVisibleOnCanvas(found.layout, cid)) {
+            if (found?.layout && canvasGeometry.isLayoutVisibleOnCanvas(found.layout, cid)) {
               matchedCanvasId = cid;
               matchedLayout = found.layout;
               break;
@@ -101,7 +101,7 @@ export function useTimelineArtifactLocate({
         const liveBundle = bundlesRef.current.find(
           (b) => b.package.manifest.id === resolved.widgetId,
         );
-        if (!liveBundle?.layout || !isLayoutVisibleOnCanvas(liveBundle.layout, activeCanvasId)) {
+        if (!liveBundle?.layout || !canvasGeometry.isLayoutVisibleOnCanvas(liveBundle.layout, activeCanvasId)) {
           showToast(labels.artifactRemovedToast(resolved.title), 'info');
           return;
         }

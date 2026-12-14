@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  computeUnifiedAutoLayout,
+  computeDescriptorAutoLayout,
   type AutoLayoutStrategy,
 } from '../src/features/canvas/engine/AutoLayout';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import { computeNextAcpCardLayout } from '@features/agent';
-import {
-  computeAcpCardRenderedBox,
-  computeRenderedBox,
-} from '../src/features/canvas/engine/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
+import { computeRenderedBox } from '../src/features/widgets/model/widgetGeometry';
 import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';
 import {
   CANVAS_RECOMMENDED_GAP,
@@ -266,9 +266,17 @@ describe('Issue #156: Default ACP Card Height (440px) & Dynamic Vertical Slot St
       makeAcpCard('acp-new-440-b', { x: 60, y: 580, w: 360, h: 440 }),
     ];
 
+    registerWorkspaceCardKinds();
     const strategies: AutoLayoutStrategy[] = ['grid', 'masonry', 'focus'];
     for (const strategy of strategies) {
-      const outcome = computeUnifiedAutoLayout(bundles, cards, strategy, 2, 'default');
+      const descriptors = resolveCardDescriptors([...bundles, ...cards], {
+        canvasId: 'default',
+      });
+      const rawOutcome = computeDescriptorAutoLayout(descriptors, strategy, 2, 'default');
+      const outcome = {
+        widgets: [...(rawOutcome.byKind.widget ?? []), ...(rawOutcome.byKind.artifact ?? [])],
+        acpSessions: rawOutcome.byKind.acp ?? [],
+      };
       expect(outcome.acpSessions).toHaveLength(4);
 
       const byId = new Map(outcome.acpSessions.map((item) => [item.widgetId, item]));

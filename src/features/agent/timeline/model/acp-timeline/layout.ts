@@ -11,14 +11,9 @@ import {
   type RenderedBox,
   type WidgetBundle,
 } from '@contracts';
-import {
-  computeAcpCardRenderedBox,
-  computeRenderedBox,
-  findViewportFirstSlot,
-  isLayoutVisibleOnCanvas,
-  isValidViewportWorldRect,
-  snapToGrid,
-} from '@features/canvas';
+import { canvasGeometry } from '@features/canvas';
+import { computeRenderedBox } from '@features/widgets';
+import { computeAcpCardRenderedBox } from '../../../session/model/acpCardGeometry';
 
 function snapAfter(target: number, minExclusiveOrEqual: number): number {
   const step = CANVAS_GRID_SNAP;
@@ -91,20 +86,20 @@ function findNonOverlappingChildCardSlot(
 
   const minSafeX =
     !parentPinned && parentBox.x < CANVAS_SAFE_ORIGIN_X
-      ? snapToGrid(parentBox.x)
+      ? canvasGeometry.snapToGrid(parentBox.x)
       : CANVAS_SAFE_ORIGIN_X;
   const minSafeY =
     !parentPinned && parentBox.y < CANVAS_SAFE_ORIGIN_Y
-      ? snapToGrid(parentBox.y)
+      ? canvasGeometry.snapToGrid(parentBox.y)
       : CANVAS_SAFE_ORIGIN_Y;
 
   const parentX = parentPinned
-    ? Math.max(CANVAS_SAFE_ORIGIN_X, snapToGrid(parentBox.x))
-    : snapToGrid(parentBox.x);
+    ? Math.max(CANVAS_SAFE_ORIGIN_X, canvasGeometry.snapToGrid(parentBox.x))
+    : canvasGeometry.snapToGrid(parentBox.x);
   const parentY =
     parentPinned || parentBox.y >= 0
-      ? Math.max(CANVAS_SAFE_ORIGIN_Y, snapToGrid(parentBox.y))
-      : snapToGrid(parentBox.y);
+      ? Math.max(CANVAS_SAFE_ORIGIN_Y, canvasGeometry.snapToGrid(parentBox.y))
+      : canvasGeometry.snapToGrid(parentBox.y);
 
   const rightX = snapAfter(parentBox.x + parentBox.width + gap, parentBox.x + parentBox.width + gap);
   const belowY = snapAfter(parentBox.y + parentBox.height + gap, parentBox.y + parentBox.height + gap);
@@ -232,7 +227,9 @@ export function computeNextAcpCardLayout(
   const occupied: Array<RenderedBox & { zIndex: number }> = [];
 
   for (const b of bundles) {
-    if (!isLayoutVisibleOnCanvas(b.layout, canvasId) || b.layout.pinned) continue;
+    if (!b.layout || !canvasGeometry.isLayoutVisibleOnCanvas(b.layout, canvasId) || b.layout.pinned) {
+      continue;
+    }
     const box = computeRenderedBox(b.layout, b.package);
     occupied.push({
       ...box,
@@ -289,8 +286,8 @@ export function computeNextAcpCardLayout(
   const candidateW = candBox.width;
   const candidateH = candBox.height;
 
-  if (isValidViewportWorldRect(viewportWorldRect)) {
-    const vpSlot = findViewportFirstSlot(occupied, candidateW, candidateH, viewportWorldRect, gap);
+  if (canvasGeometry.isValidViewportWorldRect(viewportWorldRect)) {
+    const vpSlot = canvasGeometry.findViewportFirstSlot(occupied, candidateW, candidateH, viewportWorldRect, gap);
     return { x: vpSlot.x, y: vpSlot.y, w, h, zIndex: maxZ + 1 };
   }
 
@@ -308,7 +305,7 @@ export function computeNextAcpCardLayout(
 
   for (const y of sortedCandidateYs) {
     for (const rawX of candidateCols) {
-      const x = snapToGrid(rawX);
+      const x = canvasGeometry.snapToGrid(rawX);
       if (!findOverlappingBox(x, y, candidateW, candidateH, occupied, gap)) {
         return { x, y, w, h, zIndex: maxZ + 1 };
       }

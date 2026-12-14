@@ -1,26 +1,29 @@
 import { useCallback, useRef, useState } from 'react';
 import {
+  useArtifactArchive,
+  useArtifactLive,
+  useArtifactSourceFiles,
+} from '@features/artifacts';
+import {
+  resolveCardDescriptors,
+  useCanvasCrud,
+  useCanvasViewport,
   type CanvasSyncCoordinator,
+  type ViewportStore,
+} from '@features/canvas';
+import {
   clearStaleCanvasLayouts,
-} from '../engine/canvasSync';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
-import {
-  useCanvasCoordinatorEvent,
-  type CanvasCoordinatorPort,
-} from '../model/canvasCoordinatorPort';
-import type { ViewportStore } from '../model/viewportStore';
-import {
   useWidgetActions,
   useWidgetStore,
   type WidgetRuntimeStore,
 } from '@features/widgets';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import { useArtifactArchive } from '@features/artifacts';
-import { useArtifactLive } from '@features/artifacts';
-import { useArtifactSourceFiles } from '@features/artifacts';
-import { useCanvasCrud } from './useCanvasCrud';
-import { useCanvasViewport } from './useCanvasViewport';
+import {
+  useCanvasCoordinatorEvent,
+  type CanvasCoordinatorPort,
+} from './canvasCoordinatorPort';
 import { useWidgetLayouts } from './useWidgetLayouts';
 
 export interface UseCanvasStateParams {
@@ -85,10 +88,20 @@ export function useCanvasState({
     showToast,
   });
 
+  const getFitBoxes = useCallback(
+    (cid: string) =>
+      resolveCardDescriptors(
+        [...widgetStore.bundlesRef.current, ...coordinator.getAcpSessions()],
+        { canvasId: cid },
+      )
+        .filter((card) => card.autoLayoutEligible)
+        .map((card) => card.box),
+    [coordinator, widgetStore.bundlesRef],
+  );
+
   const viewportState = useCanvasViewport({
     desktopSettingsRef,
-    bundlesRef: widgetStore.bundlesRef,
-    coordinator,
+    getFitBoxes,
     viewportStore,
   });
 

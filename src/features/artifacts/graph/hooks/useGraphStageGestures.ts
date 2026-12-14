@@ -15,7 +15,7 @@ import {
   canElementConsumeWheel,
   type WebKitGestureEvent,
   type WebKitGestureState,
-} from '@features/canvas';
+} from '@shared/lib/wheel';
 
 const GRAPH_INSPECTOR_OVERLAY_SELECTOR = '.artifact-graph-detail-panel, .artifact-graph-inspector';
 

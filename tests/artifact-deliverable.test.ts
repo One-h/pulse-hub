@@ -13,7 +13,7 @@ import {
   isSafeArtifactUrl,
   resolveArtifactSourceInfo,
 } from '@features/artifacts';
-import { resolveLineageEdgeStyle } from '../src/features/canvas/effects/pulseTopology';
+import { resolveLineageEdgeStyle } from '../src/features/agent/lineage/model/acpLineageOverlay';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';

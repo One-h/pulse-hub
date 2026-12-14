@@ -5,7 +5,7 @@ import {
   isBlockedUiOverlayTarget,
   isEditableEventTarget,
   resolveCanvasShortcut,
-  shouldBlurCanvasAcpControlOnEscape,
+  shouldBlurCanvasCardControlOnEscape,
 } from '../engine/canvasInteraction';
 import {
   createWheelGestureLockState,
@@ -120,7 +120,7 @@ export function useViewportFocusAndShortcuts({
 
     const onKeyDown = (e: KeyboardEvent) => {
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-      if (shouldBlurCanvasAcpControlOnEscape(e, activeEl, hasOpenPopupOrModal())) {
+      if (shouldBlurCanvasCardControlOnEscape(e, activeEl, hasOpenPopupOrModal())) {
         e.preventDefault();
         if (activeEl && typeof (activeEl as HTMLElement).blur === 'function') {
           (activeEl as HTMLElement).blur();
