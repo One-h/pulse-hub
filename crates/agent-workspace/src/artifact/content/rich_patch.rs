@@ -212,8 +212,11 @@ pub fn apply_single_rich_op(
                     .unwrap_or(block_id)
                     .to_string();
                 push_unique_sketch_ids(touched_flow_ids, [resolved_id]);
-            } else if target_type == "callout" {
-                hub_contracts::graph::normalize_callout_block(target);
+            } else if matches!(
+                target_type.as_str(),
+                "table" | "checklist" | "kpi" | "callout"
+            ) {
+                hub_contracts::rich::normalize_rich_block_fields(target);
             }
             Ok(())
         }
@@ -468,6 +471,9 @@ pub fn apply_single_rich_op(
                     ))
                 })?;
             arr.extend(items.iter().cloned());
+            if matches!(block_type.as_str(), "table" | "checklist") {
+                hub_contracts::rich::normalize_rich_block_fields(target);
+            }
             Ok(())
         }
         "upsert_tab" => {

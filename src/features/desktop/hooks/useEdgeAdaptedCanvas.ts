@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { computeEdgeAdaptedLayout } from '@features/canvas';
+import {
+  canvasGeometry,
+  resolveCardDescriptors,
+} from '@features/canvas';
 import type { AcpSessionCardRecord, CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
 
 const ACP_DRAWER_WIDTH_PX = 410;
@@ -86,14 +89,17 @@ export function useEdgeAdaptedCanvas({
       };
     }
 
-    const adapted = computeEdgeAdaptedLayout(
-      rawVisibleBundles,
+    const descriptors = resolveCardDescriptors(
+      [...rawVisibleBundles, ...rawVisibleAcpSessions],
+      { canvasId: activeCanvasId },
+    );
+    const adapted = canvasGeometry.computeEdgeAdaptedDescriptorLayout(
+      descriptors,
       activeEdge,
       viewportSize.width,
       viewportSize.height,
       activeCanvasId,
       {
-        acpSessions: rawVisibleAcpSessions,
         rightReservedWidth: edgeRightReservedWidth,
       },
     );

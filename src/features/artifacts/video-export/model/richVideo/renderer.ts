@@ -1,7 +1,12 @@
 import {
   normalizeBarChartBlock,
   normalizeCalloutBlock,
+  normalizeChecklistItems,
+  normalizeKpiBlock,
+  normalizeTableColumns,
   normalizeTone,
+  resolveTableCellValue,
+  unescapeDoubleEscapedNewlines,
   type SchemaTone,
   type SketchStyle,
 } from '@features/widgets';
@@ -224,6 +229,13 @@ function renderBlockBox(
 
     case 'kpi': {
       const rec = block as unknown as Record<string, unknown>;
+      const normalizedKpi = normalizeKpiBlock(rec);
+      const primaryItem =
+        normalizedKpi?.kind === 'group'
+          ? normalizedKpi.items[0]
+          : normalizedKpi?.kind === 'single'
+            ? normalizedKpi.item
+            : null;
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.fillStyle = palette.surfaceElevated;
       ctx.fill();
@@ -231,10 +243,16 @@ function renderBlockBox(
       ctx.lineWidth = isAddedBlock ? 1.2 : 0.9;
       ctx.stroke();
 
-      const label = typeof rec.label === 'string' ? rec.label : '';
-      const value = `${String(rec.value ?? '')}${typeof rec.unit === 'string' ? rec.unit : ''}`;
-      const delta = typeof rec.delta === 'string' ? rec.delta : '';
-      const t = rec.tone ? normalizeTone(rec.tone, 'accent') : null;
+      const label = primaryItem?.label ?? (typeof rec.label === 'string' ? rec.label : '');
+      const value = primaryItem
+        ? `${String(primaryItem.value ?? '')}${primaryItem.unit ?? ''}`
+        : `${String(rec.value ?? '')}${typeof rec.unit === 'string' ? rec.unit : ''}`;
+      const delta = primaryItem?.delta ?? (typeof rec.delta === 'string' ? rec.delta : '');
+      const t = primaryItem?.tone
+        ? normalizeTone(primaryItem.tone, 'accent')
+        : rec.tone
+          ? normalizeTone(rec.tone, 'accent')
+          : null;
 
       ctx.font = `600 10.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textMuted;
@@ -243,8 +261,9 @@ function renderBlockBox(
       ctx.fillText(truncateText(ctx, label, w - (delta ? 70 : 20)), x + 10, y + 8);
 
       if (delta) {
-        const dTone = rec.deltaTone
-          ? normalizeTone(rec.deltaTone, 'accent')
+        const rawDeltaTone = primaryItem?.deltaTone ?? rec.deltaTone;
+        const dTone = rawDeltaTone
+          ? normalizeTone(rawDeltaTone, 'accent')
           : delta.startsWith('-')
             ? 'danger'
             : delta.startsWith('+')
@@ -261,10 +280,11 @@ function renderBlockBox(
       ctx.textAlign = 'left';
       ctx.fillText(truncateText(ctx, value, w - 20), x + 10, y + 26);
 
-      if (typeof rec.hint === 'string' && rec.hint.trim()) {
+      const hint = primaryItem?.hint ?? (typeof rec.hint === 'string' ? rec.hint.trim() : '');
+      if (hint) {
         ctx.font = `400 10px ${palette.fontSans}`;
         ctx.fillStyle = palette.textMuted;
-        ctx.fillText(truncateText(ctx, rec.hint, w - 20), x + 10, y + 48);
+        ctx.fillText(truncateText(ctx, hint, w - 20), x + 10, y + 48);
       }
       break;
     }
@@ -415,17 +435,7 @@ function renderBlockBox(
 
     case 'table': {
       const rec = block as unknown as Record<string, unknown>;
-      const cols = Array.isArray(rec.columns)
-        ? rec.columns
-            .map((c) => {
-              if (typeof c === 'string') return { key: c, label: c };
-              if (isRecord(c) && typeof c.key === 'string') {
-                return { key: c.key, label: typeof c.label === 'string' ? c.label : c.key };
-              }
-              return null;
-            })
-            .filter((c): c is { key: string; label: string } => c !== null)
-        : [];
+      const cols = normalizeTableColumns(rec.columns);
       const rows = Array.isArray(rec.rows) ? rec.rows : [];
       if (cols.length === 0) break;
 
@@ -472,17 +482,14 @@ function renderBlockBox(
         ctx.fillRect(x + 4, ry, w - 8, 0.7);
         ctx.font = `500 10.5px ${palette.fontSans}`;
         cols.forEach((col, ci) => {
-          const rawCell = Array.isArray(row)
-            ? row[ci]
-            : isRecord(row)
-              ? row[col.key]
-              : undefined;
-          const cellText =
+          const rawCell = resolveTableCellValue(row, col, ci);
+          const cellText = unescapeDoubleEscapedNewlines(
             isRecord(rawCell) && 'text' in rawCell
               ? String(rawCell.text ?? '—')
               : rawCell == null
                 ? '—'
-                : String(rawCell);
+                : String(rawCell),
+          );
           ctx.fillStyle = palette.textPrimary;
           ctx.fillText(truncateText(ctx, cellText, colW - 8), x + 8 + ci * colW, ry + rowH / 2);
         });
@@ -526,9 +533,7 @@ function renderBlockBox(
 
     case 'checklist': {
       const rec = block as unknown as Record<string, unknown>;
-      const items = Array.isArray(rec.items)
-        ? rec.items.filter((i): i is Record<string, unknown> => isRecord(i) && typeof i.label === 'string')
-        : [];
+      const items = normalizeChecklistItems(rec.items);
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.fillStyle = palette.surfaceElevated;
       ctx.fill();

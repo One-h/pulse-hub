@@ -317,8 +317,11 @@ pub fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), Artif
         hub_contracts::sketch::validate_and_normalize_sketch_block(block, context)?;
     } else if block_type == "flow" {
         hub_contracts::flow::validate_and_normalize_flow_block(block, context)?;
-    } else if block_type == "callout" {
-        hub_contracts::graph::normalize_callout_block(block);
+    } else if matches!(
+        block_type.as_str(),
+        "table" | "checklist" | "kpi" | "callout"
+    ) {
+        hub_contracts::rich::normalize_rich_block_fields(block);
     } else if matches!(block_type.as_str(), "row" | "grid") {
         if let Some(obj) = block.as_object_mut() {
             for key in ["children", "blocks"] {

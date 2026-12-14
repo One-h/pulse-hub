@@ -14,7 +14,7 @@ const MEMO_AND_BATCH_HARNESS_HTML = `<!doctype html>
         hasAcpRecordPatchChanges,
         useAcpEventStream,
       } from '/src/features/agent/index.ts';
-      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
+      import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 

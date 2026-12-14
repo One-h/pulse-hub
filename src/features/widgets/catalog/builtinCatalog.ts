@@ -1,14 +1,7 @@
-import {
-  computeAcpCardRenderedBox,
-  computeNextPinnedViewportSlot,
-  computeRenderedBox,
-  findViewportFirstSlot,
-  getVisibleBarActions,
-  isValidViewportWorldRect,
-  snapToGrid,
-  totalChromeHeight,
-  type ViewportDimensions,
-} from '@features/canvas';
+import { canvasGeometry, type CardRenderProps } from '@features/canvas';
+// TODO(#407): decouple ACP session card box sizing via generic card registry
+import { computeAcpCardRenderedBox } from '@features/agent';
+import { computeRenderedBox, getVisibleBarActions } from '../model/widgetGeometry';
 import {
   ACP_DRAWER_SESSION_ID,
   CANVAS_SAFE_ORIGIN_X,
@@ -247,11 +240,11 @@ export function computeNextWidgetLayout(
   canvasId = 'default',
   hasActions = false,
   defaultPinned = false,
-  viewportSize?: ViewportDimensions,
+  viewportSize?: CardRenderProps['pinnedViewportBounds']['viewportSize'],
   viewportWorldRect?: RenderedBox | null,
   acpSessions?: readonly AcpSessionCardRecord[],
 ): CanvasLayoutItem {
-  const candidateChromeH = totalChromeHeight({
+  const candidateChromeH = canvasGeometry.totalChromeHeight({
     headerHeight: WIDGET_HEADER_HEIGHT,
     actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
     borderPx: WIDGET_FRAME_BORDER_PX,
@@ -262,7 +255,7 @@ export function computeNextWidgetLayout(
       .filter((b) => b.package.manifest.id !== widgetId)
       .map((b) => b.layout)
       .filter((l): l is CanvasLayoutItem => Boolean(l && l.visible && l.pinned));
-    const slot = computeNextPinnedViewportSlot(
+    const slot = canvasGeometry.computeNextPinnedViewportSlot(
       existingPinned,
       defaultSize.w,
       defaultSize.h,
@@ -305,7 +298,7 @@ export function computeNextWidgetLayout(
   const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
   const candidateH = defaultSize.h + candidateChromeH;
 
-  if (isValidViewportWorldRect(viewportWorldRect)) {
+  if (canvasGeometry.isValidViewportWorldRect(viewportWorldRect)) {
     const occupiedBoxes: RenderedBox[] = occupied.map((box) => ({
       x: box.x,
       y: box.y,
@@ -328,7 +321,7 @@ export function computeNextWidgetLayout(
         maxZ = Math.max(maxZ, card.zIndex ?? 0);
       }
     }
-    const vpSlot = findViewportFirstSlot(
+    const vpSlot = canvasGeometry.findViewportFirstSlot(
       occupiedBoxes,
       candidateW,
       candidateH,
@@ -351,9 +344,9 @@ export function computeNextWidgetLayout(
   const candidateCols = [CANVAS_SAFE_ORIGIN_X, 540, 1020];
 
   for (let row = 0; row < 40; row++) {
-    const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 160);
+    const y = canvasGeometry.snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 160);
     for (const rawX of candidateCols) {
-      const x = snapToGrid(rawX);
+      const x = canvasGeometry.snapToGrid(rawX);
       const overlaps = occupied.some(
         (box) =>
           x < box.x + box.w + SLOT_GAP_PX &&
@@ -381,7 +374,7 @@ export function computeNextWidgetLayout(
     canvasId,
     widgetId,
     x: CANVAS_SAFE_ORIGIN_X,
-    y: snapToGrid(CANVAS_SAFE_ORIGIN_Y + existingBundles.length * 40),
+    y: canvasGeometry.snapToGrid(CANVAS_SAFE_ORIGIN_Y + existingBundles.length * 40),
     w: defaultSize.w,
     h: defaultSize.h,
     visible: true,

@@ -9,12 +9,17 @@ import {
   WIDGET_HEADER_HEIGHT,
   type WidgetBundle,
 } from '@contracts';
-import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
+import {
+  computeDescriptorAutoLayout,
+  computeEdgeAdaptedDescriptorLayout,
+} from '../src/features/canvas/engine/AutoLayout';
+import { DEFAULT_CANVAS_GEOMETRY } from '../src/features/canvas/engine/cardGeometry';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   computeCardChrome,
   computeRenderedBox,
-  DEFAULT_CANVAS_GEOMETRY,
-} from '../src/features/canvas/engine/cardGeometry';
+} from '../src/features/widgets/model/widgetGeometry';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundle {
@@ -102,8 +107,15 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
     ];
     const pkgMap = new Map(bundles.map((b) => [b.package.manifest.id, b.package]));
 
+    registerWorkspaceCardKinds();
     for (const strategy of ['grid', 'masonry', 'focus'] as const) {
-      const items = computeAutoLayout(bundles, strategy, 1);
+      const descriptors = resolveCardDescriptors(bundles, {
+        canvasId: 'default',
+        includeUnplaced: true,
+      });
+      const items = computeDescriptorAutoLayout(descriptors, strategy, 1, 'default').items.map(
+        (entry) => entry.layout,
+      );
       const boxes = items.map((item) => computeRenderedBox(item, pkgMap.get(item.widgetId)));
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
@@ -141,7 +153,9 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
       zIndex: 2,
     };
 
-    const adapted = computeEdgeAdaptedLayout([actionedA, actionedB], 'left', 384, 800, 'default');
+    registerWorkspaceCardKinds();
+    const edgeDescriptors = resolveCardDescriptors([actionedA, actionedB], { canvasId: 'default' });
+    const adapted = computeEdgeAdaptedDescriptorLayout(edgeDescriptors, 'left', 384, 800, 'default');
     const box0 = computeRenderedBox(adapted[0], actionedA.package);
     expect(adapted[1].y).toBeGreaterThan(box0.y + box0.height);
 

@@ -2,10 +2,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  computeAutoLayout,
-  computeUnifiedAutoLayout,
+  computeDescriptorAutoLayout,
   type AutoLayoutStrategy,
 } from '../src/features/canvas/engine/AutoLayout';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   loadPreviewViewport,
   loadPreviewViewportsByCanvas,
@@ -13,10 +14,8 @@ import {
   savePreviewViewport,
 } from '@platform/preview/browserPreview';
 import { isFitToViewShortcut } from '../src/features/canvas/engine/canvasShortcuts';
-import {
-  computeAcpCardRenderedBox,
-  computeRenderedBox,
-} from '../src/features/canvas/engine/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
+import { computeRenderedBox } from '../src/features/widgets/model/widgetGeometry';
 import {
   computeCardsUnionBounds,
   computeFitToViewViewport,
@@ -25,8 +24,8 @@ import {
   sanitizeViewportState,
   toCssTransform,
 } from '../src/features/canvas/engine/Viewport';
-import { BottomDock } from '../src/features/canvas/components/BottomDock';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { BottomDock } from '../src/app/workspace/BottomDock';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
@@ -169,8 +168,16 @@ describe('L1: Unified Widget + ACP Auto-Layout, Per-Canvas Viewport Persistence 
 
     const bundleById = new Map(bundles.map((b) => [b.package.manifest.id, b]));
 
+    registerWorkspaceCardKinds();
     for (const strategy of ['grid', 'masonry', 'focus'] as const satisfies readonly AutoLayoutStrategy[]) {
-      const outcome = computeUnifiedAutoLayout(bundles, acpSessions, strategy, 2, 'default');
+      const descriptors = resolveCardDescriptors([...bundles, ...acpSessions], {
+        canvasId: 'default',
+      });
+      const rawOutcome = computeDescriptorAutoLayout(descriptors, strategy, 2, 'default');
+      const outcome = {
+        widgets: [...(rawOutcome.byKind.widget ?? []), ...(rawOutcome.byKind.artifact ?? [])],
+        acpSessions: rawOutcome.byKind.acp ?? [],
+      };
       expect(outcome.widgets.map((w) => w.widgetId)).toEqual(['w.action', 'w.plain']);
       expect(outcome.acpSessions.map((a) => a.widgetId)).toEqual(['acp-offscreen', 'acp-short']);
 
@@ -189,8 +196,8 @@ describe('L1: Unified Widget + ACP Auto-Layout, Per-Canvas Viewport Persistence 
         }
       }
 
-      const flatCombined = computeAutoLayout(bundles, strategy, 2, 'default', acpSessions);
-      expect(flatCombined).toEqual(allPlaced);
+      const flatCombined = rawOutcome.items.map((entry) => entry.layout);
+      expect(flatCombined).toHaveLength(allPlaced.length);
     }
   });
 

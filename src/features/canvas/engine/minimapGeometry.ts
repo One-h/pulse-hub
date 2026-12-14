@@ -1,14 +1,10 @@
-import type { AcpSessionRuntimeState } from '@features/agent';
-import { getArtifactLiveStatus } from '@features/artifacts';
-import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { ZONE_COLLAPSED_HEIGHT } from './canvasZones';
-import { isLayoutVisibleOnCanvas } from './canvasSync';
-import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
-import {
-  computeArtifactCardRenderedBox,
-  isArtifactWidgetId,
-  resolveArtifactDisplayTitle,
-} from '@features/artifacts';
+import type {
+  CardDescriptor,
+  MinimapCardKind,
+  MinimapCardTone,
+  MinimapOffscreenCategory,
+} from '../model/cardRegistry';
 import {
   computeCardsUnionBounds,
   sanitizeViewportState,
@@ -19,13 +15,12 @@ import {
   type ViewportVisibilityOptions,
 } from './viewportVisibilityGuard';
 import type {
-  AcpSessionCardRecord,
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
-  WidgetBundle,
 } from '@contracts';
-import { getCurrentLocale, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
+
+export type { MinimapCardKind, MinimapCardTone, MinimapOffscreenCategory };
 
 export const MINIMAP_WIDTH = 180;
 export const MINIMAP_HEIGHT = 116;
@@ -39,16 +34,6 @@ export const MINIMAP_WORLD_MARGIN_MAX_PX = 240;
 
 export const MINIMAP_VISIBLE_STORAGE_KEY = 'pulse-hub:minimap-visible';
 export const MINIMAP_COLLAPSED_STORAGE_KEY = 'pulse-hub:minimap-collapsed';
-
-export type MinimapCardKind = 'widget' | 'artifact' | 'acp';
-export type MinimapCardTone =
-  | 'danger'
-  | 'warning'
-  | 'accent'
-  | 'success'
-  | 'artifact'
-  | 'neutral';
-export type MinimapOffscreenCategory = 'attention' | 'running';
 
 export interface MinimapRect {
   x: number;
@@ -121,12 +106,8 @@ export interface OffscreenMinimapSummary {
 
 export interface CollectMinimapCardsParams {
   canvasId: string;
-  bundles: readonly WidgetBundle[];
-  acpSessions: readonly AcpSessionCardRecord[];
-  acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
-  highlightedWidgets?: Readonly<Record<string, unknown>>;
+  cards: readonly CardDescriptor[];
   collapsedCardIds?: ReadonlySet<string>;
-  locale?: ResolvedLocale;
 }
 
 export interface ComputeMinimapProjectionParams {
@@ -169,13 +150,6 @@ function resolveContainerSize(containerSize: { width: number; height: number }):
   };
 }
 
-function hasUnresolvedPermission(runtime: AcpSessionRuntimeState | undefined): boolean {
-  if (!runtime || !Array.isArray(runtime.items)) {
-    return false;
-  }
-  return runtime.items.some((item) => item.kind === 'permission' && !item.resolution);
-}
-
 export function collectMinimapZones(
   canvasId: string,
   zones: readonly CanvasZone[],
@@ -199,112 +173,60 @@ export function collectMinimapZones(
     .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id));
 }
 
+function deriveOffscreenCategory(
+  tone: MinimapCardTone,
+  explicitCategory?: MinimapOffscreenCategory | null,
+): MinimapOffscreenCategory | null {
+  if (explicitCategory !== undefined) {
+    return explicitCategory;
+  }
+  if (tone === 'danger' || tone === 'warning') return 'attention';
+  if (tone === 'accent') return 'running';
+  return null;
+}
+
+function deriveAttentionRank(
+  tone: MinimapCardTone,
+  explicitRank?: number,
+): number {
+  if (typeof explicitRank === 'number') {
+    return explicitRank;
+  }
+  if (tone === 'danger') return 3;
+  if (tone === 'warning') return 2;
+  if (tone === 'accent') return 1;
+  return 0;
+}
+
 /**
- * Collect all visible, unpinned cards on the active canvas (widgets, deliverable artifacts /
- * process graphs, and AI conversation cards) with their world `RenderedBox` and semantic status.
+ * Collect all visible, unpinned cards on the active canvas using registered `CardDescriptor`
+ * metadata (`box`, `minimapMeta`, `zIndex`).
  */
 export function collectMinimapCards({
   canvasId,
-  bundles,
-  acpSessions,
-  acpRuntimeById,
-  highlightedWidgets,
+  cards,
   collapsedCardIds,
-  locale = getCurrentLocale(),
 }: CollectMinimapCardsParams): MinimapCardItem[] {
   const items: MinimapCardItem[] = [];
 
-  for (const bundle of bundles) {
-    if (!isLayoutVisibleOnCanvas(bundle.layout, canvasId) || bundle.layout.pinned) {
+  for (const card of cards) {
+    if (!card.layout.visible || card.canvasId !== canvasId || card.pinned) {
       continue;
     }
-    const manifest = bundle.package.manifest;
-    const id = manifest.id;
-    if (collapsedCardIds?.has(id)) {
+    if (collapsedCardIds?.has(card.id)) {
       continue;
     }
-    const isArtifact = Boolean(manifest.artifact) || isArtifactWidgetId(id);
-    const hasAlert = Boolean(highlightedWidgets && highlightedWidgets[id]);
-    const artifactLiveStatus = isArtifact ? getArtifactLiveStatus(manifest.artifact) : null;
-    const isPendingApprovalArtifact = artifactLiveStatus === 'pending_approval';
-    const box = isArtifact
-      ? computeArtifactCardRenderedBox(bundle.layout, bundle.package)
-      : computeRenderedBox(bundle.layout, bundle.package);
-    const title = isArtifact
-      ? resolveArtifactDisplayTitle(
-          bundle,
-          {
-            artifactId: manifest.artifact?.artifactId ?? null,
-            widgetId: id,
-          },
-          locale,
-        )
-      : resolveWidgetName(manifest, locale);
-
-    let tone: MinimapCardTone = isArtifact ? 'artifact' : 'neutral';
-    let offscreenCategory: MinimapOffscreenCategory | null = null;
-    let attentionRank = 0;
-
-    if (hasAlert) {
-      tone = 'danger';
-      offscreenCategory = 'attention';
-      attentionRank = 3;
-    } else if (isPendingApprovalArtifact) {
-      tone = 'warning';
-      offscreenCategory = 'attention';
-      attentionRank = 2;
-    }
+    const meta = card.minimapMeta;
+    const offscreenCategory = deriveOffscreenCategory(meta.tone, meta.offscreenCategory);
+    const attentionRank = deriveAttentionRank(meta.tone, meta.attentionRank);
 
     items.push({
-      id,
-      kind: isArtifact ? 'artifact' : 'widget',
-      title,
-      box,
-      tone,
-      zIndex: bundle.layout.zIndex ?? 0,
-      offscreenCategory,
-      attentionRank,
-    });
-  }
-
-  for (const session of acpSessions) {
-    if (!isEligibleAcpAutoLayoutCard(session, canvasId)) {
-      continue;
-    }
-    if (collapsedCardIds?.has(session.sessionId)) {
-      continue;
-    }
-    const runtime = acpRuntimeById?.[session.sessionId];
-    const effectiveStatus = runtime?.status ?? session.status;
-    const waitingPermission = hasUnresolvedPermission(runtime);
-
-    let tone: MinimapCardTone = 'neutral';
-    let offscreenCategory: MinimapOffscreenCategory | null = null;
-    let attentionRank = 0;
-
-    if (effectiveStatus === 'error') {
-      tone = 'danger';
-      offscreenCategory = 'attention';
-      attentionRank = 3;
-    } else if (effectiveStatus === 'waiting' || waitingPermission) {
-      tone = 'warning';
-      offscreenCategory = 'attention';
-      attentionRank = 2;
-    } else if (effectiveStatus === 'running') {
-      tone = 'accent';
-      offscreenCategory = 'running';
-      attentionRank = 1;
-    } else if (effectiveStatus === 'done' && Boolean(runtime?.hasUnreadReply)) {
-      tone = 'success';
-    }
-
-    items.push({
-      id: session.sessionId,
-      kind: 'acp',
-      title: session.title || session.sessionId,
-      box: computeAcpCardRenderedBox(session),
-      tone,
-      zIndex: session.zIndex ?? 0,
+      id: card.id,
+      kind: card.kind,
+      title: meta.title,
+      box: card.box,
+      tone: meta.tone,
+      zIndex: card.layout.zIndex ?? 0,
       offscreenCategory,
       attentionRank,
     });

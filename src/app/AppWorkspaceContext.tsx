@@ -1,15 +1,23 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   CanvasWorkspaceContext,
-  useCanvasMinimap,
   useCanvasState,
+} from './workspace';
+import {
+  canvasGeometry,
+  resolveCardDescriptors,
+  useCanvasMinimap,
   useCanvasZones,
   useViewportVisibilityGuard,
-  zoomViewportAt,
 } from '@features/canvas';
 import { useDesktopSettings } from '@features/settings';
 import type { SettingsTab } from '@shared/ui/settings-kit';
-import type { CanvasInfo, EdgeDirection, LocalePreference } from '@contracts';
+import type {
+  CanvasInfo,
+  CanvasLayoutItem,
+  EdgeDirection,
+  LocalePreference,
+} from '@contracts';
 import {
   useAcpFocusNavigation,
   useAcpSessions,
@@ -254,10 +262,21 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     showToast,
   });
 
+  const acpSessionsRef = useRef(acpSessions.sessions);
+  acpSessionsRef.current = acpSessions.sessions;
+
+  const getWorkspaceCards = useCallback(
+    (cid: string) =>
+      resolveCardDescriptors([...canvas.bundlesRef.current, ...acpSessionsRef.current], {
+        canvasId: cid,
+      }),
+    [canvas.bundlesRef],
+  );
+
   useViewportVisibilityGuard({
     coordinator,
     desktopSettingsRef: desktop.desktopSettingsRef,
-    bundlesRef: canvas.bundlesRef,
+    getCards: getWorkspaceCards,
     viewportRef: canvas.viewportRef,
     userViewportSeqRef: canvas.userViewportSeqRef,
     isEdgeAdapted: Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt),
@@ -419,18 +438,38 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   const onSelectedIdsChange = useCallback((ids: ReadonlySet<string>) => {
     selectedIdsRef.current = ids;
   }, []);
-  const acpSessionsRef = useRef(acpSessions.sessions);
-  acpSessionsRef.current = acpSessions.sessions;
+
+  const handleCommitZoneCardLayouts = useCallback<
+    Parameters<typeof useCanvasZones>[0]['onCommitCardLayouts']
+  >(
+    (layouts, memberCards) => {
+      const kindById = new Map(memberCards.map((c) => [c.id, c.kind]));
+      const widgetItems: CanvasLayoutItem[] = [];
+      const acpItems: CanvasLayoutItem[] = [];
+      for (const item of layouts) {
+        if (kindById.get(item.widgetId) === 'acp') {
+          acpItems.push(item);
+        } else {
+          widgetItems.push(item);
+        }
+      }
+      if (widgetItems.length > 0) {
+        canvas.handleBatchLayoutChange(widgetItems, { persist: true });
+      }
+      if (acpItems.length > 0) {
+        acpSessions.updateSessionLayoutsBatch(acpItems, true);
+      }
+    },
+    [acpSessions, canvas],
+  );
 
   const canvasZones = useCanvasZones({
     activeCanvasId: desktop.activeCanvasId,
     desktopSettingsRef: desktop.desktopSettingsRef,
-    bundlesRef: canvas.bundlesRef,
-    acpSessionsRef,
+    getCards: getWorkspaceCards,
     viewportRef: canvas.viewportRef,
     selectedIdsRef,
-    onBatchWidgetLayouts: canvas.handleBatchLayoutChange,
-    onBatchAcpLayouts: acpSessions.updateSessionLayoutsBatch,
+    onCommitCardLayouts: handleCommitZoneCardLayouts,
     coordinator,
     showToast,
   });
@@ -532,7 +571,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
           : typeof window !== 'undefined'
             ? window.innerHeight / 2
             : 400;
-      canvas.setViewport((prev) => zoomViewportAt(prev, factor, centerX, centerY));
+      canvas.setViewport((prev) => canvasGeometry.zoomViewportAt(prev, factor, centerX, centerY));
     },
     [canvas.setViewport],
   );

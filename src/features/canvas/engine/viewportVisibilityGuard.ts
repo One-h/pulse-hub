@@ -1,7 +1,5 @@
-import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
-import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
-import { isLayoutVisibleOnCanvas } from './canvasSync';
-import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
+import type { RenderedBox } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
 import {
   areViewportsEqual,
   computeCenterOnBoxViewport,
@@ -158,7 +156,7 @@ export function isBoxFullyInViewport(
 export type ViewportVisibilityGuardReason =
   | 'no_cards'
   | 'already_visible'
-  | 'acp_offscreen'
+  | 'priority_cards_offscreen'
   | 'all_cards_offscreen';
 
 export interface ViewportVisibilityGuardDecision {
@@ -169,61 +167,59 @@ export interface ViewportVisibilityGuardDecision {
 
 export interface EvaluateViewportVisibilityGuardParams {
   canvasId: string;
-  bundles: readonly WidgetBundle[];
-  acpSessions: readonly AcpSessionCardRecord[];
+  cards: readonly CardDescriptor[];
   viewport: ViewportState;
   containerSize: { width: number; height: number };
   insets?: ViewportVisibilityInsets;
 }
 
 /**
- * Evaluate whether the recovered viewport leaves unpinned visible ACP cards (or all unpinned
+ * Evaluate whether the recovered viewport leaves unpinned visible priority cards (or all unpinned
  * visible cards on the canvas) offscreen on startup or canvas switch.
  *
- * - Strictly preserves the saved viewport when at least one unpinned ACP card (or widget card
- *   when the canvas has no ACP cards) is already visibly intersecting the safe viewport area.
+ * - Strictly preserves the saved viewport when at least one unpinned priority card (or regular card
+ *   when the canvas has no priority cards) is already visibly intersecting the safe viewport area.
  * - Automatically computes a framing viewport (Fit to View across visible cards, falling back
- *   to fitting the ACP cards directly if extreme outlier widgets would shrink scale below 25%)
- *   when all unpinned visible ACP cards or all unpinned visible cards are offscreen.
+ *   to fitting the priority cards directly if extreme outlier cards would shrink scale below 25%)
+ *   when all unpinned visible priority cards or all unpinned visible cards are offscreen.
  */
 export function evaluateViewportVisibilityGuard({
   canvasId,
-  bundles,
-  acpSessions,
+  cards,
   viewport,
   containerSize,
   insets = {},
 }: EvaluateViewportVisibilityGuardParams): ViewportVisibilityGuardDecision {
-  const unpinnedWidgetBoxes: RenderedBox[] = [];
-  for (const bundle of bundles) {
-    if (isLayoutVisibleOnCanvas(bundle.layout, canvasId) && !bundle.layout.pinned) {
-      unpinnedWidgetBoxes.push(computeRenderedBox(bundle.layout, bundle.package));
+  const unpinnedRegularBoxes: RenderedBox[] = [];
+  const unpinnedPriorityBoxes: RenderedBox[] = [];
+
+  for (const card of cards) {
+    if (!card.layout.visible || card.canvasId !== canvasId || card.pinned) {
+      continue;
+    }
+    if (card.focusPriority > 0) {
+      unpinnedPriorityBoxes.push(card.box);
+    } else {
+      unpinnedRegularBoxes.push(card.box);
     }
   }
 
-  const unpinnedAcpBoxes: RenderedBox[] = [];
-  for (const session of acpSessions) {
-    if (isEligibleAcpAutoLayoutCard(session, canvasId)) {
-      unpinnedAcpBoxes.push(computeAcpCardRenderedBox(session));
-    }
-  }
-
-  const allUnpinnedBoxes = [...unpinnedWidgetBoxes, ...unpinnedAcpBoxes];
+  const allUnpinnedBoxes = [...unpinnedRegularBoxes, ...unpinnedPriorityBoxes];
   if (allUnpinnedBoxes.length === 0) {
     return { shouldAdjust: false, reason: 'no_cards', nextViewport: null };
   }
 
-  const anyAcpVisible = unpinnedAcpBoxes.some((box) =>
+  const anyPriorityVisible = unpinnedPriorityBoxes.some((box) =>
     isBoxVisibleInViewport(box, viewport, containerSize, insets),
   );
-  const anyWidgetVisible = unpinnedWidgetBoxes.some((box) =>
+  const anyRegularVisible = unpinnedRegularBoxes.some((box) =>
     isBoxVisibleInViewport(box, viewport, containerSize, insets),
   );
 
-  let reason: 'acp_offscreen' | 'all_cards_offscreen' | null = null;
-  if (unpinnedAcpBoxes.length > 0 && !anyAcpVisible) {
-    reason = 'acp_offscreen';
-  } else if (!anyAcpVisible && !anyWidgetVisible) {
+  let reason: 'priority_cards_offscreen' | 'all_cards_offscreen' | null = null;
+  if (unpinnedPriorityBoxes.length > 0 && !anyPriorityVisible) {
+    reason = 'priority_cards_offscreen';
+  } else if (!anyPriorityVisible && !anyRegularVisible) {
     reason = 'all_cards_offscreen';
   }
 
@@ -240,12 +236,12 @@ export function evaluateViewportVisibilityGuard({
 
   let nextViewport = computeFitToViewViewport(allUnpinnedBoxes, containerSize, fitOptions);
   if (
-    unpinnedAcpBoxes.length > 0 &&
+    unpinnedPriorityBoxes.length > 0 &&
     (!nextViewport || nextViewport.scale < MIN_COMBINED_GUARD_SCALE)
   ) {
     nextViewport =
-      computeFitToViewViewport(unpinnedAcpBoxes, containerSize, fitOptions) ??
-      computeCenterOnBoxViewport(unpinnedAcpBoxes[0], containerSize, viewport, fitOptions);
+      computeFitToViewViewport(unpinnedPriorityBoxes, containerSize, fitOptions) ??
+      computeCenterOnBoxViewport(unpinnedPriorityBoxes[0], containerSize, viewport, fitOptions);
   }
   if (!nextViewport) {
     nextViewport = computeCenterOnBoxViewport(

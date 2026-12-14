@@ -1,37 +1,30 @@
 import {
-  ACP_CARD_MIN_CONTENT_HEIGHT,
-  ACP_DRAWER_SESSION_ID,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-  type AcpSessionCardRecord,
   type CanvasLayoutItem,
   type CardChromeMetrics,
   type EdgeDirection,
-  type WidgetBundle,
 } from '@contracts';
-import { isLayoutVisibleOnCanvas } from './canvasSync';
-import {
-  computeAcpCardChrome,
-  computeCardChrome,
-  getVisibleBarActions,
-  totalChromeHeight,
-} from './cardGeometry';
+import type { CardDescriptor } from '../model/cardRegistry';
+import { totalChromeHeight } from './cardGeometry';
 import { GRID_SIZE, snapToGrid } from './Viewport';
-
-export { getVisibleBarActions };
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
 
-export interface AutoLayoutCanvasOutcome {
-  widgets: CanvasLayoutItem[];
-  acpSessions: CanvasLayoutItem[];
+export interface DescriptorAutoLayoutEntry {
+  kind: string;
+  layout: CanvasLayoutItem;
+}
+
+export interface AutoLayoutOutcomeByKind {
+  items: DescriptorAutoLayoutEntry[];
+  byKind: Record<string, CanvasLayoutItem[]>;
 }
 
 interface AutoLayoutCandidate {
-  kind: 'widget' | 'acp';
+  kind: string;
   id: string;
   w: number;
   h: number;
@@ -47,60 +40,36 @@ function snapAfter(raw: number, minPos: number): number {
   return snapped;
 }
 
-export function isEligibleAcpAutoLayoutCard(
-  session: AcpSessionCardRecord,
-  canvasId = 'default',
-): boolean {
-  return Boolean(
-    session.sessionId !== ACP_DRAWER_SESSION_ID &&
-    (session.canvasId || 'default') === canvasId &&
-    session.visible &&
-    !session.archived &&
-    session.archivedAt == null &&
-    !session.pinned
-  );
-}
-
-export function computeUnifiedAutoLayout(
-  bundles: readonly WidgetBundle[],
-  acpSessions: readonly AcpSessionCardRecord[],
+/**
+ * Pure descriptor-driven auto-layout across all registered card kinds.
+ */
+export function computeDescriptorAutoLayout(
+  cards: readonly CardDescriptor[],
   strategy: AutoLayoutStrategy,
   columns?: number,
   canvasId = 'default',
-): AutoLayoutCanvasOutcome {
+): AutoLayoutOutcomeByKind {
   const candidates: AutoLayoutCandidate[] = [];
 
-  for (const b of bundles) {
-    if (b.layout?.pinned || b.layout?.visible === false) {
+  for (const card of cards) {
+    if (!card.autoLayoutEligible || card.pinned || card.layout.visible === false) {
       continue;
     }
-    const m = b.package.manifest;
+    const w = card.preferredSize.w;
+    const h = card.preferredSize.h;
+    const minContentH = card.preferredSize.minContentH ?? 0;
     candidates.push({
-      kind: 'widget',
-      id: m.id,
-      w: m.defaultSize.w,
-      h: m.defaultSize.h,
-      boxH: m.defaultSize.h,
-      chrome: computeCardChrome(b.package),
-    });
-  }
-
-  for (const session of acpSessions) {
-    if (!isEligibleAcpAutoLayoutCard(session, canvasId)) {
-      continue;
-    }
-    candidates.push({
-      kind: 'acp',
-      id: session.sessionId,
-      w: session.w,
-      h: session.h,
-      boxH: Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, session.h),
-      chrome: computeAcpCardChrome(),
+      kind: card.kind,
+      id: card.id,
+      w,
+      h,
+      boxH: Math.max(minContentH, h),
+      chrome: card.chrome,
     });
   }
 
   if (candidates.length === 0) {
-    return { widgets: [], acpSessions: [] };
+    return { items: [], byKind: {} };
   }
 
   const cols = Math.max(1, columns ?? (candidates.length <= 2 ? candidates.length : 3));
@@ -126,7 +95,7 @@ export function computeUnifiedAutoLayout(
     const sideX = snapAfter(primaryRight + CANVAS_RECOMMENDED_GAP, primaryRight);
     let curY = CANVAS_SAFE_ORIGIN_Y;
     let minY = CANVAS_SAFE_ORIGIN_Y;
-    for (let i = 1; i < candidates.length; i++) {
+    for (let i = 1; i < candidates.length; i += 1) {
       const cand = candidates[i];
       const y = snapAfter(curY, minY);
       placed.push({
@@ -156,7 +125,7 @@ export function computeUnifiedAutoLayout(
     }));
     placed = candidates.map((cand, idx) => {
       let targetCol = 0;
-      for (let c = 1; c < cols; c++) {
+      for (let c = 1; c < cols; c += 1) {
         if (colState[c].nextY < colState[targetCol].nextY) targetCol = c;
       }
       const x = snapToGrid(CANVAS_SAFE_ORIGIN_X + targetCol * colStep);
@@ -191,12 +160,12 @@ export function computeUnifiedAutoLayout(
     });
 
     const colX = new Array<number>(cols).fill(CANVAS_SAFE_ORIGIN_X);
-    for (let c = 1; c < cols; c++) {
+    for (let c = 1; c < cols; c += 1) {
       const prevEnd = colX[c - 1] + colWidths[c - 1];
       colX[c] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
     }
     const rowY = new Array<number>(rows).fill(CANVAS_SAFE_ORIGIN_Y);
-    for (let r = 1; r < rows; r++) {
+    for (let r = 1; r < rows; r += 1) {
       const prevEnd = rowY[r - 1] + rowHeights[r - 1];
       rowY[r] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
     }
@@ -218,32 +187,21 @@ export function computeUnifiedAutoLayout(
     });
   }
 
-  const widgets: CanvasLayoutItem[] = [];
-  const acpLayouts: CanvasLayoutItem[] = [];
-  placed.forEach((item, idx) => {
-    if (candidates[idx].kind === 'acp') {
-      acpLayouts.push(item);
-    } else {
-      widgets.push(item);
+  const items: DescriptorAutoLayoutEntry[] = [];
+  const byKind: Record<string, CanvasLayoutItem[]> = {};
+  placed.forEach((layout, idx) => {
+    const kind = candidates[idx].kind;
+    items.push({ kind, layout });
+    if (!byKind[kind]) {
+      byKind[kind] = [];
     }
+    byKind[kind].push(layout);
   });
-  return { widgets, acpSessions: acpLayouts };
-}
-
-export function computeAutoLayout(
-  bundles: WidgetBundle[],
-  strategy: AutoLayoutStrategy,
-  columns?: number,
-  canvasId = 'default',
-  acpSessions: readonly AcpSessionCardRecord[] = [],
-): CanvasLayoutItem[] {
-  const outcome = computeUnifiedAutoLayout(bundles, acpSessions, strategy, columns, canvasId);
-  return [...outcome.widgets, ...outcome.acpSessions];
+  return { items, byKind };
 }
 
 export interface EdgeAdaptedLayoutOptions {
-  acpSessions?: readonly AcpSessionCardRecord[];
-  /** Horizontal viewport width in px reserved on the right (e.g. open Agent drawer). */
+  /** Horizontal viewport width in px reserved on the right (e.g. open side drawer). */
   rightReservedWidth?: number;
 }
 
@@ -259,15 +217,11 @@ interface EdgeAdaptedCandidate {
 }
 
 /**
- * Compute a non-destructive viewport-adapted layout when the single window is docked to a
- * vertical (left/right) or horizontal (top/bottom) screen edge drawer.
- *
- * Pinned cards are temporarily unpinned (`pinned: false`) and promoted to the start of the
- * adapted stream so they scroll cleanly without floating over other cards, and visible ACP
- * session cards are laid out uniformly alongside widget cards.
+ * Compute a non-destructive viewport-adapted layout for generic `CardDescriptor` items
+ * when the window is docked to a vertical (left/right) or horizontal (top/bottom) screen edge.
  */
-export function computeEdgeAdaptedLayout(
-  bundles: WidgetBundle[],
+export function computeEdgeAdaptedDescriptorLayout(
+  cards: readonly CardDescriptor[],
   edge: EdgeDirection,
   viewportWidth: number,
   viewportHeight: number,
@@ -276,38 +230,18 @@ export function computeEdgeAdaptedLayout(
 ): CanvasLayoutItem[] {
   const candidates: EdgeAdaptedCandidate[] = [];
 
-  for (const b of bundles) {
-    if (!isLayoutVisibleOnCanvas(b.layout, canvasId)) continue;
+  for (const card of cards) {
+    if (!card.layout.visible || card.canvasId !== canvasId) continue;
+    const minH = card.preferredSize.minContentH ?? 0;
     candidates.push({
-      id: b.package.manifest.id,
-      pinned: Boolean(b.layout.pinned),
-      x: b.layout.x,
-      y: b.layout.y,
-      w: b.layout.w,
-      h: b.layout.h,
-      zIndex: b.layout.zIndex ?? 0,
-      chromeHeight: totalChromeHeight(computeCardChrome(b.package)),
-    });
-  }
-
-  const acpChromeHeight = totalChromeHeight({
-    headerHeight: WIDGET_HEADER_HEIGHT,
-    actionBarHeight: 0,
-    borderPx: WIDGET_FRAME_BORDER_PX,
-  });
-
-  for (const session of options?.acpSessions ?? []) {
-    if (!session.visible || session.archivedAt != null) continue;
-    if ((session.canvasId || 'default') !== canvasId) continue;
-    candidates.push({
-      id: session.sessionId,
-      pinned: Boolean(session.pinned),
-      x: session.x,
-      y: session.y,
-      w: session.w,
-      h: Math.max(140, session.h),
-      zIndex: session.zIndex ?? 0,
-      chromeHeight: acpChromeHeight,
+      id: card.id,
+      pinned: card.pinned,
+      x: card.layout.x,
+      y: card.layout.y,
+      w: card.layout.w,
+      h: minH > 0 ? Math.max(minH, card.layout.h) : card.layout.h,
+      zIndex: card.layout.zIndex ?? 0,
+      chromeHeight: totalChromeHeight(card.chrome),
     });
   }
 

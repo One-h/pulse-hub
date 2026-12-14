@@ -12,13 +12,16 @@ import {
   createInitialAcpRuntimeState,
   AcpSessionCard,
 } from '@features/agent';
-import { computeAcpCardRenderedBox } from '../src/features/canvas/engine/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
 import {
-  collectVisibleAcpNodes,
+  collectVisibleCardNodes,
   derivePulseEdges,
   renderPulseTopologyCanvas,
   resolvePulseColor,
 } from '../src/features/canvas/effects/pulseTopology';
+import { drawStaticLineageEdges } from '../src/features/agent/lineage/model/acpLineageOverlay';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/features/canvas/engine/Viewport';
 import type { AcpSessionCardRecord, BusEvent, CanvasInfo, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
@@ -303,7 +306,10 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
     });
     const archived = makeSession('arch-1', { visible: false, archived: true, archivedAt: 1 });
 
-    const visibleNodes = collectVisibleAcpNodes([parent, child, archived], 'default');
+    registerWorkspaceCardKinds();
+    const visibleNodes = collectVisibleCardNodes(
+      resolveCardDescriptors([parent, child, archived], { canvasId: 'default' }),
+    );
     expect(visibleNodes).toHaveLength(2);
     expect(visibleNodes[0].box).toEqual({ x: 60, y: 80, width: 362, height: 312 });
 
@@ -352,7 +358,10 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges: [],
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(emptyMock.ctx, [], screenBoxById, THEMES.obsidian, 100, false),
+      ],
       visibleNodes,
       viewport: DEFAULT_VIEWPORT,
       stageOrigin: { x: 0, y: 0 },
@@ -371,14 +380,24 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges: [
-        {
-          key: 'lineage:parent-1->child-1',
-          parentSessionId: 'parent-1',
-          childSessionId: 'child-1',
-          highlighted: false,
-          highlightIntensity: 0,
-        },
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(
+            restMock.ctx,
+            [
+              {
+                key: 'lineage:parent-1->child-1',
+                parentSessionId: 'parent-1',
+                childSessionId: 'child-1',
+                highlighted: false,
+                highlightIntensity: 0,
+              },
+            ],
+            screenBoxById,
+            THEMES.obsidian,
+            100,
+            false,
+          ),
       ],
       visibleNodes,
       viewport: DEFAULT_VIEWPORT,
@@ -401,14 +420,24 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges: [
-        {
-          key: 'lineage:parent-1->child-1',
-          parentSessionId: 'parent-1',
-          childSessionId: 'child-1',
-          highlighted: true,
-          highlightIntensity: 1,
-        },
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(
+            hiMock.ctx,
+            [
+              {
+                key: 'lineage:parent-1->child-1',
+                parentSessionId: 'parent-1',
+                childSessionId: 'child-1',
+                highlighted: true,
+                highlightIntensity: 1,
+              },
+            ],
+            screenBoxById,
+            THEMES.obsidian,
+            100,
+            false,
+          ),
       ],
       visibleNodes,
       viewport: DEFAULT_VIEWPORT,

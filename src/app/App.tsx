@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppHudHeader, getHudDragRegion } from './AppHudHeader';
 import { AppModals } from './AppModals';
-import { CanvasWorkspace } from '@features/canvas';
+import { CanvasWorkspace, registerWorkspaceCardKinds } from './workspace';
 import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { AppRuntimeProvider } from './AppRuntimeProvider';
@@ -10,6 +10,8 @@ import { openExternalUrl } from '@features/desktop';
 import { getRuntimeMode } from '@platform/runtime';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { registerExternalLinkRuntime } from '@shared/lib/externalUrl';
+
+registerWorkspaceCardKinds();
 
 registerExternalLinkRuntime({
   isTauriDesktopRuntime: () => getRuntimeMode() === 'tauri',

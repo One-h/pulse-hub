@@ -18,8 +18,8 @@ const STORE_ISOLATION_HARNESS_HTML = `<!doctype html>
       } from '/src/features/agent/index.ts';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { AppModals } from '/src/app/AppModals.tsx';
-      import { CanvasWorkspace } from '/src/features/canvas/components/CanvasWorkspace.tsx';
-      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
+      import { CanvasWorkspace } from '/src/app/workspace/CanvasWorkspace.tsx';
+      import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
       import { WidgetCardFrame } from '/src/features/widgets/frame/WidgetCardFrame.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';

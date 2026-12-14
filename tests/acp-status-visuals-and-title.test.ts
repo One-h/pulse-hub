@@ -150,7 +150,7 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
     expect(errState.hasUnreadReply).toBe(false);
   });
 
-  it('notifies AcpRuntimeStore status subscribers on unread transitions and aligns minimap tones', () => {
+  it('notifies AcpRuntimeStore status subscribers on unread transitions and aligns minimap tones', async () => {
     const store = createAcpRuntimeStore({
       'acp-running': createInitialAcpRuntimeState('running'),
       'acp-waiting': createInitialAcpRuntimeState('waiting'),
@@ -165,19 +165,24 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
       statusBumps += 1;
     });
 
+    const minimapSessions = [
+      makeSession('acp-running', 'running'),
+      makeSession('acp-waiting', 'waiting'),
+      makeSession('acp-done-unread', 'done'),
+      makeSession('acp-done-read', 'done'),
+      makeSession('acp-error', 'error'),
+      makeSession('acp-idle', 'idle'),
+    ];
+    const { registerWorkspaceCardKinds } = await import('../src/app/workspace/registerWorkspaceCardKinds');
+    const { resolveCardDescriptors } = await import('../src/features/canvas');
+    registerWorkspaceCardKinds();
     const beforeCards = collectMinimapCards({
       canvasId: 'default',
-      bundles: [],
-      acpSessions: [
-        makeSession('acp-running', 'running'),
-        makeSession('acp-waiting', 'waiting'),
-        makeSession('acp-done-unread', 'done'),
-        makeSession('acp-done-read', 'done'),
-        makeSession('acp-error', 'error'),
-        makeSession('acp-idle', 'idle'),
-      ],
-      acpRuntimeById: store.getSnapshot(),
-      locale: 'en-US',
+      cards: resolveCardDescriptors(minimapSessions, {
+        canvasId: 'default',
+        locale: 'en-US',
+        runtimeById: store.getSnapshot(),
+      }),
     });
     const toneById = Object.fromEntries(beforeCards.map((c) => [c.id, c.tone]));
     expect(toneById).toEqual({
@@ -196,10 +201,11 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
 
     const afterCards = collectMinimapCards({
       canvasId: 'default',
-      bundles: [],
-      acpSessions: [makeSession('acp-done-unread', 'done')],
-      acpRuntimeById: store.getSnapshot(),
-      locale: 'en-US',
+      cards: resolveCardDescriptors([makeSession('acp-done-unread', 'done')], {
+        canvasId: 'default',
+        locale: 'en-US',
+        runtimeById: store.getSnapshot(),
+      }),
     });
     expect(afterCards[0]?.tone).toBe('neutral');
     unsub();

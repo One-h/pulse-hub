@@ -1,5 +1,26 @@
 import type { CanvasLayoutItem } from '@contracts';
+import {
+  blurStaleEditableFocus,
+  isEditableTarget as isEditableEventTarget,
+  type EditableTargetLike,
+  type FocusableEditableElementLike,
+  type ShortcutTargetLike,
+} from '@shared/lib/domFocus';
+import type { ScrollableElementLike } from '@shared/lib/wheel';
+import {
+  getRegisteredBlockedOverlaySelectors,
+  getRegisteredEditableControlSelectors,
+} from '../model/cardRegistry';
 import { GRID_SIZE, snapToGrid, type ViewportState } from './Viewport';
+
+export {
+  blurStaleEditableFocus,
+  isEditableEventTarget,
+  type EditableTargetLike,
+  type FocusableEditableElementLike,
+  type ScrollableElementLike,
+  type ShortcutTargetLike,
+};
 
 export type CanvasInteractionMode = 'default' | 'marquee' | 'space-pan';
 
@@ -46,17 +67,6 @@ export interface EmptySpaceGestureDecision {
   additiveMarquee: boolean;
 }
 
-export interface ScrollableElementLike {
-  overflowY: string;
-  overflowX: string;
-  scrollHeight: number;
-  clientHeight: number;
-  scrollTop: number;
-  scrollWidth: number;
-  clientWidth: number;
-  scrollLeft: number;
-}
-
 export interface ShortcutEventLike {
   key: string;
   code?: string;
@@ -68,22 +78,24 @@ export interface ShortcutEventLike {
   repeat?: boolean;
 }
 
-export interface EditableTargetLike {
-  tagName?: string;
-  isContentEditable?: boolean;
-  getAttribute?: (name: string) => string | null;
-  closest?: (selector: string) => unknown;
-}
-
-export interface FocusableEditableElementLike extends EditableTargetLike {
-  blur?: () => void;
-  contains?: (other: unknown) => boolean;
-}
-
-export type ShortcutTargetLike = EventTarget | EditableTargetLike | null;
+const BASE_BLOCKED_UI_OVERLAY_SELECTORS = [
+  '.modal-backdrop',
+  '.hitl-tray',
+  '.notif-center-drawer',
+  '[role="dialog"]',
+  '[role="menu"]',
+];
 
 export const OPEN_POPUP_OR_MODAL_SELECTOR =
   '.modal-backdrop, .layout-menu-popover, .add-card-popover, .ui-info-tip-popover, .hitl-tray, .notif-center-drawer, [role="menu"], [role="listbox"], [role="dialog"]';
+
+function getBlockedUiOverlaySelector(): string {
+  const extra = getRegisteredBlockedOverlaySelectors();
+  if (extra.length === 0) {
+    return BASE_BLOCKED_UI_OVERLAY_SELECTORS.join(', ');
+  }
+  return [...BASE_BLOCKED_UI_OVERLAY_SELECTORS, ...extra].join(', ');
+}
 
 /**
  * Returns true once pointer travel strictly exceeds the drag threshold (default 3px),
@@ -203,88 +215,25 @@ export function computeGroupDragLayouts(
   }));
 }
 
-export function isEditableEventTarget(target: ShortcutTargetLike): boolean {
-  if (!target || typeof target !== 'object') {
-    return false;
-  }
-  const el = target as EditableTargetLike;
-  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
-  if (el.isContentEditable === true) {
-    return true;
-  }
-  if (typeof el.getAttribute === 'function') {
-    const editableAttr = el.getAttribute('contenteditable');
-    if (editableAttr === '' || editableAttr === 'true' || editableAttr === 'plaintext-only') {
-      return true;
-    }
-  }
-  if (typeof el.closest === 'function') {
-    if (el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function isBlockedUiOverlayTarget(target: ShortcutTargetLike): boolean {
   if (!target || typeof target !== 'object') {
     return false;
   }
   const el = target as EditableTargetLike;
   if (typeof el.closest === 'function') {
-    return Boolean(
-      el.closest(
-        '.modal-backdrop, .acp-drawer, .hitl-tray, .notif-center-drawer, [role="dialog"], [role="menu"]',
-      ),
-    );
+    return Boolean(el.closest(getBlockedUiOverlaySelector()));
   }
   return false;
 }
 
 /**
- * Blurs `document.activeElement` when it is an editable form control
- * (`INPUT` / `TEXTAREA` / `SELECT` / `contenteditable`) that does NOT contain
- * the incoming pointer event's `target`.
+ * Returns true when `target` is a `<textarea>` or `<select>` hosted inside a registered
+ * canvas card editable container (and outside modals, drawers, trays, dialogs, or popup menus).
  */
-export function blurStaleEditableFocus(
-  target: EventTarget | null,
-  activeElement?: unknown,
+export function isCanvasCardEditableControl(
+  target: ShortcutTargetLike,
+  explicitSelector?: string,
 ): boolean {
-  const activeEl =
-    activeElement !== undefined
-      ? activeElement
-      : typeof document !== 'undefined'
-        ? document.activeElement
-        : null;
-  if (!activeEl || !isEditableEventTarget(activeEl as ShortcutTargetLike)) {
-    return false;
-  }
-  if (target && target === activeEl) {
-    return false;
-  }
-  const focusable = activeEl as FocusableEditableElementLike;
-  if (target && typeof focusable.contains === 'function') {
-    const canSafelyCheckContains =
-      typeof Node === 'undefined' || !(activeEl instanceof Node) || target instanceof Node;
-    if (canSafelyCheckContains && focusable.contains(target)) {
-      return false;
-    }
-  }
-  if (typeof focusable.blur === 'function') {
-    focusable.blur();
-    return true;
-  }
-  return false;
-}
-
-/**
- * Returns true when `target` is a `<textarea>` or `<select>` hosted inside a canvas
- * ACP session card (and outside modals, drawers, trays, dialogs, or popup menus).
- */
-export function isCanvasAcpEditableControl(target: ShortcutTargetLike): boolean {
   if (!target || typeof target !== 'object') {
     return false;
   }
@@ -296,7 +245,11 @@ export function isCanvasAcpEditableControl(target: ShortcutTargetLike): boolean 
   if (isBlockedUiOverlayTarget(target)) {
     return false;
   }
-  return typeof el.closest === 'function' && Boolean(el.closest('.acp-session-card'));
+  const selectors = explicitSelector ? [explicitSelector] : getRegisteredEditableControlSelectors();
+  if (selectors.length === 0) {
+    return false;
+  }
+  return typeof el.closest === 'function' && Boolean(el.closest(selectors.join(', ')));
 }
 
 export function hasOpenPopupOrModal(
@@ -310,12 +263,13 @@ export function hasOpenPopupOrModal(
 
 /**
  * Returns true when pressing `Escape` should gracefully blur a focused `<textarea>` or `<select>`
- * inside a canvas ACP session card (outside IME composition and with no modal/popup menu open).
+ * inside a registered canvas card (outside IME composition and with no modal/popup menu open).
  */
-export function shouldBlurCanvasAcpControlOnEscape(
+export function shouldBlurCanvasCardControlOnEscape(
   event: ShortcutEventLike & { keyCode?: number; defaultPrevented?: boolean },
   activeElement: ShortcutTargetLike,
   hasOpenOverlay = false,
+  explicitSelector?: string,
 ): boolean {
   if (
     event.defaultPrevented ||
@@ -334,7 +288,7 @@ export function shouldBlurCanvasAcpControlOnEscape(
   if (hasOpenOverlay) {
     return false;
   }
-  return isCanvasAcpEditableControl(activeElement);
+  return isCanvasCardEditableControl(activeElement, explicitSelector);
 }
 
 export function deriveEffectiveInteractionMode(

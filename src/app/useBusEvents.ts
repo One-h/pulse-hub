@@ -17,8 +17,7 @@ import {
   type HostEventPayloadMap,
 } from '@platform/events/hostEvents';
 import {
-  loadPulseTopologyEnabled,
-  savePulseTopologyEnabled,
+  pulseTopologyPrefs,
   type CanvasSyncCoordinator,
 } from '@features/canvas';
 import { toPlainRecord } from '@shared/lib/plainRecord';
@@ -556,7 +555,7 @@ export function useBusEvents({
   const runtimeRef = useRef<RuntimeInfo | null>(runtime);
   runtimeRef.current = runtime;
   const [pulseTopologyEnabled, setPulseTopologyEnabled] = useState<boolean>(() =>
-    loadPulseTopologyEnabled(),
+    pulseTopologyPrefs.load(),
   );
   const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
   pulseTopologyEnabledRef.current = pulseTopologyEnabled;
@@ -604,7 +603,7 @@ export function useBusEvents({
     (enabled: boolean) => {
       pulseTopologyEnabledRef.current = enabled;
       setPulseTopologyEnabled(enabled);
-      savePulseTopologyEnabled(enabled);
+      pulseTopologyPrefs.save(enabled);
       if (!enabled) {
         pulseFeedStore.clear();
       }

@@ -1,15 +1,26 @@
-import React, { useCallback, useMemo } from 'react';
-import type { AutoLayoutStrategy } from '../engine/AutoLayout';
-import type {
-  CreateAcpSessionCardInput,
-  ParentCardResolution,
-  RunQueuedPromptOptions,
+import React, { useCallback, useMemo, useRef } from 'react';
+import {
+  useAcpRuntimeStore,
+  type CreateAcpSessionCardInput,
+  type ParentCardResolution,
+  type RunQueuedPromptOptions,
 } from '@features/agent';
 import {
   deriveMonitorFeedbackPillState,
   type MonitorFeedbackPillState,
 } from '@features/notifications';
-import type { ProjectedMinimapCard } from '../engine/minimapGeometry';
+import {
+  CanvasMinimap,
+  resolveCardDescriptors,
+  type AutoLayoutStrategy,
+} from '@features/canvas';
+
+type ProjectedMinimapCard = Parameters<
+  React.ComponentProps<typeof CanvasMinimap>['onFocusOffscreenCard']
+>[0];
+type ZoneCardGeometry = Parameters<
+  NonNullable<React.ComponentProps<typeof HybridCanvas>['onZoneDragCommit']>
+>[1][number];
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -22,10 +33,8 @@ import type {
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { ZoneCardGeometry } from '../engine/canvasZones';
-import { useCanvasWorkspace } from '../model/canvasWorkspaceContext';
+import { useCanvasWorkspace } from './canvasWorkspaceContext';
 import { BottomDock } from './BottomDock';
-import { CanvasMinimap } from './CanvasMinimap';
 import { EdgeDrawerResizeHandle } from '@features/desktop';
 import { HybridCanvas } from './HybridCanvas';
 
@@ -553,6 +562,58 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   }, [handleClearArchivedArtifacts]);
 
   const isEdgeAdapted = Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt);
+  const acpRuntimeStore = useAcpRuntimeStore();
+
+  const minimapContextRef = useRef({
+    canvasId: desktop.activeCanvasId,
+    bundles: canvas.bundles,
+    sessions: acpSessions.sessions,
+    highlightedWidgets: notifications.highlightedWidgets,
+    locale: desktop.resolvedLocale,
+  });
+  minimapContextRef.current = {
+    canvasId: desktop.activeCanvasId,
+    bundles: canvas.bundles,
+    sessions: acpSessions.sessions,
+    highlightedWidgets: notifications.highlightedWidgets,
+    locale: desktop.resolvedLocale,
+  };
+
+  const getMinimapCards = useCallback(() => {
+    const snap = minimapContextRef.current;
+    return resolveCardDescriptors([...snap.bundles, ...snap.sessions], {
+      canvasId: snap.canvasId,
+      locale: snap.locale,
+      highlightedIds: snap.highlightedWidgets,
+      runtimeById: acpRuntimeStore?.getSnapshot(),
+    });
+  }, [acpRuntimeStore]);
+
+  const subscribeMinimapInvalidation = useCallback(
+    (onInvalidate: () => void) => {
+      if (!acpRuntimeStore) return () => {};
+      return acpRuntimeStore.subscribeStatus(onInvalidate);
+    },
+    [acpRuntimeStore],
+  );
+
+  const minimapCards = useMemo(
+    () =>
+      resolveCardDescriptors([...canvas.bundles, ...acpSessions.sessions], {
+        canvasId: desktop.activeCanvasId,
+        locale: desktop.resolvedLocale,
+        highlightedIds: notifications.highlightedWidgets,
+        runtimeById: acpRuntimeStore?.getSnapshot(),
+      }),
+    [
+      acpRuntimeStore,
+      acpSessions.sessions,
+      canvas.bundles,
+      desktop.activeCanvasId,
+      desktop.resolvedLocale,
+      notifications.highlightedWidgets,
+    ],
+  );
 
   return (
     <>
@@ -668,14 +729,14 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
 
       <CanvasMinimap
         activeCanvasId={desktop.activeCanvasId}
-        bundles={canvas.bundles}
-        acpSessions={acpSessions.sessions}
+        cards={minimapCards}
         zones={canvasZones.zones}
-        highlightedWidgets={notifications.highlightedWidgets}
         isEdgeAdapted={isEdgeAdapted}
-        acpDrawerOpen={agent.acpOpen}
+        rightDrawerOpen={agent.acpOpen}
         visible={minimap.visible}
         collapsed={minimap.collapsed}
+        subscribeInvalidation={subscribeMinimapInvalidation}
+        getLatestCards={getMinimapCards}
         onToggleCollapsed={minimap.toggleMinimapCollapsed}
         onViewportChange={canvas.setViewport}
         onFastPathViewportChange={canvas.applyFastPathViewport}

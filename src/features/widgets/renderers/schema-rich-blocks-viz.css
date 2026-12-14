@@ -763,6 +763,7 @@
   line-height: 1.45;
   color: var(--ph-text-secondary);
   word-break: break-word;
+  white-space: pre-line;
 }
 
 /* === Callout Block (Conclusion / Alert Banner) === */
@@ -833,6 +834,7 @@
   line-height: 1.5;
   color: var(--ph-text-secondary);
   word-break: break-word;
+  white-space: pre-line;
 }
 
 .schema-callout-detail .schema-md-code {

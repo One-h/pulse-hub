@@ -6,11 +6,11 @@ import { parseViewportZoomShortcut } from '../src/features/canvas/engine/canvasS
 import {
   computeDiveInViewport,
   computeSemanticZoomCompensation,
-  extractAcpSemanticModel,
-  extractArtifactSemanticModel,
-  extractWidgetSemanticModel,
   resolveSemanticZoomLod,
 } from '../src/features/canvas/engine/semanticZoom';
+import { extractAcpSemanticModel } from '../src/features/agent/session/model/acpSemantic';
+import { extractArtifactSemanticModel } from '../src/features/artifacts/model/artifactSemantic';
+import { extractWidgetSemanticModel } from '../src/features/widgets/frame/widgetSemantic';
 import {
   applyCanvasWheelToViewport,
   clampScale,
@@ -18,7 +18,7 @@ import {
   zoomViewportAt,
   type ViewportState,
 } from '../src/features/canvas/engine/Viewport';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';

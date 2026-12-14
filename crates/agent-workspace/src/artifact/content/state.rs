@@ -155,46 +155,7 @@ pub fn normalize_structured_content(
 }
 
 pub fn normalize_table_columns(columns: &mut Vec<Value>) {
-    let mut normalized = Vec::with_capacity(columns.len());
-    for col in columns.drain(..) {
-        match col {
-            Value::String(raw) => {
-                let trimmed = raw.trim();
-                if !trimmed.is_empty() {
-                    normalized.push(json!({
-                        "key": trimmed,
-                        "label": trimmed,
-                    }));
-                }
-            }
-            Value::Object(mut rec) => {
-                let key_opt = rec
-                    .get("key")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string);
-                let label_opt = rec
-                    .get("label")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string);
-                match (key_opt, label_opt) {
-                    (Some(k), None) => {
-                        rec.insert("label".into(), Value::String(k));
-                    }
-                    (None, Some(l)) => {
-                        rec.insert("key".into(), Value::String(l));
-                    }
-                    _ => {}
-                }
-                normalized.push(Value::Object(rec));
-            }
-            other => normalized.push(other),
-        }
-    }
-    *columns = normalized;
+    hub_contracts::rich::normalize_rich_table_columns(columns);
 }
 
 pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), ArtifactServiceError> {
@@ -215,10 +176,11 @@ pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), Artif
     if raw_block_type != block_type && !raw_block_type.is_empty() {
         obj.insert("type".into(), Value::String(block_type.clone()));
     }
-    if block_type == "table" {
-        if let Some(cols) = obj.get_mut("columns").and_then(Value::as_array_mut) {
-            normalize_table_columns(cols);
-        }
+    if matches!(
+        block_type.as_str(),
+        "table" | "checklist" | "kpi" | "callout"
+    ) {
+        hub_contracts::rich::normalize_rich_block_fields(block);
         return Ok(());
     }
     if block_type == "sketch" {
@@ -227,10 +189,6 @@ pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), Artif
     }
     if block_type == "flow" {
         hub_contracts::flow::validate_and_normalize_flow_block(block, "content.blocks")?;
-        return Ok(());
-    }
-    if block_type == "callout" {
-        hub_contracts::graph::normalize_callout_block(block);
         return Ok(());
     }
     if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {

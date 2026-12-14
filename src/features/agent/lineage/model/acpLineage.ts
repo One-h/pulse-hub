@@ -6,7 +6,7 @@ import type {
   WidgetArtifactKind,
   WidgetBundle,
 } from '@contracts';
-import { isLayoutVisibleOnCanvas } from '@features/canvas';
+import { canvasGeometry } from '@features/canvas';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { deriveDefaultAcpCardTitle } from '../../timeline/model/acpSessionTimeline';
 
@@ -97,7 +97,7 @@ export function deriveAcpLineageGraph(
 
   if (visibleBundles && visibleBundles.length > 0) {
     for (const bundle of visibleBundles) {
-      if (!isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)) continue;
+      if (!canvasGeometry.isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)) continue;
       const artifact = bundle.package.manifest.artifact;
       const sourceId = artifact?.sourceSessionId?.trim();
       const widgetId = bundle.package.manifest.id;

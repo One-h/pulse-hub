@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeNextAcpCardLayout } from '@features/agent';
-import {
-  computeAcpCardRenderedBox,
-  computeRenderedBox,
-} from '../src/features/canvas/engine/cardGeometry';
+import { computeAcpCardRenderedBox } from '../src/features/agent/session/model/acpCardGeometry';
+import { computeRenderedBox } from '../src/features/widgets/model/widgetGeometry';
 import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/features/canvas/engine/Viewport';
 import { isBoxFullyInViewport } from '../src/features/canvas/engine/viewportVisibilityGuard';
 import {

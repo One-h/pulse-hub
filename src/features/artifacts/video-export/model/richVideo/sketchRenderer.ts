@@ -6,7 +6,7 @@ import {
   type SketchColor,
   type SketchStyle,
 } from '@features/widgets';
-import type { Point2D } from '@features/canvas';
+import type { Point2D } from '@shared/lib/math';
 import {
   clamp01,
   lerp,

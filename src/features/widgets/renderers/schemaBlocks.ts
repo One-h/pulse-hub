@@ -29,10 +29,8 @@ export interface FeedItem {
   time?: string;
 }
 
-export interface KpiBlock {
-  type: 'kpi';
+export interface KpiItem {
   id?: string;
-  faded?: boolean;
   label: string;
   value: string | number;
   unit?: string;
@@ -40,6 +38,22 @@ export interface KpiBlock {
   deltaTone?: string;
   tone?: string;
   hint?: string;
+}
+
+export interface KpiBlock {
+  type: 'kpi';
+  id?: string;
+  faded?: boolean;
+  label?: string;
+  title?: string;
+  value?: string | number;
+  unit?: string;
+  delta?: string;
+  deltaTone?: string;
+  tone?: string;
+  hint?: string;
+  columns?: number;
+  items?: KpiItem[];
 }
 
 export interface ProgressBlock {
@@ -98,6 +112,14 @@ export interface TableColumn {
   width?: string;
 }
 
+export interface TableColumnInput {
+  key?: string;
+  label?: string;
+  title?: string;
+  align?: 'left' | 'center' | 'right';
+  width?: string;
+}
+
 export type TableCellObject = {
   text: string | number;
   tone?: string;
@@ -111,7 +133,7 @@ export interface TableBlock {
   id?: string;
   faded?: boolean;
   label?: string;
-  columns: TableColumn[];
+  columns: Array<TableColumn | TableColumnInput | string>;
   rows: Array<Record<string, TableCellValue> | TableCellValue[]>;
   compact?: boolean;
 }
@@ -187,12 +209,23 @@ export interface ChecklistItem {
   tone?: string;
 }
 
+export interface ChecklistItemInput {
+  id?: string;
+  label?: string;
+  text?: string;
+  title?: string;
+  checked?: boolean;
+  done?: boolean;
+  meta?: string;
+  tone?: string;
+}
+
 export interface ChecklistBlock {
   type: 'checklist';
   id?: string;
   faded?: boolean;
   label?: string;
-  items: ChecklistItem[];
+  items: Array<ChecklistItem | ChecklistItemInput>;
 }
 
 export type BarChartOrientation = 'horizontal' | 'vertical';
@@ -787,6 +820,362 @@ function trimOptionalString(raw: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+function findClosingBackticksRun(input: string, searchFrom: number, tickLen: number): number {
+  let idx = searchFrom;
+  while (idx < input.length) {
+    const pos = input.indexOf('`', idx);
+    if (pos === -1) return -1;
+    let run = 0;
+    while (pos + run < input.length && input[pos + run] === '`') {
+      run += 1;
+    }
+    if (run === tickLen) {
+      return pos;
+    }
+    idx = pos + run;
+  }
+  return -1;
+}
+
+const TOKEN_BOUNDARY_RE = /[\s"'()[\]{}<>，。；：！？,]/;
+const NATURAL_BREAK_BEFORE_RE = /[\s\n.,;:!?。，；：！？、)）】」』>*\-"'\u4e00-\u9fff0-9`]/;
+const NATURAL_BREAK_AFTER_RE = /^[\s\n\u4e00-\u9fffA-Z0-9([（【「『"'#*+\->•·]/;
+
+function isWindowsPathNewlineContext(raw: string, backslashIndex: number): boolean {
+  let start = backslashIndex - 1;
+  while (start >= 0 && !TOKEN_BOUNDARY_RE.test(raw[start])) {
+    if (start >= 1 && raw[start - 1] === '\\' && raw[start] === 'n') {
+      break;
+    }
+    start -= 1;
+  }
+  const beforeToken = raw.slice(start + 1, backslashIndex);
+
+  let end = backslashIndex + 2;
+  while (end < raw.length && !TOKEN_BOUNDARY_RE.test(raw[end])) {
+    if (raw[end] === '\\' && raw[end + 1] === 'n') {
+      break;
+    }
+    end += 1;
+  }
+  const afterToken = raw.slice(backslashIndex + 2, end);
+
+  if (beforeToken.includes('\\') || afterToken.includes('\\')) {
+    return true;
+  }
+  if (/(?:^|[^A-Za-z0-9_])[A-Za-z]:$/.test(beforeToken)) {
+    if (/^[a-z_]/.test(afterToken) || /^[a-z0-9_.-]+\.[a-z0-9]+$/i.test(afterToken)) {
+      return true;
+    }
+  }
+  if (/[A-Za-z0-9_-]$/.test(beforeToken) && /^[a-z0-9_-]+\.[a-z0-9]+$/i.test(afterToken)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Safely restore double-escaped literal `\n` sequences (two-character backslash + `n`) into real
+ * newlines for natural prose and list breaks while protecting backtick code spans and Windows paths.
+ */
+export function unescapeDoubleEscapedNewlines(raw: string): string {
+  if (!raw.includes('\\n')) {
+    return raw;
+  }
+
+  let out = '';
+  let i = 0;
+
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch === '`') {
+      let tickLen = 0;
+      while (i + tickLen < raw.length && raw[i + tickLen] === '`') {
+        tickLen += 1;
+      }
+      const closeTick = findClosingBackticksRun(raw, i + tickLen, tickLen);
+      if (closeTick !== -1) {
+        out += raw.slice(i, closeTick + tickLen);
+        i = closeTick + tickLen;
+      } else {
+        out += raw.slice(i, i + tickLen);
+        i += tickLen;
+      }
+      continue;
+    }
+
+    if (ch === '\\' && i + 1 < raw.length) {
+      const next = raw[i + 1];
+      if (next === '\\') {
+        out += '\\\\';
+        i += 2;
+        continue;
+      }
+      if (next === 'n') {
+        const isWinPath = isWindowsPathNewlineContext(raw, i);
+        const prevChar = i > 0 ? out[out.length - 1] ?? '' : '';
+        const nextChar = i + 2 < raw.length ? raw[i + 2] : '';
+        const prevIsNatural = i === 0 || NATURAL_BREAK_BEFORE_RE.test(prevChar);
+        const nextIsNatural =
+          nextChar === '' ||
+          NATURAL_BREAK_AFTER_RE.test(nextChar) ||
+          raw.startsWith('\\n', i + 2);
+
+        if (!isWinPath && (prevIsNatural || nextIsNatural)) {
+          out += '\n';
+        } else {
+          out += '\\n';
+        }
+        i += 2;
+        continue;
+      }
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+function coerceBoolean(raw: unknown): boolean | undefined {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  if (typeof raw === 'string') {
+    const norm = raw.trim().toLowerCase();
+    if (norm === 'true' || norm === '1' || norm === 'yes') return true;
+    if (norm === 'false' || norm === '0' || norm === 'no' || norm === '') return false;
+  }
+  return undefined;
+}
+
+/**
+ * Tolerantly normalize `table.columns`:
+ * - Non-empty string elements become `{ key: String(idx), label: trimmed }`.
+ * - Object elements missing `key` but providing `label` or `title` backfill `key: String(idx)`.
+ */
+export function normalizeTableColumns(rawColumns: unknown): TableColumn[] {
+  if (!Array.isArray(rawColumns)) return [];
+  const columns: TableColumn[] = [];
+
+  for (let idx = 0; idx < rawColumns.length; idx += 1) {
+    const entry = rawColumns[idx];
+    if (typeof entry === 'string') {
+      const trimmed = entry.trim();
+      if (trimmed.length > 0) {
+        columns.push({ key: String(idx), label: trimmed });
+      }
+      continue;
+    }
+    if (!isPlainRecord(entry)) continue;
+
+    const key = trimOptionalString(entry.key);
+    const label = trimOptionalString(entry.label) ?? trimOptionalString(entry.title);
+    const resolvedKey = key ?? (label ? String(idx) : undefined);
+    const resolvedLabel = label ?? key;
+    if (!resolvedKey || !resolvedLabel) continue;
+
+    const align =
+      entry.align === 'left' || entry.align === 'center' || entry.align === 'right'
+        ? entry.align
+        : undefined;
+    const width = trimOptionalString(entry.width);
+
+    columns.push({
+      key: resolvedKey,
+      label: resolvedLabel,
+      ...(align ? { align } : {}),
+      ...(width ? { width } : {}),
+    });
+  }
+
+  return columns;
+}
+
+/**
+ * Resolve a cell value for `col` in `row`:
+ * - Array rows resolve by column index `row[colIndex]`.
+ * - Object rows match `row[col.key]` first, falling back to `row[col.label]` when `col.label !== col.key`.
+ */
+export function resolveTableCellValue(
+  row: unknown,
+  col: TableColumn,
+  colIndex: number,
+): TableCellValue | undefined {
+  if (Array.isArray(row)) {
+    return row[colIndex] as TableCellValue | undefined;
+  }
+  if (isPlainRecord(row)) {
+    if (Object.prototype.hasOwnProperty.call(row, col.key) && row[col.key] !== undefined) {
+      return row[col.key] as TableCellValue;
+    }
+    if (
+      col.label !== col.key &&
+      Object.prototype.hasOwnProperty.call(row, col.label) &&
+      row[col.label] !== undefined
+    ) {
+      return row[col.label] as TableCellValue;
+    }
+  }
+  return undefined;
+}
+
+export interface IndexedChecklistItem extends ChecklistItem {
+  sourceIndex: number;
+}
+
+function normalizeChecklistItemsInternal(rawItems: unknown): IndexedChecklistItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const items: IndexedChecklistItem[] = [];
+
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const entry = rawItems[idx];
+    if (typeof entry === 'string') {
+      const trimmed = trimOptionalString(entry);
+      if (trimmed) {
+        items.push({
+          label: unescapeDoubleEscapedNewlines(trimmed),
+          checked: false,
+          sourceIndex: idx,
+        });
+      }
+      continue;
+    }
+    if (!isPlainRecord(entry)) continue;
+
+    const rawLabel =
+      trimOptionalString(entry.label) ??
+      trimOptionalString(entry.text) ??
+      trimOptionalString(entry.title);
+    if (!rawLabel) continue;
+
+    const checked =
+      coerceBoolean(entry.checked) ?? coerceBoolean(entry.done) ?? false;
+    const rawMeta = trimOptionalString(entry.meta);
+
+    items.push({
+      id: trimOptionalString(entry.id),
+      label: unescapeDoubleEscapedNewlines(rawLabel),
+      checked,
+      meta: rawMeta ? unescapeDoubleEscapedNewlines(rawMeta) : undefined,
+      tone: trimOptionalString(entry.tone),
+      sourceIndex: idx,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Tolerantly normalize `checklist.items`:
+ * - Label priority: `label` -> `text` -> `title` (first non-empty string, with `\n` unescaped).
+ * - Checked priority: `checked` -> `done` (coerced to boolean).
+ */
+export function normalizeChecklistItems(rawItems: unknown): ChecklistItem[] {
+  return normalizeChecklistItemsInternal(rawItems).map((item) => ({
+    ...(item.id !== undefined ? { id: item.id } : {}),
+    label: item.label,
+    checked: item.checked,
+    ...(item.meta !== undefined ? { meta: item.meta } : {}),
+    ...(item.tone !== undefined ? { tone: item.tone } : {}),
+  }));
+}
+
+export function normalizeChecklistItemsWithIndex(rawItems: unknown): IndexedChecklistItem[] {
+  return normalizeChecklistItemsInternal(rawItems);
+}
+
+export type NormalizedKpiBlock =
+  | {
+      kind: 'single';
+      item: KpiItem;
+    }
+  | {
+      kind: 'group';
+      label?: string;
+      columns: number;
+      items: KpiItem[];
+    };
+
+function normalizeSingleKpiEntry(rec: Record<string, unknown>): KpiItem | null {
+  const label = trimOptionalString(rec.label) ?? trimOptionalString(rec.title);
+  if (!label) return null;
+
+  const rawValue = rec.value;
+  if (
+    typeof rawValue !== 'string' &&
+    !(typeof rawValue === 'number' && Number.isFinite(rawValue))
+  ) {
+    return null;
+  }
+
+  const rawTone = trimOptionalString(rec.tone);
+  const rawDeltaTone = trimOptionalString(rec.deltaTone);
+  const rawHint = trimOptionalString(rec.hint);
+
+  return {
+    id: trimOptionalString(rec.id),
+    label,
+    value: rawValue,
+    unit: trimOptionalString(rec.unit),
+    delta: trimOptionalString(rec.delta),
+    deltaTone: rawDeltaTone ? normalizeTone(rawDeltaTone, 'accent') : undefined,
+    tone: rawTone ? normalizeTone(rawTone, 'accent') : undefined,
+    hint: rawHint ? unescapeDoubleEscapedNewlines(rawHint) : undefined,
+  };
+}
+
+/**
+ * Normalize either a legacy single-metric `kpi` block or a grouped `kpi` block with `items: [...]`.
+ */
+export function normalizeKpiBlock(block: Partial<KpiBlock> | unknown): NormalizedKpiBlock | null {
+  if (!isPlainRecord(block)) return null;
+
+  if (Array.isArray(block.items)) {
+    const items: KpiItem[] = [];
+    for (const entry of block.items) {
+      if (!isPlainRecord(entry)) continue;
+      const normalized = normalizeSingleKpiEntry(entry);
+      if (normalized) items.push(normalized);
+    }
+    if (items.length > 0) {
+      const rawCols = block.columns;
+      const columns =
+        typeof rawCols === 'number' && Number.isFinite(rawCols)
+          ? Math.round(Math.min(4, Math.max(1, rawCols)))
+          : Math.min(4, Math.max(1, items.length));
+      const groupLabel = trimOptionalString(block.label) ?? trimOptionalString(block.title);
+      return {
+        kind: 'group',
+        label: groupLabel,
+        columns,
+        items,
+      };
+    }
+  }
+
+  if (typeof block.label === 'string') {
+    const rawTone = trimOptionalString(block.tone);
+    const rawDeltaTone = trimOptionalString(block.deltaTone);
+    const rawHint = trimOptionalString(block.hint);
+    return {
+      kind: 'single',
+      item: {
+        id: trimOptionalString(block.id),
+        label: block.label,
+        value: block.value as string | number,
+        unit: trimOptionalString(block.unit),
+        delta: trimOptionalString(block.delta),
+        deltaTone: rawDeltaTone ? normalizeTone(rawDeltaTone, 'accent') : undefined,
+        tone: rawTone ? normalizeTone(rawTone, 'accent') : undefined,
+        hint: rawHint ? unescapeDoubleEscapedNewlines(rawHint) : undefined,
+      },
+    };
+  }
+
+  return null;
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -1113,12 +1502,13 @@ export function normalizeTimelineBlock(block: Partial<TimelineBlock> | unknown):
         ? normalizeTone(entry.tone, defaultTone)
         : defaultTone;
 
+    const rawDetail = trimOptionalString(entry.detail);
     items.push({
       id: trimOptionalString(entry.id),
       title,
       status,
       time: trimOptionalString(entry.time),
-      detail: trimOptionalString(entry.detail),
+      detail: rawDetail ? unescapeDoubleEscapedNewlines(rawDetail) : undefined,
       badge: trimOptionalString(entry.badge),
       tone,
     });
@@ -1155,11 +1545,12 @@ export function normalizeCalloutBlock(
       ? normalizeTone(rec.tone, 'accent')
       : 'accent';
 
-  const detail =
+  const rawDetail =
     trimOptionalString(rec.detail) ??
     trimOptionalString(rec.text) ??
     trimOptionalString(rec.content) ??
     trimOptionalString(rec.body);
+  const detail = rawDetail ? unescapeDoubleEscapedNewlines(rawDetail) : undefined;
 
   return {
     title,
@@ -1486,7 +1877,14 @@ function updateBlocksAtPath(
       return blocks;
     }
     const nextItems = items.slice();
-    nextItems[itemIndex] = { ...item, checked: !item.checked };
+    const currentChecked =
+      coerceBoolean(item.checked) ?? coerceBoolean(item.done) ?? false;
+    const nextChecked = !currentChecked;
+    const nextItem: Record<string, unknown> = { ...item, checked: nextChecked };
+    if ('done' in nextItem) {
+      nextItem.done = nextChecked;
+    }
+    nextItems[itemIndex] = nextItem;
     const nextBlocks = blocks.slice();
     nextBlocks[head] = { ...record, items: nextItems };
     return nextBlocks;

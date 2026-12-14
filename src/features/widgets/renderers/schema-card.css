@@ -81,26 +81,6 @@
   background: color-mix(in srgb, var(--ph-text-muted) 16%, transparent);
 }
 
-.schema-value-success {
-  color: var(--ph-success);
-}
-
-.schema-value-warning {
-  color: var(--ph-warning);
-}
-
-.schema-value-danger {
-  color: var(--ph-danger);
-}
-
-.schema-value-accent {
-  color: var(--ph-card-accent, var(--ph-accent));
-}
-
-.schema-value-muted {
-  color: var(--ph-text-muted);
-}
-
 .schema-card-body {
   display: flex;
   flex-direction: column;
@@ -236,6 +216,13 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--ph-text-secondary);
+}
+
+.schema-kpi-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
 }
 
 .schema-kpi-block {
@@ -555,6 +542,18 @@
   white-space: nowrap;
 }
 
+.schema-table td.schema-table-cell-multiline {
+  white-space: pre-line;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.schema-table td.schema-table-cell-multiline .schema-table-cell-text {
+  white-space: pre-line;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .schema-table-compact th,
 .schema-table-compact td {
   padding: 3px 6px;
@@ -863,6 +862,7 @@
   min-width: 0;
   flex: 1;
   word-break: break-word;
+  white-space: pre-line;
 }
 
 .schema-checklist-item.is-checked .schema-checklist-label {
@@ -875,6 +875,26 @@
   font-size: 10px;
   color: var(--ph-text-muted);
   flex-shrink: 0;
+}
+
+.schema-value-success {
+  color: var(--ph-success);
+}
+
+.schema-value-warning {
+  color: var(--ph-warning);
+}
+
+.schema-value-danger {
+  color: var(--ph-danger);
+}
+
+.schema-value-accent {
+  color: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-value-muted {
+  color: var(--ph-text-muted);
 }
 
 .svg-card-wrap {

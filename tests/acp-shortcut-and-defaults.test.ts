@@ -5,6 +5,8 @@ import {
   ACP_CREATE_DEFAULTS_STORAGE_KEY,
   ACP_CREATE_DEFAULTS_VERSION,
   createEmptyAcpCreateDefaults,
+  getNewAcpSessionShortcutHint,
+  isNewAcpSessionShortcut,
   loadAcpCreateDefaults,
   parseAcpCreateDefaults,
   recordAcpEngineRuntimePreferences,
@@ -15,10 +17,6 @@ import {
   AddAcpSessionSection,
   type StorageLike,
 } from '@features/agent';
-import {
-  getNewAcpSessionShortcutHint,
-  isNewAcpSessionShortcut,
-} from '../src/features/canvas/engine/canvasShortcuts';
 import { buildCommandPaletteItems } from '@features/search';
 import type { AcpSessionCardRecord } from '@contracts';
 import { I18nProvider } from '@shared/i18n';

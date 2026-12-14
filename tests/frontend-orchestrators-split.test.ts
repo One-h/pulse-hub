@@ -18,14 +18,14 @@ import {
   hydratePreviewSessionDefaults,
   toDispatchedPulseEvent,
 } from '@platform/preview/acpPreviewRuntime';
-import { cleanupDeletedCanvasSettings } from '@features/canvas';
+import { canvasGeometry } from '@features/canvas';
 import {
   buildConfigReevalEvent,
   extractBundleStatesAndConfigs,
   formatActionResponseSummary,
 } from '@features/widgets';
 import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanvasViewport';
-import { useCanvasState } from '../src/features/canvas/hooks/useCanvasState';
+import { useCanvasState } from '../src/app/workspace/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 
 function makeMinimalBundle(overrides?: Partial<WidgetBundle>): WidgetBundle {
@@ -157,10 +157,10 @@ describe('L1: Frontend Orchestrator Submodules & Contract Preservation (Issue #1
       },
     };
 
-    const untouched = cleanupDeletedCanvasSettings(settings, 'other');
+    const untouched = canvasGeometry.cleanupDeletedCanvasSettings(settings, 'other');
     expect(untouched).toBe(settings);
 
-    const cleaned = cleanupDeletedCanvasSettings(settings, 'ops');
+    const cleaned = canvasGeometry.cleanupDeletedCanvasSettings(settings, 'ops');
     expect(cleaned.activeCanvasId).toBe('default');
     expect(cleaned.edgeSummon?.left?.canvasId).toBe('default');
     expect(cleaned.edgeSummon?.right?.canvasId).toBe('work');

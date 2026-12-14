@@ -4,11 +4,15 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StaticLineageEdge, VisibleWidgetNode } from '../src/features/canvas/effects/pulseTopology';
+import type { VisibleWidgetNode } from '../src/features/canvas/effects/pulseTopology';
 import { renderPulseTopologyCanvas } from '../src/features/canvas/effects/pulseTopology';
+import {
+  drawStaticLineageEdges,
+  type StaticLineageEdge,
+} from '../src/features/agent/lineage/model/acpLineageOverlay';
 import { toCssTransform, type ViewportState } from '../src/features/canvas/engine/Viewport';
-import { BottomDock } from '../src/features/canvas/components/BottomDock';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { BottomDock } from '../src/app/workspace/BottomDock';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import { PulseOverlayCanvas } from '../src/features/canvas/effects/PulseOverlayCanvas';
 import { SemanticCardShell } from '../src/features/canvas/components/SemanticCardShell';
 import {
@@ -137,8 +141,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       rightReservedWidthRef: { current: 0 },
       activeEdgeRef: { current: null },
       isEdgeAdaptedRef: { current: false },
-      visibleBundlesRef: { current: [] },
-      extraCardLayoutsRef: { current: [] },
+      cardsRef: { current: [] },
       cardFrameRefs: { current: new Map() },
       onViewportChangeRef: { current: vi.fn() },
       onFastPathViewportRef: {
@@ -294,7 +297,7 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       'utf8',
     );
     const bottomDockSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/features/canvas/components/BottomDock.tsx'),
+      path.join(process.cwd(), 'src/app/workspace/BottomDock.tsx'),
       'utf8',
     );
 
@@ -397,7 +400,17 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges,
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(
+            mockCtx,
+            lineageEdges,
+            screenBoxById,
+            THEMES.obsidian,
+            1000,
+            false,
+          ),
+      ],
       visibleNodes: nodes,
       viewport: { offsetX: 120, offsetY: -80, scale: 0.75 },
       stageOrigin: { x: 0, y: 0 },
@@ -418,7 +431,17 @@ describe('L1: Canvas Pan/Zoom DOM Fast Path, Viewport Isolation & Reflow Elimina
       dpr: 1,
       activePulses: [],
       hoverEdges: [],
-      lineageEdges,
+      overlayPainters: [
+        (screenBoxById) =>
+          drawStaticLineageEdges(
+            mockCtx,
+            lineageEdges,
+            screenBoxById,
+            THEMES.obsidian,
+            1016,
+            false,
+          ),
+      ],
       visibleNodes: nodes,
       viewport: { offsetX: 220, offsetY: -30, scale: 0.75 },
       stageOrigin: { x: 0, y: 0 },

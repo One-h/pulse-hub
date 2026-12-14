@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
-import {
-  computeRenderedBox,
-  type AutoLayoutStrategy,
-} from '@features/canvas';
+import type { AutoLayoutStrategy } from '@features/canvas';
+import { computeRenderedBox } from '@features/widgets';
 import {
   loadAcpCreateDefaults,
   resolveInitialAcpCreateFormValues,

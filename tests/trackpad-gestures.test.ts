@@ -196,7 +196,7 @@ describe('L1: macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & WebKit Gesture 
       'utf8',
     );
     const hybridCanvasSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/features/canvas/components/HybridCanvas.tsx'),
+      path.join(process.cwd(), 'src/app/workspace/HybridCanvas.tsx'),
       'utf8',
     );
     const canvasCss = fs.readFileSync(

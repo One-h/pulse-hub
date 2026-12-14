@@ -10,8 +10,8 @@ import {
   reduceAcpEvent,
 } from '@features/agent';
 import { AppModals } from '@app/AppModals';
-import { CanvasWorkspace } from '../src/features/canvas/components/CanvasWorkspace';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { CanvasWorkspace } from '../src/app/workspace/CanvasWorkspace';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import {
   ACP_DRAWER_SESSION_ID,
   type AcpSessionCardRecord,

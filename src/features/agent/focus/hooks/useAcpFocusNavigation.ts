@@ -7,12 +7,11 @@ import {
   type ParentCardResolution,
 } from '../../lineage/model/acpLineage';
 import {
-  computeAcpCardRenderedBox,
-  isBoxFullyInViewport,
-  measureViewportSafeMetrics,
+  canvasGeometry,
   type FocusSelectRequest,
   type ViewportState,
 } from '@features/canvas';
+import { computeAcpCardRenderedBox } from '../../session/model/acpCardGeometry';
 import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
 
@@ -129,8 +128,9 @@ export function useAcpFocusNavigation({
       const box = computeAcpCardRenderedBox(target);
       if (!target.pinned) {
         if (options?.onlyPanIfOutsideViewport) {
-          const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
-          const fullyVisible = isBoxFullyInViewport(
+          const { width, height, topInset, bottomInset } =
+            canvasGeometry.measureViewportSafeMetrics();
+          const fullyVisible = canvasGeometry.isBoxFullyInViewport(
             box,
             viewportRef.current,
             { width, height },

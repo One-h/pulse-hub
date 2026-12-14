@@ -3,9 +3,12 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '@contracts';
+import { clamp01 } from '@shared/lib/math';
 import { totalChromeHeight } from '../engine/cardGeometry';
 import type { Point } from '../engine/canvasInteraction';
 import { computeCanvasBackingSize, type ViewportState } from '../engine/Viewport';
+
+export { clamp01 };
 
 export type CubicBezierPoints = readonly [Point, Point, Point, Point];
 
@@ -132,16 +135,6 @@ export const DEFAULT_CARD_CORNER_RADIUS_PX = 13;
 
 const DEFAULT_HUB_ORIGIN_Y = 34;
 const DEFAULT_ACCENT_RGB: RgbColor = { r: 124, g: 140, b: 248 };
-
-/**
- * Clamp a numeric value into `[0, 1]`, treating non-finite inputs as `0`.
- */
-export function clamp01(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  if (value <= 0) return 0;
-  if (value >= 1) return 1;
-  return value;
-}
 
 /**
  * Cubic ease-out timing curve used for fiber-optic beam travel along the Bezier path.

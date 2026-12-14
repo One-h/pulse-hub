@@ -8,13 +8,13 @@ import { transformCanvasViewSource } from '../src/features/widgets/sandbox/canva
 import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import {
   createThrottledPointerDispatcher,
+  mapClientPointToCardLocal,
   normalizePointerEvent,
   POINTER_MOVE_THROTTLE_MS,
   sanitizePointerCursor,
   sanitizePointerEffect,
   type CanvasPointerMessage,
-} from '../src/features/canvas/engine/PointerInteraction';
-import { mapClientPointToCardLocal } from '../src/features/canvas/engine/Viewport';
+} from '../src/features/widgets/sandbox/pointerInteraction';
 import { THEMES } from '@shared/theme/tokens';
 
 interface WorkerPointerStep {
