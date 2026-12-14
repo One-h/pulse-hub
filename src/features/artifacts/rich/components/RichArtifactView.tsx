@@ -7,6 +7,7 @@ import {
   resolveRichInkStyle,
   resolveRichSurfaceMode,
   SchemaCard,
+  type FlowBlock,
   type SketchBlock,
   type SketchStyle,
 } from '@features/widgets';
@@ -126,6 +127,13 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
     [startExport],
   );
 
+  const handleExportFlowVideo = useCallback(
+    (flowBlock: FlowBlock, style: SketchStyle) => {
+      void startExport({ flowBlock, sketchStyle: style });
+    },
+    [startExport],
+  );
+
   return (
     <div
       className={[
@@ -158,6 +166,7 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
           inkStyle={surfaceMode === 'whiteboard' ? inkStyle : undefined}
           onInkStyleChange={setInkStyle}
           onExportSketchVideo={handleExportSketchVideo}
+          onExportFlowVideo={handleExportFlowVideo}
           isExportingVideo={exportState.phase === 'exporting'}
           onStateChange={replay.isHistorical ? undefined : onStateChange}
         />

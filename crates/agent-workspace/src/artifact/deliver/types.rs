@@ -1,3 +1,4 @@
+use crate::artifact::content::FlowBlockSummary;
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use hub_contracts::canvas::{CanvasLayoutItem, RenderedBox};
 use serde_json::Value;
@@ -46,6 +47,8 @@ pub struct DeliverOutcome {
     pub source_managed: Option<bool>,
     pub step_seq: Option<u64>,
     pub sketch_block_ids: Vec<String>,
+    pub flow_block_ids: Vec<String>,
+    pub flow_blocks: Vec<FlowBlockSummary>,
     pub layout_warnings: Vec<String>,
 }
 
@@ -79,5 +82,7 @@ pub struct RichPatchOutcome {
     pub block_count: usize,
     pub reply_hint: String,
     pub touched_sketch_ids: Vec<String>,
+    pub touched_flow_ids: Vec<String>,
+    pub flow_blocks: Vec<FlowBlockSummary>,
     pub layout_warnings: Vec<String>,
 }

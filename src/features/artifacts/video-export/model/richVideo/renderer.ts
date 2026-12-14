@@ -21,6 +21,7 @@ import {
   type GraphVideoThemePalette,
 } from '../graphVideo/types';
 import { computeRichCameraTarget, interpolateRichCamera } from './planner';
+import { drawFlowBlockForVideo } from './flowRenderer';
 import { drawSketchBlockForVideo } from './sketchRenderer';
 import type {
   RenderRichVideoFrameOptions,
@@ -127,17 +128,32 @@ function renderBlockBox(
 ): void {
   const { x, y, w, h, block, id } = box;
   const isAddedBlock = Boolean(id && addedBlockIds.has(id));
-  const revealT = isAddedBlock && box.type !== 'sketch' ? easeOutCubic(transitionProgress) : 1;
+  const isVectorBoard = box.type === 'sketch' || box.type === 'flow' || box.type === 'diagram';
+  const revealT = isAddedBlock && !isVectorBoard ? easeOutCubic(transitionProgress) : 1;
 
   if (revealT <= 0.01) return;
 
   ctx.save();
-  if (isAddedBlock && box.type !== 'sketch' && revealT < 0.999) {
+  if (isAddedBlock && !isVectorBoard && revealT < 0.999) {
     ctx.globalAlpha = revealT;
     ctx.translate(0, lerp(10, 0, revealT));
   }
 
   switch (box.type) {
+    case 'flow':
+    case 'diagram': {
+      drawFlowBlockForVideo(ctx, block, {
+        x,
+        y,
+        w,
+        h,
+        palette,
+        addedShapeIds,
+        transitionProgress,
+        styleOverride: sketchStyleOverride,
+      });
+      break;
+    }
     case 'sketch': {
       drawSketchBlockForVideo(ctx, block, {
         x,

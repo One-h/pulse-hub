@@ -1,14 +1,16 @@
 pub mod blocks;
+pub mod flow;
 pub mod graph_init;
 pub mod rich_patch;
 pub mod sketch;
 pub mod state;
 
 pub use blocks::{
-    assign_missing_sketch_block_ids, assign_missing_sketch_ids_recursive, collect_sketch_block_ids,
-    collect_used_block_ids_recursive, find_block_by_id_mut, find_tab_by_id_mut,
-    validate_rich_block,
+    assign_missing_sketch_block_ids, assign_missing_sketch_ids_recursive, collect_flow_block_ids,
+    collect_flow_block_summaries, collect_sketch_block_ids, collect_used_block_ids_recursive,
+    find_block_by_id_mut, find_tab_by_id_mut, validate_rich_block, FlowBlockSummary,
 };
+pub use flow::merge_flow_items;
 pub use graph_init::parse_initial_graph_ops;
 pub use hub_contracts::graph::RICH_BLOCK_TYPES;
 pub use rich_patch::apply_single_rich_op;

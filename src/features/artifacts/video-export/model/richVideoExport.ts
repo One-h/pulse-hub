@@ -28,8 +28,12 @@ export {
   interpolateRichCamera,
   layoutRichDocument,
   planRichVideoKeyframes,
+  synthesizeFlowVideoSnapshots,
   synthesizeSketchVideoSnapshots,
 } from './richVideo/planner';
+export {
+  drawFlowBlockForVideo,
+} from './richVideo/flowRenderer';
 export {
   computeStaggeredShapeProgress,
   drawSketchBlockForVideo,

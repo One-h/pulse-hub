@@ -61,6 +61,22 @@ fn next_deterministic_sketch_id(used: &mut HashSet<String>, next_num: &mut usize
     }
 }
 
+fn next_deterministic_flow_id(used: &mut HashSet<String>) -> String {
+    if !used.contains("flow-main") {
+        let id = "flow-main".to_string();
+        used.insert(id.clone());
+        return id;
+    }
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("flow-{n}");
+        n += 1;
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+}
+
 pub fn assign_missing_sketch_ids_recursive(
     blocks: &mut [Value],
     depth: usize,
@@ -74,7 +90,8 @@ pub fn assign_missing_sketch_ids_recursive(
         let Some(obj) = block.as_object_mut() else {
             continue;
         };
-        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let raw_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let block_type = hub_contracts::flow::normalize_rich_block_type_alias(raw_type);
         if block_type == "sketch" {
             let has_id = obj
                 .get("id")
@@ -82,6 +99,17 @@ pub fn assign_missing_sketch_ids_recursive(
                 .is_some_and(|s| !s.trim().is_empty());
             if !has_id {
                 let assigned = next_deterministic_sketch_id(used, next_num);
+                obj.insert("id".into(), Value::String(assigned));
+            }
+            continue;
+        }
+        if block_type == "flow" {
+            let has_id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+            if !has_id {
+                let assigned = next_deterministic_flow_id(used);
                 obj.insert("id".into(), Value::String(assigned));
             }
             continue;
@@ -157,12 +185,93 @@ pub fn collect_sketch_block_ids(blocks: &[Value]) -> Vec<String> {
     out
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowBlockSummary {
+    pub block_id: String,
+    pub node_ids: Vec<String>,
+}
+
+pub fn collect_flow_block_summaries(blocks: &[Value]) -> Vec<FlowBlockSummary> {
+    fn walk(items: &[Value], depth: usize, out: &mut Vec<FlowBlockSummary>) {
+        if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
+            return;
+        }
+        for block in items {
+            let Some(obj) = block.as_object() else {
+                continue;
+            };
+            let raw_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+            if hub_contracts::flow::normalize_rich_block_type_alias(raw_type) == "flow" {
+                if let Some(id) = obj
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let node_ids: Vec<String> = obj
+                        .get("nodes")
+                        .and_then(Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|n| {
+                                    n.as_object()
+                                        .and_then(|o| o.get("id"))
+                                        .and_then(Value::as_str)
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())
+                                        .map(ToString::to_string)
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if let Some(existing) = out.iter_mut().find(|entry| entry.block_id == id) {
+                        existing.node_ids = node_ids;
+                    } else {
+                        out.push(FlowBlockSummary {
+                            block_id: id.to_string(),
+                            node_ids,
+                        });
+                    }
+                }
+                continue;
+            }
+            for key in ["children", "blocks"] {
+                if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                    walk(arr, depth + 1, out);
+                }
+            }
+            if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+                for tab in tabs {
+                    if let Some(tab_blocks) = tab
+                        .as_object()
+                        .and_then(|t| t.get("blocks"))
+                        .and_then(Value::as_array)
+                    {
+                        walk(tab_blocks, depth + 1, out);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(blocks, 0, &mut out);
+    out
+}
+
+pub fn collect_flow_block_ids(blocks: &[Value]) -> Vec<String> {
+    collect_flow_block_summaries(blocks)
+        .into_iter()
+        .map(|s| s.block_id)
+        .collect()
+}
+
 pub fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), ArtifactServiceError> {
     let block_type = {
-        let obj = block.as_object().ok_or_else(|| {
+        let obj = block.as_object_mut().ok_or_else(|| {
             ArtifactServiceError::InvalidInput(format!("{context} must be a JSON object"))
         })?;
-        let block_type = obj
+        let raw_block_type = obj
             .get("type")
             .and_then(Value::as_str)
             .map(str::trim)
@@ -171,12 +280,18 @@ pub fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), Artif
                 ArtifactServiceError::InvalidInput(format!(
                     "{context} missing non-empty 'type' string"
                 ))
-            })?;
+            })?
+            .to_string();
+        let block_type = hub_contracts::flow::normalize_rich_block_type_alias(&raw_block_type);
         if !RICH_BLOCK_TYPES.contains(&block_type) {
             return Err(ArtifactServiceError::InvalidInput(format!(
-                "{context} has unsupported block type '{block_type}' (allowed: {})",
+                "{context} has unsupported block type '{raw_block_type}' (allowed: {})",
                 RICH_BLOCK_TYPES.join(", ")
             )));
+        }
+        let block_type = block_type.to_string();
+        if raw_block_type != block_type {
+            obj.insert("type".into(), Value::String(block_type.clone()));
         }
         if let Some(raw_id) = obj.get("id").filter(|v| !v.is_null()) {
             let id = raw_id
@@ -195,11 +310,13 @@ pub fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), Artif
             }
         }
         validate_block_faded(obj, context)?;
-        block_type.to_string()
+        block_type
     };
 
     if block_type == "sketch" {
         hub_contracts::sketch::validate_and_normalize_sketch_block(block, context)?;
+    } else if block_type == "flow" {
+        hub_contracts::flow::validate_and_normalize_flow_block(block, context)?;
     } else if matches!(
         block_type.as_str(),
         "table" | "checklist" | "kpi" | "callout"

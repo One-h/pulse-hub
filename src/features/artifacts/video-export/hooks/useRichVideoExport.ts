@@ -14,9 +14,10 @@ import {
   buildRichVideoFrameSchedule,
   exportRichReplayVideo,
   planRichVideoKeyframes,
+  synthesizeFlowVideoSnapshots,
   synthesizeSketchVideoSnapshots,
 } from '../model/richVideoExport';
-import type { SketchBlock, SketchStyle } from '@features/widgets';
+import type { FlowBlock, SketchBlock, SketchStyle } from '@features/widgets';
 import type { RichArtifactStepSnapshot } from '@contracts';
 import { useI18n } from '@shared/i18n';
 
@@ -66,6 +67,7 @@ export interface UseRichVideoExportParams {
 
 export interface StartRichVideoExportOptions {
   sketchBlock?: SketchBlock;
+  flowBlock?: FlowBlock;
   sketchStyle?: SketchStyle;
 }
 
@@ -133,6 +135,16 @@ export function useRichVideoExport({
 
         if (snapshots.length < 2 && opts.sketchBlock) {
           const synth = synthesizeSketchVideoSnapshots(opts.sketchBlock, {
+            artifactId,
+            widgetId,
+            title,
+            styleOverride: opts.sketchStyle,
+          });
+          if (synth.length > 0) {
+            snapshots = synth;
+          }
+        } else if (snapshots.length < 2 && opts.flowBlock) {
+          const synth = synthesizeFlowVideoSnapshots(opts.flowBlock, {
             artifactId,
             widgetId,
             title,

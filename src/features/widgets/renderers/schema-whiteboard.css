@@ -385,9 +385,15 @@
   border-color: var(--ph-wb-border);
 }
 
+.schema-surface-whiteboard .schema-flow-block {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
 .schema-surface-whiteboard .schema-flow-scroll {
   background: transparent;
-  border-color: var(--ph-wb-border);
+  border: none;
 }
 
 .schema-surface-whiteboard .schema-log-block {
@@ -425,4 +431,28 @@
 .schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-card-title,
 .schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-callout-title {
   letter-spacing: 0.005em;
+}
+
+/* Single-shot step-replay node reveal for Drawcast flow whiteboard (clears to 0 FPS idle) */
+@keyframes schema-flow-node-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.schema-flow-node.is-entering {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: schema-flow-node-enter 260ms var(--ph-flow-enter-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-flow-node.is-entering {
+    animation: none;
+  }
 }

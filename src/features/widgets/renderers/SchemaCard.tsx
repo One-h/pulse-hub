@@ -10,6 +10,7 @@ import {
   toggleChecklistItemInState,
   type BlockPath,
   type FeedItem,
+  type FlowBlock,
   type MetricRow,
   type RichReplayMotionSignal,
   type SchemaBlock,
@@ -31,6 +32,7 @@ interface SchemaCardProps {
   inkStyle?: SketchStyle;
   onInkStyleChange?: (style: SketchStyle) => void;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
@@ -48,6 +50,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   inkStyle: controlledInkStyle,
   onInkStyleChange,
   onExportSketchVideo,
+  onExportFlowVideo,
   isExportingVideo = false,
   onStateChange,
 }) {
@@ -212,6 +215,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
                 surfaceMode={surfaceMode}
                 inkStyle={surfaceMode === 'whiteboard' ? activeInkStyle : undefined}
                 onExportSketchVideo={onExportSketchVideo}
+                onExportFlowVideo={onExportFlowVideo}
                 isExportingVideo={isExportingVideo}
                 onToggleChecklist={handleToggleChecklist}
               />

@@ -3,7 +3,7 @@ export { FlowBlockView } from './FlowBlockView';
 export { MediaCompareBlockView } from './MediaCompareBlockView';
 export { SketchBlockView } from './SketchBlockView';
 export { TimelineBlockView } from './TimelineBlockView';
-export { computeFlowLayout } from './flowLayout';
+export { buildFlowRoughScene, computeFlowLayout, resolveFlowNodePort } from './flowLayout';
 export {
   buildSketchRenderScene,
   computeRequiredClosedShapeHeight,
@@ -16,7 +16,13 @@ export {
 export type {
   FlowEdgeRouteKind,
   FlowLayoutEdge,
+  FlowLayoutGroup,
   FlowLayoutNode,
   FlowLayoutPoint,
   FlowLayoutResult,
+  FlowNodePortSide,
+  FlowRenderScene,
+  RenderedFlowEdge,
+  RenderedFlowGroup,
+  RenderedFlowNode,
 } from './flowLayout';

@@ -28,6 +28,7 @@ use tracing::{debug, warn};
 const OBSERVER_EVENT_BATCH_THRESHOLD: u32 = 4;
 const OBSERVER_PROMPT_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_OBSERVER_SKETCH_SHAPE_IDS: usize = 6;
+const MAX_OBSERVER_FLOW_NODE_IDS: usize = 12;
 const MAX_OBSERVER_SUMMARY_TOP_BLOCKS: usize = 10;
 const MAX_OBSERVER_SUMMARY_FADED_BLOCKS: usize = 6;
 
@@ -61,7 +62,8 @@ pub(crate) fn collect_sketch_summary_tags_recursive(
         let Some(obj) = block.as_object() else {
             continue;
         };
-        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let raw_block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        let block_type = hub_contracts::flow::normalize_rich_block_type_alias(raw_block_type);
         if block_type == "sketch" {
             let idx = *anon_idx;
             *anon_idx += 1;
@@ -114,6 +116,40 @@ pub(crate) fn collect_sketch_summary_tags_recursive(
             } else {
                 out.push(format!(
                     "[sketch blockId=\"{clean_block_id}\" shapes=\"{}\"]",
+                    tail.join(",")
+                ));
+            }
+            continue;
+        }
+        if block_type == "flow" {
+            let raw_block_id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("flow-main");
+            let clean_block_id = redact_sensitive_string(raw_block_id, secret_plaintexts);
+            let mut node_ids: Vec<String> = Vec::new();
+            if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+                for node in nodes {
+                    if let Some(nid) = node
+                        .as_object()
+                        .and_then(|no| no.get("id"))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        node_ids.push(redact_sensitive_string(nid, secret_plaintexts));
+                    }
+                }
+            }
+            let start = node_ids.len().saturating_sub(MAX_OBSERVER_FLOW_NODE_IDS);
+            let tail = &node_ids[start..];
+            if tail.is_empty() {
+                out.push(format!("[flow blockId=\"{clean_block_id}\"]"));
+            } else {
+                out.push(format!(
+                    "[flow blockId=\"{clean_block_id}\" nodeIds=\"{}\"]",
                     tail.join(",")
                 ));
             }

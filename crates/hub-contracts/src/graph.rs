@@ -833,15 +833,15 @@ fn validate_and_normalize_single_graph_block(
         )));
     };
 
-    let block_type = obj
+    let raw_block_type = obj
         .get("type")
         .and_then(serde_json::Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
             ContractError::InvalidManifest(format!("{context} missing non-empty 'type' string"))
-        })?
-        .to_string();
+        })?;
+    let block_type = crate::flow::normalize_rich_block_type_alias(raw_block_type).to_string();
 
     if !RICH_BLOCK_TYPES.contains(&block_type.as_str()) {
         return Err(ContractError::InvalidManifest(format!(
@@ -1010,6 +1010,9 @@ fn validate_and_normalize_single_graph_block(
                     )?;
                 }
             }
+        }
+        "flow" => {
+            crate::flow::validate_and_normalize_flow_block(block, context)?;
         }
         "sketch" => {
             crate::sketch::validate_and_normalize_sketch_block(block, context)?;
