@@ -238,15 +238,6 @@ pub struct RenderedLayoutEntry {
     pub chrome: CardChromeMetrics,
 }
 
-/// Derive outer chrome metrics for an ACP multi-session card (header + 2px border, no action bar).
-pub fn compute_acp_card_chrome() -> CardChromeMetrics {
-    CardChromeMetrics {
-        header_height: CARD_HEADER_HEIGHT,
-        action_bar_height: 0.0,
-        border_px: CARD_FRAME_BORDER_PX,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

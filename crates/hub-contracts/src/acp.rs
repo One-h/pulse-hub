@@ -1,4 +1,4 @@
-use crate::canvas::{compute_acp_card_chrome, default_canvas_id, RenderedBox};
+use crate::canvas::default_canvas_id;
 use crate::error::ContractError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1057,17 +1057,6 @@ impl AcpSessionCardRecord {
             ));
         }
         Ok(())
-    }
-}
-
-/// Compute the real outer `.acp-session-card` bounding box from content `w`/`h` and card chrome.
-pub fn compute_acp_card_rendered_box(record: &AcpSessionCardRecord) -> RenderedBox {
-    let chrome = compute_acp_card_chrome();
-    RenderedBox {
-        x: record.x,
-        y: record.y,
-        width: f64::from(record.w) + chrome.border_px,
-        height: f64::from(record.h.max(140)) + chrome.total_height(),
     }
 }
 
