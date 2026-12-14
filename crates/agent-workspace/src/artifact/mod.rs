@@ -1,8 +1,20 @@
 pub mod archive;
+pub mod content;
+pub mod deliver;
+pub mod error;
 pub mod live;
 pub mod logic_js;
 pub mod source;
 
+pub use content::{
+    build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, fnv1a_64_hex,
+    normalize_artifact_slug_lossy, sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX,
+};
+pub use deliver::{
+    resolve_rich_artifact_widget, DeliverOutcome, DeliverRequest, DeliverService, RichPatchOutcome,
+    RichPatchRequest,
+};
+pub use error::ArtifactServiceError;
 pub use logic_js::{build_artifact_live_logic_js, build_artifact_static_logic_js};
 pub use source::{
     extract_artifact_export_content, is_file_backed_artifact_kind, managed_extension_for_kind,

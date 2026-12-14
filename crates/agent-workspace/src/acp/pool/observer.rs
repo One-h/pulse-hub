@@ -4,6 +4,7 @@ use super::super::protocol::{detect_available_agents, resolve_agent_command_for_
 use super::super::session::AcpSessionClient;
 use super::super::types::{AcpClientOptions, AcpError, ACP_DRAWER_SESSION_ID};
 use super::AcpSessionPool;
+use crate::artifact::content::{fnv1a_64_hex, normalize_artifact_slug_lossy};
 use core_bus::{normalize_engine_id, redact_sensitive_string, sanitize_context_value, EventBus};
 use hub_contracts::acp::{
     is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus, AcpTimelineEntry,
@@ -148,51 +149,6 @@ pub(crate) fn collect_sketch_summary_tags_recursive(
             }
         }
     }
-}
-
-pub(crate) fn fnv1a_64_hex(input: &str) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in input.as_bytes() {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
-}
-
-/// Deterministically normalize `raw` into a slug-safe artifact ID suffix matching
-/// `tools_deliver::sanitize_artifact_slug` (max 72 chars, lowercase ASCII `[a-z0-9_.-]`).
-pub(crate) fn normalize_artifact_slug_lossy(
-    raw: &str,
-    empty_fallback: impl FnOnce(&str) -> String,
-) -> String {
-    let trimmed = raw.trim();
-    let mut slug = String::with_capacity(trimmed.len());
-    let mut prev_dash = false;
-    for ch in trimmed.chars() {
-        let lower = ch.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() || lower == '_' {
-            slug.push(lower);
-            prev_dash = false;
-        } else if lower == '.' || lower == '-' {
-            if !slug.is_empty() && !prev_dash {
-                slug.push(lower);
-                prev_dash = lower == '-';
-            }
-        } else if !slug.is_empty() && !prev_dash {
-            slug.push('-');
-            prev_dash = true;
-        }
-    }
-
-    let trimmed_slug = slug.trim_matches(|c| c == '-' || c == '.').to_string();
-    if trimmed_slug.is_empty() {
-        return empty_fallback(trimmed);
-    }
-    if trimmed_slug.len() > 72 {
-        let hash = fnv1a_64_hex(trimmed);
-        return format!("{}-{}", &trimmed_slug[..56], &hash[..8]);
-    }
-    trimmed_slug
 }
 
 /// Canonical single whiteboard `artifactId` locked for a sidecar observer attached to

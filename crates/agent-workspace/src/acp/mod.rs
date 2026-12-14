@@ -28,8 +28,7 @@ pub use pool::{
     MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub(crate) use pool::{
-    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
-    normalize_artifact_slug_lossy, OBSERVER_DELIVER_AUTHOR,
+    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, OBSERVER_DELIVER_AUTHOR,
 };
 pub use prompts::{
     build_acp_auto_deliver_delta_prompt, build_acp_auto_deliver_delta_prompt_for_locale,
@@ -65,5 +64,6 @@ pub use types::{
     AcpAgentConfig, AcpAutoResumeCandidate, AcpClientOptions, AcpDrawerEnsureParams, AcpError,
     AcpModeOption, AcpPromptRunOutput, AcpRunOutcome, AcpSessionCapabilitiesSnapshot,
     AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnParams,
-    ACP_DRAWER_SESSION_ID,
+    ACP_DRAWER_SESSION_ID, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER,
+    MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER,
 };

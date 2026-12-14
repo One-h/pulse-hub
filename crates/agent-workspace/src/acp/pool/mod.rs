@@ -13,8 +13,7 @@ pub use self::observer::{
     OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub(crate) use self::observer::{
-    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
-    normalize_artifact_slug_lossy, OBSERVER_DELIVER_AUTHOR,
+    collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, OBSERVER_DELIVER_AUTHOR,
 };
 pub use self::session::McpDeliveredInstructionsSnapshot;
 

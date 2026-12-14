@@ -9,6 +9,16 @@ use thiserror::Error;
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
 
+/// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
+/// `mcpServers` configs so Pulse Hub's local MCP server can identify the calling ACP session.
+pub const MCP_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Session-Id";
+/// HTTP request header identifying a restricted caller role (e.g. `observer`).
+pub const MCP_ROLE_HEADER: &str = "X-Pulse-Hub-Role";
+/// HTTP request header binding an observer caller to its target main ACP session ID.
+pub const MCP_OBSERVER_TARGET_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Observer-Target-Session-Id";
+/// Header value for the sidecar visual observer role.
+pub const MCP_ROLE_OBSERVER: &str = "observer";
+
 #[derive(Debug, Error)]
 pub enum AcpError {
     #[error("failed to spawn ACP agent '{0}': {1}")]

@@ -1,6 +1,6 @@
 use crate::acp::{detect_available_agents, AcpSessionPool, AcpSpawnParams};
-use crate::mcp::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
-use crate::mcp::McpError;
+use crate::artifact::content::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
+use crate::artifact::error::ArtifactServiceError;
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_app::Origin;
 use hub_contracts::artifact::WidgetArtifactKind;
@@ -86,7 +86,7 @@ impl GraphService {
     pub fn resolve_widget(
         &self,
         raw_artifact_id: &str,
-    ) -> Result<(String, WidgetPackage), McpError> {
+    ) -> Result<(String, WidgetPackage), ArtifactServiceError> {
         resolve_graph_artifact_widget(&self.store, raw_artifact_id)
     }
 
@@ -95,7 +95,7 @@ impl GraphService {
         artifact_id: &str,
         branch_id: Option<&str>,
         up_to_seq: Option<u64>,
-    ) -> Result<GraphArtifactSnapshot, McpError> {
+    ) -> Result<GraphArtifactSnapshot, ArtifactServiceError> {
         let (canonical_id, _pkg) = self.resolve_widget(artifact_id)?;
         let validated_branch = match branch_id.map(str::trim).filter(|s| !s.is_empty()) {
             Some(raw) => Some(validate_graph_branch_id(raw)?),
@@ -118,11 +118,14 @@ impl GraphService {
         Ok(snapshot)
     }
 
-    pub async fn fork(&self, params: ArtifactGraphForkParams) -> Result<GraphForkResult, McpError> {
+    pub async fn fork(
+        &self,
+        params: ArtifactGraphForkParams,
+    ) -> Result<GraphForkResult, ArtifactServiceError> {
         fork_artifact_graph(&self.store, &self.bus, &self.acp_pool, params).await
     }
 
-    pub fn patch(&self, input: GraphPatchInput) -> Result<GraphPatchOutcome, McpError> {
+    pub fn patch(&self, input: GraphPatchInput) -> Result<GraphPatchOutcome, ArtifactServiceError> {
         let (canonical_artifact_id, pkg) = self.resolve_widget(&input.raw_artifact_id)?;
         let widget_id = pkg.manifest.id.clone();
 
@@ -135,7 +138,7 @@ impl GraphService {
                 .and_then(|meta| meta.source_session_id.as_deref())
             {
                 if target_sid.as_deref() != Some(existing_owner) {
-                    return Err(McpError::ObserverToolForbidden(format!(
+                    return Err(ArtifactServiceError::ObserverForbidden(format!(
                         "canvas_graph_patch: artifact '{canonical_artifact_id}' belongs to another session"
                     )));
                 }
@@ -282,7 +285,7 @@ impl GraphService {
         branch_id: &str,
         up_to_seq: Option<u64>,
         include_history: bool,
-    ) -> Result<GraphMcpReadOutcome, McpError> {
+    ) -> Result<GraphMcpReadOutcome, ArtifactServiceError> {
         let (canonical_artifact_id, pkg) = self.resolve_widget(raw_artifact_id)?;
         let widget_id = pkg.manifest.id;
         let store = &self.store;
@@ -290,7 +293,7 @@ impl GraphService {
             .get_graph_branch(&canonical_artifact_id, branch_id)?
             .is_none()
         {
-            return Err(McpError::InvalidParams(format!(
+            return Err(ArtifactServiceError::InvalidInput(format!(
                 "branch '{branch_id}' not found for graph artifact '{canonical_artifact_id}'"
             )));
         }
@@ -326,7 +329,7 @@ impl GraphService {
         summary: Option<&str>,
         source_path: Option<&str>,
         now_ms: i64,
-    ) -> Result<(Value, Vec<String>), McpError> {
+    ) -> Result<(Value, Vec<String>), ArtifactServiceError> {
         let store = &self.store;
         store.ensure_graph_branch(
             artifact_id,
@@ -364,10 +367,10 @@ impl GraphService {
 pub fn resolve_graph_artifact_widget(
     store: &StateStore,
     raw_artifact_id: &str,
-) -> Result<(String, WidgetPackage), McpError> {
+) -> Result<(String, WidgetPackage), ArtifactServiceError> {
     let trimmed = raw_artifact_id.trim();
     if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
-        return Err(McpError::InvalidParams(
+        return Err(ArtifactServiceError::InvalidInput(
             "missing or invalid 'artifactId'".into(),
         ));
     }
@@ -385,18 +388,18 @@ pub fn resolve_graph_artifact_widget(
                     .is_some_and(|a| a.artifact_id == trimmed)
             })
             .ok_or_else(|| {
-                McpError::InvalidParams(format!("graph artifact '{trimmed}' not found"))
+                ArtifactServiceError::InvalidInput(format!("graph artifact '{trimmed}' not found"))
             })?,
     };
 
     let artifact_meta = pkg.manifest.artifact.as_ref().ok_or_else(|| {
-        McpError::InvalidParams(format!(
+        ArtifactServiceError::InvalidInput(format!(
             "widget '{}' is not an artifact card",
             pkg.manifest.id
         ))
     })?;
     if artifact_meta.kind != WidgetArtifactKind::Graph {
-        return Err(McpError::InvalidParams(format!(
+        return Err(ArtifactServiceError::InvalidInput(format!(
             "artifact '{}' has kind '{}', expected 'graph'",
             artifact_meta.artifact_id,
             artifact_meta.kind.as_str()
@@ -426,7 +429,7 @@ pub async fn fork_artifact_graph(
     bus: &EventBus,
     acp_pool: &AcpSessionPool,
     params: ArtifactGraphForkParams,
-) -> Result<GraphForkResult, McpError> {
+) -> Result<GraphForkResult, ArtifactServiceError> {
     let (canonical_artifact_id, pkg) = resolve_graph_artifact_widget(store, &params.artifact_id)?;
     let widget_id = pkg.manifest.id.clone();
     let from_branch = validate_graph_branch_id(&params.from_branch)?;
@@ -447,7 +450,7 @@ pub async fn fork_artifact_graph(
     let source_branch = store
         .get_graph_branch(&canonical_artifact_id, &from_branch)?
         .ok_or_else(|| {
-            McpError::InvalidParams(format!(
+            ArtifactServiceError::InvalidInput(format!(
                 "source branch '{from_branch}' not found for graph artifact '{canonical_artifact_id}'"
             ))
         })?;
@@ -456,7 +459,7 @@ pub async fn fork_artifact_graph(
     let truncated_projection =
         store.project_graph_at_step(&canonical_artifact_id, &from_branch, Some(params.from_seq))?;
     if params.from_seq > truncated_projection.total_steps {
-        return Err(McpError::InvalidParams(format!(
+        return Err(ArtifactServiceError::InvalidInput(format!(
             "fromSeq ({}) exceeds latest step ({}) on branch '{}'",
             params.from_seq, truncated_projection.total_steps, from_branch
         )));
@@ -521,11 +524,11 @@ pub async fn fork_artifact_graph(
                 .map(|p| p.to_string_lossy().to_string())
         })
         .ok_or_else(|| {
-            McpError::InvalidParams("unable to resolve a valid working directory".into())
+            ArtifactServiceError::InvalidInput("unable to resolve a valid working directory".into())
         })?;
 
     if !Path::new(&resolved_cwd).is_dir() {
-        return Err(McpError::InvalidParams(format!(
+        return Err(ArtifactServiceError::InvalidInput(format!(
             "invalid working directory '{resolved_cwd}'"
         )));
     }
@@ -537,7 +540,9 @@ pub async fn fork_artifact_graph(
         .filter(|s| !s.is_empty())
     {
         Some(raw) => normalize_engine_id(raw)
-            .ok_or_else(|| McpError::InvalidParams(format!("unknown ACP engine '{raw}'")))?
+            .ok_or_else(|| {
+                ArtifactServiceError::InvalidInput(format!("unknown ACP engine '{raw}'"))
+            })?
             .to_string(),
         None => parent_session
             .as_ref()
@@ -601,7 +606,7 @@ pub async fn fork_artifact_graph(
         Ok(outcome) => outcome,
         Err(err) => {
             let _ = store.delete_graph_branch(&canonical_artifact_id, &new_branch.branch_id);
-            return Err(McpError::from(err));
+            return Err(ArtifactServiceError::from(err));
         }
     };
 
@@ -647,9 +652,9 @@ pub async fn fork_artifact_graph(
         Origin::AcpArtifactGraphFork.as_str(),
     );
 
-    let session_record = store
-        .get_acp_session(&spawned.session_id)?
-        .ok_or_else(|| McpError::InvalidParams("spawned ACP session not persisted".into()))?;
+    let session_record = store.get_acp_session(&spawned.session_id)?.ok_or_else(|| {
+        ArtifactServiceError::InvalidInput("spawned ACP session not persisted".into())
+    })?;
 
     tracing::info!(
         artifact_id = %canonical_artifact_id,

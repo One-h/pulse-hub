@@ -1,4 +1,5 @@
 export declare const ADAPTER_PURITY_TARGETS: readonly string[];
+export declare const AGENT_WORKSPACE_SRC_ROOT: string;
 
 export interface AdapterPurityViolation {
   file: string;
@@ -16,11 +17,16 @@ export interface AdapterPurityResult {
 export interface CheckAdapterPurityOptions {
   repoRoot?: string;
   targets?: readonly string[];
+  reverseDepRoot?: string;
 }
 
 export declare function stripRustCommentsAndStrings(source: string): string;
 export declare function maskCfgTestBlocks(strippedSource: string): string;
 export declare function scanRustProductionSource(
+  filePath: string,
+  source: string,
+): AdapterPurityViolation[];
+export declare function scanReverseAdapterImports(
   filePath: string,
   source: string,
 ): AdapterPurityViolation[];

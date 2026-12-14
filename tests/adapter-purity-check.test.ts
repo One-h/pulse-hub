@@ -8,6 +8,7 @@ import {
   formatViolationsReport,
   maskCfgTestBlocks,
   runAdapterPurityCli,
+  scanReverseAdapterImports,
   scanRustProductionSource,
   stripRustCommentsAndStrings,
 } from '../scripts/check-adapter-purity.mjs';
@@ -172,5 +173,71 @@ pub fn safe_with_lifetimes<'a>(flag: &'a AtomicBool, label: &'a str) -> &'a str 
     expect(result.scannedFiles.length).toBeGreaterThan(0);
     expect(result.violations).toEqual([]);
     expect(result.ok).toBe(true);
+  });
+
+  it('rejects crate::mcp reverse dependencies anywhere in crates/agent-workspace/src outside mcp/', () => {
+    const sample = [
+      'use crate::artifact::ArtifactServiceError;',
+      'use crate::mcp::tools_deliver::sanitize_artifact_slug;',
+      '// use crate::mcp::ignored_in_comment;',
+      'pub fn helper() -> &\'static str {',
+      '    let _s = "crate::mcp::ignored_in_string";',
+      '    crate::mcp::MCP_ROLE_OBSERVER',
+      '}',
+      '#[cfg(test)]',
+      'mod tests {',
+      '    #[test]',
+      '    fn test_ok() { let _ = crate::mcp::McpError::InvalidParams("ok".into()); }',
+      '}',
+    ].join('\n');
+
+    expect(scanReverseAdapterImports('crates/agent-workspace/src/services/rich.rs', sample)).toEqual([
+      {
+        file: 'crates/agent-workspace/src/services/rich.rs',
+        line: 2,
+        rule: 'crate::mcp',
+        snippet: 'use crate::mcp::tools_deliver::sanitize_artifact_slug;',
+      },
+      {
+        file: 'crates/agent-workspace/src/services/rich.rs',
+        line: 6,
+        rule: 'crate::mcp',
+        snippet: 'crate::mcp::MCP_ROLE_OBSERVER',
+      },
+    ]);
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-reverse-dep-'));
+    try {
+      writeTempFile(
+        tmpRoot,
+        'crates/agent-workspace/src/mcp/mod.rs',
+        'pub use crate::mcp::tools_deliver::build_canvas_deliver_reply_hint;\n',
+      );
+      writeTempFile(
+        tmpRoot,
+        'crates/agent-workspace/src/services/graph.rs',
+        'use crate::mcp::McpError;\npub fn broken() {}\n',
+      );
+
+      const result = checkAdapterPurity({ repoRoot: tmpRoot });
+      expect(result.ok).toBe(false);
+      expect(result.violations).toEqual([
+        {
+          file: 'crates/agent-workspace/src/services/graph.rs',
+          line: 1,
+          rule: 'crate::mcp',
+          snippet: 'use crate::mcp::McpError;',
+        },
+      ]);
+
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(runAdapterPurityCli(['--root', tmpRoot])).toBe(1);
+      expect(errSpy).toHaveBeenCalledWith(
+        expect.stringContaining('crates/agent-workspace/src/services/graph.rs:1 forbidden crate::mcp'),
+      );
+      errSpy.mockRestore();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

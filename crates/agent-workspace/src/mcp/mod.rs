@@ -7,6 +7,10 @@ pub(crate) mod tools_rich_patch;
 mod tools_rule;
 mod tools_widget;
 
+pub use crate::acp::{
+    MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
+    MCP_SESSION_ID_HEADER,
+};
 pub use crate::services::{
     fork_artifact_graph, resolve_graph_artifact_widget, resolve_rich_artifact_widget,
     ArtifactGraphForkParams,
@@ -18,8 +22,9 @@ use crate::acp::{
     build_mcp_generic_instructions, AcpError, AcpSessionError, AcpSessionPool, AcpSessionService,
     ACP_DRAWER_SESSION_ID,
 };
+use crate::artifact::ArtifactServiceError;
 use crate::hitl::{HitlCoordinator, HitlError};
-use crate::services::{ArtifactService, GraphService, RichService};
+use crate::services::{ArtifactService, DeliverService, GraphService, RichService};
 use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -39,16 +44,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use widget_pkg::SandboxVerifyRequest;
-
-/// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
-/// `mcpServers` configs so Pulse Hub's local MCP server can identify the calling ACP session.
-pub const MCP_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Session-Id";
-/// HTTP request header identifying a restricted caller role (e.g. `observer`).
-pub const MCP_ROLE_HEADER: &str = "X-Pulse-Hub-Role";
-/// HTTP request header binding an observer caller to its target main ACP session ID.
-pub const MCP_OBSERVER_TARGET_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Observer-Target-Session-Id";
-/// Header value for the sidecar visual observer role.
-pub const MCP_ROLE_OBSERVER: &str = "observer";
 
 /// Strict allowlist of MCP tools available to the sidecar visual observer role.
 /// All scheduling, session-spawning, messaging, cancellation, archive, deletion, HITL,
@@ -195,6 +190,25 @@ pub enum McpError {
 impl From<hub_contracts::ContractError> for McpError {
     fn from(err: hub_contracts::ContractError) -> Self {
         Self::Widget(err.into())
+    }
+}
+
+impl From<ArtifactServiceError> for McpError {
+    fn from(err: ArtifactServiceError) -> Self {
+        match err {
+            ArtifactServiceError::InvalidInput(msg) => Self::InvalidParams(msg),
+            ArtifactServiceError::ObserverForbidden(msg) => Self::ObserverToolForbidden(msg),
+            ArtifactServiceError::ObserverSingleBoardConflict { message, data } => {
+                Self::ObserverSingleBoardConflict { message, data }
+            }
+            ArtifactServiceError::Bus(err) => Self::Bus(err),
+            ArtifactServiceError::Store(err) => Self::Store(err),
+            ArtifactServiceError::Widget(err) => Self::Widget(err),
+            ArtifactServiceError::App(err) => Self::from(err),
+            ArtifactServiceError::Acp(err) => Self::from(err),
+            ArtifactServiceError::Json(err) => Self::Json(err),
+            ArtifactServiceError::Io(err) => Self::Io(err),
+        }
     }
 }
 
@@ -401,6 +415,8 @@ pub struct McpServer {
     has_custom_graph_service: bool,
     rich_service: Arc<RichService>,
     has_custom_rich_service: bool,
+    deliver_service: Arc<DeliverService>,
+    has_custom_deliver_service: bool,
     export_dir: PathBuf,
     bearer_token: String,
     verifier: Arc<dyn SandboxVerifier>,
@@ -511,6 +527,14 @@ impl McpServer {
             bus.clone(),
             widget_service.clone(),
         ));
+        let deliver_service = Arc::new(DeliverService::new(
+            store.clone(),
+            widget_service.clone(),
+            canvas_service.clone(),
+            settings_service.clone(),
+            graph_service.clone(),
+            acp_pool.clone(),
+        ));
         let acp_service = Arc::new(
             AcpSessionService::new(store.clone(), bus.clone(), acp_pool.clone())
                 .with_artifact_service(artifact_service.clone()),
@@ -531,6 +555,8 @@ impl McpServer {
             has_custom_graph_service: false,
             rich_service,
             has_custom_rich_service: false,
+            deliver_service,
+            has_custom_deliver_service: false,
             export_dir,
             bearer_token,
             verifier,
@@ -569,6 +595,23 @@ impl McpServer {
         self.acp_service = Arc::new(svc);
     }
 
+    fn rebuild_default_deliver_service(&mut self) {
+        if !self.has_custom_deliver_service {
+            let mut svc = DeliverService::new(
+                self.store.clone(),
+                self.widget_service.clone(),
+                self.canvas_service.clone(),
+                self.settings_service.clone(),
+                self.graph_service.clone(),
+                self.acp_pool.clone(),
+            );
+            if let Some(ref dir) = self.artifacts_dir {
+                svc = svc.with_artifacts_dir(dir.clone());
+            }
+            self.deliver_service = Arc::new(svc);
+        }
+    }
+
     fn rebuild_default_canvas_service(&mut self) {
         if !self.has_custom_canvas_service {
             let paths = default_app_paths(
@@ -581,6 +624,7 @@ impl McpServer {
                     .with_deletion_hook(self.acp_pool.clone()),
             );
         }
+        self.rebuild_default_deliver_service();
     }
 
     fn rebuild_default_artifact_and_rich_services(&mut self) {
@@ -604,6 +648,7 @@ impl McpServer {
             ));
         }
         self.rebuild_acp_service();
+        self.rebuild_default_deliver_service();
     }
 
     fn rebuild_default_graph_service(&mut self) {
@@ -614,6 +659,7 @@ impl McpServer {
                 self.acp_pool.clone(),
             ));
         }
+        self.rebuild_default_deliver_service();
     }
 
     pub fn with_acp_pool(mut self, acp_pool: Arc<AcpSessionPool>) -> Self {
@@ -647,6 +693,7 @@ impl McpServer {
     pub fn with_canvas_service(mut self, canvas_service: Arc<CanvasService>) -> Self {
         self.canvas_service = canvas_service;
         self.has_custom_canvas_service = true;
+        self.rebuild_default_deliver_service();
         self
     }
 
@@ -657,6 +704,7 @@ impl McpServer {
     pub fn with_settings_service(mut self, settings_service: Arc<SettingsService>) -> Self {
         self.settings_service = settings_service;
         self.has_custom_settings_service = true;
+        self.rebuild_default_deliver_service();
         self
     }
 
@@ -673,6 +721,7 @@ impl McpServer {
     pub fn with_graph_service(mut self, graph_service: Arc<GraphService>) -> Self {
         self.graph_service = graph_service;
         self.has_custom_graph_service = true;
+        self.rebuild_default_deliver_service();
         self
     }
 
@@ -680,6 +729,16 @@ impl McpServer {
         self.rich_service = rich_service;
         self.has_custom_rich_service = true;
         self
+    }
+
+    pub fn with_deliver_service(mut self, deliver_service: Arc<DeliverService>) -> Self {
+        self.deliver_service = deliver_service;
+        self.has_custom_deliver_service = true;
+        self
+    }
+
+    pub fn deliver_service(&self) -> &Arc<DeliverService> {
+        &self.deliver_service
     }
 
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
@@ -704,6 +763,7 @@ impl McpServer {
             }
         }
         self.rebuild_default_canvas_service();
+        self.rebuild_default_deliver_service();
         self
     }
 
@@ -730,6 +790,7 @@ impl McpServer {
             }
         }
         self.rebuild_default_canvas_service();
+        self.rebuild_default_deliver_service();
         self
     }
 
