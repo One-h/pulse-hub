@@ -1,5 +1,9 @@
-use crate::canvas_layout::{
-    compute_auto_layout_for_canvas, AutoLayoutStrategy, ACP_DRAWER_SESSION_ID,
+use crate::canvas_geometry::{
+    compute_acp_card_chrome, compute_acp_card_rendered_box_from_size,
+    compute_auto_layout_for_canvas, compute_card_chrome, compute_rendered_layout_entry,
+    compute_restore_artifact_layout, place_card_in_store, AutoLayoutStrategy, CardPlacementKind,
+    CardPlacementRequest, CardPlacementResult, ACP_DRAWER_SESSION_ID,
+    ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
 };
 use crate::error::AppError;
 use crate::origin::Origin;
@@ -9,8 +13,8 @@ use async_trait::async_trait;
 use core_bus::EventBus;
 use hub_contracts::acp::is_acp_observer_session_id;
 use hub_contracts::canvas::{
-    compute_acp_card_chrome, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, RenderedBox,
-    RenderedLayoutEntry, DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, RenderedLayoutEntry,
+    DEFAULT_CANVAS_ID,
 };
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
 use hub_store::{CanvasDeleteOutcome, StateStore};
@@ -18,7 +22,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
-use widget_pkg::{compute_rendered_layout_entry, WidgetPackage};
+use widget_pkg::WidgetPackage;
 
 /// Cross-domain hook notified after a canvas is deleted in SQLite so upper-layer runtimes
 /// (such as `AcpSessionPool`) can terminate live sessions and remove managed attachments
@@ -372,12 +376,9 @@ impl CanvasService {
                 visible: item.visible,
                 z_index: item.z_index,
                 pinned: item.pinned,
-                rendered_box: RenderedBox {
-                    x: item.x,
-                    y: item.y,
-                    width: f64::from(item.w) + acp_chrome.border_px,
-                    height: f64::from(item.h.max(140)) + acp_chrome.total_height(),
-                },
+                rendered_box: compute_acp_card_rendered_box_from_size(
+                    item.x, item.y, item.w, item.h,
+                ),
                 chrome: acp_chrome,
             });
         }
@@ -413,7 +414,30 @@ impl CanvasService {
         })
     }
 
-    /// Place a widget at the next available grid slot on `canvas_id` if it has no layout there yet.
+    /// Single authoritative placement entry point for widgets, deliverable artifacts, and ACP
+    /// session cards. Computes a non-overlapping, grid-snapped position on `canvas_id`
+    /// (anchoring near `parent_anchor` when present) without persisting to SQLite.
+    pub fn place_card(
+        &self,
+        canvas_id: &str,
+        request: CardPlacementRequest,
+    ) -> Result<CardPlacementResult, AppError> {
+        let cid = normalize_canvas_id(Some(canvas_id));
+        place_card_in_store(&self.store, cid, request)
+    }
+
+    /// Compute a non-overlapping restoration layout for an archived deliverable artifact back to its
+    /// original canvas (or fallback/default canvas if the original was deleted).
+    pub fn restore_layout(
+        &self,
+        pkg: &WidgetPackage,
+        fallback_canvas_id: Option<&str>,
+    ) -> Result<CanvasLayoutItem, AppError> {
+        compute_restore_artifact_layout(&self.store, pkg, fallback_canvas_id)
+    }
+
+    /// Place a widget at the next available non-overlapping slot on `canvas_id` if it has no
+    /// layout there yet.
     pub fn place_widget(
         &self,
         canvas_id: &str,
@@ -427,31 +451,39 @@ impl CanvasService {
         {
             return Ok(None);
         }
-        let idx = existing_layouts.len();
-        let next_z = existing_layouts
-            .iter()
-            .map(|l| l.z_index)
-            .max()
-            .unwrap_or(0)
-            + 1;
+        let chrome = compute_card_chrome(Some(pkg));
+        let is_artifact = pkg.manifest.artifact.is_some();
+        let extra_chrome = chrome.action_bar_height
+            + if is_artifact {
+                ARTIFACT_SOURCE_BAR_CHROME_HEIGHT
+            } else {
+                0.0
+            };
+        let placement = self.place_card(
+            cid,
+            CardPlacementRequest {
+                kind: if is_artifact {
+                    CardPlacementKind::Artifact
+                } else {
+                    CardPlacementKind::Widget
+                },
+                size: (pkg.manifest.default_size.w, pkg.manifest.default_size.h),
+                parent_anchor: None,
+                pinned: pkg.manifest.default_pinned,
+                extra_chrome_height: Some(extra_chrome),
+                exclude_widget_id: None,
+            },
+        )?;
         let item = CanvasLayoutItem {
-            canvas_id: cid.to_string(),
+            canvas_id: placement.canvas_id,
             widget_id: pkg.manifest.id.clone(),
-            x: if pkg.manifest.default_pinned {
-                20.0
-            } else {
-                60.0 + (idx % 3) as f64 * 360.0
-            },
-            y: if pkg.manifest.default_pinned {
-                80.0
-            } else {
-                80.0 + (idx / 3) as f64 * 240.0
-            },
-            w: pkg.manifest.default_size.w,
-            h: pkg.manifest.default_size.h,
+            x: placement.x,
+            y: placement.y,
+            w: placement.w,
+            h: placement.h,
             visible: true,
-            z_index: next_z,
-            pinned: pkg.manifest.default_pinned,
+            z_index: placement.z_index,
+            pinned: placement.pinned,
         };
         self.store.upsert_layout(&item)?;
         Ok(Some(item))

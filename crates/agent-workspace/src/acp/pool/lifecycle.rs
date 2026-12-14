@@ -9,17 +9,15 @@ use super::super::types::{
 use super::super::{AcpPermissionDelta, AcpToolCallDelta};
 use super::session::{ActiveClientHandle, ManagedAcpSession};
 use super::AcpSessionPool;
-use crate::layout::{
-    find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
-};
 use core_bus::{normalize_engine_id, EventBus};
+use hub_app::canvas_geometry::compute_acp_card_rendered_box;
+use hub_app::{AppPaths, CanvasService, CardParentAnchor, CardPlacementKind, CardPlacementRequest};
 use hub_contracts::acp::{
-    acp_permission_mode_is_interactive, compute_acp_card_rendered_box, derive_default_acp_title,
-    AcpDispatchSource, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
-    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
 };
-use hub_contracts::canvas::{RenderedBox, DEFAULT_CANVAS_ID};
+use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::ipc::{AcpEvent, AcpSessionEvent, AcpSpawnLayout, AcpSpawnOutcome};
 use serde_json::json;
 use std::collections::HashSet;
@@ -29,7 +27,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, warn};
 use uuid::Uuid;
-use widget_pkg::compute_rendered_box;
 
 impl AcpSessionPool {
     fn apply_protocol_title_update(
@@ -972,73 +969,33 @@ impl AcpSessionPool {
         }
 
         let store = &self.store;
-        let mut occupied: Vec<RenderedBox> = Vec::new();
-        let mut max_z: i32 = 0;
-
-        if let Ok(layouts) = store.list_layouts_for_canvas(&params.canvas_id) {
-            for layout in layouts {
-                if !layout.visible {
-                    continue;
-                }
-                let pkg = store.get_widget(&layout.widget_id).ok().flatten();
-                occupied.push(compute_rendered_box(&layout, pkg.as_ref()));
-                max_z = max_z.max(layout.z_index);
-            }
-        }
-        let parent_id_trimmed = params
+        let parent_anchor = params
             .parent_session_id
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty() && *s != ACP_DRAWER_SESSION_ID);
-        let mut parent_anchor: Option<(RenderedBox, bool)> = None;
-        let mut sibling_boxes: Vec<RenderedBox> = Vec::new();
-
-        if let Ok(acp_cards) =
-            store.list_acp_sessions_with_timeline_limit(Some(&params.canvas_id), 0)
-        {
-            for card in acp_cards {
-                if !card.visible
-                    || card.archived
-                    || card.archived_at.is_some()
-                    || card.session_id == ACP_DRAWER_SESSION_ID
-                {
-                    continue;
-                }
-                let card_box = compute_acp_card_rendered_box(&card);
-                if let Some(pid) = parent_id_trimmed {
-                    if card.session_id == pid {
-                        parent_anchor = Some((card_box, card.pinned));
-                    } else if card.parent_session_id.as_deref() == Some(pid) {
-                        sibling_boxes.push(card_box);
-                    }
-                }
-                occupied.push(card_box);
-                max_z = max_z.max(card.z_index);
-            }
-        }
-
-        let (x, y) = match parent_anchor {
-            Some((parent_box, parent_pinned)) => find_non_overlapping_child_card_slot(
-                &occupied,
-                ChildSlotParentAnchor {
-                    rendered_box: parent_box,
-                    pinned: parent_pinned,
-                    sibling_boxes: &sibling_boxes,
-                },
-                DEFAULT_ACP_CARD_WIDTH,
-                DEFAULT_ACP_CARD_HEIGHT,
-                0.0,
-                None,
-            ),
-            None => find_non_overlapping_card_slot(
-                &occupied,
-                DEFAULT_ACP_CARD_WIDTH,
-                DEFAULT_ACP_CARD_HEIGHT,
-                0.0,
-                None,
-            ),
-        };
-        let z_index = max_z + 1;
+            .filter(|s| !s.is_empty() && *s != ACP_DRAWER_SESSION_ID)
+            .map(|pid| CardParentAnchor::Session {
+                session_id: pid.to_string(),
+            });
+        let placement = CanvasService::new(
+            store.clone(),
+            self.bus.clone(),
+            AppPaths::from_data_dir(std::env::temp_dir()),
+        )
+        .place_card(
+            &params.canvas_id,
+            CardPlacementRequest {
+                kind: CardPlacementKind::AcpSession,
+                size: (DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_CARD_HEIGHT),
+                parent_anchor,
+                pinned: false,
+                extra_chrome_height: None,
+                exclude_widget_id: None,
+            },
+        )
+        .map_err(|e| AcpError::Rpc(e.to_string()))?;
+        let (x, y) = (placement.x, placement.y);
+        let z_index = placement.z_index;
 
         let initial_prompt = params
             .initial_prompt
