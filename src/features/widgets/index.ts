@@ -10,6 +10,7 @@ import './catalog/widget-catalog-groups.css';
 // Model / Stores & Hooks
 export * from './model/widgetRuntimeStore';
 export * from './model/pulseFeedStore';
+export * from './model/widgetHelpers';
 export * from './hooks/useWidgetStore';
 
 // Frame & Actions

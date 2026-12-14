@@ -1,70 +1,37 @@
-import { listen, once, type UnlistenFn } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import type {
-  AcpRoutingHistoryEntry,
-  AppUpdateProgress,
-  AppUpdateState,
-  DesktopSettings,
-  DesktopStateDto,
-  EdgeModeChangedPayload,
-  NotificationSettings,
-  NotificationTriggerEvent,
-} from '@contracts';
+import type { AppUpdateProgress, AppUpdateState } from '@contracts';
+import {
+  HOST_EVENT_NAMES,
+  type ActiveAcpSessionsOverridePayload,
+  type HostDragDropPayload,
+  type HostEventName,
+  type HostEventPayloadMap,
+  type HostWindowControls,
+  type UnlistenFn,
+} from '../api/transport';
+import { getTransport } from '../runtime';
 
-export type { UnlistenFn };
-
-export const HOST_EVENT_NAMES = {
-  acpEvent: 'acp-event',
-  widgetAiEvent: 'widget-ai-event',
-  appUpdateStateChanged: 'app-update-state-changed',
-  appUpdateProgress: 'app-update-progress',
-  openAppUpdateModal: 'open-app-update-modal',
-  windowFocusChanged: 'window-focus-changed',
-  windowVisibilityChanged: 'window-visibility-changed',
-  desktopStateChanged: 'desktop-state-changed',
-  desktopSettingsChanged: 'desktop-settings-changed',
-  edgeModeChanged: 'edge-mode-changed',
-  canvasSwitched: 'canvas-switched',
-  canvasListChanged: 'canvas-list-changed',
-  openSettings: 'open-settings',
-  notificationFired: 'notification-fired',
-  notificationSettingsChanged: 'notification-settings-changed',
-  acpRoutingUpdated: 'acp-routing-updated',
-} as const;
-
-export interface HostEventPayloadMap {
-  'acp-event': unknown;
-  'widget-ai-event': unknown;
-  'app-update-state-changed': AppUpdateState;
-  'app-update-progress': AppUpdateProgress;
-  'open-app-update-modal': boolean;
-  'window-focus-changed': boolean;
-  'window-visibility-changed': boolean;
-  'desktop-state-changed': DesktopStateDto;
-  'desktop-settings-changed': DesktopSettings;
-  'edge-mode-changed': EdgeModeChangedPayload;
-  'canvas-switched': string;
-  'canvas-list-changed': unknown;
-  'open-settings': boolean;
-  'notification-fired': NotificationTriggerEvent;
-  'notification-settings-changed': NotificationSettings;
-  'acp-routing-updated': AcpRoutingHistoryEntry;
-}
-
-export type HostEventName = keyof HostEventPayloadMap;
+export { HOST_EVENT_NAMES };
+export type {
+  ActiveAcpSessionsOverridePayload,
+  HostDragDropPayload,
+  HostEventName,
+  HostEventPayloadMap,
+  HostWindowControls,
+  UnlistenFn,
+};
 
 export function listenHostEvent<K extends HostEventName, P = HostEventPayloadMap[K]>(
   eventName: K,
   handler: (payload: P) => void,
 ): Promise<UnlistenFn> {
-  return listen<P>(eventName, (ev) => handler(ev.payload));
+  return getTransport().listenHostEvent(eventName, handler);
 }
 
 export function onceHostEvent<K extends HostEventName, P = HostEventPayloadMap[K]>(
   eventName: K,
   handler: (payload: P) => void,
 ): Promise<UnlistenFn> {
-  return once<P>(eventName, (ev) => handler(ev.payload));
+  return getTransport().onceHostEvent(eventName, handler);
 }
 
 export function listenAcpEvent<T>(handler: (payload: T) => void): Promise<UnlistenFn> {
@@ -93,38 +60,12 @@ export function listenOpenAppUpdateModal(
   return listenHostEvent(HOST_EVENT_NAMES.openAppUpdateModal, handler);
 }
 
-export type HostDragDropPayload =
-  | { type: 'enter'; paths: string[]; position: { x: number; y: number } }
-  | { type: 'over'; position: { x: number; y: number } }
-  | { type: 'drop'; paths: string[]; position: { x: number; y: number } }
-  | { type: 'leave' };
-
-export async function listenWebviewDragDrop(
+export function listenWebviewDragDrop(
   handler: (payload: HostDragDropPayload) => void,
 ): Promise<UnlistenFn> {
-  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-  return getCurrentWebview().onDragDropEvent((event) => {
-    handler(event.payload as HostDragDropPayload);
-  });
+  return getTransport().listenWebviewDragDrop(handler);
 }
 
-export interface HostWindowControls {
-  minimize: () => Promise<void>;
-  toggleMaximize: () => Promise<void>;
-  isMaximized: () => Promise<boolean>;
-  close: () => Promise<void>;
-  hide: () => Promise<void>;
-  onResized: (handler: () => void) => Promise<UnlistenFn>;
-}
-
-export function getHostWindowControls(): HostWindowControls {
-  const win = getCurrentWindow();
-  return {
-    minimize: () => win.minimize(),
-    toggleMaximize: () => win.toggleMaximize(),
-    isMaximized: () => win.isMaximized(),
-    close: () => win.close(),
-    hide: () => win.hide(),
-    onResized: (handler) => win.onResized(() => handler()),
-  };
+export function getHostWindowControls(): HostWindowControls | null {
+  return getTransport().getHostWindowControls();
 }

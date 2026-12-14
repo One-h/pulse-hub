@@ -4,7 +4,6 @@ import {
   listCanvasZones,
   upsertCanvasZone,
 } from '@platform/api/canvas';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   collectZoneCardGeometries,
   computeEmptyZoneAtViewportCenter,
@@ -90,28 +89,18 @@ export function useCanvasZones({
   coordinator,
   showToast,
 }: UseCanvasZonesParams) {
-  const previewZonesByCanvasRef = useRef<Record<string, CanvasZone[]>>(
-    isTauriRuntime() ? {} : loadPreviewZonesByCanvas(),
-  );
-  const [zones, setZones] = useState<CanvasZone[]>(() =>
-    isTauriRuntime() ? [] : [...(previewZonesByCanvasRef.current[activeCanvasId] ?? [])],
-  );
+  const [zones, setZones] = useState<CanvasZone[]>([]);
   const zonesRef = useRef<CanvasZone[]>(zones);
   zonesRef.current = zones;
   const loadSeqRef = useRef(0);
 
   const commitZonesState = useCallback(
-    (canvasId: string, updater: CanvasZone[] | ((prev: CanvasZone[]) => CanvasZone[])) => {
+    (_canvasId: string, updater: CanvasZone[] | ((prev: CanvasZone[]) => CanvasZone[])) => {
       const current = Array.isArray(zonesRef.current) ? zonesRef.current : [];
       const resolved = typeof updater === 'function' ? updater(current) : updater;
       const next = Array.isArray(resolved) ? resolved : [];
       zonesRef.current = next;
       setZones(next);
-      if (!isTauriRuntime()) {
-        const nextMap = { ...previewZonesByCanvasRef.current, [canvasId]: next };
-        previewZonesByCanvasRef.current = nextMap;
-        persistPreviewZonesByCanvas(nextMap);
-      }
       return next;
     },
     [],
@@ -120,12 +109,6 @@ export function useCanvasZones({
   const loadZones = useCallback(
     async (canvasId?: string) => {
       const cid = (canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default').trim() || 'default';
-      if (!isTauriRuntime()) {
-        const next = normalizeCanvasZoneList(previewZonesByCanvasRef.current[cid], cid);
-        zonesRef.current = next;
-        setZones(next);
-        return;
-      }
       const seq = ++loadSeqRef.current;
       try {
         const rawList = await listCanvasZones(cid);
@@ -150,15 +133,9 @@ export function useCanvasZones({
   });
 
   useCanvasCoordinatorEvent(coordinator, 'canvasDeleted', ({ canvasId }) => {
-    if (!isTauriRuntime()) {
-      const nextMap = { ...previewZonesByCanvasRef.current };
-      delete nextMap[canvasId];
-      previewZonesByCanvasRef.current = nextMap;
-      persistPreviewZonesByCanvas(nextMap);
-      if (desktopSettingsRef.current.activeCanvasId === canvasId) {
-        zonesRef.current = [];
-        setZones([]);
-      }
+    if (desktopSettingsRef.current.activeCanvasId === canvasId) {
+      zonesRef.current = [];
+      setZones([]);
     }
   });
 
@@ -178,9 +155,6 @@ export function useCanvasZones({
           ? prev.map((z) => (z.id === normalized.id ? normalized : z))
           : [...prev, normalized];
       });
-      if (!isTauriRuntime()) {
-        return normalized;
-      }
       try {
         const rawSaved = await upsertCanvasZone(normalized);
         const saved = normalizeCanvasZone(rawSaved, normalized.canvasId ?? 'default');
@@ -208,9 +182,6 @@ export function useCanvasZones({
       commitZonesState(cid, (prev) => prev.filter((z) => z.id !== zoneId));
       if (existing) {
         showToast(getDictionary().zones.deletedToast(existing.title));
-      }
-      if (!isTauriRuntime()) {
-        return;
       }
       try {
         await deleteCanvasZone(zoneId);

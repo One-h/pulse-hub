@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { readAcpAttachmentPreview } from '@platform/api/acp';
-import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import {
   cacheAttachmentPreviewUrl,
@@ -30,7 +29,7 @@ const DraftImageThumb: React.FC<{ attachment: AcpPromptAttachment }> = React.mem
         setSrc(cached);
         return;
       }
-      if (!isTauriRuntime() || !attachment.path) {
+      if (!attachment.path) {
         return;
       }
       let cancelled = false;

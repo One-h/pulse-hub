@@ -5,32 +5,15 @@ import {
   restoreArtifact,
 } from '@platform/api/artifacts';
 import { deleteWidget } from '@platform/api/widgets';
-import {
-  removePreviewCustomPackage,
-  upsertPreviewCustomPackage,
-} from '@platform/preview/browserPreview';
-import { isTauriRuntime } from '@platform/runtime';
-import {
-  applyPreviewArtifactArchive,
-  applyPreviewArtifactRestore,
-  getLinkedArtifactsForSession,
-  isArchivedArtifact,
-} from '../../model/artifactDeliverables';
-import {
-  getVisibleBarActions,
-  isLayoutVisibleOnCanvas,
-  removeWidgetFromAllCanvases,
-  upsertCanvasLayoutMap,
-} from '@features/canvas';
+import { isArchivedArtifact } from '../../model/artifactDeliverables';
 import type {
   CanvasInfo,
   CanvasLayoutItem,
-  CascadeArtifactsPolicy,
   DesktopSettings,
   WidgetBundle,
 } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
-import { computeNextWidgetLayout, type WidgetRuntimeStore } from '@features/widgets';
+import type { WidgetRuntimeStore } from '@features/widgets';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
@@ -62,28 +45,10 @@ export interface UseArtifactArchiveParams {
   showToast: ShowToastFn;
 }
 
-function hideWidgetInLayoutsMap(
-  prev: Record<string, CanvasLayoutItem[]>,
-  widgetId: string,
-): Record<string, CanvasLayoutItem[]> {
-  const next: Record<string, CanvasLayoutItem[]> = {};
-  for (const [cid, list] of Object.entries(prev)) {
-    next[cid] = list.map((item) =>
-      item.widgetId === widgetId ? { ...item, visible: false } : item,
-    );
-  }
-  return next;
-}
-
 export function useArtifactArchive({
   bundles,
   bundlesRef,
-  canvasesRef,
   desktopSettingsRef,
-  previewLayoutsByCanvasRef,
-  applyBundles,
-  applyLayoutsByCanvas,
-  widgetRuntimeStore,
   cancelPendingWidgetState,
   loadWidgets,
   onSwitchCanvas,
@@ -107,33 +72,10 @@ export function useArtifactArchive({
       const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       if (!target || !target.package.manifest.artifact) return false;
       const name = resolveWidgetName(target.package.manifest);
-      const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
 
       try {
-        if (isTauriRuntime()) {
-          await archiveArtifact(widgetId);
-          await loadWidgets();
-        } else {
-          const sourceCanvasId =
-            target.layout?.canvasId?.trim() ||
-            target.package.manifest.artifact.archivedFromCanvasId?.trim() ||
-            activeCanvasId ||
-            'default';
-          const updatedPkg = applyPreviewArtifactArchive(target.package, sourceCanvasId);
-          upsertPreviewCustomPackage(updatedPkg);
-          applyLayoutsByCanvas((prev) => hideWidgetInLayoutsMap(prev, widgetId));
-          applyBundles((prev) =>
-            prev.map((item) =>
-              item.package.manifest.id === widgetId
-                ? {
-                    ...item,
-                    package: updatedPkg,
-                    layout: item.layout ? { ...item.layout, visible: false } : null,
-                  }
-                : item,
-            ),
-          );
-        }
+        await archiveArtifact(widgetId);
+        await loadWidgets();
         showToast(getDictionary().toasts.artifactArchived(name), 'info');
         return true;
       } catch (err) {
@@ -141,14 +83,7 @@ export function useArtifactArchive({
         return false;
       }
     },
-    [
-      applyBundles,
-      applyLayoutsByCanvas,
-      bundlesRef,
-      desktopSettingsRef,
-      loadWidgets,
-      showToast,
-    ],
+    [bundlesRef, loadWidgets, showToast],
   );
 
   const handleRestoreArtifact = useCallback(
@@ -159,91 +94,27 @@ export function useArtifactArchive({
       const activeCanvasId = desktopSettingsRef.current.activeCanvasId || 'default';
 
       try {
-        if (isTauriRuntime()) {
-          const restored = await restoreArtifact({
-            widgetId,
-            fallbackCanvasId: activeCanvasId,
-          });
-          const targetCanvasId = restored.layout?.canvasId?.trim() || activeCanvasId;
-          if (targetCanvasId !== activeCanvasId) {
-            await onSwitchCanvas(targetCanvasId, { silent: true });
-          }
-          await loadWidgets(targetCanvasId);
-          showToast(getDictionary().toasts.artifactRestored(name), 'success');
-          return {
-            bundle: restored,
-            canvasId: targetCanvasId,
-            layout: restored.layout ?? null,
-          };
-        }
-
-        const availableCanvasIds = new Set(canvasesRef.current.map((c) => c.id));
-        const preferredCanvasId = target.package.manifest.artifact.archivedFromCanvasId?.trim();
-        const targetCanvasId =
-          preferredCanvasId && availableCanvasIds.has(preferredCanvasId)
-            ? preferredCanvasId
-            : activeCanvasId;
-
-        const restoredPkg = applyPreviewArtifactRestore(target.package);
-        upsertPreviewCustomPackage(restoredPkg);
-
-        const targetCanvasLayouts = previewLayoutsByCanvasRef.current[targetCanvasId] ?? [];
-        const visibleOnTarget: WidgetBundle[] = bundlesRef.current
-          .filter((b) => b.package.manifest.id !== widgetId)
-          .map((b) => {
-            if (targetCanvasId === activeCanvasId) {
-              return b;
-            }
-            const matchedLayout =
-              targetCanvasLayouts.find((l) => l.widgetId === b.package.manifest.id) ?? null;
-            return { ...b, layout: matchedLayout };
-          })
-          .filter((b) => isLayoutVisibleOnCanvas(b.layout, targetCanvasId));
-
-        const restoredLayout = computeNextWidgetLayout(
-          visibleOnTarget,
+        const restored = await restoreArtifact({
           widgetId,
-          restoredPkg.manifest.defaultSize,
-          targetCanvasId,
-          getVisibleBarActions(restoredPkg.manifest).length > 0,
-          false,
-        );
-
-        applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, restoredLayout));
-        const restoredBundle: WidgetBundle = {
-          ...target,
-          package: restoredPkg,
-          layout: targetCanvasId === activeCanvasId ? restoredLayout : null,
-        };
-        applyBundles((prev) =>
-          prev.map((item) => (item.package.manifest.id === widgetId ? restoredBundle : item)),
-        );
-
+          fallbackCanvasId: activeCanvasId,
+        });
+        const targetCanvasId = restored.layout?.canvasId?.trim() || activeCanvasId;
         if (targetCanvasId !== activeCanvasId) {
           await onSwitchCanvas(targetCanvasId, { silent: true });
         }
+        await loadWidgets(targetCanvasId);
         showToast(getDictionary().toasts.artifactRestored(name), 'success');
         return {
-          bundle: { ...restoredBundle, layout: restoredLayout },
+          bundle: restored,
           canvasId: targetCanvasId,
-          layout: restoredLayout,
+          layout: restored.layout ?? null,
         };
       } catch (err) {
         showToast(getDictionary().toasts.artifactRestoreFailed, 'error', { details: err });
         return null;
       }
     },
-    [
-      applyBundles,
-      applyLayoutsByCanvas,
-      bundlesRef,
-      canvasesRef,
-      desktopSettingsRef,
-      loadWidgets,
-      onSwitchCanvas,
-      previewLayoutsByCanvasRef,
-      showToast,
-    ],
+    [bundlesRef, desktopSettingsRef, loadWidgets, onSwitchCanvas, showToast],
   );
 
   const handleDeleteArchivedArtifact = useCallback(
@@ -253,15 +124,8 @@ export function useArtifactArchive({
       cancelPendingWidgetState?.(widgetId);
 
       try {
-        if (isTauriRuntime()) {
-          await deleteWidget({ widgetId, confirmed: true });
-          await loadWidgets();
-        } else {
-          removePreviewCustomPackage(widgetId);
-          applyLayoutsByCanvas((prev) => removeWidgetFromAllCanvases(prev, widgetId));
-          applyBundles((prev) => prev.filter((item) => item.package.manifest.id !== widgetId));
-          widgetRuntimeStore.deleteState(widgetId);
-        }
+        await deleteWidget({ widgetId, confirmed: true });
+        await loadWidgets();
         showToast(getDictionary().toasts.deletedWidget(name), 'info');
         return true;
       } catch (err) {
@@ -269,15 +133,7 @@ export function useArtifactArchive({
         return false;
       }
     },
-    [
-      applyBundles,
-      applyLayoutsByCanvas,
-      bundlesRef,
-      cancelPendingWidgetState,
-      loadWidgets,
-      showToast,
-      widgetRuntimeStore,
-    ],
+    [bundlesRef, cancelPendingWidgetState, loadWidgets, showToast],
   );
 
   const handleClearArchivedArtifacts = useCallback(async (): Promise<number> => {
@@ -293,29 +149,11 @@ export function useArtifactArchive({
       tone: 'danger',
       onConfirm: async () => {
         try {
-          if (isTauriRuntime()) {
-            const cleared = await clearArchivedArtifacts(true);
-            deletedCount = Array.isArray(cleared)
-              ? cleared.length
-              : (cleared.widgetIds?.length ?? cleared.count ?? 0);
-            await loadWidgets();
-          } else {
-            const idSet = new Set(currentArchived.map((b) => b.package.manifest.id));
-            deletedCount = idSet.size;
-            for (const id of idSet) {
-              cancelPendingWidgetState?.(id);
-              removePreviewCustomPackage(id);
-              widgetRuntimeStore.deleteState(id);
-            }
-            applyLayoutsByCanvas((prev) => {
-              let next = prev;
-              for (const id of idSet) {
-                next = removeWidgetFromAllCanvases(next, id);
-              }
-              return next;
-            });
-            applyBundles((prev) => prev.filter((item) => !idSet.has(item.package.manifest.id)));
-          }
+          const cleared = await clearArchivedArtifacts(true);
+          deletedCount = Array.isArray(cleared)
+            ? cleared.length
+            : (cleared.widgetIds?.length ?? cleared.count ?? 0);
+          await loadWidgets();
           showToast(getDictionary().toasts.archivedArtifactsCleared(deletedCount), 'info');
         } catch (err) {
           showToast(getDictionary().toasts.archivedArtifactsClearFailed, 'error', { details: err });
@@ -324,93 +162,16 @@ export function useArtifactArchive({
     });
     return confirmed ? deletedCount : 0;
   }, [
-    applyBundles,
-    applyLayoutsByCanvas,
     bundlesRef,
     cancelPendingWidgetState,
     loadWidgets,
     requestConfirm,
     showToast,
-    widgetRuntimeStore,
   ]);
 
   const applyPreviewSessionArtifactCascade = useCallback(
-    (
-      sessionId: string,
-      policy: CascadeArtifactsPolicy,
-    ): { count: number; widgetIds: string[] } => {
-      if (policy === 'keep') {
-        return { count: 0, widgetIds: [] };
-      }
-      const includeArchived = policy === 'delete';
-      const targets = getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
-        includeArchived,
-      });
-      if (targets.length === 0) {
-        return { count: 0, widgetIds: [] };
-      }
-      const widgetIds = targets.map((b) => b.package.manifest.id);
-      const idSet = new Set(widgetIds);
-      const activeCanvasId = desktopSettingsRef.current.activeCanvasId || 'default';
-      const now = Date.now();
-
-      if (policy === 'archive') {
-        const updatedPackages = new Map<string, ReturnType<typeof applyPreviewArtifactArchive>>();
-        for (const target of targets) {
-          const id = target.package.manifest.id;
-          const sourceCanvasId =
-            target.layout?.canvasId?.trim() ||
-            target.package.manifest.artifact?.archivedFromCanvasId?.trim() ||
-            activeCanvasId;
-          const nextPkg = applyPreviewArtifactArchive(target.package, sourceCanvasId, now);
-          upsertPreviewCustomPackage(nextPkg);
-          updatedPackages.set(id, nextPkg);
-        }
-        applyLayoutsByCanvas((prev) => {
-          let next = prev;
-          for (const id of idSet) {
-            next = hideWidgetInLayoutsMap(next, id);
-          }
-          return next;
-        });
-        applyBundles((prev) =>
-          prev.map((item) => {
-            const nextPkg = updatedPackages.get(item.package.manifest.id);
-            if (!nextPkg) return item;
-            return {
-              ...item,
-              package: nextPkg,
-              layout: item.layout ? { ...item.layout, visible: false } : null,
-            };
-          }),
-        );
-        return { count: widgetIds.length, widgetIds };
-      }
-
-      // policy === 'delete'
-      for (const id of idSet) {
-        cancelPendingWidgetState?.(id);
-        removePreviewCustomPackage(id);
-        widgetRuntimeStore.deleteState(id);
-      }
-      applyLayoutsByCanvas((prev) => {
-        let next = prev;
-        for (const id of idSet) {
-          next = removeWidgetFromAllCanvases(next, id);
-        }
-        return next;
-      });
-      applyBundles((prev) => prev.filter((item) => !idSet.has(item.package.manifest.id)));
-      return { count: widgetIds.length, widgetIds };
-    },
-    [
-      applyBundles,
-      applyLayoutsByCanvas,
-      bundlesRef,
-      cancelPendingWidgetState,
-      desktopSettingsRef,
-      widgetRuntimeStore,
-    ],
+    () => ({ count: 0, widgetIds: [] as string[] }),
+    [],
   );
 
   return {

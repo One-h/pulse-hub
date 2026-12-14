@@ -5,10 +5,10 @@ import type {
   EdgeDirection,
   WidgetBundle,
 } from '@contracts';
+import { ACP_DRAWER_SESSION_ID } from '@features/agent';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
-  ACP_DRAWER_SESSION_ID,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,

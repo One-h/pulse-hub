@@ -1,11 +1,6 @@
 import { useCallback, useState } from 'react';
 import { forkArtifactGraph } from '@platform/api/graph';
-import { isTauriRuntime } from '@platform/runtime';
-import {
-  createPreviewForkBranchInSnapshot,
-  extractGraphSnapshotFromState,
-  type GraphForkRequestPayload,
-} from '../model/artifactGraph';
+import { type GraphForkRequestPayload } from '../model/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
 import type { WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
@@ -28,14 +23,6 @@ export interface UseArtifactGraphForkParams {
 }
 
 export function useArtifactGraphFork({
-  activeCanvasId,
-  defaultEngine,
-  defaultCwd,
-  bundlesRef,
-  widgetRuntimeStore,
-  onUpdateWidgetState,
-  onCreateAcpSessionCard,
-  onSendAcpPrompt,
   onReloadWidgets,
   onReloadAcpSessions,
   showToast,
@@ -56,75 +43,18 @@ export function useArtifactGraphFork({
       const fm = getDictionary().artifactGraph.forkModal;
       setSubmitting(true);
       try {
-        if (isTauriRuntime()) {
-          const result = await forkArtifactGraph({
-            artifactId: request.artifactId,
-            fromBranch: request.fromBranch,
-            fromSeq: request.fromSeq,
-            focusNodeId: request.focusNodeId ?? null,
-            title: input.title,
-            engine: input.engine ?? null,
-            prompt: input.prompt,
-          });
-          await Promise.all([onReloadWidgets(), onReloadAcpSessions()]);
-          setForkRequest(null);
-          showToast(fm.forkSuccessToast(result.branch.title), 'success');
-          return;
-        }
-
-        // Standalone browser preview mode: create fork branch locally + spawn linked preview ACP session
-        const rawState =
-          widgetRuntimeStore.getState(request.widgetId) ??
-          bundlesRef.current.find((b) => b.package.manifest.id === request.widgetId)?.state?.state;
-        const currentState =
-          rawState && typeof rawState === 'object' && !Array.isArray(rawState)
-            ? (rawState as Record<string, unknown>)
-            : {};
-        const snapshot = extractGraphSnapshotFromState(currentState, request.artifactId);
-        if (!snapshot) {
-          throw new Error('Graph snapshot unavailable');
-        }
-
-        const previewFork = createPreviewForkBranchInSnapshot(snapshot, {
+        const result = await forkArtifactGraph({
+          artifactId: request.artifactId,
           fromBranch: request.fromBranch,
           fromSeq: request.fromSeq,
           focusNodeId: request.focusNodeId ?? null,
           title: input.title,
-          direction: input.prompt,
-          sourceSessionId: request.sourceSessionId ?? null,
+          engine: input.engine ?? null,
+          prompt: input.prompt,
         });
-
-        const spawned = await onCreateAcpSessionCard({
-          engine: input.engine || defaultEngine || 'claude',
-          cwd: defaultCwd || '~/workspace/pulse-hub',
-          title: `${previewFork.branch.title} · ${previewFork.branch.branchId}`,
-          canvasId: activeCanvasId,
-          parentSessionId: request.sourceSessionId ?? null,
-          systemPrompt: `Forked Living Graph "${request.artifactId}" on branch "${previewFork.branch.branchId}" from ${request.fromBranch} @ Step ${request.fromSeq}.`,
-        });
-
-        const linkedSnapshot = spawned
-          ? {
-              ...previewFork.nextSnapshot,
-              branches: (previewFork.nextSnapshot.branches ?? []).map((b) =>
-                b.branchId === previewFork.branch.branchId
-                  ? { ...b, sourceSessionId: spawned.sessionId }
-                  : b,
-              ),
-            }
-          : previewFork.nextSnapshot;
-
-        onUpdateWidgetState(request.widgetId, {
-          ...currentState,
-          graph: linkedSnapshot,
-        });
-
-        if (spawned) {
-          void onSendAcpPrompt(spawned.sessionId, previewFork.truncatedContext);
-        }
-
+        await Promise.all([onReloadWidgets(), onReloadAcpSessions()]);
         setForkRequest(null);
-        showToast(fm.forkSuccessToast(previewFork.branch.title), 'success');
+        showToast(fm.forkSuccessToast(result.branch.title), 'success');
       } catch (err) {
         showToast(fm.forkFailedSummary, 'error', {
           suggestion: fm.forkFailedSuggestion,
@@ -134,19 +64,7 @@ export function useArtifactGraphFork({
         setSubmitting(false);
       }
     },
-    [
-      activeCanvasId,
-      bundlesRef,
-      defaultCwd,
-      defaultEngine,
-      onCreateAcpSessionCard,
-      onReloadAcpSessions,
-      onReloadWidgets,
-      onSendAcpPrompt,
-      onUpdateWidgetState,
-      showToast,
-      widgetRuntimeStore,
-    ],
+    [onReloadAcpSessions, onReloadWidgets, showToast],
   );
 
   return {

@@ -5,6 +5,7 @@ import type {
   AcpReadResult,
   AcpReadTimelineMessage,
   AcpSessionCardRecord,
+  AcpSessionStatus,
   AcpSessionTimelineSnapshot,
   AcpTimelineEntry,
   AcpTimelinePage,
@@ -17,16 +18,40 @@ import {
   summarizeAcpPreviewText,
   summarizeRawInput,
 } from './metadata';
-import { createInitialAcpRuntimeState } from '@shared/lib/acpPrimitives';
 import type {
   AcpRuntimeTimelineItem,
   AcpSessionRuntimeState,
+  AcpTimelineHistoryMeta,
   BuildAcpListSnapshotParams,
   BuildAcpReadSnapshotParams,
   SortAcpSessionsOptions,
 } from './types';
 
-export { createInitialAcpRuntimeState };
+export function createInitialAcpRuntimeState(
+  status: AcpSessionStatus = 'idle',
+  lastError: string | null = null,
+  initialItems: AcpRuntimeTimelineItem[] = [],
+  historyMeta?: AcpTimelineHistoryMeta,
+): AcpSessionRuntimeState {
+  const totalCount =
+    typeof historyMeta?.totalTimelineCount === 'number'
+      ? Math.max(historyMeta.totalTimelineCount, initialItems.length)
+      : undefined;
+  const hasMore =
+    typeof historyMeta?.hasMoreHistory === 'boolean' ? historyMeta.hasMoreHistory : undefined;
+  const oldestSeq =
+    historyMeta?.oldestTimelineSeq !== undefined ? historyMeta.oldestTimelineSeq : undefined;
+  return {
+    status,
+    lastError,
+    items: initialItems,
+    queuedPrompts: [],
+    nextSeq: initialItems.length + 1,
+    ...(totalCount !== undefined ? { totalTimelineCount: totalCount } : {}),
+    ...(hasMore !== undefined ? { hasMoreHistory: hasMore } : {}),
+    ...(oldestSeq !== undefined ? { oldestTimelineSeq: oldestSeq } : {}),
+  };
+}
 
 export function hydrateRuntimeFromSnapshot(
   snapshot: AcpSessionTimelineSnapshot,

@@ -1,27 +1,56 @@
 import type { RenderedBox } from '@contracts';
-import {
-  clampScale,
-  computeCanvasBackingSize,
-  DEFAULT_VIEWPORT,
-  MAX_SCALE,
-  MIN_SCALE,
-  sanitizeViewportState,
-  VIEWPORT_PERSIST_MAX_SCALE,
-  VIEWPORT_PERSIST_MIN_SCALE,
-  type ViewportState,
-} from '@shared/lib/canvasPrimitives';
 
-export {
-  clampScale,
-  computeCanvasBackingSize,
-  DEFAULT_VIEWPORT,
-  MAX_SCALE,
-  MIN_SCALE,
-  sanitizeViewportState,
-  VIEWPORT_PERSIST_MAX_SCALE,
-  VIEWPORT_PERSIST_MIN_SCALE,
-  type ViewportState,
+export interface ViewportState {
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+}
+
+export const MIN_SCALE = 0.1;
+export const MAX_SCALE = 2.0;
+export const VIEWPORT_PERSIST_MIN_SCALE = 0.05;
+export const VIEWPORT_PERSIST_MAX_SCALE = 5.0;
+
+export const DEFAULT_VIEWPORT: ViewportState = {
+  offsetX: 0,
+  offsetY: 0,
+  scale: 1,
 };
+
+export function clampScale(scale: number, minScale = MIN_SCALE, maxScale = MAX_SCALE): number {
+  return Math.min(maxScale, Math.max(minScale, scale));
+}
+
+export function sanitizeViewportState(raw: unknown): ViewportState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_VIEWPORT };
+  }
+  const obj = raw as Partial<ViewportState>;
+  const offsetX = typeof obj.offsetX === 'number' && Number.isFinite(obj.offsetX) ? obj.offsetX : 0;
+  const offsetY = typeof obj.offsetY === 'number' && Number.isFinite(obj.offsetY) ? obj.offsetY : 0;
+  const scale =
+    typeof obj.scale === 'number' && Number.isFinite(obj.scale)
+      ? clampScale(obj.scale, VIEWPORT_PERSIST_MIN_SCALE, VIEWPORT_PERSIST_MAX_SCALE)
+      : 1;
+  return { offsetX, offsetY, scale };
+}
+
+export function computeCanvasBackingSize(
+  width: number,
+  height: number,
+  dpr: number,
+): { cssWidth: number; cssHeight: number; dpr: number; pixelWidth: number; pixelHeight: number } {
+  const cssWidth = Math.max(1, Math.round(width));
+  const cssHeight = Math.max(1, Math.round(height));
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return {
+    cssWidth,
+    cssHeight,
+    dpr: safeDpr,
+    pixelWidth: Math.max(1, Math.round(cssWidth * safeDpr)),
+    pixelHeight: Math.max(1, Math.round(cssHeight * safeDpr)),
+  };
+}
 
 export const FIT_MIN_SCALE = 0.1;
 export const FIT_MAX_SCALE = 1.0;

@@ -1,5 +1,5 @@
+import { ACP_DRAWER_SESSION_ID } from '@features/agent';
 import {
-  ACP_DRAWER_SESSION_ID,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,

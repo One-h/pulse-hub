@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { revealExportedMediaFile, saveExportedMediaFile } from '@platform/api/widgets';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   blobToBase64,
   GraphVideoExportCancelledError,
   GraphVideoUnsupportedFormatError,
   resolveGraphVideoPalette,
-  triggerBrowserBlobDownload,
   type GraphVideoEncoderMode,
   type GraphVideoExportStage,
   type GraphVideoExtension,
@@ -229,23 +227,16 @@ export function useRichVideoExport({
           return;
         }
 
-        let savedPath: string | null = null;
-        let finalFilename = result.filename;
-
-        if (isTauriRuntime()) {
-          const base64Data = await blobToBase64(result.blob);
-          if (controller.signal.aborted) {
-            return;
-          }
-          const saved = await saveExportedMediaFile({
-            filename: result.filename,
-            base64Data,
-          });
-          savedPath = saved.path;
-          finalFilename = saved.filename;
-        } else {
-          triggerBrowserBlobDownload(result.blob, result.filename);
+        const base64Data = await blobToBase64(result.blob);
+        if (controller.signal.aborted) {
+          return;
         }
+        const saved = await saveExportedMediaFile({
+          filename: result.filename,
+          base64Data,
+        });
+        const savedPath: string | null = saved.path || null;
+        const finalFilename = saved.filename;
 
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
@@ -311,7 +302,7 @@ export function useRichVideoExport({
   );
 
   const revealSavedFile = useCallback(async () => {
-    if (!exportState.savedPath || !isTauriRuntime()) return;
+    if (!exportState.savedPath) return;
     try {
       await revealExportedMediaFile(exportState.savedPath);
     } catch {

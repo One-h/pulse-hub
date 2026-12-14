@@ -1,13 +1,118 @@
 import type { AcpDispatchSource, AcpPromptAttachment, AcpQueuedPromptItem } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import {
-  appendUserPrompt,
-  dequeuePromptAt,
-  promoteQueuedPromptAt,
-} from '@shared/lib/acpPrimitives';
 import type { AcpSessionRuntimeState } from './types';
 
-export { appendUserPrompt, dequeuePromptAt, promoteQueuedPromptAt };
+export function appendUserPrompt(
+  prev: AcpSessionRuntimeState,
+  text: string,
+  ts = Date.now(),
+  optionsOrLabel?:
+    | string
+    | {
+        promptId?: string;
+        source?: AcpDispatchSource | null;
+        sourceLabel?: string | null;
+        attachments?: AcpPromptAttachment[];
+        keepStatus?: boolean;
+      },
+): AcpSessionRuntimeState {
+  const clean = text.trim();
+  const opts =
+    typeof optionsOrLabel === 'string'
+      ? { sourceLabel: optionsOrLabel }
+      : (optionsOrLabel ?? {});
+  const attachments = opts.attachments && opts.attachments.length > 0 ? opts.attachments : undefined;
+  if (!clean && !attachments) return prev;
+  if (
+    opts.promptId &&
+    prev.items.some((item) => item.kind === 'user' && item.promptId === opts.promptId)
+  ) {
+    return prev;
+  }
+  const cleanSourceLabel = opts.sourceLabel?.trim();
+  const seq = prev.nextSeq;
+  return {
+    ...prev,
+    status: opts.keepStatus ? prev.status : 'running',
+    lastError: null,
+    hasUnreadReply: false,
+    nextSeq: seq + 1,
+    items: [
+      ...prev.items,
+      {
+        id: `u-${seq}`,
+        kind: 'user',
+        ...(opts.promptId ? { promptId: opts.promptId } : {}),
+        text: clean,
+        ...(opts.source ? { source: opts.source } : {}),
+        ...(cleanSourceLabel ? { sourceLabel: cleanSourceLabel } : {}),
+        ...(attachments ? { attachments } : {}),
+        ts,
+      },
+    ],
+  };
+}
+
+export function dequeuePromptAt(
+  prev: AcpSessionRuntimeState,
+  index: number,
+): AcpSessionRuntimeState {
+  if (index < 0 || index >= prev.queuedPrompts.length) return prev;
+  const nextPrompts = prev.queuedPrompts.filter((_, i) => i !== index);
+  const nextSources = prev.queuedPromptSources
+    ? prev.queuedPromptSources.filter((_, i) => i !== index)
+    : undefined;
+  const nextAttachments = prev.queuedPromptAttachments
+    ? prev.queuedPromptAttachments.filter((_, i) => i !== index)
+    : undefined;
+  return {
+    ...prev,
+    queuedPrompts: nextPrompts,
+    ...(nextSources && nextSources.some(Boolean)
+      ? { queuedPromptSources: nextSources }
+      : { queuedPromptSources: undefined }),
+    ...(nextAttachments && nextAttachments.some(Boolean)
+      ? { queuedPromptAttachments: nextAttachments }
+      : { queuedPromptAttachments: undefined }),
+  };
+}
+
+export function promoteQueuedPromptAt(
+  prev: AcpSessionRuntimeState,
+  index: number,
+): AcpSessionRuntimeState {
+  if (index <= 0 || index >= prev.queuedPrompts.length) return prev;
+  const targetPrompt = prev.queuedPrompts[index];
+  const nextPrompts = [
+    targetPrompt,
+    ...prev.queuedPrompts.slice(0, index),
+    ...prev.queuedPrompts.slice(index + 1),
+  ];
+  const nextSources = prev.queuedPromptSources
+    ? [
+        prev.queuedPromptSources[index] ?? null,
+        ...prev.queuedPromptSources.slice(0, index),
+        ...prev.queuedPromptSources.slice(index + 1),
+      ]
+    : undefined;
+  const nextAttachments = prev.queuedPromptAttachments
+    ? [
+        prev.queuedPromptAttachments[index] ?? null,
+        ...prev.queuedPromptAttachments.slice(0, index),
+        ...prev.queuedPromptAttachments.slice(index + 1),
+      ]
+    : undefined;
+  return {
+    ...prev,
+    queuedPrompts: nextPrompts,
+    ...(nextSources && nextSources.some(Boolean)
+      ? { queuedPromptSources: nextSources }
+      : { queuedPromptSources: undefined }),
+    ...(nextAttachments && nextAttachments.some(Boolean)
+      ? { queuedPromptAttachments: nextAttachments }
+      : { queuedPromptAttachments: undefined }),
+  };
+}
 
 export function formatDispatchSourceLabel(
   source: AcpDispatchSource | null | undefined,

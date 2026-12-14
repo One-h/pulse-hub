@@ -4,17 +4,54 @@ import type {
   DesktopSettings,
   WidgetBundle,
 } from '@contracts';
-import {
-  projectBundlesForCanvas,
-  toPlainRecord,
-  upsertCanvasLayoutMap,
-} from '@shared/lib/canvasPrimitives';
 
-export {
-  projectBundlesForCanvas,
-  toPlainRecord,
-  upsertCanvasLayoutMap,
-};
+/**
+ * Normalizes a dynamic JSON value (e.g. widget state or config record from Rust contracts)
+ * into a plain key-value object, returning `{}` for non-object payloads.
+ */
+export function toPlainRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+/**
+ * Projects `bundles` onto `targetCanvasId` using the given per-canvas layout map.
+ */
+export function projectBundlesForCanvas(
+  bundles: WidgetBundle[],
+  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
+  targetCanvasId: string,
+): WidgetBundle[] {
+  const canvasLayouts = layoutsByCanvas[targetCanvasId] ?? [];
+  return bundles.map((bundle) => {
+    const widgetId = bundle.package.manifest.id;
+    const layout =
+      canvasLayouts.find(
+        (item) => item.widgetId === widgetId && item.canvasId === targetCanvasId,
+      ) ?? null;
+    return { ...bundle, layout };
+  });
+}
+
+/**
+ * Inserts or updates a layout item inside its target canvas bucket.
+ */
+export function upsertCanvasLayoutMap(
+  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
+  item: CanvasLayoutItem,
+): Record<string, CanvasLayoutItem[]> {
+  const cid = item.canvasId ?? 'default';
+  const existing = layoutsByCanvas[cid] ?? [];
+  const replaced = existing.some((entry) => entry.widgetId === item.widgetId);
+  return {
+    ...layoutsByCanvas,
+    [cid]: replaced
+      ? existing.map((entry) => (entry.widgetId === item.widgetId ? item : entry))
+      : [...existing, item],
+  };
+}
 
 /**
  * Returns true only when a widget layout belongs to `activeCanvasId` and is marked visible.
@@ -47,6 +84,38 @@ export function clearStaleCanvasLayouts(
 }
 
 
+
+/**
+ * Resets `activeCanvasId` and matching `edgeSummon` canvas bindings to `'default'` when
+ * deleting a canvas.
+ */
+export function cleanupDeletedCanvasSettings(
+  prev: DesktopSettings,
+  canvasId: string,
+): DesktopSettings {
+  const nextActiveCanvasId = prev.activeCanvasId === canvasId ? 'default' : prev.activeCanvasId;
+  const es = prev.edgeSummon;
+  const edgeChanged =
+    es?.left?.canvasId === canvasId ||
+    es?.right?.canvasId === canvasId ||
+    es?.top?.canvasId === canvasId ||
+    es?.bottom?.canvasId === canvasId;
+  if (nextActiveCanvasId === prev.activeCanvasId && !edgeChanged) {
+    return prev;
+  }
+  return {
+    ...prev,
+    activeCanvasId: nextActiveCanvasId,
+    edgeSummon: es
+      ? {
+          left: es.left?.canvasId === canvasId ? { ...es.left, canvasId: 'default' } : es.left,
+          right: es.right?.canvasId === canvasId ? { ...es.right, canvasId: 'default' } : es.right,
+          top: es.top?.canvasId === canvasId ? { ...es.top, canvasId: 'default' } : es.top,
+          bottom: es.bottom?.canvasId === canvasId ? { ...es.bottom, canvasId: 'default' } : es.bottom,
+        }
+      : prev.edgeSummon,
+  };
+}
 
 /**
  * Removes a single widget layout from `canvasId`.

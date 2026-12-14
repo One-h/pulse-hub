@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   computeRenderedBox,
   type AutoLayoutStrategy,
@@ -112,8 +111,6 @@ export function useCommandPalette({
   bundlesRef,
   previewLayoutsByCanvasRef,
   sessions,
-  drawerSession = null,
-  getRuntimeSnapshot,
   activeThemeId,
   acpDrawerOpen,
   minimapVisible = true,
@@ -206,11 +203,6 @@ export function useCommandPalette({
   useEffect(() => {
     if (!open) return;
 
-    if (!isTauriRuntime()) {
-      setHydratedLayoutsByCanvas({ ...previewLayoutsByCanvasRef.current });
-      return;
-    }
-
     const otherCanvases = canvases.filter((c) => c.id !== activeCanvasId);
     if (otherCanvases.length === 0) {
       setHydratedLayoutsByCanvas({});
@@ -238,13 +230,11 @@ export function useCommandPalette({
       }
       setHydratedLayoutsByCanvas(next);
     });
-  }, [activeCanvasId, canvases, open, previewLayoutsByCanvasRef]);
+  }, [activeCanvasId, canvases, open]);
 
   const items = useMemo<CommandPaletteItem[]>(() => {
     if (!open) return [];
-    const layoutsByCanvas = isTauriRuntime()
-      ? hydratedLayoutsByCanvas
-      : { ...previewLayoutsByCanvasRef.current, ...hydratedLayoutsByCanvas };
+    const layoutsByCanvas = hydratedLayoutsByCanvas;
 
     return buildCommandPaletteItems({
       canvases,
@@ -271,7 +261,6 @@ export function useCommandPalette({
     minimapVisible,
     open,
     pendingHitlCount,
-    previewLayoutsByCanvasRef,
     resolvedLocale,
     sessions,
     unreadNotificationCount,
@@ -614,21 +603,7 @@ export function useCommandPalette({
       }
       const hits = onSearchWorkspaceContent
         ? await onSearchWorkspaceContent(trimmed)
-        : await searchWorkspaceContent(
-            { query: trimmed, limit: 20 },
-            {
-              canvases,
-              bundles: bundlesRef.current,
-              layoutsByCanvas: {
-                ...previewLayoutsByCanvasRef.current,
-                ...hydratedLayoutsByCanvas,
-              },
-              sessions,
-              drawerSession,
-              runtimeBySession: getRuntimeSnapshot?.(),
-              locale: resolvedLocale,
-            },
-          );
+        : await searchWorkspaceContent({ query: trimmed, limit: 20 });
       return buildContentMatchItems(hits, {
         canvases,
         activeCanvasId,
@@ -638,16 +613,10 @@ export function useCommandPalette({
     },
     [
       activeCanvasId,
-      bundlesRef,
       canvases,
       developerMode,
-      drawerSession,
-      hydratedLayoutsByCanvas,
       onSearchWorkspaceContent,
-      previewLayoutsByCanvasRef,
       resolvedLocale,
-      getRuntimeSnapshot,
-      sessions,
     ],
   );
 

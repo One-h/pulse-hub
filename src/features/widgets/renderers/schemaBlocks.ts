@@ -1,4 +1,3 @@
-import { validateActionUrlPermissions } from '@platform/preview/browserPreview';
 import { sanitizeCssColor } from '../catalog/configSchema';
 import type { WidgetPermissions } from '@contracts';
 export {
@@ -674,7 +673,7 @@ export function validateImageSource(
     return { ok: true, src: trimmed };
   }
 
-  const permCheck = validateActionUrlPermissions(trimmed, permissions);
+  const permCheck = validateImageUrlPermissions(trimmed, permissions);
   if (!permCheck.ok) {
     return { ok: false, reason: permCheck.error };
   }
@@ -687,6 +686,48 @@ export function validateImageSource(
     return { ok: false, reason: 'invalid image URL' };
   }
   return { ok: true, src: trimmed };
+}
+
+function validateImageUrlPermissions(
+  rawUrl: string,
+  permissions: WidgetPermissions,
+): { ok: true } | { ok: false; error: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, error: `invalid URL '${rawUrl}'` };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: `unsupported URL scheme '${parsed.protocol}'` };
+  }
+
+  const hostOnly = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (!hostOnly) {
+    return { ok: false, error: `missing host in '${rawUrl}'` };
+  }
+  if (hostOnly === '169.254.169.254') {
+    return { ok: false, error: `blocked cloud metadata host: ${hostOnly}` };
+  }
+
+  for (const entry of permissions.network ?? []) {
+    if (entry.includes('*')) {
+      return { ok: false, error: `wildcard host '${entry}' is forbidden in permissions.network` };
+    }
+  }
+
+  const authority = parsed.port ? `${hostOnly}:${parsed.port}` : hostOnly;
+  const allowed = (permissions.network ?? []).some(
+    (entry) => entry === authority || entry === hostOnly,
+  );
+  if (!allowed) {
+    return {
+      ok: false,
+      error: `host '${authority}' is not declared in permissions.network`,
+    };
+  }
+  return { ok: true };
 }
 
 function trimOptionalString(raw: unknown): string | undefined {

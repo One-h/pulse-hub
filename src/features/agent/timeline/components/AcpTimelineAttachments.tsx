@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { readAcpAttachmentPreview } from '@platform/api/acp';
-import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment } from '@contracts';
 import {
   cacheAttachmentPreviewUrl,
@@ -108,7 +107,7 @@ const SentImageAttachment: React.FC<{
       setPreviewUrl(cached);
       return;
     }
-    if (!isTauriRuntime() || !attachment.path) {
+    if (!attachment.path) {
       return;
     }
     let cancelled = false;

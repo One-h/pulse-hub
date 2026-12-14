@@ -444,7 +444,7 @@ describe('Issue #250: ACP New Session Shortcut & Persistent Create Defaults (Tie
       engine: 'claude',
       stored: empty,
       sessions: [],
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     expect(tauriEmpty).toEqual({ models: [], thoughtLevels: [] });
 
@@ -452,7 +452,7 @@ describe('Issue #250: ACP New Session Shortcut & Persistent Create Defaults (Tie
       engine: 'codex',
       stored: empty,
       sessions: [makeSession()],
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     expect(tauriFromSession.models.map((m) => m.modelId)).toEqual(['gpt-5.4', 'gpt-5.4-mini']);
     expect(tauriFromSession.thoughtLevels.map((t) => t.value)).toEqual(['low', 'high']);
@@ -462,7 +462,7 @@ describe('Issue #250: ACP New Session Shortcut & Persistent Create Defaults (Tie
       engine: 'codex',
       stored: empty,
       sessions: [],
-      isTauriRuntime: false,
+      desktopHost: false,
     });
     expect(previewCodex.models.length).toBeGreaterThan(1);
     expect(previewCodex.thoughtLevels.length).toBeGreaterThan(1);
@@ -471,7 +471,7 @@ describe('Issue #250: ACP New Session Shortcut & Persistent Create Defaults (Tie
       engine: 'agy',
       stored: empty,
       sessions: [],
-      isTauriRuntime: false,
+      desktopHost: false,
     });
     expect(previewAgy).toEqual({ models: [], thoughtLevels: [] });
   });

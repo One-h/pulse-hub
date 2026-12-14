@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { sendAcpSessionPrompt } from '@platform/api/acp';
 import { listenAcpEvent } from '@platform/events/hostEvents';
-import {
-  PREVIEW_ACP_EVENT_NAME,
-  schedulePreviewAcpTurn,
-  toDispatchedPulseEvent,
-} from '@platform/preview/acpPreviewRuntime';
-import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '@contracts';
 import { recordAcpEngineRuntimePreferences } from '../model/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,
-  appendUserPrompt,
   createInitialAcpRuntimeState,
-  dequeuePromptAt,
   deriveDefaultAcpCardTitle,
-  getPendingPermissions,
   markAcpSessionRead,
   reduceAcpEvent,
   sanitizeAcpTitleInput,
@@ -211,9 +202,7 @@ export function useAcpEventStream({
   setRuntimeById,
   activeCanvasIdRef,
   activeCanvasNameRef,
-  onEmitPulseEventsRef,
   loadSessionsRef,
-  cancelledPreviewRef,
   suppressAutoQueueRef,
   focusSessionIdRef,
   manuallyRenamedIdsRef,
@@ -299,28 +288,6 @@ export function useAcpEventStream({
     };
   }, []);
 
-  const schedulePreviewTurn = useCallback(
-    (
-      sessionId: string,
-      text: string,
-      pushEvent: (ev: AcpStreamEventPayload) => void,
-      attachments?: AcpPromptAttachment[],
-    ) => {
-      clearPreviewTimers(sessionId);
-      cancelledPreviewRef.current.delete(sessionId);
-      const timers = schedulePreviewAcpTurn({
-        sessionId,
-        text,
-        attachments,
-        record: findSessionRecord(sessionId),
-        pushEvent,
-        isCancelled: () => cancelledPreviewRef.current.has(sessionId),
-      });
-      previewTimersRef.current.set(sessionId, timers);
-    },
-    [cancelledPreviewRef, clearPreviewTimers, findSessionRecord],
-  );
-
   const buildCardWirePrompt = useCallback(
     (sessionId: string, cleanText: string): string => {
       const rec = findSessionRecord(sessionId);
@@ -348,7 +315,6 @@ export function useAcpEventStream({
       const sid = payload.sessionId;
       if (
         sid !== ACP_DRAWER_SESSION_ID &&
-        isTauriRuntime() &&
         !sessionsRef.current.some((rec) => rec.sessionId === sid) &&
         !unknownRefreshInFlightRef.current.has(sid)
       ) {
@@ -362,7 +328,7 @@ export function useAcpEventStream({
         const cleanTitle = sanitizeAcpTitleInput(payload.title);
         if (!cleanTitle) return;
         const existingRec = findSessionRecord(sid);
-        if (!isTauriRuntime() && existingRec) {
+        if (existingRec) {
           const isManuallyRenamed = manuallyRenamedIdsRef?.current.has(sid) ?? false;
           const isAutoTitled = autoTitledIdsRef?.current.has(sid) ?? false;
           const defaultTitle = deriveDefaultAcpCardTitle(existingRec.engine, existingRec.cwd);
@@ -435,48 +401,20 @@ export function useAcpEventStream({
         return;
       }
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();
-      const nextState = reduceAcpEvent(prevState, payload);
+      let finalState = reduceAcpEvent(prevState, payload);
       if (payload.kind === 'observerStatusChanged' && payload.paused !== undefined) {
         syncRecordState(sid, { observerPaused: payload.paused });
       }
 
-      let queuedToRun: { text: string; attachments?: AcpPromptAttachment[] } | null = null;
-      let finalState = nextState;
-
-      const cancelledReason =
-        payload.kind === 'turnFinished' &&
-        ['cancelled', 'canceled'].includes(
-          (payload.stopReason ?? payload.stop_reason ?? '').trim().toLowerCase(),
-        );
-      const suppressed = suppressAutoQueueRef.current.has(sid);
-      const leftRunningNaturally =
-        !isTauriRuntime() &&
-        prevState.status === 'running' &&
-        (nextState.status === 'done' || nextState.status === 'idle') &&
-        !cancelledReason &&
-        !suppressed &&
-        getPendingPermissions(nextState).length === 0 &&
-        nextState.queuedPrompts.length > 0;
-      if (suppressed && nextState.status !== 'running') {
+      if (suppressAutoQueueRef.current.has(sid) && finalState.status !== 'running') {
         suppressAutoQueueRef.current.delete(sid);
-      }
-
-      if (leftRunningNaturally) {
-        const queuedText = nextState.queuedPrompts[0];
-        const queuedSource = nextState.queuedPromptSources?.[0] ?? null;
-        const queuedAttachments = nextState.queuedPromptAttachments?.[0] ?? undefined;
-        queuedToRun = { text: queuedText, attachments: queuedAttachments };
-        finalState = appendUserPrompt(dequeuePromptAt(nextState, 0), queuedText, Date.now(), {
-          source: queuedSource,
-          attachments: queuedAttachments,
-        });
       }
 
       if (finalState.hasUnreadReply && focusSessionIdRef?.current === sid) {
         finalState = markAcpSessionRead(finalState);
       }
 
-      if (finalState === prevState && !queuedToRun) {
+      if (finalState === prevState) {
         return;
       }
 
@@ -484,67 +422,23 @@ export function useAcpEventStream({
       runtimeRef.current = nextRuntimeMap;
 
       const batcher = getBatcher();
-      if (isBatchableAcpStreamEvent(payload, prevState, finalState, Boolean(queuedToRun))) {
+      if (isBatchableAcpStreamEvent(payload, prevState, finalState, false)) {
         batcher.enqueue(sid, finalState);
       } else {
         batcher.flushNow(sid, finalState);
         syncRecordState(sid, {
           status: finalState.status,
           lastError: finalState.lastError,
-          ...(isTauriRuntime() ? {} : { timeline: finalState.items }),
         });
-      }
-
-      if (queuedToRun) {
-        const wirePrompt = queuedToRun.text ? buildCardWirePrompt(sid, queuedToRun.text) : '';
-        void dispatchBackendPromptRef.current(
-          sid,
-          wirePrompt,
-          queuedToRun.text,
-          handleStreamEvent,
-          queuedToRun.attachments,
-        );
-      }
-
-      if (!isTauriRuntime() && onEmitPulseEventsRef.current) {
-        const targetRecord = sessionsRef.current.find((rec) => rec.sessionId === sid);
-        const canvasId = targetRecord?.canvasId ?? activeCanvasIdRef.current;
-        if (
-          payload.kind === 'userPrompt' &&
-          (payload.source?.kind === 'acp_spawn' || payload.source?.kind === 'acp_send')
-        ) {
-          onEmitPulseEventsRef.current([
-            toDispatchedPulseEvent(sid, canvasId, payload.source.kind, payload.source.sessionId),
-          ]);
-        } else if (
-          payload.kind === 'queueUpdated' &&
-          payload.queuedPrompts.length > prevState.queuedPrompts.length
-        ) {
-          const added = payload.queuedPrompts.slice(prevState.queuedPrompts.length);
-          const events: BusEvent[] = [];
-          for (const item of added) {
-            if (item.source?.kind === 'acp_spawn' || item.source?.kind === 'acp_send') {
-              events.push(
-                toDispatchedPulseEvent(sid, canvasId, item.source.kind, item.source.sessionId),
-              );
-            }
-          }
-          if (events.length > 0) {
-            onEmitPulseEventsRef.current(events);
-          }
-        }
       }
     },
     [
-      activeCanvasIdRef,
       autoTitledIdsRef,
-      buildCardWirePrompt,
       findSessionRecord,
       focusSessionIdRef,
       getBatcher,
       loadSessionsRef,
       manuallyRenamedIdsRef,
-      onEmitPulseEventsRef,
       runtimeRef,
       sessionsRef,
       suppressAutoQueueRef,
@@ -559,11 +453,6 @@ export function useAcpEventStream({
     pushEvent: (ev: AcpStreamEventPayload) => void,
     attachments?: AcpPromptAttachment[],
   ) => {
-    if (!isTauriRuntime()) {
-      schedulePreviewTurn(sessionId, displayText, pushEvent, attachments);
-      return;
-    }
-
     try {
       await sendAcpSessionPrompt({
         sessionId,
@@ -582,21 +471,6 @@ export function useAcpEventStream({
   };
 
   useEffect(() => {
-    if (!isTauriRuntime()) {
-      const onPreviewEvent = (event: Event) => {
-        const detail = (event as CustomEvent<AcpStreamEventPayload | AcpStreamEventPayload[]>).detail;
-        if (!detail) return;
-        const list = Array.isArray(detail) ? detail : [detail];
-        for (const item of list) {
-          handleStreamEvent(item);
-        }
-      };
-      window.addEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
-      return () => {
-        window.removeEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
-      };
-    }
-
     let disposed = false;
     let unlisten: (() => void) | null = null;
     void listenAcpEvent<AcpStreamEventPayload>((payload) => {

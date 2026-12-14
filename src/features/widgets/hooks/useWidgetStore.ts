@@ -4,18 +4,10 @@ import {
   listWidgetsWithState,
   saveWidgetState,
 } from '@platform/api/widgets';
-import {
-  buildPreviewSeedEvents,
-  buildPreviewSeedInitialStates,
-  extractBundleStatesAndConfigs,
-  persistPreviewWidgetState,
-  resolvePreviewBundlesForCanvas,
-} from '@platform/preview/canvasPreviewStorage';
-import { isTauriRuntime } from '@platform/runtime';
 import type { CanvasSyncCoordinator } from '@features/canvas';
-import { runLogicInSandbox } from '../sandbox/WorkerHost';
+import { extractBundleStatesAndConfigs } from '../model/widgetHelpers';
 import type { BusEvent, CanvasLayoutItem, DesktopSettings, WidgetBundle } from '@contracts';
-import { getCurrentLocale, getDictionary } from '@shared/i18n';
+import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
@@ -288,11 +280,7 @@ export function useWidgetStore({
 
   const writeWidgetStateNow = useCallback(
     (widgetId: string, nextState: Record<string, unknown>) => {
-      if (isTauriRuntime()) {
-        void saveWidgetState({ widgetId, state: nextState }).catch(() => {});
-      } else {
-        persistPreviewWidgetState(widgetId, nextState);
-      }
+      void saveWidgetState({ widgetId, state: nextState }).catch(() => {});
     },
     [],
   );
@@ -415,48 +403,6 @@ export function useWidgetStore({
       const { seq: reqSeq, targetCanvasId } = sync
         ? sync.beginLoadWidgets(canvasId)
         : { seq: 0, targetCanvasId: canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default' };
-
-      if (!isTauriRuntime()) {
-        const previewList = resolvePreviewBundlesForCanvas(
-          bundlesRef.current,
-          demoLayoutsByCanvasRef.current,
-          targetCanvasId,
-        );
-        if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
-          return;
-        }
-        const { states: nextStates, configs: nextConfigs } =
-          extractBundleStatesAndConfigs(previewList);
-        applyBundles(previewList);
-        setConfigs(nextConfigs);
-        configsRef.current = nextConfigs;
-        widgetRuntimeStore.mergeStates(nextStates);
-        coordinator.emit('widgetsLoaded', { canvasId: targetCanvasId });
-
-        const seeds = buildPreviewSeedEvents();
-        const seedInitialStates = buildPreviewSeedInitialStates();
-        for (const b of previewList) {
-          const id = b.package.manifest.id;
-          const seedEvent = seeds[id];
-          if (!seedEvent) continue;
-          if (!coordinator.getLastWidgetEvent(id)) {
-            coordinator.setLastWidgetEvent(id, seedEvent);
-          }
-          if (!b.state?.state && b.package.logicJs) {
-            const resolvedCfg = nextConfigs[id] ?? {};
-            const initialState = seedInitialStates[id] ?? {};
-            void runLogicInSandbox(b.package.logicJs, seedEvent, initialState, resolvedCfg, {
-              locale: getCurrentLocale(),
-            })
-              .then((nextState) => {
-                widgetRuntimeStore.setState(id, nextState);
-                persistPreviewWidgetState(id, nextState);
-              })
-              .catch(() => {});
-          }
-        }
-        return;
-      }
 
       try {
         const list = await listWidgetsWithState(targetCanvasId);

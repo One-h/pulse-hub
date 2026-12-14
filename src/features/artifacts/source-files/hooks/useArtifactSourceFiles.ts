@@ -1,19 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isPreviewUnsupportedError } from '@platform/api';
 import {
   exportArtifactFile,
   reloadArtifactFromSource,
   revealArtifactSourceFile,
   syncArtifactSources,
 } from '@platform/api/artifacts';
-import { isTauriRuntime } from '@platform/runtime';
-import { extractArtifactCopyText } from '../../model/artifactDeliverables';
 import {
   collectVisibleFileBackedWidgetIds,
   extractSourceFilename,
   isFileBackedArtifact,
-  resolveArtifactExportExtension,
-  resolveArtifactExportFilename,
-  triggerBrowserArtifactDownload,
   type ArtifactSourceUiState,
 } from '../model/artifactSourceFiles';
 import type { ArtifactSourceReloadResult, DesktopSettings, WidgetBundle } from '@contracts';
@@ -128,9 +124,6 @@ export function useArtifactSourceFiles({
       if (!target || !artifact || !isFileBackedArtifact(artifact) || !artifact.sourcePath?.trim()) {
         return null;
       }
-      if (!isTauriRuntime()) {
-        return null;
-      }
       if (inFlightReloadsRef.current.has(widgetId)) {
         return null;
       }
@@ -170,6 +163,14 @@ export function useArtifactSourceFiles({
         }
         return res;
       } catch (err) {
+        if (isPreviewUnsupportedError(err)) {
+          setWidgetSourceUiState(widgetId, {
+            status: 'synced',
+            busy: false,
+            error: null,
+          });
+          return null;
+        }
         setWidgetSourceUiState(widgetId, {
           status: 'invalid',
           busy: false,
@@ -191,7 +192,7 @@ export function useArtifactSourceFiles({
   );
 
   const syncVisibleArtifactSources = useCallback(async () => {
-    if (!isTauriRuntime() || inFlightFocusSyncRef.current) return;
+    if (inFlightFocusSyncRef.current) return;
     const activeCanvasId = desktopSettingsRef.current.activeCanvasId || 'default';
     const visibleIds = collectVisibleFileBackedWidgetIds(bundlesRef.current, activeCanvasId);
     if (visibleIds.length === 0) return;
@@ -213,13 +214,16 @@ export function useArtifactSourceFiles({
     async (widgetId: string) => {
       const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       const sourcePath = target?.package.manifest.artifact?.sourcePath?.trim();
-      if (!target || !sourcePath || !isTauriRuntime()) {
+      if (!target || !sourcePath) {
         return;
       }
       const sfCopy = getDictionary().artifactCard.sourceFile;
       try {
         await revealArtifactSourceFile(widgetId);
       } catch (err) {
+        if (isPreviewUnsupportedError(err)) {
+          return;
+        }
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.toLowerCase().includes('not exist') || msg.toLowerCase().includes('missing')) {
           setWidgetSourceUiState(widgetId, {
@@ -251,26 +255,13 @@ export function useArtifactSourceFiles({
       }
       const sfCopy = getDictionary().artifactCard.sourceFile;
       try {
-        if (isTauriRuntime()) {
-          const res = await exportArtifactFile({
-            widgetId,
-          });
-          if (res.cancelled || !res.saved) {
-            return;
-          }
-          showToast(sfCopy.exportedToast(res.filename), 'success');
+        const res = await exportArtifactFile({
+          widgetId,
+        });
+        if (res.cancelled || !res.saved) {
           return;
         }
-        const liveState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(target.state?.state);
-        const content = extractArtifactCopyText(target, liveState);
-        if (!content) {
-          throw new Error('empty artifact content');
-        }
-        const filename = resolveArtifactExportFilename(target);
-        const ext = resolveArtifactExportExtension(artifact.kind, artifact.sourcePath);
-        const mimeType = ext === 'html' ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8';
-        triggerBrowserArtifactDownload(filename, content, mimeType);
-        showToast(sfCopy.exportedToast(filename), 'success');
+        showToast(sfCopy.exportedToast(res.filename), 'success');
       } catch (err) {
         showToast(sfCopy.exportFailedSummary, 'error', {
           suggestion: sfCopy.exportFailedSuggestion,
@@ -278,7 +269,7 @@ export function useArtifactSourceFiles({
         });
       }
     },
-    [bundlesRef, showToast, widgetRuntimeStore],
+    [bundlesRef, showToast],
   );
 
   // On-demand check when ArtifactFocusModal opens on a file-backed artifact with sourcePath

@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isPreviewUnsupportedError } from '@platform/api';
 import { detectAcpAgents } from '@platform/api/acp';
 import { listCanvasViewports } from '@platform/api/canvas';
 import { getRuntimeInfo } from '@platform/api/desktop';
 import { listHitlCards } from '@platform/api/hitl';
-import { connectBusSocket, type BusSocketConnection } from '@platform/events/busSocket';
+import { getRecentTopicEvents } from '@platform/api/widgets';
+import {
+  connectBusSocket,
+  publishLocalBusEvents,
+  type BusSocketConnection,
+} from '@platform/events/busSocket';
 import {
   HOST_EVENT_NAMES,
   listenHostEvent,
   type HostEventName,
   type HostEventPayloadMap,
 } from '@platform/events/hostEvents';
-import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
 import {
   loadPulseTopologyEnabled,
   savePulseTopologyEnabled,
@@ -54,7 +59,6 @@ import {
 } from '@app/appCoordinator';
 import type { DesignTokens } from '@shared/theme/tokens';
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import { isTauriRuntime } from '@platform/runtime';
 
 export const DEFAULT_HUB_SYNC_COALESCE_MS = 120;
 
@@ -453,6 +457,7 @@ export function createHubSystemEventDispatcher(
 export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   resolvedLocale: ResolvedLocale;
+  settingsHydrated?: boolean;
   windowHiddenRef: React.MutableRefObject<boolean>;
   bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
@@ -492,7 +497,6 @@ export interface UseBusEventsParams {
   applyNotificationSettings: (next: NotificationSettings) => void;
   applyAcpRoutingHistoryUpdate?: (entry: AcpRoutingHistoryEntry) => void;
   refreshNotificationData: () => Promise<void>;
-  evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => number;
   setNativeWindowHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setDocumentHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setLowPower: React.Dispatch<React.SetStateAction<boolean>>;
@@ -507,6 +511,7 @@ export interface UseBusEventsParams {
 export function useBusEvents({
   activeThemeRef,
   resolvedLocale,
+  settingsHydrated = true,
   windowHiddenRef,
   bundlesRef,
   widgetRuntimeStore,
@@ -537,7 +542,6 @@ export function useBusEvents({
   applyNotificationSettings,
   applyAcpRoutingHistoryUpdate,
   refreshNotificationData,
-  evaluatePreviewNotificationEvents,
   setNativeWindowHidden,
   setDocumentHidden,
   setLowPower,
@@ -559,6 +563,7 @@ export function useBusEvents({
   const resolvedLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
   resolvedLocaleRef.current = resolvedLocale;
   const lastLogicLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
+  const wasSettingsHydratedRef = useRef<boolean>(settingsHydrated);
   const onAcpAutoResumedRef = useRef(onAcpAutoResumed);
   onAcpAutoResumedRef.current = onAcpAutoResumed;
   const loadAcpSessionsRef = useRef(loadAcpSessions);
@@ -657,24 +662,6 @@ export function useBusEvents({
 
   useEffect(() => {
     let disposed = false;
-
-    if (!isTauriRuntime()) {
-      const initialCanvasId = desktopSettingsRef.current.activeCanvasId;
-      void Promise.all([
-        loadWidgets(initialCanvasId),
-        loadAcpSessionsRef.current?.(initialCanvasId) ?? Promise.resolve(),
-      ]).then(() => {
-        if (!disposed) {
-          coordinator.emit('canvasHydrated', {
-            canvasId: desktopSettingsRef.current.activeCanvasId ?? 'default',
-            reason: 'bootstrap',
-          });
-        }
-      });
-      return () => {
-        disposed = true;
-      };
-    }
 
     let wsConn: BusSocketConnection | null = null;
     const unlisteners: Array<() => void> = [];
@@ -799,9 +786,14 @@ export function useBusEvents({
           applyAcpRoutingHistoryUpdate?.(entry);
         });
 
-        const info = await getRuntimeInfo();
+        const info = await getRuntimeInfo().catch((err) => {
+          if (isPreviewUnsupportedError(err)) return null;
+          throw err;
+        });
         if (disposed) return;
-        setRuntime(info);
+        if (info) {
+          setRuntime(info);
+        }
         const [, , savedViewports] = await Promise.all([
           refreshSecretKeys(),
           loadCanvases(),
@@ -841,7 +833,7 @@ export function useBusEvents({
         const detected = await detectAcpAgents();
         applyDetectedAgents(detected);
 
-        wsConn = connectBusSocket(info.wsUrl, {
+        wsConn = connectBusSocket(info?.wsUrl ?? '', {
           onWidgetVerifyRequest: (req) =>
             verifyWidgetInSandbox(
               req,
@@ -1032,11 +1024,8 @@ export function useBusEvents({
       for (const evt of events) {
         coordinator.setRecentTopicEvent(evt.topic, evt);
       }
-      await dispatchEventsToWidgets(events, bundlesRef.current, false);
-      const firedCount = evaluatePreviewNotificationEvents(events);
-      if (firedCount === 0) {
-        showToast(getDictionary(resolvedLocaleRef.current).toasts.sentTestPushPreview);
-      }
+      publishLocalBusEvents(events);
+      showToast(getDictionary(resolvedLocaleRef.current).toasts.sentTestPushPreview);
       return;
     }
 
@@ -1084,13 +1073,20 @@ export function useBusEvents({
   }, [
     bundlesRef,
     coordinator,
-    dispatchEventsToWidgets,
-    evaluatePreviewNotificationEvents,
     runtime,
     showToast,
   ]);
 
   useEffect(() => {
+    if (!settingsHydrated) {
+      lastLogicLocaleRef.current = resolvedLocale;
+      return;
+    }
+    if (!wasSettingsHydratedRef.current) {
+      wasSettingsHydratedRef.current = true;
+      lastLogicLocaleRef.current = resolvedLocale;
+      return;
+    }
     if (lastLogicLocaleRef.current === resolvedLocale) {
       return;
     }
@@ -1105,19 +1101,32 @@ export function useBusEvents({
         const id = b.package.manifest.id;
         const logicCode = b.package.logicJs;
         if (!logicCode) return;
+        if (
+          b.package.manifest.artifact &&
+          (b.package.manifest.topics?.length ?? 0) === 0 &&
+          (b.package.manifest.sources?.length ?? 0) === 0
+        ) {
+          return;
+        }
         const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
         const resolvedConfig = resolveWidgetConfig(
           b.package.manifest.configSchema,
           configsRef.current[id] ?? b.config?.config ?? null,
         );
         const prevEvent = coordinator.getLastWidgetEvent(id);
-        const previewFallback = !isTauriRuntime()
-          ? buildSampleEventsForWidget(id, now, resolvedLocale)[0]
-          : undefined;
+        let fallbackEvent: BusEvent | undefined;
+        if (!prevEvent && (b.package.manifest.topics?.length ?? 0) > 0) {
+          try {
+            const recent = await getRecentTopicEvents(b.package.manifest.topics ?? []);
+            fallbackEvent = recent[0];
+          } catch {
+            // Ignore replay unavailability
+          }
+        }
         const eventToRun: BusEvent = prevEvent
           ? { ...prevEvent, ts: now, source: 'ui:locale' }
-          : previewFallback
-            ? { ...previewFallback, ts: now, source: 'ui:locale' }
+          : fallbackEvent
+            ? { ...fallbackEvent, ts: now, source: 'ui:locale' }
             : {
                 topic: (b.package.manifest.topics ?? [])[0] ?? 'hub.locale.changed',
                 payload: prevState,
@@ -1133,9 +1142,7 @@ export function useBusEvents({
             { locale: resolvedLocale },
           );
           widgetRuntimeStore.setState(id, nextState);
-          if (isTauriRuntime()) {
-            persistWidgetState(id, nextState);
-          }
+          persistWidgetState(id, nextState);
         } catch {
           // Localized refresh errors are non-fatal
         }
@@ -1147,6 +1154,7 @@ export function useBusEvents({
     coordinator,
     persistWidgetState,
     resolvedLocale,
+    settingsHydrated,
     widgetRuntimeStore,
   ]);
 

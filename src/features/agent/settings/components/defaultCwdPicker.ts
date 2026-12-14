@@ -1,5 +1,5 @@
 import type { DesktopSettings } from '@contracts';
-import { isTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import { getDictionary } from '@shared/i18n';
 
 export interface PickAndApplyDefaultCwdParams {
@@ -23,7 +23,7 @@ export async function pickAndApplyDefaultCwd({
   onUpdateDesktopSettings,
   onRecordRecentCwd,
   onNotify,
-  tauriRuntime = isTauriRuntime(),
+  tauriRuntime = getRuntimeMode() === 'tauri',
 }: PickAndApplyDefaultCwdParams): Promise<string | null> {
   if (!tauriRuntime) {
     onNotify?.(getDictionary().toasts.acpBrowsePreviewUnsupported);

@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import {
   type CanvasSyncCoordinator,
   clearStaleCanvasLayouts,
-  projectBundlesForCanvas,
 } from '../engine/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
 import {
@@ -16,12 +15,7 @@ import {
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
-import { isTauriRuntime } from '@platform/runtime';
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import {
-  loadInitialPreviewLayouts,
-  persistPreviewLayouts,
-} from '@platform/preview/canvasPreviewStorage';
 import { useArtifactArchive } from '@features/artifacts';
 import { useArtifactLive } from '@features/artifacts';
 import { useArtifactSourceFiles } from '@features/artifacts';
@@ -60,9 +54,7 @@ export function useCanvasState({
   focusArtifactWidgetId = null,
   showToast,
 }: UseCanvasStateParams) {
-  const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
-    loadInitialPreviewLayouts(),
-  );
+  const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>({});
 
   const applyLayoutsByCanvas = useCallback(
     (
@@ -75,9 +67,6 @@ export function useCanvasState({
           ? nextOrUpdater(demoLayoutsByCanvasRef.current)
           : nextOrUpdater;
       demoLayoutsByCanvasRef.current = next;
-      if (!isTauriRuntime()) {
-        persistPreviewLayouts(next);
-      }
       return next;
     },
     [],
@@ -106,11 +95,7 @@ export function useCanvasState({
   useCanvasCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
     widgetStore.flushPendingWidgetStates();
     viewportState.syncViewportOnCanvasSwitch(nextCanvasId);
-    widgetStore.applyBundles((cur) =>
-      isTauriRuntime()
-        ? clearStaleCanvasLayouts(cur, nextCanvasId)
-        : projectBundlesForCanvas(cur, demoLayoutsByCanvasRef.current, nextCanvasId),
-    );
+    widgetStore.applyBundles((cur) => clearStaleCanvasLayouts(cur, nextCanvasId));
   });
 
   const canvasCrud = useCanvasCrud({

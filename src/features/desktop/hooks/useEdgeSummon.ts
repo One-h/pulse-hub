@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { resizeEdgeDrawer, summonEdge } from '@platform/api/desktop';
-import { isTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import type { CanvasInfo, DesktopSettings, DesktopStateDto, EdgeDirection } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import {
@@ -30,54 +30,46 @@ export function useEdgeSummon({
   canvasesRef,
   applyDesktopSettings,
   refreshDesktopState,
-  setActiveEdge,
   setSettingsOpen,
   showToast,
 }: UseEdgeSummonParams) {
   const handleSummonEdge = useCallback(
     async (edge: EdgeDirection | null) => {
-      if (!isTauriRuntime()) {
-        if (edge === null) {
-          setActiveEdge(null);
-          showToast(getDictionary().toasts.restoredCenterWindow);
-          return;
-        }
-        const slot = desktopSettingsRef.current.edgeSummon?.[edge];
-        const targetCanvasId = slot?.canvasId && canvasesRef.current.some((c) => c.id === slot.canvasId)
-          ? slot.canvasId
-          : 'default';
-        const targetCanvas = canvasesRef.current.find((c) => c.id === targetCanvasId);
-        const targetName = targetCanvas
-          ? resolveCanvasDisplayName(targetCanvas)
-          : targetCanvasId;
-        setActiveEdge(edge);
-        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: targetCanvasId }));
-        setSettingsOpen(false);
-        showToast(
-          getDictionary().toasts.previewedEdgeDrawer(
-            getEdgeDirectionMeta(edge).label,
-            slot?.sizePercent ?? 35,
-            targetName,
-          ),
-          'success',
-        );
-        return;
-      }
-
       try {
         await summonEdge(edge);
         setSettingsOpen(false);
         await refreshDesktopState();
+        if (getRuntimeMode() === 'preview') {
+          if (edge === null) {
+            showToast(getDictionary().toasts.restoredCenterWindow);
+          } else {
+            const slot = desktopSettingsRef.current.edgeSummon?.[edge];
+            const targetCanvasId =
+              slot?.canvasId && canvasesRef.current.some((c) => c.id === slot.canvasId)
+                ? slot.canvasId
+                : 'default';
+            const targetCanvas = canvasesRef.current.find((c) => c.id === targetCanvasId);
+            const targetName = targetCanvas
+              ? resolveCanvasDisplayName(targetCanvas)
+              : targetCanvasId;
+            showToast(
+              getDictionary().toasts.previewedEdgeDrawer(
+                getEdgeDirectionMeta(edge).label,
+                slot?.sizePercent ?? 35,
+                targetName,
+              ),
+              'success',
+            );
+          }
+        }
       } catch (err) {
         showToast(getDictionary().toasts.edgeSummonFailed, 'error', { details: err });
       }
     },
     [
-      applyDesktopSettings,
       canvasesRef,
       desktopSettingsRef,
       refreshDesktopState,
-      setActiveEdge,
       setSettingsOpen,
       showToast,
     ],
@@ -105,11 +97,7 @@ export function useEdgeSummon({
     async (
       edge: EdgeDirection,
       sizePx: number,
-      previewPercent: number,
     ): Promise<number | null> => {
-      if (!isTauriRuntime()) {
-        return previewPercent;
-      }
       try {
         const res = await resizeEdgeDrawer({
           edge,
@@ -125,11 +113,7 @@ export function useEdgeSummon({
   );
 
   const handleEdgeResizeCommit = useCallback(
-    async (edge: EdgeDirection, sizePx: number, previewPercent: number): Promise<void> => {
-      if (!isTauriRuntime()) {
-        commitEdgeSizePercentState(edge, previewPercent);
-        return;
-      }
+    async (edge: EdgeDirection, sizePx: number): Promise<void> => {
       try {
         const res = await resizeEdgeDrawer({
           edge,
@@ -146,10 +130,6 @@ export function useEdgeSummon({
 
   const handleEdgeResizePercentStep = useCallback(
     async (edge: EdgeDirection, nextPercent: number): Promise<void> => {
-      if (!isTauriRuntime()) {
-        commitEdgeSizePercentState(edge, nextPercent);
-        return;
-      }
       try {
         const res = await resizeEdgeDrawer({
           edge,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { DefaultAcpPermissionMode } from '@contracts';
-import { isTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import { useI18n } from '@shared/i18n';
 import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
@@ -41,7 +41,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   const ag = t.agentTab;
   const isDevMode = useDeveloperMode(developerMode);
   const [pickingDir, setPickingDir] = useState(false);
-  const tauriAvailable = isTauriRuntime();
+  const tauriAvailable = getRuntimeMode() === 'tauri';
   const canPickNativeDir = tauriAvailable && Boolean(onPickDirectory);
   const currentMaxConcurrent = normalizeMaxConcurrentAcpSessions(
     desktopSettings.maxConcurrentAcpSessions ?? DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,

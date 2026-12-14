@@ -6,15 +6,7 @@ import {
   renameCanvas,
   switchCanvas,
 } from '@platform/api/canvas';
-import {
-  cleanupDeletedCanvasSettings,
-  persistPreviewCanvases,
-} from '@platform/preview/canvasPreviewStorage';
-import { isTauriRuntime } from '@platform/runtime';
-import {
-  type CanvasSyncCoordinator,
-  createUniquePreviewCanvasId,
-} from '../engine/canvasSync';
+import { type CanvasSyncCoordinator } from '../engine/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
 import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import type { CanvasCrudCoordinatorPort } from '../model/canvasCoordinatorPort';
@@ -65,16 +57,12 @@ export function useCanvasCrud({
         typeof nextOrUpdater === 'function' ? nextOrUpdater(canvasesRef.current) : nextOrUpdater;
       canvasesRef.current = next;
       setCanvases(next);
-      if (!isTauriRuntime()) {
-        persistPreviewCanvases(next);
-      }
       return next;
     },
     [],
   );
 
   const loadCanvases = useCallback(async () => {
-    if (!isTauriRuntime()) return;
     const sync = canvasSyncRef.current;
     const reqSeq = sync?.beginLoadCanvases() ?? 0;
     try {
@@ -94,17 +82,6 @@ export function useCanvasCrud({
 
   const handleSwitchCanvas = useCallback(
     async (canvasId: string, options?: { silent?: boolean }) => {
-      if (!isTauriRuntime()) {
-        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
-        const target = canvasesRef.current.find((c) => c.id === canvasId);
-        const targetName = target ? resolveCanvasDisplayName(target) : canvasId;
-        if (!options?.silent) {
-          showToast(getDictionary().toasts.switchedCanvas(targetName));
-        }
-        coordinator.emit('canvasHydrated', { canvasId, reason: 'switch' });
-        return;
-      }
-
       const sync = canvasSyncRef.current;
       const prevSettings = desktopSettingsRef.current;
       const prevActiveCanvasId = prevSettings.activeCanvasId ?? 'default';
@@ -160,18 +137,6 @@ export function useCanvasCrud({
     async (name: string) => {
       const clean = name.trim();
       if (!clean) return;
-      if (!isTauriRuntime()) {
-        const id = createUniquePreviewCanvasId(canvasesRef.current);
-        const nextOrder =
-          canvasesRef.current.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
-        const created: CanvasInfo = { id, name: clean, sortOrder: nextOrder };
-        applyCanvases((prev) => [...prev, created]);
-        applyLayoutsByCanvas((prev) => ({ ...prev, [id]: [] }));
-        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: id }));
-        showToast(getDictionary().toasts.createdCanvas(clean), 'success');
-        return;
-      }
-
       const sync = canvasSyncRef.current;
       const createGuard = sync?.beginCreateCanvas();
       try {
@@ -206,11 +171,6 @@ export function useCanvasCrud({
     async (canvasId: string, name: string) => {
       const clean = name.trim();
       if (!clean) return;
-      if (!isTauriRuntime()) {
-        applyCanvases((prev) => prev.map((c) => (c.id === canvasId ? { ...c, name: clean } : c)));
-        showToast(getDictionary().toasts.renamedCanvas(clean), 'success');
-        return;
-      }
       try {
         await renameCanvas({ id: canvasId, name: clean });
         await loadCanvases();
@@ -237,20 +197,6 @@ export function useCanvasCrud({
         busyLabel: cm.deleting,
         tone: 'danger',
         onConfirm: async () => {
-          if (!isTauriRuntime()) {
-            applyCanvases((prev) => prev.filter((c) => c.id !== canvasId));
-            applyLayoutsByCanvas((prev) => {
-              const next = { ...prev };
-              delete next[canvasId];
-              return next;
-            });
-            removeCanvasViewport(canvasId, true);
-            coordinator.emit('canvasDeleted', { canvasId });
-            applyDesktopSettings((prev) => cleanupDeletedCanvasSettings(prev, canvasId));
-            showToast(getDictionary().toasts.deletedCanvas(targetName), 'success');
-            return;
-          }
-
           try {
             const deleted = await deleteCanvas(canvasId);
             if (deleted) {
