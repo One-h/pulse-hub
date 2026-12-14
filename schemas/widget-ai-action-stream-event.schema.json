@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WidgetAiActionStreamEvent",
+  "type": "object",
+  "required": [
+    "actionId",
+    "cwd",
+    "kind",
+    "label",
+    "runId",
+    "widgetId"
+  ],
+  "properties": {
+    "actionId": {
+      "type": "string"
+    },
+    "backfilledState": true,
+    "cwd": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/definitions/WidgetAiActionStreamEventKind"
+    },
+    "label": {
+      "type": "string"
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "publishedEvent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/BusEvent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resultTarget": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resultTopic": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runId": {
+      "type": "string"
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stopReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "structured": true,
+    "text": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgetId": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "BusEvent": {
+      "type": "object",
+      "required": [
+        "payload",
+        "source",
+        "topic",
+        "ts"
+      ],
+      "properties": {
+        "payload": true,
+        "source": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "WidgetAiActionStreamEventKind": {
+      "type": "string",
+      "enum": [
+        "started",
+        "thoughtChunk",
+        "textChunk",
+        "toolCall",
+        "permissionApproved",
+        "completed",
+        "cancelled",
+        "error"
+      ]
+    }
+  }
+}

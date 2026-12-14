@@ -1,9 +1,9 @@
 mod common;
 
 use agent_workspace::{
-    build_mcp_router, AcpEvent, AcpSessionConfigPatch, AcpSessionPool, JsonRpcRequest,
-    McpRequestContext, McpServer, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER,
-    MCP_ROLE_OBSERVER, OBSERVER_ALLOWED_MCP_TOOLS,
+    build_mcp_router, AcpSessionConfigPatch, AcpSessionPool, JsonRpcRequest, McpRequestContext,
+    McpServer, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
+    OBSERVER_ALLOWED_MCP_TOOLS,
 };
 use common::{
     create_temp_dir, in_memory_bus, make_node_session_spec, spawn_mcp_http_server, wait_until,
@@ -12,6 +12,7 @@ use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{is_acp_observer_session_id, AcpSessionStatus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{CanvasObserverSettings, DesktopSettings};
+use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::collections::HashSet;

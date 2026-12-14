@@ -1,8 +1,7 @@
 import { useRef } from 'react';
 import type { ViewportState } from '../engine/Viewport';
 import { evaluateViewportVisibilityGuard } from '../engine/viewportVisibilityGuard';
-import type { DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { DesktopSettings, WidgetBundle } from '@contracts';
 import {
   useCanvasCoordinatorEvent,
   type ViewportVisibilityGuardCoordinatorPort,
@@ -12,7 +11,7 @@ import { measureViewportSafeMetrics } from './useCanvasViewport';
 export interface UseViewportVisibilityGuardParams {
   coordinator: ViewportVisibilityGuardCoordinatorPort;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   viewportRef: React.MutableRefObject<ViewportState>;
   userViewportSeqRef: React.MutableRefObject<number>;
   isEdgeAdapted: boolean;

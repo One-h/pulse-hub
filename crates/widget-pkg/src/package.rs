@@ -1,7 +1,8 @@
 use crate::error::WidgetPkgError;
 use crate::manifest::{RendererKind, WidgetManifest};
 use hub_contracts::artifact::ArtifactReloadStatus;
-use hub_contracts::bus::BusEvent;
+use hub_contracts::bus::{BusEvent, WidgetConfigRecord, WidgetStateRecord};
+use hub_contracts::canvas::CanvasLayoutItem;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,6 +57,18 @@ pub struct SandboxVerifyRequest {
     pub sample_state: Value,
     #[serde(default)]
     pub sample_config: Value,
+}
+
+/// Complete widget bundle combining package, runtime state, canvas layout, config, and AI readability.
+/// Kept in `widget-pkg` because it embeds `WidgetPackage`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetBundle {
+    pub package: WidgetPackage,
+    pub state: Option<WidgetStateRecord>,
+    pub layout: Option<CanvasLayoutItem>,
+    pub config: Option<WidgetConfigRecord>,
+    pub allow_ai_read: bool,
 }
 
 /// Static scan for forbidden APIs in sandboxed `logic.js` / `view.js`.

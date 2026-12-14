@@ -28,8 +28,7 @@ import {
   saveMinimapVisible,
 } from '../src/features/canvas/engine/minimapGeometry';
 import { CanvasMinimap } from '../src/features/canvas/components/CanvasMinimap';
-import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 function makeWidgetBundle(overrides: {
@@ -45,7 +44,7 @@ function makeWidgetBundle(overrides: {
   zIndex?: number;
   artifactKind?: 'markdown' | 'html' | 'pr' | 'rich' | 'graph';
   artifactLiveStatus?: 'static' | 'pending_approval' | 'active';
-}): WidgetBundleDto {
+}): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -83,6 +82,7 @@ function makeWidgetBundle(overrides: {
     },
     state: null,
     config: null,
+    allowAiRead: true,
     layout: {
       canvasId: overrides.canvasId ?? 'default',
       widgetId: overrides.id,
@@ -158,7 +158,7 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
   });
 
   it('collects only visible unpinned active-canvas cards and assigns accurate semantic tones', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({ id: 'com.test.normal', name: 'System Metrics', x: 60, y: 100, zIndex: 1 }),
       makeWidgetBundle({ id: 'com.test.alert', name: 'Error Monitor', x: 1800, y: 100, zIndex: 2 }),
       makeWidgetBundle({
@@ -561,7 +561,7 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
     expect(css).toContain('.canvas-minimap-card.tone-artifact');
     expect(css).toContain(":root[data-theme='paper'] .canvas-minimap-card.tone-artifact");
 
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({ id: 'com.test.widget', name: 'Widget', x: 60, y: 100 }),
       makeWidgetBundle({
         id: 'com.pulsehub.artifact.md-doc',

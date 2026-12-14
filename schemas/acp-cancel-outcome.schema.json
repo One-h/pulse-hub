@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpCancelOutcome",
+  "type": "object",
+  "required": [
+    "cancelled",
+    "ok",
+    "sessionId",
+    "status"
+  ],
+  "properties": {
+    "cancelled": {
+      "type": "boolean"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/AcpSessionStatus"
+    }
+  },
+  "definitions": {
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    }
+  }
+}

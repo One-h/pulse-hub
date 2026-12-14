@@ -17,8 +17,7 @@ import {
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
-import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import {
   CoalescedAsyncLoader,
   DEFAULT_HUB_SYNC_COALESCE_MS,
@@ -69,7 +68,7 @@ function makeSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionC
 function makeWidgetBundle(
   id: string,
   layout: Partial<CanvasLayoutItem> = {},
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   return {
     package: {
       manifest: {

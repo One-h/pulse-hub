@@ -9,8 +9,8 @@ pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS}
 pub use self::observer::{
     build_existing_artifacts_summary_for_session, canonical_observer_board_artifact_id,
     canonical_observer_graph_artifact_id, format_observer_delta_entries,
-    format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
-    MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
+    format_observer_delta_entries_with_budget, shorten_head_tail, MAX_OBSERVER_DELTA_CHARS,
+    OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub(crate) use self::observer::{
     collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
@@ -25,8 +25,7 @@ use super::host::AcpEngineHostPool;
 use super::live_state::AcpLiveStore;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
-    AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent, AcpSessionEvent,
-    AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
+    AcpAutoResumeCandidate, AcpError, AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
 };
 use super::AcpLiveSessionMeta;
 use core_bus::{normalize_engine_id, EventBus};
@@ -34,6 +33,7 @@ use hub_contracts::acp::{
     AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem,
 };
 use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::ipc::{AcpAutoResumeNotice, AcpEvent, AcpSessionEvent};
 use hub_store::StateStore;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

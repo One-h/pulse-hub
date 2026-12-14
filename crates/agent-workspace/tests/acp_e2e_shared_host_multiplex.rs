@@ -1,9 +1,10 @@
 mod common;
 
-use agent_workspace::{AcpEvent, AcpSessionPool, AcpSessionSpec};
+use agent_workspace::{AcpSessionPool, AcpSessionSpec};
 use common::{create_temp_dir, in_memory_bus, make_acp_card, wait_until};
 use core_bus::EventBus;
 use hub_contracts::acp::{AcpPermissionDecision, AcpPermissionMode, AcpSessionStatus};
+use hub_contracts::ipc::AcpEvent;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};

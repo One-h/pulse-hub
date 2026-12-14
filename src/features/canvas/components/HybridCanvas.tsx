@@ -69,6 +69,7 @@ import type {
   CanvasZoneColor,
   EdgeDirection,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
 import {
   WidgetCardFrame,
@@ -77,7 +78,6 @@ import {
   type CardAiRunState,
   type WidgetAlertHighlight,
 } from '@features/widgets';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import { useCanvasGestures, type FocusSelectRequest } from '../gestures/useCanvasGestures';
 import { useEdgeAdaptedCanvas } from '@features/desktop';
 import { useI18n } from '@shared/i18n';
@@ -136,7 +136,7 @@ interface HybridCanvasProps {
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
   acpDrawerOpen?: boolean;
-  bundles: WidgetBundleDto[];
+  bundles: WidgetBundle[];
   acpSessions?: AcpSessionCardRecord[];
   zones?: readonly CanvasZone[];
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
@@ -191,10 +191,10 @@ interface HybridCanvasProps {
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
-  onOpenConfig: (bundle: WidgetBundleDto) => void;
-  onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
+  onOpenConfig: (bundle: WidgetBundle) => void;
+  onOpenWidgetNotifications?: (bundle: WidgetBundle) => void;
   onDismissWidgetHighlight?: (widgetId: string) => void;
-  onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
+  onTriggerAction: (bundle: WidgetBundle, action: ActionSpec) => void;
   onTriggerActionById: (
     widgetId: string,
     actionId: string,
@@ -465,7 +465,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   const rawVisibleBundles = useMemo(
     () =>
       bundles.filter(
-        (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
+        (b): b is WidgetBundle & { layout: CanvasLayoutItem } =>
           !isArchivedArtifact(b) && isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
       ),
     [bundles, activeCanvasId],
@@ -1076,7 +1076,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   );
 
   const renderWidgetCard = (
-    bundle: WidgetBundleDto & { layout: CanvasLayoutItem },
+    bundle: WidgetBundle & { layout: CanvasLayoutItem },
     zoomLod: SemanticZoomLod,
     offscreenCulled: boolean,
     zoneCollapsed = false,

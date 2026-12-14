@@ -4,8 +4,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
 import { acpRecordToCanvasLayoutItem } from '@features/agent';
 import { isArchivedArtifact } from '@features/artifacts';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
@@ -132,7 +132,7 @@ function floorToGrid(value: number, grid = GRID_SIZE): number {
 
 export function collectZoneCardGeometries(params: {
   canvasId: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   acpSessions: readonly AcpSessionCardRecord[];
 }): ZoneCardGeometry[] {
   const { canvasId, bundles, acpSessions } = params;

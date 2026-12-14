@@ -3,8 +3,8 @@ import type {
   CanvasLayoutItem,
   CardChromeMetrics,
   EdgeDirection,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
@@ -62,7 +62,7 @@ export function isEligibleAcpAutoLayoutCard(
 }
 
 export function computeUnifiedAutoLayout(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   acpSessions: readonly AcpSessionCardRecord[],
   strategy: AutoLayoutStrategy,
   columns?: number,
@@ -231,7 +231,7 @@ export function computeUnifiedAutoLayout(
 }
 
 export function computeAutoLayout(
-  bundles: WidgetBundleDto[],
+  bundles: WidgetBundle[],
   strategy: AutoLayoutStrategy,
   columns?: number,
   canvasId = 'default',
@@ -267,7 +267,7 @@ interface EdgeAdaptedCandidate {
  * session cards are laid out uniformly alongside widget cards.
  */
 export function computeEdgeAdaptedLayout(
-  bundles: WidgetBundleDto[],
+  bundles: WidgetBundle[],
   edge: EdgeDirection,
   viewportWidth: number,
   viewportHeight: number,

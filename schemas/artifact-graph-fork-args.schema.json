@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArtifactGraphForkArgs",
+  "type": "object",
+  "required": [
+    "artifactId",
+    "fromBranch",
+    "fromSeq",
+    "title"
+  ],
+  "properties": {
+    "artifactId": {
+      "type": "string"
+    },
+    "cwd": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "engine": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "focusNodeId": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fromBranch": {
+      "type": "string"
+    },
+    "fromSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "prompt": {
+      "default": "",
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  }
+}

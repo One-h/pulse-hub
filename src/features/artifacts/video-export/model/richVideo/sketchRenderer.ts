@@ -6,11 +6,11 @@ import {
   type SketchColor,
   type SketchStyle,
 } from '@features/widgets';
+import type { Point2D } from '@features/canvas';
 import {
   clamp01,
   lerp,
   sliceSampledPath,
-  type Point2D,
   type SampledSvgPath,
 } from '../graphVideo/motion';
 import type { GraphVideoThemePalette } from '../graphVideo/types';

@@ -1,5 +1,4 @@
-import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
+import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
@@ -170,7 +169,7 @@ export interface ViewportVisibilityGuardDecision {
 
 export interface EvaluateViewportVisibilityGuardParams {
   canvasId: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   acpSessions: readonly AcpSessionCardRecord[];
   viewport: ViewportState;
   containerSize: { width: number; height: number };

@@ -6,15 +6,14 @@ import {
   isBoxVisibleInViewport,
   projectBoxToViewportRect,
 } from '../src/features/canvas/engine/viewportVisibilityGuard';
-import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { applyAcpLayoutUpdates } from '@features/agent';
 import { createAppCoordinator } from '@app/appCoordinator';
 
 function makeWidgetBundle(
   id: string,
   layout: Partial<CanvasLayoutItem> | null,
-): WidgetBundleDto {
+): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -35,6 +34,7 @@ function makeWidgetBundle(
     },
     state: null,
     config: null,
+    allowAiRead: true,
     layout: layout
       ? {
           canvasId: 'github-dev-flow',

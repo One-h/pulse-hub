@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DetectedAcpAgent",
+  "type": "object",
+  "required": [
+    "args",
+    "command",
+    "id",
+    "installed",
+    "label"
+  ],
+  "properties": {
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "command": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "installed": {
+      "type": "boolean"
+    },
+    "label": {
+      "type": "string"
+    }
+  }
+}

@@ -1,10 +1,11 @@
-use agent_workspace::{AcpEvent, AcpSessionPool, AcpSessionSpec};
+use agent_workspace::{AcpSessionPool, AcpSessionSpec};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
     DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use std::sync::Arc;
 use std::time::Duration;

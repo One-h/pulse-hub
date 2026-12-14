@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AutoLayoutCanvasResult,
   CanvasInfo,
   CanvasLayoutItem,
   CanvasViewport,
@@ -7,7 +8,6 @@ import type {
   DesktopSettings,
 } from '@contracts';
 import { TAURI_COMMANDS } from './commands';
-import type { AutoLayoutCanvasResult } from './types';
 
 export function listCanvases(): Promise<CanvasInfo[]> {
   return invoke<CanvasInfo[]>(TAURI_COMMANDS.listCanvases);

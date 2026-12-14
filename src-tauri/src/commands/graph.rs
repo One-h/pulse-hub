@@ -1,35 +1,8 @@
 use crate::state::AppContext;
 use agent_workspace::ArtifactGraphForkParams;
 use hub_contracts::graph::{GraphArtifactSnapshot, GraphForkResult};
-use serde::Deserialize;
+use hub_contracts::ipc::{ArtifactGraphForkArgs, ArtifactGraphReadArgs};
 use tauri::State;
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ArtifactGraphReadArgs {
-    pub artifact_id: String,
-    #[serde(default)]
-    pub branch_id: Option<String>,
-    #[serde(default)]
-    pub up_to_seq: Option<u64>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ArtifactGraphForkArgs {
-    pub artifact_id: String,
-    pub from_branch: String,
-    pub from_seq: u64,
-    #[serde(default)]
-    pub focus_node_id: Option<String>,
-    pub title: String,
-    #[serde(default)]
-    pub engine: Option<String>,
-    #[serde(default)]
-    pub prompt: String,
-    #[serde(default)]
-    pub cwd: Option<String>,
-}
 
 #[tauri::command]
 pub fn artifact_graph_read(

@@ -1,5 +1,5 @@
 use agent_workspace::{
-    parse_thought_level_snapshot, AcpEvent, AcpSessionPool, AcpSessionSpec, ACP_DRAWER_SESSION_ID,
+    parse_thought_level_snapshot, AcpSessionPool, AcpSessionSpec, ACP_DRAWER_SESSION_ID,
 };
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
@@ -7,6 +7,7 @@ use hub_contracts::acp::{
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;

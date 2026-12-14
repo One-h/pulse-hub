@@ -30,8 +30,8 @@ pub use manifest::{
     DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC, MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT,
 };
 pub use package::{
-    scan_sandbox_code, ArtifactSourceReloadResult, SandboxVerifyRequest, WidgetPackage,
-    MAX_PACKAGE_BYTES,
+    scan_sandbox_code, ArtifactSourceReloadResult, SandboxVerifyRequest, WidgetBundle,
+    WidgetPackage, MAX_PACKAGE_BYTES,
 };
 pub use resolvers::{
     collect_template_resolver_ids, collect_template_shared_resolver_ids, collect_value_config_keys,

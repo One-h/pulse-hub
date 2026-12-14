@@ -23,8 +23,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
 import { getCurrentLocale, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 
 export const MINIMAP_WIDTH = 180;
@@ -121,7 +121,7 @@ export interface OffscreenMinimapSummary {
 
 export interface CollectMinimapCardsParams {
   canvasId: string;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   acpSessions: readonly AcpSessionCardRecord[];
   acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
   highlightedWidgets?: Readonly<Record<string, unknown>>;

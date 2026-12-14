@@ -1,9 +1,10 @@
 use super::client::AcpClient;
 use super::pool::{canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id};
-use super::types::{AcpAgentConfig, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome};
+use super::types::{AcpAgentConfig, AcpError, AcpPromptRunOutput, AcpRunOutcome};
 use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpTimelineItem};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::ipc::AcpEvent;
 use serde_json::Value;
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};

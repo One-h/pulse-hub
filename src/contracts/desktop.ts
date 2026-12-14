@@ -61,7 +61,35 @@ export interface DesktopSettings {
   skippedUpdateVersion?: string | null;
 }
 
+export interface DesktopStateDto {
+  activeEdge?: EdgeDirection | null;
+  edgeHotkeys: EdgeHotkeysStatus;
+  hotkeyError?: string | null;
+  hotkeyRegistered: boolean;
+  settings: DesktopSettings;
+  windowHidden: boolean;
+}
+
 export type EdgeDirection = 'left' | 'right' | 'top' | 'bottom';
+
+export interface EdgeDrawerResizeDto {
+  edge: EdgeDirection;
+  innerHeight: number;
+  innerWidth: number;
+  sizePercent: number;
+}
+
+export interface EdgeHotkeysStatus {
+  bottom: HotkeyRuntimeStatus;
+  left: HotkeyRuntimeStatus;
+  right: HotkeyRuntimeStatus;
+  top: HotkeyRuntimeStatus;
+}
+
+export interface EdgeModeChangedPayload {
+  autoAdaptLayout: boolean;
+  edge?: EdgeDirection | null;
+}
 
 export interface EdgeSummonConfig {
   bottom?: EdgeSummonSlot;
@@ -79,6 +107,19 @@ export interface EdgeSummonSlot {
   sizePercent?: number;
 }
 
+export interface HotkeyRuntimeStatus {
+  error?: string | null;
+  registered: boolean;
+  shortcut: string;
+}
+
 export type LocalePreference = 'system' | 'zh-CN' | 'en-US';
 
 export type ResolvedLocale = 'zh-CN' | 'en-US';
+
+export interface RuntimeInfo {
+  baseUrl: string;
+  mcpUrl: string;
+  token: string;
+  wsUrl: string;
+}

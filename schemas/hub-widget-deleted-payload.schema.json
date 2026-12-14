@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubWidgetDeletedPayload",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

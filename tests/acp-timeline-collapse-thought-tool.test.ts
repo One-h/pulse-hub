@@ -6,7 +6,7 @@ import {
   createInitialAcpRuntimeState,
   groupTimelineItems,
   reduceAcpEvent,
-  type AcpTimelineItem,
+  type AcpRuntimeTimelineItem,
   estimateTimelineBlockHeight,
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
@@ -18,7 +18,7 @@ import { I18nProvider, getDictionary } from '@shared/i18n';
 describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-permission (Issue #336)', () => {
   it('preserves multi-wave assistant replies when scheduled/background ticks trigger new thought/tool without a new user prompt', () => {
     const longReport = `${'详细巡检结论：各项核心指标正常，未发现异常告警。'.repeat(120)}\n\n- 服务延迟 P95: 42ms\n- 错误率: 0.00%`;
-    const items: AcpTimelineItem[] = [
+    const items: AcpRuntimeTimelineItem[] = [
       { id: 'u-1', kind: 'user', text: '开启每 5 分钟服务巡检', ts: 100 },
       { id: 'th-1', kind: 'thought', text: '检查第一轮集群状态', ts: 101 },
       { id: 'tc-1', kind: 'tool', title: '查询集群监控指标', status: 'completed', ts: 102 },
@@ -98,7 +98,7 @@ describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-perm
   });
 
   it('keeps transitional assistant narration between tool calls visible in main chat flow', () => {
-    const items: AcpTimelineItem[] = [
+    const items: AcpRuntimeTimelineItem[] = [
       { id: 'u-1', kind: 'user', text: '排查线上报错原因', ts: 100 },
       { id: 'th-1', kind: 'thought', text: '先检查错误栈和最近提交', ts: 101 },
       { id: 'tc-1', kind: 'tool', title: '读取错误堆栈', status: 'completed', ts: 102 },
@@ -134,7 +134,7 @@ describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-perm
   });
 
   it('merges pure consecutive thought/tool/resolved-permission runs into one process_group and never puts assistant inside process_group', () => {
-    const items: AcpTimelineItem[] = [
+    const items: AcpRuntimeTimelineItem[] = [
       { id: 'u-1', kind: 'user', text: '执行检查并应用补丁', ts: 100 },
       { id: 'th-1', kind: 'thought', text: '思考 1', ts: 101 },
       { id: 'tc-1', kind: 'tool', title: '步骤 1', status: 'completed', ts: 102 },
@@ -194,7 +194,7 @@ describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-perm
   });
 
   it('keeps pending permission and error visible in main flow and naturally splits surrounding process_groups', () => {
-    const items: AcpTimelineItem[] = [
+    const items: AcpRuntimeTimelineItem[] = [
       { id: 'u-1', kind: 'user', text: '发布构建并检查权限', ts: 100 },
       { id: 'th-1', kind: 'thought', text: '准备环境', ts: 101 },
       { id: 'tc-1', kind: 'tool', title: '检查构建产物', status: 'completed', ts: 102 },
@@ -240,7 +240,7 @@ describe('L1: ACP Timeline collapses only consecutive thought/tool/resolved-perm
     expect(secondGroup.failedToolCount).toBe(1);
 
     // Standalone resolved permission without adjacent thought/tool remains a resolved permission block
-    const standaloneResolvedPerm: AcpTimelineItem[] = [
+    const standaloneResolvedPerm: AcpRuntimeTimelineItem[] = [
       { id: 'u-2', kind: 'user', text: '确认授权状态', ts: 200 },
       {
         id: 'perm-solo',

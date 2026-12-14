@@ -25,8 +25,8 @@ import type {
   CanvasZone,
   CanvasZoneColor,
   DesktopSettings,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import { getDictionary } from '@shared/i18n';
 import {
   useCanvasCoordinatorEvent,
@@ -68,7 +68,7 @@ export function persistPreviewZonesByCanvas(map: Record<string, CanvasZone[]>): 
 export interface UseCanvasZonesParams {
   activeCanvasId: string;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   acpSessionsRef: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
   viewportRef: React.MutableRefObject<ViewportState>;
   selectedIdsRef: React.MutableRefObject<ReadonlySet<string>>;

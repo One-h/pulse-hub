@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpModelSetResult",
+  "type": "object",
+  "required": [
+    "appliedLive",
+    "supported"
+  ],
+  "properties": {
+    "appliedLive": {
+      "type": "boolean"
+    },
+    "currentModelId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "supported": {
+      "type": "boolean"
+    }
+  }
+}

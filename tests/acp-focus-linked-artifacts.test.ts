@@ -18,8 +18,7 @@ import {
   AcpFocusModal,
   type AcpSessionRuntimeState,
 } from '@features/agent';
-import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 import { getDictionary, I18nProvider } from '@shared/i18n';
 
 function makeArtifactBundle(opts: {
@@ -32,7 +31,7 @@ function makeArtifactBundle(opts: {
   state?: Record<string, unknown>;
   archivedAt?: number | null;
   liveStatus?: 'static' | 'pending_approval' | 'active';
-}): WidgetBundleDto {
+}): WidgetBundle {
   const kind = opts.kind ?? 'rich';
   return {
     package: {
@@ -82,6 +81,7 @@ function makeArtifactBundle(opts: {
       zIndex: 2,
       pinned: false,
     },
+    allowAiRead: true,
   };
 }
 

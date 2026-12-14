@@ -1,13 +1,12 @@
 import React from 'react';
-import type { AcpSessionCardRecord, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, EdgeDirection, WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@features/settings';
 import type { RuleEditorDraft } from './ruleDraft';
 
 export interface RuleActionsEditorProps {
   draft: RuleEditorDraft;
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   activeAcpSessions: readonly AcpSessionCardRecord[];
   acpSessionLabelById: ReadonlyMap<string, string>;
   isDevMode: boolean;

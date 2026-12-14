@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubLayoutUpdatedPayload",
+  "type": "object",
+  "properties": {
+    "acpItems": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/CanvasLayoutItem"
+      }
+    },
+    "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "items": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/CanvasLayoutItem"
+      }
+    },
+    "removed": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "strategy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "CanvasLayoutItem": {
+      "type": "object",
+      "required": [
+        "h",
+        "w",
+        "widgetId",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "pinned": {
+          "default": false,
+          "type": "boolean"
+        },
+        "visible": {
+          "default": true,
+          "type": "boolean"
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "widgetId": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    }
+  }
+}

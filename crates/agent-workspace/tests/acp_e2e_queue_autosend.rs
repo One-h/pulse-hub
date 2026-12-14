@@ -1,8 +1,9 @@
 mod common;
 
-use agent_workspace::{AcpSessionPool, AcpTimelineItemRecord};
+use agent_workspace::AcpSessionPool;
 use common::{assistant_texts, create_temp_dir, in_memory_bus, make_node_session_spec, wait_until};
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionStatus};
+use hub_contracts::ipc::AcpTimelineItemRecord;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 

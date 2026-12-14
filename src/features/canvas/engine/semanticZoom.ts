@@ -1,6 +1,5 @@
 import { normalizeCalloutBlock, type ConfigReadinessResult, type SchemaBlock } from '@features/widgets';
-import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind } from '@contracts';
-import type { WidgetBundleDto } from './canvasSync';
+import type { AcpSessionCardRecord, RenderedBox, WidgetArtifactKind, WidgetBundle } from '@contracts';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import {
   deriveDefaultAcpCardTitle,
@@ -431,7 +430,7 @@ function mapArtifactKindToIcon(kind: WidgetArtifactKind): SemanticIconKind {
 }
 
 export interface ExtractArtifactSemanticModelInput {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   widgetState?: Record<string, unknown>;
   hasAlert?: boolean;
   locale?: ResolvedLocale;
@@ -654,7 +653,7 @@ function formatSecondsCompact(sec: number): string {
 }
 
 export interface ExtractWidgetSemanticModelInput {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   widgetState?: Record<string, unknown>;
   hasAlert?: boolean;
   readiness?: ConfigReadinessResult;

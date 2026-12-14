@@ -7,10 +7,10 @@ import type {
   CanvasLayoutItem,
   GraphProjection,
   WidgetArtifactKind,
+  WidgetBundle,
   WorkspaceSearchHit,
   WorkspaceSearchMatchRange,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { isAcpObserverSessionId, type AcpSessionRuntimeState } from '@features/agent';
 import {
@@ -121,7 +121,7 @@ export interface PreviewWorkspaceSearchInput {
   canvasId?: string | null;
   limit?: number;
   canvases: readonly CanvasInfo[];
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   layoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>;
   sessions: readonly AcpSessionCardRecord[];
   drawerSession?: AcpSessionCardRecord | null;
@@ -397,7 +397,7 @@ function extractGraphProjectionText(proj: GraphProjection, out: string[]): void 
   }
 }
 
-function extractPreviewArtifactText(bundle: WidgetBundleDto): string {
+function extractPreviewArtifactText(bundle: WidgetBundle): string {
   const kind: WidgetArtifactKind = bundle.package.manifest.artifact?.kind ?? 'markdown';
   const state = (bundle.state?.state ?? null) as Record<string, unknown> | null;
   const out: string[] = [];
@@ -541,7 +541,7 @@ function buildPreviewSnippetAndRanges(
 }
 
 function resolvePreviewBundleCanvasId(
-  bundle: WidgetBundleDto,
+  bundle: WidgetBundle,
   layoutsByCanvas: Readonly<Record<string, readonly CanvasLayoutItem[]>> | undefined,
   canvasFilter: string | null,
 ): string | null {

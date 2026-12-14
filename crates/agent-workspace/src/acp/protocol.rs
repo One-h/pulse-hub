@@ -1,8 +1,9 @@
-use super::types::{AcpError, AcpEvent, AcpModeOption, DetectedAcpAgent};
+use super::types::{AcpError, AcpModeOption};
 use core_bus::normalize_engine_id;
 use hub_contracts::acp::{
     AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
 };
+use hub_contracts::ipc::{AcpEvent, DetectedAcpAgent};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

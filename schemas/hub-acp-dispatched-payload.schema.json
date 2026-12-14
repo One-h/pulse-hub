@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubAcpDispatchedPayload",
+  "type": "object",
+  "required": [
+    "action",
+    "canvasId",
+    "targetSessionId"
+  ],
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "canvasId": {
+      "type": "string"
+    },
+    "sourceSessionId": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "targetSessionId": {
+      "type": "string"
+    }
+  }
+}

@@ -1,5 +1,4 @@
-import type { WidgetArtifactKind, WidgetArtifactMeta } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetArtifactKind, WidgetArtifactMeta, WidgetBundle } from '@contracts';
 import { isArchivedArtifact } from '../../model/artifactDeliverables';
 
 export type ArtifactSourceSyncStatus = 'synced' | 'missing' | 'invalid';
@@ -18,7 +17,7 @@ export function isFileBackedArtifactKind(
 }
 
 export function isFileBackedArtifact(
-  bundleOrMeta: WidgetBundleDto | WidgetArtifactMeta | null | undefined,
+  bundleOrMeta: WidgetBundle | WidgetArtifactMeta | null | undefined,
 ): boolean {
   if (!bundleOrMeta) return false;
   const meta =
@@ -51,7 +50,7 @@ export function resolveArtifactExportExtension(
   return 'md';
 }
 
-export function resolveArtifactExportFilename(bundle: WidgetBundleDto): string {
+export function resolveArtifactExportFilename(bundle: WidgetBundle): string {
   const artifact = bundle.package.manifest.artifact;
   const kind = artifact?.kind ?? 'markdown';
   const fallbackExt = kind === 'html' ? 'html' : 'md';
@@ -79,7 +78,7 @@ export function resolveArtifactExportFilename(bundle: WidgetBundleDto): string {
  * that have a bound `sourcePath`, for lightweight on-demand focus sync (zero polling).
  */
 export function collectVisibleFileBackedWidgetIds(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   activeCanvasId: string,
 ): string[] {
   const cleanCanvasId = activeCanvasId.trim() || 'default';

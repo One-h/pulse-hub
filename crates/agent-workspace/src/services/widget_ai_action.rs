@@ -1,12 +1,13 @@
 use crate::acp::{
-    detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
-    AcpRunOutcome,
+    detect_available_agents, infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpRunOutcome,
 };
-use core_bus::{resolve_action_cwd, AgentTaskState, AiActionBackfillOutcome, BusError, EventBus};
+use core_bus::{resolve_action_cwd, AgentTaskState, BusError, EventBus};
 use hub_app::AppError;
-use hub_contracts::bus::BusEvent;
+use hub_contracts::ipc::{
+    AcpEvent, AiActionBackfillOutcome, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
+    WidgetAiActionStreamEventKind,
+};
 use hub_store::StateStore;
-use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -162,16 +163,6 @@ pub struct StartWidgetAiActionInput {
     pub fallback_cwd: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StartWidgetAiActionOutcome {
-    pub run_id: String,
-    pub widget_id: String,
-    pub action_id: String,
-    pub label: String,
-    pub cwd: String,
-}
-
 #[derive(Debug, Clone)]
 pub struct AdoptWidgetAiActionInput {
     pub widget_id: String,
@@ -180,37 +171,6 @@ pub struct AdoptWidgetAiActionInput {
     pub text: String,
     pub structured: Option<Value>,
     pub current_state: Option<Value>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WidgetAiActionStreamEvent {
-    pub run_id: String,
-    pub widget_id: String,
-    pub action_id: String,
-    pub label: String,
-    pub cwd: String,
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub structured: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result_topic: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result_target: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub backfilled_state: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub published_event: Option<BusEvent>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
 }
 
 /// Application service orchestrating card-triggered `ai_prompt` ACP runs, cancellation,
@@ -368,13 +328,13 @@ impl WidgetAiActionService {
         let emit_event = Arc::new(emit_event);
 
         tokio::spawn(async move {
-            let make_base = |kind: &str| WidgetAiActionStreamEvent {
+            let make_base = |kind: WidgetAiActionStreamEventKind| WidgetAiActionStreamEvent {
                 run_id: run_id.clone(),
                 widget_id: widget_id.clone(),
                 action_id: action_id.clone(),
                 label: action_label.clone(),
                 cwd: cwd.clone(),
-                kind: kind.to_string(),
+                kind,
                 text: None,
                 title: None,
                 status: None,
@@ -387,7 +347,7 @@ impl WidgetAiActionService {
                 message: None,
             };
 
-            emit_event(make_base("started"));
+            emit_event(make_base(WidgetAiActionStreamEventKind::Started));
 
             let session_key = format!("card-action:{run_id}");
             if let Some(engine) = acp_engine {
@@ -414,7 +374,7 @@ impl WidgetAiActionService {
                         action_id: stream_action_id.clone(),
                         label: stream_label.clone(),
                         cwd: stream_cwd.clone(),
-                        kind: String::new(),
+                        kind: WidgetAiActionStreamEventKind::TextChunk,
                         text: None,
                         title: None,
                         status: None,
@@ -428,24 +388,24 @@ impl WidgetAiActionService {
                     };
                     match evt {
                         AcpEvent::TextChunk { text } => {
-                            payload.kind = "textChunk".into();
+                            payload.kind = WidgetAiActionStreamEventKind::TextChunk;
                             payload.text = Some(text);
                         }
                         AcpEvent::ThoughtChunk { text } => {
-                            payload.kind = "thoughtChunk".into();
+                            payload.kind = WidgetAiActionStreamEventKind::ThoughtChunk;
                             payload.text = Some(text);
                         }
                         AcpEvent::ToolCall { title, status, .. } => {
-                            payload.kind = "toolCall".into();
+                            payload.kind = WidgetAiActionStreamEventKind::ToolCall;
                             payload.title = Some(title);
                             payload.status = Some(status);
                         }
                         AcpEvent::PermissionApproved { title } => {
-                            payload.kind = "permissionApproved".into();
+                            payload.kind = WidgetAiActionStreamEventKind::PermissionApproved;
                             payload.title = Some(title);
                         }
                         AcpEvent::Error { message } => {
-                            payload.kind = "error".into();
+                            payload.kind = WidgetAiActionStreamEventKind::Error;
                             payload.message = Some(message);
                         }
                         AcpEvent::UserPrompt { .. }
@@ -486,7 +446,7 @@ impl WidgetAiActionService {
 
             match run_res {
                 Ok(AcpRunOutcome::Cancelled) => {
-                    emit_event(make_base("cancelled"));
+                    emit_event(make_base(WidgetAiActionStreamEventKind::Cancelled));
                 }
                 Ok(AcpRunOutcome::Completed(output)) => {
                     match bus.apply_widget_ai_action_result(
@@ -500,7 +460,7 @@ impl WidgetAiActionService {
                         false,
                     ) {
                         Ok(backfill) => {
-                            let mut done = make_base("completed");
+                            let mut done = make_base(WidgetAiActionStreamEventKind::Completed);
                             done.text = Some(output.text);
                             done.structured = output.structured;
                             done.stop_reason = Some(output.stop_reason);
@@ -509,14 +469,14 @@ impl WidgetAiActionService {
                             emit_event(done);
                         }
                         Err(err) => {
-                            let mut fail = make_base("error");
+                            let mut fail = make_base(WidgetAiActionStreamEventKind::Error);
                             fail.message = Some(err.to_string());
                             emit_event(fail);
                         }
                     }
                 }
                 Err(err) => {
-                    let mut fail = make_base("error");
+                    let mut fail = make_base(WidgetAiActionStreamEventKind::Error);
                     fail.message = Some(err.to_string());
                     emit_event(fail);
                 }

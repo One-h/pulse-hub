@@ -4,10 +4,7 @@ use super::super::prompts::{
     AcpContextDeltaFlags,
 };
 use super::super::protocol::infer_turn_finished_status;
-use super::super::types::{
-    timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
-    AcpSendOutcome, AcpSessionTimelineSnapshot, ACP_DRAWER_SESSION_ID,
-};
+use super::super::types::{timeline_entry_to_snapshot_record, AcpError, ACP_DRAWER_SESSION_ID};
 use super::session::{ManagedAcpSession, QueuedRoutedPrompt, QueuedTurnEntry};
 use super::AcpSessionPool;
 use core_bus::{AcpRouteDeliverer, AcpRouteDeliveryOutcome, BusError, EventBus};
@@ -15,6 +12,9 @@ use hub_contracts::acp::{
     strip_injected_acp_prompt_context, validate_acp_prompt_attachments, AcpDispatchSource,
     AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem, AcpTimelinePage,
     DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
+};
+use hub_contracts::ipc::{
+    AcpCancelOutcome, AcpEvent, AcpQueuedPromptItem, AcpSendOutcome, AcpSessionTimelineSnapshot,
 };
 use hub_contracts::notifications::AcpRouteDispatchEvent;
 use serde_json::{json, Value};

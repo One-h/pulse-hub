@@ -8,8 +8,7 @@ import type {
   WebKitGestureEvent,
   WebKitGestureState,
 } from '../engine/Viewport';
-import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
 
 export type { WebKitGestureEvent, WebKitGestureState };
 
@@ -113,7 +112,7 @@ export interface UseCanvasGesturesParams {
   activeCanvasId: string;
   activeEdge: EdgeDirection | null;
   isEdgeAdapted: boolean;
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   extraCardLayouts?: CanvasLayoutItem[];
   visibleIdSet: Set<string>;
   viewport: ViewportState;

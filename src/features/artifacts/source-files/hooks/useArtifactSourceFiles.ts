@@ -16,20 +16,20 @@ import {
   triggerBrowserArtifactDownload,
   type ArtifactSourceUiState,
 } from '../model/artifactSourceFiles';
-import type { ArtifactSourceReloadResult, DesktopSettings } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
+import type { ArtifactSourceReloadResult, DesktopSettings, WidgetBundle } from '@contracts';
+import { toPlainRecord } from '@features/canvas';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseArtifactSourceFilesParams {
-  bundles: WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   widgetRuntimeStore: WidgetRuntimeStore;
   applyBundles: (
-    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
-  ) => WidgetBundleDto[];
+    nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[]),
+  ) => WidgetBundle[];
   focusArtifactWidgetId: string | null;
   showToast: ShowToastFn;
 }

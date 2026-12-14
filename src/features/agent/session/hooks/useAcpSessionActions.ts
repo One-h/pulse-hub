@@ -27,9 +27,10 @@ import type {
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
+  DetectedAcpAgent,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import { getLinkedArtifactsForSession } from '@features/artifacts';
 import { defaultToAcpPermissionMode } from '@features/settings';
 import {
@@ -47,7 +48,6 @@ import {
   sanitizeAcpTitleInput,
   type AcpSessionRuntimeState,
 } from '../../timeline/model/acpSessionTimeline';
-import type { DetectedAcpAgent } from '../../model/agentConfig';
 import { getDictionary } from '@shared/i18n';
 import type { AcpRuntimeStore } from '../model/acpRuntimeStore';
 import type {
@@ -136,7 +136,7 @@ export interface UseAcpSessionActionsParams {
   drawerSessionRef: React.MutableRefObject<AcpSessionCardRecord | null>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
   acpRuntimeStore: AcpRuntimeStore;
-  bundlesRef: React.MutableRefObject<readonly WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<readonly WidgetBundle[]>;
   agentsRef: React.MutableRefObject<readonly DetectedAcpAgent[]>;
   activeCanvasIdRef: React.MutableRefObject<string>;
   defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
@@ -758,7 +758,7 @@ export function useAcpSessionActions({
         for (const item of syncResult.matchedItems) {
           void updateAcpSessionLayout({
             sessionId: item.widgetId,
-            canvasId: item.canvasId,
+            canvasId: item.canvasId ?? fallbackCanvasId,
             x: item.x,
             y: item.y,
             w: item.w,

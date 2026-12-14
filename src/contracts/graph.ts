@@ -2,6 +2,23 @@
 
 import type { AcpSessionCardRecord } from './acp';
 
+export interface ArtifactGraphForkArgs {
+  artifactId: string;
+  cwd?: string | null;
+  engine?: string | null;
+  focusNodeId?: string | null;
+  fromBranch: string;
+  fromSeq: number;
+  prompt?: string;
+  title: string;
+}
+
+export interface ArtifactGraphReadArgs {
+  artifactId: string;
+  branchId?: string | null;
+  upToSeq?: number | null;
+}
+
 export interface GraphArtifactSnapshot {
   activeBranchId: string;
   artifactId: string;
@@ -168,4 +185,22 @@ export interface GraphProjection {
   nodes?: GraphNode[];
   stepSeq: number;
   totalSteps: number;
+}
+
+export interface HubGraphPatchedPayload {
+  action: string;
+  artifactId: string;
+  branchId: string;
+  changedEdgeIds?: string[] | null;
+  changedGroupIds?: string[] | null;
+  changedNodeIds?: string[] | null;
+  endSeq?: number | null;
+  forkedFromBranch?: string | null;
+  forkedFromSeq?: number | null;
+  sessionId?: string | null;
+  snapshot: GraphArtifactSnapshot;
+  startSeq?: number | null;
+  state: unknown;
+  totalSteps?: number | null;
+  widgetId: string;
 }

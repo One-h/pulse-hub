@@ -2,13 +2,14 @@ use super::super::protocol::{
     apply_event_to_timeline, push_timeline_item, sanitize_acp_session_title,
 };
 use super::super::session::AcpSessionClient;
-use super::super::types::{AcpEvent, AcpQueuedPromptItem, AcpSessionSpec, AcpSessionStatusInfo};
+use super::super::types::{AcpSessionSpec, AcpSessionStatusInfo};
 use hub_contracts::acp::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
     AcpModelOption, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
     AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
 };
 use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::ipc::{AcpEvent, AcpQueuedPromptItem};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};

@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpObserverSessionStatusSnapshot",
+  "type": "object",
+  "required": [
+    "cumulativePromptChars",
+    "estimatedTokens",
+    "lastObservedSeq",
+    "observerSessionId",
+    "paused",
+    "pendingRotation",
+    "rotationCount",
+    "sessionId",
+    "status",
+    "updatesThisTurn"
+  ],
+  "properties": {
+    "cumulativePromptChars": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "engine": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "estimatedTokens": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "lastError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastObservedSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observerSessionId": {
+      "type": "string"
+    },
+    "paused": {
+      "type": "boolean"
+    },
+    "pendingRotation": {
+      "type": "boolean"
+    },
+    "rotationCount": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "updatesThisTurn": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  }
+}

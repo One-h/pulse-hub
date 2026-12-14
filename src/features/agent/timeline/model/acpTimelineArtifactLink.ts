@@ -1,5 +1,5 @@
-import type { CanvasInfo, CanvasLayoutItem, WidgetArtifactKind } from '@contracts';
-import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
+import type { CanvasInfo, CanvasLayoutItem, WidgetArtifactKind, WidgetBundle } from '@contracts';
+import { isLayoutVisibleOnCanvas } from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -8,7 +8,7 @@ import {
   type ResolvedLocale,
 } from '@shared/i18n';
 import { isToolFailedStatus, isToolRunningStatus } from './acp-timeline/metadata';
-import type { AcpTimelineItem } from './acp-timeline/types';
+import type { AcpRuntimeTimelineItem } from './acp-timeline/types';
 import { isArchivedArtifact } from '@features/artifacts';
 import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from '@features/artifacts';
 
@@ -42,7 +42,7 @@ export interface ResolvedTimelineArtifact {
 }
 
 export interface TimelineArtifactResolveContext {
-  bundles: readonly WidgetBundleDto[];
+  bundles: readonly WidgetBundle[];
   canvases: readonly CanvasInfo[];
   activeCanvasId: string;
   previewLayoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>;
@@ -52,7 +52,7 @@ export interface TimelineArtifactResolveContext {
 export type ResolveTimelineArtifactFn = (ref: TimelineArtifactRef) => ResolvedTimelineArtifact;
 
 type ToolStepLike = Pick<
-  Extract<AcpTimelineItem, { kind: 'tool' }>,
+  Extract<AcpRuntimeTimelineItem, { kind: 'tool' }>,
   'title' | 'status' | 'toolKind' | 'detail' | 'rawInput' | 'rawOutput'
 >;
 
@@ -453,8 +453,8 @@ export function collectToolGroupArtifactRefs(steps: readonly ToolStepLike[]): Ti
 
 function findMatchingBundle(
   ref: TimelineArtifactRef,
-  bundles: readonly WidgetBundleDto[],
-): WidgetBundleDto | null {
+  bundles: readonly WidgetBundle[],
+): WidgetBundle | null {
   const byId = bundles.find((b) => b.package.manifest.id === ref.widgetId);
   if (byId) return byId;
   if (ref.artifactId) {

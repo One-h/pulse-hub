@@ -11,10 +11,10 @@ import type {
   SharedResolverSummary,
   WidgetArtifactKind,
   WidgetArtifactMeta,
+  WidgetBundle,
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import { actionRequiresConfirm, resolveActionKind, resolvePackageHtml } from '@features/widgets';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from '@features/agent';
@@ -109,17 +109,17 @@ export function formatArtifactSourceCopy(
 }
 
 export function isArchivedArtifact(
-  bundle: Pick<WidgetBundleDto, 'package'> | null | undefined,
+  bundle: Pick<WidgetBundle, 'package'> | null | undefined,
 ): boolean {
   const archivedAt = bundle?.package.manifest.artifact?.archivedAt;
   return typeof archivedAt === 'number' && Number.isFinite(archivedAt) && archivedAt > 0;
 }
 
 export function getLinkedArtifactsForSession(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessionId: string,
   options?: { includeArchived?: boolean },
-): WidgetBundleDto[] {
+): WidgetBundle[] {
   const cleanSessionId = sessionId.trim();
   if (!cleanSessionId) return [];
   const includeArchived = Boolean(options?.includeArchived);
@@ -157,18 +157,18 @@ export interface SessionArtifactsVisibilityPatch {
 }
 
 function getCanvasPlacedLinkedArtifacts(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessionId: string,
   canvasId: string,
-): Array<WidgetBundleDto & { layout: CanvasLayoutItem }> {
+): Array<WidgetBundle & { layout: CanvasLayoutItem }> {
   const cleanCanvasId = canvasId.trim() || 'default';
   const linked = getLinkedArtifactsForSession(bundles, sessionId, { includeArchived: false });
-  const placed: Array<WidgetBundleDto & { layout: CanvasLayoutItem }> = [];
+  const placed: Array<WidgetBundle & { layout: CanvasLayoutItem }> = [];
   for (const bundle of linked) {
     if (!bundle.layout) continue;
     const itemCanvasId = bundle.layout.canvasId?.trim() || cleanCanvasId;
     if (itemCanvasId !== cleanCanvasId) continue;
-    placed.push(bundle as WidgetBundleDto & { layout: CanvasLayoutItem });
+    placed.push(bundle as WidgetBundle & { layout: CanvasLayoutItem });
   }
   return placed;
 }
@@ -179,7 +179,7 @@ function getCanvasPlacedLinkedArtifacts(
  * a layout on `canvasId`.
  */
 export function deriveSessionArtifactsCollapseState(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessionId: string,
   canvasId: string,
 ): SessionArtifactsCollapseState {
@@ -210,7 +210,7 @@ export function deriveSessionArtifactsCollapseState(
  * on `canvasId` in a single pass over `bundles`.
  */
 export function deriveSessionArtifactsCollapseMap(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessions: readonly Pick<AcpSessionCardRecord, 'sessionId'>[],
   canvasId: string,
 ): Map<string, SessionArtifactsCollapseState> {
@@ -263,7 +263,7 @@ export function deriveSessionArtifactsCollapseMap(
  * collapses if any linked artifact is visible (`visibleCount > 0`), otherwise expands all.
  */
 export function buildSessionArtifactsVisibilityPatch(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   sessionId: string,
   canvasId: string,
   targetVisible?: boolean,
@@ -328,7 +328,7 @@ export function formatArchivedRelativeTime(
  * Extract clean copyable text from a delivered artifact card across `markdown`, `html`, `pr`, and `rich`.
  */
 export function extractArtifactCopyText(
-  bundle: Pick<WidgetBundleDto, 'package'>,
+  bundle: Pick<WidgetBundle, 'package'>,
   widgetState: Record<string, unknown>,
 ): string {
   const manifest = bundle.package.manifest;
@@ -915,7 +915,7 @@ export function applyPreviewArtifactPromote(pkg: WidgetPackage): WidgetPackage {
 }
 
 export function buildPreviewArtifactLiveEvent(
-  bundle: WidgetBundleDto,
+  bundle: WidgetBundle,
   currentState: Record<string, unknown>,
   seq: number,
   now = Date.now(),

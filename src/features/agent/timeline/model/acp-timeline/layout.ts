@@ -1,4 +1,4 @@
-import type { AcpSessionCardRecord, CanvasLayoutItem, RenderedBox } from '@contracts';
+import type { AcpSessionCardRecord, CanvasLayoutItem, RenderedBox, WidgetBundle } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
   CANVAS_GRID_SNAP,
@@ -11,7 +11,6 @@ import {
   isLayoutVisibleOnCanvas,
   isValidViewportWorldRect,
   snapToGrid,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import { DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH } from './types';
 
@@ -216,7 +215,7 @@ function findNonOverlappingChildCardSlot(
  * - When `viewportWorldRect` is omitted, preserves the legacy origin-anchored grid fallback.
  */
 export function computeNextAcpCardLayout(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   acpCards: readonly AcpSessionCardRecord[],
   canvasId: string,
   w = DEFAULT_ACP_CARD_WIDTH,

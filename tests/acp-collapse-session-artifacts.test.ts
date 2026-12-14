@@ -11,8 +11,7 @@ import {
   searchCommandPalette,
 } from '@features/search';
 import { collectMinimapCards } from '../src/features/canvas/engine/minimapGeometry';
-import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 
 function makeSession(
@@ -47,7 +46,7 @@ function makeArtifactBundle(opts: {
   kind?: 'graph' | 'pr' | 'markdown' | 'rich' | 'html';
   archivedAt?: number | null;
   layout?: Partial<CanvasLayoutItem> | null;
-}): WidgetBundleDto {
+}): WidgetBundle {
   const kind = opts.kind ?? 'markdown';
   const layout: CanvasLayoutItem | null =
     opts.layout === null

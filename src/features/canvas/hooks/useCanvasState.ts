@@ -4,7 +4,7 @@ import {
   clearStaleCanvasLayouts,
   projectBundlesForCanvas,
 } from '../engine/canvasSync';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
 import {
   useCanvasCoordinatorEvent,
   type CanvasCoordinatorPort,
@@ -15,7 +15,6 @@ import {
   useWidgetStore,
   type WidgetRuntimeStore,
 } from '@features/widgets';
-import type { DesktopStateDto } from '@features/settings';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import { isTauriRuntime } from '@platform/runtime';
 import type { ShowToastFn } from '@shared/hooks/useToast';

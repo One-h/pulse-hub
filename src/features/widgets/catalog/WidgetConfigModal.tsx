@@ -10,8 +10,7 @@ import {
   type ConfigFieldSpec,
 } from './configSchema';
 import { isPresetInstalled } from '@features/notifications';
-import type { NotificationPreset, NotificationRule } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { NotificationPreset, NotificationRule, WidgetBundle } from '@contracts';
 import {
   resolveWidgetConfigSchema,
   resolveWidgetName,
@@ -23,7 +22,7 @@ import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 
 interface WidgetConfigModalProps {
-  bundle: WidgetBundleDto | null;
+  bundle: WidgetBundle | null;
   currentConfig: Record<string, unknown>;
   allowAiRead?: boolean;
   secretKeys: string[];
@@ -33,7 +32,7 @@ interface WidgetConfigModalProps {
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
   onToggleAiRead?: (widgetId: string, allowAiRead: boolean) => Promise<void> | void;
-  onOpenNotificationsForWidget?: (bundle: WidgetBundleDto) => void;
+  onOpenNotificationsForWidget?: (bundle: WidgetBundle) => void;
   onEnableNotificationPreset?: (widgetId: string, preset: NotificationPreset) => Promise<void> | void;
   onClose: () => void;
 }

@@ -30,8 +30,8 @@ import type {
   NotificationHistoryEntry,
   NotificationRule,
   TopicSummary,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
@@ -114,7 +114,7 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
 
   it('collects discovered live topics, filters rules by widget topics, and renders Settings + Config + Card highlight', () => {
     const radarEntry = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.pulse-radar')!;
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       {
         package: radarEntry.package,
         state: null,
@@ -128,6 +128,7 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
           visible: true,
           zIndex: 1,
         },
+        allowAiRead: true,
       },
     ];
     const liveTopics: TopicSummary[] = [

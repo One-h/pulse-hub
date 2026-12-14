@@ -9,8 +9,7 @@ import {
   type ParentCardResolution,
 } from '../model/acpLineage';
 import { LINEAGE_SPAWN_REVEAL_MS } from '../model/acpLineageGeometry';
-import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
 import { resolveArtifactSourceInfo } from '@features/artifacts';
 
@@ -21,7 +20,7 @@ export interface UseAcpLineageEffectsParams {
   activeCanvasId: string;
   acpSessions: readonly AcpSessionCardRecord[];
   visibleAcpSessions: readonly AcpSessionCardRecord[];
-  visibleBundles?: readonly (WidgetBundleDto & { layout: CanvasLayoutItem })[];
+  visibleBundles?: readonly (WidgetBundle & { layout: CanvasLayoutItem })[];
   canvases: readonly CanvasInfo[];
   resolvedLocale: ResolvedLocale;
   hoveredCardId: string | null;

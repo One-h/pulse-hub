@@ -4,6 +4,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
   BusEvent,
+  DetectedAcpAgent,
 } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -22,7 +23,6 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '@shared/lib/acpPrimitives';
-import type { DetectedAcpAgentDto } from '../api/types';
 import { getDictionary, isZhLocale } from '@shared/i18n';
 
 export const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
@@ -268,7 +268,7 @@ export function buildPreviewSessionCardRecord(params: {
   targetCanvasId: string;
   title: string;
   effectiveEngine: string;
-  matchedAgent: DetectedAcpAgentDto | undefined;
+  matchedAgent: DetectedAcpAgent | undefined;
   cwd: string;
   systemPrompt: string | null;
   parentSessionId: string | null;

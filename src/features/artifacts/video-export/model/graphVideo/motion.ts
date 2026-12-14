@@ -1,4 +1,5 @@
 import type { GraphNodeStatus } from '@contracts';
+import type { Point2D } from '@features/canvas';
 import {
   computeGraphFitTransform,
   type GraphEdgeLayout,
@@ -7,11 +8,6 @@ import {
   type GraphViewportTransform,
 } from '../../../graph/model/artifactGraph';
 import type { GraphVideoKeyframe, GraphVideoWorldBounds } from './types';
-
-export interface Point2D {
-  x: number;
-  y: number;
-}
 
 export interface ParsedSvgSegment {
   cmd: 'M' | 'L' | 'C' | 'Q';

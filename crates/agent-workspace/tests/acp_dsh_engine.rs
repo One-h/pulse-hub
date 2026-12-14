@@ -1,6 +1,6 @@
 use agent_workspace::{
     build_mcp_router, detect_available_agents, infer_acp_engine, AcpAgentConfig, AcpClient,
-    AcpEvent, AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
+    AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
 };
 use core_bus::agent_monitor::{
     classify_process, collect_agent_snapshot, engine_display_name, AgentMonitorRegistry,
@@ -11,6 +11,7 @@ use core_bus::{
     NetworkProxy, ProbeRoots,
 };
 use hub_contracts::acp::{acp_engine_display_label, derive_default_acp_title, AcpPermissionMode};
+use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use serde_json::{json, Value};
 use std::collections::HashMap;

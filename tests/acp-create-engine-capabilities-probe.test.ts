@@ -9,11 +9,10 @@ import {
   AddAcpSessionSection,
   AcpEngineCapabilitiesProbeCoordinator,
   shouldAutoProbeEngineCapabilities,
-  type AcpEngineCapabilitiesProbeDto,
   type AcpProbeInvokeFn,
   type EngineCapabilitiesProbeState,
-  type DetectedAcpAgent,
 } from '@features/agent';
+import type { AcpEngineCapabilitiesProbe, DetectedAcpAgent } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 function createMemoryStorage(): StorageLike & { raw: Map<string, string> } {
@@ -83,7 +82,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       storage,
     );
 
-    const deferred = createDeferred<AcpEngineCapabilitiesProbeDto>();
+    const deferred = createDeferred<AcpEngineCapabilitiesProbe>();
     const probeInvoke = vi.fn<AcpProbeInvokeFn>(() => deferred.promise);
     const states: EngineCapabilitiesProbeState[] = [];
     const defaultsUpdates: ReturnType<typeof loadAcpCreateDefaults>[] = [];
@@ -151,9 +150,9 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
 
   it('discards stale responses on rapid engine switching (agy -> claude -> codex) without cross-engine pollution', async () => {
     const storage = createMemoryStorage();
-    const agyDeferred = createDeferred<AcpEngineCapabilitiesProbeDto>();
-    const claudeDeferred = createDeferred<AcpEngineCapabilitiesProbeDto>();
-    const codexDeferred = createDeferred<AcpEngineCapabilitiesProbeDto>();
+    const agyDeferred = createDeferred<AcpEngineCapabilitiesProbe>();
+    const claudeDeferred = createDeferred<AcpEngineCapabilitiesProbe>();
+    const codexDeferred = createDeferred<AcpEngineCapabilitiesProbe>();
 
     const probeInvoke = vi.fn<AcpProbeInvokeFn>((_cmd, { args }) => {
       if (args.engine === 'agy') return agyDeferred.promise;

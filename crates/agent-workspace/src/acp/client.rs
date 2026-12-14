@@ -1,13 +1,11 @@
 use super::host::AcpEngineHost;
 use super::session::AcpSessionClient;
-use super::types::{
-    AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult,
-    AcpSessionCapabilitiesSnapshot,
-};
+use super::types::{AcpAgentConfig, AcpClientOptions, AcpError, AcpSessionCapabilitiesSnapshot};
 use hub_contracts::acp::{
     AcpPermissionDecision, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
     AcpThoughtLevelSetResult,
 };
+use hub_contracts::ipc::{AcpEvent, AcpModelSetResult};
 use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::broadcast;

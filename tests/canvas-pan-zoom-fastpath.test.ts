@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { WidgetBundle } from '@contracts';
 import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -10,7 +11,6 @@ import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { PulseOverlayCanvas } from '../src/features/canvas/effects/PulseOverlayCanvas';
 import { SemanticCardShell } from '../src/features/canvas/components/SemanticCardShell';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import {
   createWheelFrameCoalescer,
   shouldCommitFastPathZoom,
@@ -20,7 +20,7 @@ import { I18nProvider } from '@shared/i18n';
 import { createViewportStore } from '../src/features/canvas/model/viewportStore';
 import { THEMES } from '@shared/theme/tokens';
 
-function makeSampleBundle(id = 'com.pulsehub.fastpath-sample'): WidgetBundleDto {
+function makeSampleBundle(id = 'com.pulsehub.fastpath-sample'): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -55,6 +55,7 @@ function makeSampleBundle(id = 'com.pulsehub.fastpath-sample'): WidgetBundleDto 
       state: { title: 'Fastpath Card', badge: 'ok' },
       updatedAt: 1765000000000,
     },
+    allowAiRead: true,
   };
 }
 

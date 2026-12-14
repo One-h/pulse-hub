@@ -29,14 +29,13 @@ import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
-import type { AcpSessionCardRecord, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 
 function makeBundle(
   id: string,
   layoutOverrides: Partial<CanvasLayoutItem> = {},
   options: { defaultPinned?: boolean; w?: number; h?: number; topics?: string[] } = {},
-): WidgetBundleDto {
+): WidgetBundle {
   const w = options.w ?? layoutOverrides.w ?? 320;
   const h = options.h ?? layoutOverrides.h ?? 180;
   return {
@@ -62,6 +61,7 @@ function makeBundle(
       viewHtml: null,
     },
     state: null,
+    allowAiRead: true,
     layout: {
       canvasId: 'default',
       widgetId: id,

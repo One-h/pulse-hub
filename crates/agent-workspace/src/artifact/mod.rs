@@ -12,10 +12,11 @@ pub use source::{
 };
 
 use core_bus::{BusError, EventBus};
-use hub_app::{AppError, AppPaths, CanvasService, WidgetBundle, WidgetLifecycleHook};
+use hub_app::{AppError, AppPaths, CanvasService, WidgetLifecycleHook};
 use hub_contracts::artifact::{ArtifactFileExportResult, WidgetArtifactKind};
 use hub_store::StateStore;
 use std::path::{Path, PathBuf};
+use widget_pkg::WidgetBundle;
 use widget_pkg::WidgetPackage;
 
 /// Exportable content and dialog defaults prepared by [`ArtifactService::prepare_export`].

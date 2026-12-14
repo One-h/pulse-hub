@@ -39,7 +39,9 @@ export interface DragItemSnapshot {
 
 export type CanvasShortcutAction =
   | { type: 'space-pan' }
-  | { type: 'exit-marquee-and-clear' };
+  | { type: 'exit-marquee-and-clear' }
+  | { type: 'index'; index: number }
+  | { type: 'step'; delta: -1 | 1 };
 
 export type EmptySpaceGestureKind = 'pan' | 'marquee';
 

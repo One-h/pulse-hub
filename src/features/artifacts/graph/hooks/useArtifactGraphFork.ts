@@ -7,7 +7,7 @@ import {
   type GraphForkRequestPayload,
 } from '../model/artifactGraph';
 import type { ArtifactGraphForkSubmitInput } from '../components/ArtifactGraphForkModal';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { CreateAcpSessionCardInput } from '@features/agent';
@@ -17,7 +17,7 @@ export interface UseArtifactGraphForkParams {
   activeCanvasId: string;
   defaultEngine: string;
   defaultCwd: string;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
   onUpdateWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
   onCreateAcpSessionCard: (input: CreateAcpSessionCardInput) => Promise<{ sessionId: string } | null>;

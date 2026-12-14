@@ -5,26 +5,10 @@ use crate::edge_geometry::{decide_edge_summon_action, EdgeSummonAction, WindowPr
 use crate::platform;
 use crate::state::AppContext;
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
-use serde::Serialize;
+use hub_contracts::ipc::{EdgeDrawerResizeDto, EdgeModeChangedPayload};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::warn;
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EdgeModeChangedPayload {
-    pub edge: Option<EdgeDirection>,
-    pub auto_adapt_layout: bool,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EdgeDrawerResizeDto {
-    pub edge: EdgeDirection,
-    pub size_percent: u8,
-    pub inner_width: u32,
-    pub inner_height: u32,
-}
 
 pub fn emit_edge_mode_changed(
     app: &AppHandle,

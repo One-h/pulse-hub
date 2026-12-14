@@ -4,8 +4,7 @@ import {
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
 } from '../src/features/canvas/engine/canvasShortcuts';
-import type { CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { CanvasInfo, WidgetBundle } from '@contracts';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 const SAMPLE_CANVASES: CanvasInfo[] = Array.from({ length: 10 }, (_, idx) => ({
@@ -212,11 +211,12 @@ describe('L1: Canvas Switching Shortcuts & Input Guard', () => {
   });
 
   it('ignores widgets not placed on the active canvas when computing next widget slot', () => {
-    const bundlesWithUnplaced: WidgetBundleDto[] = BUILTIN_WIDGET_CATALOG.slice(0, 2).map(
+    const bundlesWithUnplaced: WidgetBundle[] = BUILTIN_WIDGET_CATALOG.slice(0, 2).map(
       (entry) => ({
         package: entry.package,
         state: null,
         layout: null,
+        allowAiRead: true,
       }),
     );
 

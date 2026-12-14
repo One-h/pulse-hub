@@ -4,8 +4,9 @@ import type {
   CanvasLayoutItem,
   RenderedBox,
   WidgetArtifactKind,
+  WidgetBundle,
 } from '@contracts';
-import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
+import { isLayoutVisibleOnCanvas } from '@features/canvas';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { deriveDefaultAcpCardTitle } from '../../timeline/model/acpSessionTimeline';
 
@@ -52,7 +53,7 @@ export function isActiveVisibleAcpSession(
 export function deriveAcpLineageGraph(
   sessions: readonly AcpSessionCardRecord[],
   activeCanvasId: string,
-  visibleBundles?: readonly (WidgetBundleDto & { layout?: CanvasLayoutItem | null })[],
+  visibleBundles?: readonly (WidgetBundle & { layout?: CanvasLayoutItem | null })[],
 ): AcpLineageGraph {
   const byId = new Map<string, AcpSessionCardRecord>();
   for (const session of sessions) {

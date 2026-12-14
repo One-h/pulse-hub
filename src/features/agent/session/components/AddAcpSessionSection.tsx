@@ -15,12 +15,16 @@ import {
 } from '../../timeline/model/acpSessionTimeline';
 import { getNewAcpSessionShortcutHint } from '@features/canvas';
 import { isMacPlatform } from '@features/search';
-import type { AcpPermissionMode, AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
+import type {
+  AcpPermissionMode,
+  AcpSessionCardRecord,
+  DefaultAcpPermissionMode,
+  DetectedAcpAgent,
+} from '@contracts';
 import { isTauriRuntime as checkTauriRuntime } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '@shared/i18n';
-import type { DetectedAcpAgent } from '../../model/agentConfig';
 import { defaultToAcpPermissionMode } from '@features/settings';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import './acp-session-card.css';

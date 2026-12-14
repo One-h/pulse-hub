@@ -6,9 +6,9 @@ import {
 } from './metadata';
 import { appendUserPrompt, applyQueuedPromptUpdate } from './queue';
 import type {
+  AcpRuntimeTimelineItem,
   AcpSessionRuntimeState,
   AcpStreamEventPayload,
-  AcpTimelineItem,
 } from './types';
 
 export function inferPreviewTurnFinishedStatus(
@@ -148,7 +148,7 @@ export function reduceAcpEvent(
       }
 
       if (matchIdx >= 0) {
-        const existing = items[matchIdx] as Extract<AcpTimelineItem, { kind: 'tool' }>;
+        const existing = items[matchIdx] as Extract<AcpRuntimeTimelineItem, { kind: 'tool' }>;
         items[matchIdx] = {
           ...existing,
           title: ev.title || existing.title,
@@ -263,7 +263,7 @@ export function reduceAcpEvent(
       const turnText = nextItems
         .slice(lastUserIdx + 1)
         .filter(
-          (item): item is Extract<AcpTimelineItem, { kind: 'assistant' }> =>
+          (item): item is Extract<AcpRuntimeTimelineItem, { kind: 'assistant' }> =>
             item.kind === 'assistant',
         )
         .map((item) => item.text)
@@ -370,10 +370,10 @@ export function markAcpSessionRead(state: AcpSessionRuntimeState): AcpSessionRun
 
 export function getPendingPermissions(
   state: AcpSessionRuntimeState | undefined,
-): Array<Extract<AcpTimelineItem, { kind: 'permission' }>> {
+): Array<Extract<AcpRuntimeTimelineItem, { kind: 'permission' }>> {
   if (!state) return [];
   return state.items.filter(
-    (item): item is Extract<AcpTimelineItem, { kind: 'permission' }> =>
+    (item): item is Extract<AcpRuntimeTimelineItem, { kind: 'permission' }> =>
       item.kind === 'permission' && !item.resolution,
   );
 }

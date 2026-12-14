@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpConnectArgs",
+  "type": "object",
+  "required": [
+    "command"
+  ],
+  "properties": {
+    "args": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "command": {
+      "type": "string"
+    },
+    "cwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "permissionMode": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AcpPermissionMode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "AcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_session",
+        "read_only"
+      ]
+    }
+  }
+}

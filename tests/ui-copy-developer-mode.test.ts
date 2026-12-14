@@ -155,6 +155,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
           visible: true,
           zIndex: 1,
         },
+        allowAiRead: true,
       },
       widgetState: { value: 42, history: [20, 35, 42] },
       widgetConfig: null,
@@ -390,6 +391,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       package: githubWidget.package,
       state: null,
       layout: null,
+      allowAiRead: true,
     };
 
     const configDefault = renderToStaticMarkup(

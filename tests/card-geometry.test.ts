@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { WidgetBundle } from '@contracts';
 import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
 import {
   CANVAS_GRID_SNAP,
@@ -12,10 +13,9 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../src/features/canvas/engine/cardGeometry';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
-function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundleDto {
+function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -47,6 +47,7 @@ function makeBundle(id: string, w: number, h: number, withActions: boolean): Wid
     },
     state: null,
     layout: null,
+    allowAiRead: true,
   };
 }
 
@@ -144,7 +145,7 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
 
     // Placing all builtin widgets (including service-metrics & action-deck with action bars)
     // produces zero outer renderedBox overlap.
-    const installed: WidgetBundleDto[] = [];
+    const installed: WidgetBundle[] = [];
     for (const entry of BUILTIN_WIDGET_CATALOG) {
       const layout = computeNextWidgetLayout(
         installed,
@@ -164,7 +165,7 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
           existingBox.y < candidateBox.y + candidateBox.height;
         expect(ox && oy).toBe(false);
       }
-      installed.push({ package: entry.package, state: null, layout });
+      installed.push({ package: entry.package, state: null, layout, allowAiRead: true });
     }
   });
 });

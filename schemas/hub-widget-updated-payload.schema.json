@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubWidgetUpdatedPayload",
+  "type": "object",
+  "required": [
+    "widgetId"
+  ],
+  "properties": {
+    "activated": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "artifactId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "patched": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "paused": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "promoted": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sourceSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": true,
+    "stepSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "updatedAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "widgetId": {
+      "type": "string"
+    }
+  }
+}

@@ -15,5 +15,5 @@ pub use rich::{resolve_rich_artifact_widget, RichPatchInput, RichPatchOutcome, R
 pub use search::SearchService;
 pub use widget_ai_action::{
     render_ai_prompt_template, AdoptWidgetAiActionInput, StartWidgetAiActionInput,
-    StartWidgetAiActionOutcome, WidgetAiActionService, WidgetAiActionStreamEvent,
+    WidgetAiActionService,
 };

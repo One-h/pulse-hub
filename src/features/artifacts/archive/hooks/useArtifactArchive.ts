@@ -21,13 +21,13 @@ import {
   isLayoutVisibleOnCanvas,
   removeWidgetFromAllCanvases,
   upsertCanvasLayoutMap,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import type {
   CanvasInfo,
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DesktopSettings,
+  WidgetBundle,
 } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { computeNextWidgetLayout, type WidgetRuntimeStore } from '@features/widgets';
@@ -35,20 +35,20 @@ import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface RestoredArtifactResult {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   canvasId: string;
   layout: CanvasLayoutItem | null;
 }
 
 export interface UseArtifactArchiveParams {
-  bundles: WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   previewLayoutsByCanvasRef: React.MutableRefObject<Record<string, CanvasLayoutItem[]>>;
   applyBundles: (
-    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
-  ) => WidgetBundleDto[];
+    nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[]),
+  ) => WidgetBundle[];
   applyLayoutsByCanvas: (
     nextOrUpdater:
       | Record<string, CanvasLayoutItem[]>
@@ -188,7 +188,7 @@ export function useArtifactArchive({
         upsertPreviewCustomPackage(restoredPkg);
 
         const targetCanvasLayouts = previewLayoutsByCanvasRef.current[targetCanvasId] ?? [];
-        const visibleOnTarget: WidgetBundleDto[] = bundlesRef.current
+        const visibleOnTarget: WidgetBundle[] = bundlesRef.current
           .filter((b) => b.package.manifest.id !== widgetId)
           .map((b) => {
             if (targetCanvasId === activeCanvasId) {
@@ -210,7 +210,7 @@ export function useArtifactArchive({
         );
 
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, restoredLayout));
-        const restoredBundle: WidgetBundleDto = {
+        const restoredBundle: WidgetBundle = {
           ...target,
           package: restoredPkg,
           layout: targetCanvasId === activeCanvasId ? restoredLayout : null,

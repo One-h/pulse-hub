@@ -1,12 +1,4 @@
-import type { RendererKind, ResolvedLocale } from '@contracts';
-
-export interface DetectedAcpAgent {
-  id: string;
-  label: string;
-  command: string;
-  args: string[];
-  installed: boolean;
-}
+import type { DetectedAcpAgent, RendererKind, ResolvedLocale } from '@contracts';
 
 export interface TargetWidgetContext {
   widgetId: string;

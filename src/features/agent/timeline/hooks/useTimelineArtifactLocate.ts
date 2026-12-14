@@ -7,15 +7,15 @@ import {
   type ResolveTimelineArtifactFn,
   type TimelineArtifactRef,
 } from '../model/acpTimelineArtifactLink';
-import { isLayoutVisibleOnCanvas, type WidgetBundleDto } from '@features/canvas';
-import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale } from '@contracts';
+import { isLayoutVisibleOnCanvas } from '@features/canvas';
+import type { CanvasInfo, CanvasLayoutItem, ResolvedLocale, WidgetBundle } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 import type { ArtifactLocateTarget } from '@features/artifacts';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseTimelineArtifactLocateParams {
-  bundles: readonly WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: readonly WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   canvases: readonly CanvasInfo[];
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
   activeCanvasId: string;

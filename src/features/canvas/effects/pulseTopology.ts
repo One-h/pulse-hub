@@ -4,8 +4,8 @@ import type {
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
 import type { DesignTokens } from '@shared/theme/tokens';
 import {
   buildLineageLayoutPlan,
@@ -162,7 +162,7 @@ export function savePulseTopologyEnabled(enabled: boolean): void {
  * Collect visible widget nodes on the active canvas with optional in-flight drag/resize overrides.
  */
 export function collectVisibleWidgetNodes(
-  bundles: readonly WidgetBundleDto[],
+  bundles: readonly WidgetBundle[],
   activeCanvasId: string,
   overridesByWidgetId?: ReadonlyMap<string, LayoutOverride>,
   pinnedBounds?: { viewportSize: ViewportDimensions; insets?: Partial<PinnedSafeInsets> },

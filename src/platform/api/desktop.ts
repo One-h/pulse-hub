@@ -1,10 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { DesktopSettings, EdgeDirection } from '@contracts';
+import type {
+  DesktopSettings,
+  DesktopStateDto,
+  EdgeDirection,
+  EdgeDrawerResizeDto,
+  RuntimeInfo,
+} from '@contracts';
 import { TAURI_COMMANDS } from './commands';
-import type { DesktopStateDto, EdgeDrawerResizeDto, RuntimeInfoDto } from './types';
 
-export function getRuntimeInfo(): Promise<RuntimeInfoDto> {
-  return invoke<RuntimeInfoDto>(TAURI_COMMANDS.getRuntimeInfo);
+export function getRuntimeInfo(): Promise<RuntimeInfo> {
+  return invoke<RuntimeInfo>(TAURI_COMMANDS.getRuntimeInfo);
 }
 
 export function getDesktopState(): Promise<DesktopStateDto> {

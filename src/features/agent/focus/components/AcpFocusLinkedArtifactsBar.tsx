@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { getArtifactPillLiveBadge } from '../model/acpFocusLinkedArtifacts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import './acp-focus-split.css';
 
 export interface AcpFocusLinkedArtifactsBarProps {
-  artifacts: readonly WidgetBundleDto[];
+  artifacts: readonly WidgetBundle[];
   selectedWidgetId: string | null;
   isPreviewActive: boolean;
   newlyDeliveredIds: ReadonlySet<string>;

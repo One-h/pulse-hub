@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
     "boundaries:check": "node scripts/check-src-boundaries.mjs",
+    "types:dup-check": "node scripts/check-duplicate-exports.mjs",
     "adapter:check": "node scripts/check-adapter-purity.mjs",
     "schema:gen": "cargo run -p schema-export -- schemas",
     "contracts:gen": "cargo run -p schema-export -- schemas && node scripts/generate-contracts.mjs",

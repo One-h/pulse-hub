@@ -1,0 +1,137 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpCreateSessionArgs",
+  "type": "object",
+  "required": [
+    "cwd",
+    "engine"
+  ],
+  "properties": {
+    "args": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "autoDeliverArtifacts": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "h": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "modelId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "permissionMode": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AcpPermissionMode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pinned": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "systemPrompt": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "thoughtLevel": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "w": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "x": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "y": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "zIndex": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    }
+  },
+  "definitions": {
+    "AcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_session",
+        "read_only"
+      ]
+    }
+  }
+}

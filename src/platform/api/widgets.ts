@@ -1,18 +1,20 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { BusEvent, WidgetConfigRecord, WidgetPackage } from '@contracts';
-import { TAURI_COMMANDS } from './commands';
 import type {
   ActionExecutionResult,
   AdoptWidgetAiActionArgs,
   AiActionBackfillOutcome,
+  BusEvent,
   ExportedMediaFileResult,
   StartWidgetAiActionArgs,
-  StartWidgetAiActionResp,
-  WidgetBundleDto,
-} from './types';
+  StartWidgetAiActionOutcome,
+  WidgetBundle,
+  WidgetConfigRecord,
+  WidgetPackage,
+} from '@contracts';
+import { TAURI_COMMANDS } from './commands';
 
-export function listWidgetsWithState(canvasId?: string | null): Promise<WidgetBundleDto[]> {
-  return invoke<WidgetBundleDto[]>(TAURI_COMMANDS.listWidgetsWithState, {
+export function listWidgetsWithState(canvasId?: string | null): Promise<WidgetBundle[]> {
+  return invoke<WidgetBundle[]>(TAURI_COMMANDS.listWidgetsWithState, {
     canvasId: canvasId ?? null,
   });
 }
@@ -96,8 +98,8 @@ export function deleteWidget(args: { widgetId: string; confirmed: boolean }): Pr
 
 export function startWidgetAiAction(
   args: StartWidgetAiActionArgs,
-): Promise<StartWidgetAiActionResp> {
-  return invoke<StartWidgetAiActionResp>(TAURI_COMMANDS.startWidgetAiAction, { args });
+): Promise<StartWidgetAiActionOutcome> {
+  return invoke<StartWidgetAiActionOutcome>(TAURI_COMMANDS.startWidgetAiAction, { args });
 }
 
 export function cancelWidgetAiAction(runId: string): Promise<boolean> {

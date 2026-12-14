@@ -4,6 +4,7 @@ import type {
   AcpTimelineItem,
   CanvasInfo,
 } from '@contracts';
+import type { AcpRuntimeTimelineItem } from '../../timeline/model/acp-timeline/types';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { stripInjectedAcpPromptContext } from '../../model/agentConfig';
 import { isActiveVisibleAcpSession } from '../../lineage/model/acpLineage';
@@ -153,7 +154,7 @@ function extractSessionSummary(
   locale: ResolvedLocale,
 ): string {
   const hudCopy = getDictionary(locale).hudAcpStatus;
-  const items: readonly AcpTimelineItem[] = runtime?.items ?? session.timeline ?? [];
+  const items: readonly (AcpTimelineItem | AcpRuntimeTimelineItem)[] = runtime?.items ?? session.timeline ?? [];
 
   if (pendingPermissionCount > 0) {
     const permTitle = resolvePendingPermissionTitle(session, runtime);

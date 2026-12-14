@@ -10,11 +10,10 @@ import {
   resolveTimelineArtifact,
   sanitizeArtifactSlug,
   type AcpSessionRuntimeState,
-  type AcpTimelineItem,
+  type AcpRuntimeTimelineItem,
   type ResolvedTimelineArtifact,
 } from '@features/agent';
-import type { CanvasInfo, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 function makeArtifactBundle(opts: {
@@ -26,7 +25,7 @@ function makeArtifactBundle(opts: {
   archivedAt?: number | null;
   x?: number;
   y?: number;
-}): WidgetBundleDto {
+}): WidgetBundle {
   const layout: CanvasLayoutItem | null =
     opts.canvasId !== undefined
       ? {
@@ -224,7 +223,7 @@ describe('Issue #247: Canvas-vs-Brief Role Division & Timeline Artifact Locate (
   });
 
   it('deduplicates repeated canvas_deliver and canvas_graph_patch calls in a tool group', () => {
-    const steps: Array<Extract<AcpTimelineItem, { kind: 'tool' }>> = [
+    const steps: Array<Extract<AcpRuntimeTimelineItem, { kind: 'tool' }>> = [
       {
         id: 't1',
         kind: 'tool',

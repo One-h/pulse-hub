@@ -1,13 +1,10 @@
 import type {
+  ActionExecutionResult,
   ActionSpec,
   WidgetManifest,
   WidgetPackage,
 } from '@contracts';
-import {
-  actionRequiresConfirm,
-  resolveActionKind,
-  type ActionExecutionResult,
-} from '@shared/lib/widgetAction';
+import { actionRequiresConfirm, resolveActionKind } from '@shared/lib/widgetAction';
 
 export { actionRequiresConfirm, resolveActionKind, type ActionExecutionResult };
 

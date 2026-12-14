@@ -46,7 +46,7 @@ import {
   requestOsNotificationPermission,
   sendTestOsNotification,
 } from '../model/osNotifications';
-import type { PulseSignal, WidgetBundleDto } from '@features/canvas';
+import type { PulseSignal } from '@features/canvas';
 import type { WidgetAlertHighlight } from '@features/widgets';
 import type { SettingsTab } from '@features/settings';
 import type {
@@ -61,6 +61,7 @@ import type {
   NotificationTriggerEvent,
   OsNotificationPermissionInfo,
   TopicSummary,
+  WidgetBundle,
   WidgetPackage,
 } from '@contracts';
 import type { DesignTokens } from '@shared/theme/tokens';
@@ -103,7 +104,7 @@ export interface NotificationsCoordinatorPort {
 
 export interface UseNotificationsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   coordinator: NotificationsCoordinatorPort;
   onSummonEdge: (edge: EdgeDirection | null) => Promise<void>;
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -770,7 +771,7 @@ export function useNotifications({
   }, [showToast]);
 
   const handleOpenNotificationsForWidget = useCallback(
-    (bundle: WidgetBundleDto) => {
+    (bundle: WidgetBundle) => {
       setConfigTargetId(null);
       setNotificationTopicFilter({
         widgetId: bundle.package.manifest.id,

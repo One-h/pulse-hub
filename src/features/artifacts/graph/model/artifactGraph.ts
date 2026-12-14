@@ -19,6 +19,7 @@ import {
   isWebKitGestureDedupActive,
   normalizeWheelDelta,
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+  type Point2D,
   type WheelPageSize,
 } from '@features/canvas';
 
@@ -659,11 +660,6 @@ export function projectGraphAtStep(
     changedEdgeIds,
     changedGroupIds,
   };
-}
-
-interface Point2D {
-  x: number;
-  y: number;
 }
 
 function buildRoundedOrthogonalPath(points: ReadonlyArray<Point2D>, radius = 12): string {

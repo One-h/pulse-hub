@@ -6,13 +6,14 @@ import type {
   AcpThoughtLevelOption,
   CanvasObserverSettings,
   DesktopSettings,
+  DetectedAcpAgent,
 } from '@contracts';
 import {
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
 } from '../../timeline/model/acpSessionTimeline';
 import { useI18n } from '@shared/i18n';
-import type { AgentPreference, DetectedAcpAgent } from '../../model/agentConfig';
+import type { AgentPreference } from '../../model/agentConfig';
 import { normalizeCanvasObserverSettings } from '@features/settings';
 import './acp-observer.css';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';

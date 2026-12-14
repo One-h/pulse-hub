@@ -1,30 +1,11 @@
 use super::{truncate_utf8, EventBus};
 use crate::error::BusError;
-use hub_contracts::bus::BusEvent;
-use serde::{Deserialize, Serialize};
+use hub_contracts::ipc::{ActionExecutionResult, AiActionBackfillOutcome};
 use serde_json::{json, Map, Value};
 use tracing::debug;
 use widget_pkg::{
     validate_ai_result_target, validate_bus_publish_topic, ActionSpec, AiResultTarget,
 };
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionExecutionResult {
-    pub widget_id: String,
-    pub action_id: String,
-    pub label: String,
-    pub status: u16,
-    pub ok: bool,
-    pub response: Value,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AiActionBackfillOutcome {
-    pub backfilled_state: Option<Value>,
-    pub published_event: Option<BusEvent>,
-}
 
 impl EventBus {
     /// Execute a declared widget action (`http_webhook` or `bus_publish`) through the controlled

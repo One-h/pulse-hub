@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RuntimeInfo",
+  "type": "object",
+  "required": [
+    "baseUrl",
+    "mcpUrl",
+    "token",
+    "wsUrl"
+  ],
+  "properties": {
+    "baseUrl": {
+      "type": "string"
+    },
+    "mcpUrl": {
+      "type": "string"
+    },
+    "token": {
+      "type": "string"
+    },
+    "wsUrl": {
+      "type": "string"
+    }
+  }
+}

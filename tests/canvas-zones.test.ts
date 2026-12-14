@@ -22,8 +22,7 @@ import {
   collectMinimapZones,
   computeMinimapProjection,
 } from '../src/features/canvas/engine/minimapGeometry';
-import type { AcpSessionCardRecord, CanvasZone } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, CanvasZone, WidgetBundle } from '@contracts';
 
 function makeWidgetBundle(params: {
   id: string;
@@ -34,7 +33,7 @@ function makeWidgetBundle(params: {
   pinned?: boolean;
   artifact?: boolean;
   canvasId?: string;
-}): WidgetBundleDto {
+}): WidgetBundle {
   const {
     id,
     x,
@@ -86,6 +85,7 @@ function makeWidgetBundle(params: {
       zIndex: 1,
       pinned,
     },
+    allowAiRead: true,
   };
 }
 
@@ -154,7 +154,7 @@ function makeZone(overrides: Partial<CanvasZone> & Pick<CanvasZone, 'id'>): Canv
 
 describe('canvasZones pure logic', () => {
   it('assigns widgets, artifacts, and ACP cards by center point, excludes pinned, and resolves overlap by highest zIndex', () => {
-    const bundles: WidgetBundleDto[] = [
+    const bundles: WidgetBundle[] = [
       makeWidgetBundle({ id: 'w-in-low', x: 80, y: 120 }),
       makeWidgetBundle({ id: 'w-in-overlap', x: 420, y: 180, artifact: true }),
       makeWidgetBundle({ id: 'w-pinned', x: 100, y: 140, pinned: true }),

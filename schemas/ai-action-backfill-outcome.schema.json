@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AiActionBackfillOutcome",
+  "type": "object",
+  "properties": {
+    "backfilledState": true,
+    "publishedEvent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/BusEvent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "BusEvent": {
+      "type": "object",
+      "required": [
+        "payload",
+        "source",
+        "topic",
+        "ts"
+      ],
+      "properties": {
+        "payload": true,
+        "source": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

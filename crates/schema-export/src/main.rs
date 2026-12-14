@@ -30,6 +30,25 @@ use hub_contracts::hitl::{
     HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult,
     HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
 };
+use hub_contracts::ipc::{
+    AcpArchiveSessionArgs, AcpAutoResumeNotice, AcpCancelOutcome, AcpConnectArgs,
+    AcpCreateSessionArgs, AcpEngineCapabilitiesProbe, AcpEnsureDrawerArgs, AcpEvent,
+    AcpListTimelinePageArgs, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
+    AcpPickAttachmentsArgs, AcpPickDirectoryArgs, AcpPrepareAttachmentPathsArgs,
+    AcpProbeEngineCapabilitiesArgs, AcpQueuedPromptItem, AcpReadAttachmentPreviewArgs,
+    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
+    AcpSendOutcome, AcpSessionEvent, AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs,
+    AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpSpawnLayout, AcpSpawnOutcome,
+    AcpStatusDto, AcpSyncSessionTimelineArgs, AcpTimelineItemRecord, AcpUpdateSessionConfigArgs,
+    AcpUpdateSessionLayoutArgs, ActionExecutionResult, AdoptWidgetAiActionArgs,
+    AiActionBackfillOutcome, ArtifactGraphForkArgs, ArtifactGraphReadArgs,
+    ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
+    DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
+    ExportedMediaFileResult, HotkeyRuntimeStatus, HubAcpDispatchedPayload, HubGraphPatchedPayload,
+    HubLayoutUpdatedPayload, HubWidgetDeletedPayload, HubWidgetUpdatedPayload, RuntimeInfo,
+    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
+    WidgetAiActionStreamEventKind,
+};
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
     NotificationRule, NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
@@ -48,7 +67,7 @@ use widget_pkg::{
     ResolverExtractSpec, ResolverInvalidationRule, ResolverSpec, ResolverStepKind,
     ResolverStepSpec, SandboxVerifyRequest, SharedResolverRuntimeStatus, SharedResolverSpec,
     SharedResolverSummary, SharedResolverTestResult, SharedResolverTestVarPreview,
-    WidgetArtifactMeta, WidgetManifest, WidgetPackage,
+    WidgetArtifactMeta, WidgetBundle, WidgetManifest, WidgetPackage,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -495,6 +514,246 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "workspace-search-hit.schema.json",
             serde_json::to_string_pretty(&schema_for!(WorkspaceSearchHit))?,
+        ),
+        (
+            "runtime-info.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RuntimeInfo))?,
+        ),
+        (
+            "hotkey-runtime-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HotkeyRuntimeStatus))?,
+        ),
+        (
+            "edge-hotkeys-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(EdgeHotkeysStatus))?,
+        ),
+        (
+            "desktop-state-dto.schema.json",
+            serde_json::to_string_pretty(&schema_for!(DesktopStateDto))?,
+        ),
+        (
+            "edge-mode-changed-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(EdgeModeChangedPayload))?,
+        ),
+        (
+            "edge-drawer-resize-dto.schema.json",
+            serde_json::to_string_pretty(&schema_for!(EdgeDrawerResizeDto))?,
+        ),
+        (
+            "widget-bundle.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetBundle))?,
+        ),
+        (
+            "auto-layout-canvas-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AutoLayoutCanvasResult))?,
+        ),
+        (
+            "action-execution-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ActionExecutionResult))?,
+        ),
+        (
+            "ai-action-backfill-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AiActionBackfillOutcome))?,
+        ),
+        (
+            "exported-media-file-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ExportedMediaFileResult))?,
+        ),
+        (
+            "start-widget-ai-action-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(StartWidgetAiActionArgs))?,
+        ),
+        (
+            "start-widget-ai-action-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(StartWidgetAiActionOutcome))?,
+        ),
+        (
+            "adopt-widget-ai-action-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AdoptWidgetAiActionArgs))?,
+        ),
+        (
+            "widget-ai-action-stream-event-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetAiActionStreamEventKind))?,
+        ),
+        (
+            "widget-ai-action-stream-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetAiActionStreamEvent))?,
+        ),
+        (
+            "detected-acp-agent.schema.json",
+            serde_json::to_string_pretty(&schema_for!(DetectedAcpAgent))?,
+        ),
+        (
+            "acp-status-dto.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpStatusDto))?,
+        ),
+        (
+            "acp-connect-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpConnectArgs))?,
+        ),
+        (
+            "acp-create-session-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpCreateSessionArgs))?,
+        ),
+        (
+            "acp-update-session-layout-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpUpdateSessionLayoutArgs))?,
+        ),
+        (
+            "acp-update-session-config-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpUpdateSessionConfigArgs))?,
+        ),
+        (
+            "acp-ensure-drawer-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpEnsureDrawerArgs))?,
+        ),
+        (
+            "acp-respond-permission-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRespondPermissionArgs))?,
+        ),
+        (
+            "acp-set-session-model-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSetSessionModelArgs))?,
+        ),
+        (
+            "acp-model-set-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpModelSetResult))?,
+        ),
+        (
+            "acp-set-session-thought-level-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSetSessionThoughtLevelArgs))?,
+        ),
+        (
+            "acp-set-permission-mode-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSetPermissionModeArgs))?,
+        ),
+        (
+            "acp-sync-session-timeline-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSyncSessionTimelineArgs))?,
+        ),
+        (
+            "acp-list-timeline-page-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpListTimelinePageArgs))?,
+        ),
+        (
+            "acp-archive-session-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpArchiveSessionArgs))?,
+        ),
+        (
+            "acp-restore-session-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRestoreSessionArgs))?,
+        ),
+        (
+            "acp-pick-directory-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPickDirectoryArgs))?,
+        ),
+        (
+            "acp-pick-attachments-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPickAttachmentsArgs))?,
+        ),
+        (
+            "acp-prepare-attachment-paths-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPrepareAttachmentPathsArgs))?,
+        ),
+        (
+            "acp-save-inline-attachment-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSaveInlineAttachmentArgs))?,
+        ),
+        (
+            "acp-read-attachment-preview-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpReadAttachmentPreviewArgs))?,
+        ),
+        (
+            "acp-probe-engine-capabilities-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpProbeEngineCapabilitiesArgs))?,
+        ),
+        (
+            "acp-engine-capabilities-probe.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpEngineCapabilitiesProbe))?,
+        ),
+        (
+            "acp-recent-cwd-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRecentCwdArgs))?,
+        ),
+        (
+            "acp-auto-resume-notice.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpAutoResumeNotice))?,
+        ),
+        (
+            "acp-queued-prompt-item.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpQueuedPromptItem))?,
+        ),
+        (
+            "acp-timeline-item-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpTimelineItemRecord))?,
+        ),
+        (
+            "acp-session-timeline-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSessionTimelineSnapshot))?,
+        ),
+        (
+            "acp-observer-session-status-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpObserverSessionStatusSnapshot))?,
+        ),
+        (
+            "acp-send-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSendOutcome))?,
+        ),
+        (
+            "acp-spawn-layout.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSpawnLayout))?,
+        ),
+        (
+            "acp-spawn-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSpawnOutcome))?,
+        ),
+        (
+            "acp-cancel-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpCancelOutcome))?,
+        ),
+        (
+            "acp-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpEvent))?,
+        ),
+        (
+            "acp-session-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSessionEvent))?,
+        ),
+        (
+            "artifact-graph-read-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactGraphReadArgs))?,
+        ),
+        (
+            "artifact-graph-fork-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactGraphForkArgs))?,
+        ),
+        (
+            "artifact-rich-history-meta-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactRichHistoryMetaArgs))?,
+        ),
+        (
+            "artifact-rich-step-read-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactRichStepReadArgs))?,
+        ),
+        (
+            "hub-layout-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubLayoutUpdatedPayload))?,
+        ),
+        (
+            "hub-widget-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubWidgetUpdatedPayload))?,
+        ),
+        (
+            "hub-widget-deleted-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubWidgetDeletedPayload))?,
+        ),
+        (
+            "hub-graph-patched-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubGraphPatchedPayload))?,
+        ),
+        (
+            "hub-acp-dispatched-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubAcpDispatchedPayload))?,
         ),
     ];
 

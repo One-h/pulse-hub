@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EdgeDrawerResizeDto",
+  "type": "object",
+  "required": [
+    "edge",
+    "innerHeight",
+    "innerWidth",
+    "sizePercent"
+  ],
+  "properties": {
+    "edge": {
+      "$ref": "#/definitions/EdgeDirection"
+    },
+    "innerHeight": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "innerWidth": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "sizePercent": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    }
+  }
+}

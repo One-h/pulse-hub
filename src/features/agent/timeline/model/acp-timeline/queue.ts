@@ -1,11 +1,11 @@
-import type { AcpDispatchSource, AcpPromptAttachment } from '@contracts';
+import type { AcpDispatchSource, AcpPromptAttachment, AcpQueuedPromptItem } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import {
   appendUserPrompt,
   dequeuePromptAt,
   promoteQueuedPromptAt,
 } from '@shared/lib/acpPrimitives';
-import type { AcpQueuedPromptItem, AcpSessionRuntimeState } from './types';
+import type { AcpSessionRuntimeState } from './types';
 
 export { appendUserPrompt, dequeuePromptAt, promoteQueuedPromptAt };
 

@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpUpdateSessionLayoutArgs",
+  "type": "object",
+  "required": [
+    "canvasId",
+    "h",
+    "sessionId",
+    "w",
+    "x",
+    "y"
+  ],
+  "properties": {
+    "canvasId": {
+      "type": "string"
+    },
+    "h": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "pinned": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "visible": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "w": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "x": {
+      "type": "number",
+      "format": "double"
+    },
+    "y": {
+      "type": "number",
+      "format": "double"
+    },
+    "zIndex": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    }
+  }
+}

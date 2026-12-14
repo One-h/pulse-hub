@@ -23,9 +23,9 @@ pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_p
 pub use pool::{
     build_existing_artifacts_summary_for_session, canonical_observer_board_artifact_id,
     canonical_observer_graph_artifact_id, format_observer_delta_entries,
-    format_observer_delta_entries_with_budget, shorten_head_tail, AcpObserverSessionStatusSnapshot,
-    AcpSessionPool, McpDeliveredInstructionsSnapshot, AUTO_RESUME_DISPATCH_KIND,
-    MAX_AUTO_RESUME_ATTEMPTS, MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
+    format_observer_delta_entries_with_budget, shorten_head_tail, AcpSessionPool,
+    McpDeliveredInstructionsSnapshot, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS,
+    MAX_OBSERVER_DELTA_CHARS, OBSERVER_ROTATION_CHAR_THRESHOLD,
 };
 pub(crate) use pool::{
     collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, fnv1a_64_hex,
@@ -62,11 +62,8 @@ pub use service::{
 };
 pub use session::AcpSessionClient;
 pub use types::{
-    AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome,
-    AcpClientOptions, AcpDrawerEnsureParams, AcpEngineCapabilitiesProbe, AcpError, AcpEvent,
-    AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome,
-    AcpSendOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent,
-    AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout,
-    AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
+    AcpAgentConfig, AcpAutoResumeCandidate, AcpClientOptions, AcpDrawerEnsureParams, AcpError,
+    AcpModeOption, AcpPromptRunOutput, AcpRunOutcome, AcpSessionCapabilitiesSnapshot,
+    AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnParams,
     ACP_DRAWER_SESSION_ID,
 };

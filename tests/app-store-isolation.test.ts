@@ -13,8 +13,7 @@ import {
 import { AppModals } from '@app/AppModals';
 import { CanvasWorkspace } from '../src/features/canvas/components/CanvasWorkspace';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
-import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { createAppCoordinator } from '@app/appCoordinator';
 import { AppRuntimeProvider } from '@app/AppRuntimeProvider';
@@ -25,7 +24,7 @@ import { THEMES } from '@shared/theme/tokens';
 function makeWidgetBundle(
   id: string,
   layout: Partial<CanvasLayoutItem> = {},
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   return {
     package: {
       manifest: {

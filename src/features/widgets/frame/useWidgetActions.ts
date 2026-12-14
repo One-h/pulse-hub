@@ -11,9 +11,9 @@ import { isTauriRuntime } from '@platform/runtime';
 import { actionRequiresConfirm, resolveActionKind } from '../ai-actions/aiActionRuntime';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type { PendingActionConfirm } from './ActionConfirmModal';
-import type { ActionSpec, BusEvent } from '@contracts';
+import type { ActionSpec, BusEvent, WidgetBundle } from '@contracts';
 import type { ActionExecutionOutcome, ActionExecutionResult } from '../ai-actions/aiActionRuntime';
-import { toPlainRecord, type WidgetBundleDto } from '@features/canvas';
+import { toPlainRecord } from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -39,11 +39,11 @@ export interface WidgetActionsCoordinatorPort {
   setRecentTopicEvent(topic: string, event: BusEvent): void;
   dispatchEventsToWidgets(
     events: BusEvent[],
-    targetBundles: WidgetBundleDto[],
+    targetBundles: WidgetBundle[],
     persistInTauri: boolean,
   ): Promise<void>;
   executeAiAction(
-    bundle: WidgetBundleDto,
+    bundle: WidgetBundle,
     action: ActionSpec,
     confirmed: boolean,
     payload?: Record<string, unknown>,
@@ -51,14 +51,14 @@ export interface WidgetActionsCoordinatorPort {
 }
 
 export interface UseWidgetActionsParams {
-  bundles: WidgetBundleDto[];
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundles: WidgetBundle[];
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
   setConfigs: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   applyBundles: (
-    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
-  ) => WidgetBundleDto[];
+    nextOrUpdater: WidgetBundle[] | ((prev: WidgetBundle[]) => WidgetBundle[]),
+  ) => WidgetBundle[];
   persistWidgetState: PersistWidgetStateFn;
   coordinator: WidgetActionsCoordinatorPort;
   showToast: ShowToastFn;
@@ -236,7 +236,7 @@ export function useWidgetActions({
 
   const executeWidgetAction = useCallback(
     async (
-      bundle: WidgetBundleDto,
+      bundle: WidgetBundle,
       action: ActionSpec,
       confirmed: boolean,
       payload?: Record<string, unknown>,
@@ -335,7 +335,7 @@ export function useWidgetActions({
   );
 
   const handleTriggerAction = useCallback(
-    (bundle: WidgetBundleDto, action: ActionSpec, payload?: Record<string, unknown>) => {
+    (bundle: WidgetBundle, action: ActionSpec, payload?: Record<string, unknown>) => {
       if (actionRequiresConfirm(action)) {
         setPendingAction({ bundle, action, payload });
         return;

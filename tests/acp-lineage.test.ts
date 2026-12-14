@@ -20,8 +20,7 @@ import {
   resolvePulseColor,
 } from '../src/features/canvas/effects/pulseTopology';
 import { computeCenterOnBoxViewport, DEFAULT_VIEWPORT } from '../src/features/canvas/engine/Viewport';
-import type { AcpSessionCardRecord, BusEvent, CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, BusEvent, CanvasInfo, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -56,7 +55,7 @@ function makeWidgetBundle(
   w = 320,
   h = 220,
   canvasId = 'default',
-): WidgetBundleDto {
+): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -89,6 +88,7 @@ function makeWidgetBundle(
       zIndex: 1,
       pinned: false,
     },
+    allowAiRead: true,
   };
 }
 

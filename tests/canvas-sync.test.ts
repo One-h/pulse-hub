@@ -17,11 +17,10 @@ import {
   upsertCanvasLayoutMap,
 } from '../src/features/canvas/engine/canvasSync';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '@platform/preview/previewData';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetBundle } from '@contracts';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
 
-function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetBundleDto {
+function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -44,6 +43,7 @@ function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetB
     layout,
     state: null,
     config: null,
+    allowAiRead: true,
   };
 }
 
@@ -81,7 +81,7 @@ describe('L1: Canvas Sync Coordinator & Stale-Card Prevention (Issue #22)', () =
     // Simulate WS hub.canvas.updated arriving right before switch completes and starting a slow load on 'default'
     const wsLoadBeforeSwitch = coordinator.beginLoadWidgets();
     expect(wsLoadBeforeSwitch.targetCanvasId).toBe('default');
-    const defaultFetch = createDeferred<WidgetBundleDto[]>();
+    const defaultFetch = createDeferred<WidgetBundle[]>();
 
     // User creates 'canvas-2344' and begins switching synchronously (before React useEffect would flush)
     const createdId = 'canvas-2344';
@@ -130,7 +130,7 @@ describe('L1: Canvas Sync Coordinator & Stale-Card Prevention (Issue #22)', () =
 
     const seqB = coordinator.beginSwitchCanvas('focus');
     const reqB = coordinator.beginLoadWidgets('focus');
-    const loadBDeferred = createDeferred<WidgetBundleDto[]>();
+    const loadBDeferred = createDeferred<WidgetBundle[]>();
     const invokeB = coordinator.enqueueSwitch(seqB, async () => {
       switchOrder.push('focus');
       return switchBDeferred.promise;
@@ -139,7 +139,7 @@ describe('L1: Canvas Sync Coordinator & Stale-Card Prevention (Issue #22)', () =
     // User immediately switches to 'ops' before 'focus' finishes
     const seqC = coordinator.beginSwitchCanvas('ops');
     const reqC = coordinator.beginLoadWidgets('ops');
-    const loadCDeferred = createDeferred<WidgetBundleDto[]>();
+    const loadCDeferred = createDeferred<WidgetBundle[]>();
     const invokeC = coordinator.enqueueSwitch(seqC, async () => {
       switchOrder.push('ops');
       return switchCDeferred.promise;
@@ -165,7 +165,7 @@ describe('L1: Canvas Sync Coordinator & Stale-Card Prevention (Issue #22)', () =
     expect(savedC?.activeCanvasId).toBe('ops');
     expect(coordinator.commitSwitchCanvas(seqC, 'ops')).toBe(true);
 
-    let activeBundles: WidgetBundleDto[] = [];
+    let activeBundles: WidgetBundle[] = [];
     const opsBundles = [makeBundle('w-ops', makeLayout('ops', 'w-ops'))];
     loadCDeferred.resolve(opsBundles);
     const resolvedOps = await loadCDeferred.promise;

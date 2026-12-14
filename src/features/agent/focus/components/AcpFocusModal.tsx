@@ -4,9 +4,9 @@ import type {
   AcpPermissionMode,
   AcpPromptAttachment,
   AcpSessionCardRecord,
+  WidgetBundle,
 } from '@contracts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
-import type { WidgetBundleDto } from '@features/canvas';
 import {
   deriveDefaultAcpCardTitle,
   getAcpEngineMeta,
@@ -45,7 +45,7 @@ import '../../session/components/acp-session-card.css';
 import '../../lineage/components/acp-lineage.css';
 import './acp-focus-split.css';
 
-const EMPTY_BUNDLES: readonly WidgetBundleDto[] = [];
+const EMPTY_BUNDLES: readonly WidgetBundle[] = [];
 const NOOP_SANDBOX_STATE_UPDATE = () => undefined;
 const NOOP_TRIGGER_ACTION = () => ({ ok: false, error: 'unavailable' });
 
@@ -56,7 +56,7 @@ export interface AcpFocusModalProps {
   activeCanvasName?: string;
   parentInfo?: ParentCardResolution | null;
   childCount?: number;
-  bundles?: readonly WidgetBundleDto[];
+  bundles?: readonly WidgetBundle[];
   tokens?: DesignTokens;
   windowHidden?: boolean;
   lowPower?: boolean;
@@ -97,7 +97,7 @@ export interface AcpFocusModalProps {
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
-  onLocateLinkedArtifactOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
+  onLocateLinkedArtifactOnCanvas?: (bundle: WidgetBundle) => void | Promise<void>;
   onOpenArtifactFullscreen?: (widgetId: string) => void;
   onDeleteArtifact?: (widgetId: string) => void | Promise<void>;
   onRequestActivateLive?: (widgetId: string) => void;

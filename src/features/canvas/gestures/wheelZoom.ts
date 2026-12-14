@@ -8,8 +8,7 @@ import {
 import { resolveSemanticZoomLod, type SemanticZoomLod } from '../engine/semanticZoom';
 import { panViewport, type ViewportState, zoomViewportAt } from '../engine/Viewport';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../engine/wheelGestureLock';
-import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
 
 export const WHEEL_IDLE_COMMIT_MS = 105;
 
@@ -36,7 +35,7 @@ export interface EdgeAdaptedWheelContext {
   dx: number;
   dy: number;
   viewportSize: { width: number; height: number };
-  visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
   extraCardLayouts: CanvasLayoutItem[];
   activeEdge: EdgeDirection | null;
   rightReservedWidth: number;
@@ -111,7 +110,7 @@ export interface WheelFrameCoalescerParams {
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
   isEdgeAdaptedRef: React.RefObject<boolean>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundleDto & { layout: CanvasLayoutItem }>>;
+  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
   extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;

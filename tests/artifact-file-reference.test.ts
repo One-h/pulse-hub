@@ -8,8 +8,7 @@ import {
 } from '@features/artifacts';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
-import type { CanvasLayoutItem } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -23,7 +22,7 @@ function makeFileBackedBundle(
     visible: boolean;
     archivedAt: number | null;
   }> = {},
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   const id =
     overrides.id ??
     (kind === 'markdown' ? 'com.pulsehub.artifact.q4-report' : 'com.pulsehub.artifact.ui-proto');

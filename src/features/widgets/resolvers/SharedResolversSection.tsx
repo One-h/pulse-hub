@@ -4,8 +4,8 @@ import type {
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
+  WidgetBundle,
 } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
 import type { PromoteWidgetResolverInput } from './useSharedResolvers';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
@@ -15,7 +15,7 @@ import './shared-resolvers.css';
 
 export interface SharedResolversSectionProps {
   sharedResolvers: readonly SharedResolverSummary[];
-  bundles?: readonly WidgetBundleDto[];
+  bundles?: readonly WidgetBundle[];
   developerMode?: boolean;
   onSave: (spec: SharedResolverSpec) => Promise<SharedResolverSummary>;
   onDelete: (id: string) => Promise<boolean>;

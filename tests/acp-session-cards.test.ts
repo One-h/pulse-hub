@@ -45,10 +45,9 @@ import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
 import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
 import { THEMES } from '@shared/theme/tokens';
-import type { AcpSessionCardRecord } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 
-function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): WidgetBundleDto {
+function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -70,6 +69,7 @@ function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): W
     },
     state: null,
     config: null,
+    allowAiRead: true,
     layout: {
       canvasId: 'default',
       widgetId: id,
@@ -429,7 +429,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     ).toBe(false);
 
     // Archived cards do not reserve canvas slots
-    const bundles: WidgetBundleDto[] = [];
+    const bundles: WidgetBundle[] = [];
     const archivedRecord: AcpSessionCardRecord = {
       ...makeAcpRecord('acp-arch', 60, 80, 360, 280),
       visible: false,

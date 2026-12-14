@@ -19,8 +19,7 @@ import {
   type WheelGestureLockState,
 } from '../engine/wheelGestureLock';
 import { createWheelInteractionClassTracker } from './wheelInteractionTracker';
-import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
-import type { WidgetBundleDto } from '../engine/canvasSync';
+import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
 import type { PanPointerGesture, WebKitGestureEvent, WebKitGestureState } from './types';
 import { createWheelFrameCoalescer } from './wheelZoom';
 
@@ -242,7 +241,7 @@ export interface UseWheelAndPinchZoomParams {
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
   isEdgeAdaptedRef: React.RefObject<boolean>;
-  visibleBundlesRef: React.RefObject<Array<WidgetBundleDto & { layout: CanvasLayoutItem }>>;
+  visibleBundlesRef: React.RefObject<Array<WidgetBundle & { layout: CanvasLayoutItem }>>;
   extraCardLayoutsRef: React.RefObject<CanvasLayoutItem[]>;
   spaceHeldRef: React.RefObject<boolean>;
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;

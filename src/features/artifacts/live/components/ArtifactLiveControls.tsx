@@ -5,11 +5,11 @@ import {
   hasArtifactLiveProposal,
   isArchivedArtifact,
 } from '../../model/artifactDeliverables';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 
 export interface ArtifactLiveControlsProps {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   liveBusy?: boolean;
   /** Prefix for `data-testid` attributes (e.g. `'artifact-focus'` or `'acp-focus-artifact'`). */
   testIdPrefix?: string;

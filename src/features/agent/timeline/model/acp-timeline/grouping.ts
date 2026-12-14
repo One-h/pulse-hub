@@ -5,7 +5,7 @@ import type {
   AcpDisplayBlock,
   AcpProcessEntry,
   AcpProcessGroupBlock,
-  AcpTimelineItem,
+  AcpRuntimeTimelineItem,
   GroupTimelineItemsOptions,
 } from './types';
 
@@ -32,17 +32,17 @@ function buildThoughtPreview(text: string): { lineCount: number; preview: string
   return { lineCount, preview };
 }
 
-function mergeProcessEntries(rawItems: readonly AcpTimelineItem[]): AcpProcessEntry[] {
+function mergeProcessEntries(rawItems: readonly AcpRuntimeTimelineItem[]): AcpProcessEntry[] {
   const entries: AcpProcessEntry[] = [];
   let i = 0;
 
   while (i < rawItems.length) {
     const cur = rawItems[i];
     if (cur.kind === 'thought') {
-      const group: Array<Extract<AcpTimelineItem, { kind: 'thought' }>> = [cur];
+      const group: Array<Extract<AcpRuntimeTimelineItem, { kind: 'thought' }>> = [cur];
       while (i + 1 < rawItems.length && rawItems[i + 1].kind === 'thought') {
         i += 1;
-        group.push(rawItems[i] as Extract<AcpTimelineItem, { kind: 'thought' }>);
+        group.push(rawItems[i] as Extract<AcpRuntimeTimelineItem, { kind: 'thought' }>);
       }
       const combined = group.map((g) => g.text).join('\n');
       const { lineCount, preview } = buildThoughtPreview(combined);
@@ -104,14 +104,14 @@ function buildProcessSummaryText(
   return parts.join(' · ');
 }
 
-function isProcessCollapsibleItem(item: AcpTimelineItem): boolean {
+function isProcessCollapsibleItem(item: AcpRuntimeTimelineItem): boolean {
   if (item.kind === 'thought' || item.kind === 'tool') return true;
   if (item.kind === 'permission') return Boolean(item.resolution);
   return false;
 }
 
 function flushProcessRun(
-  rawProcessItems: readonly AcpTimelineItem[],
+  rawProcessItems: readonly AcpRuntimeTimelineItem[],
   locale: ResolvedLocale,
   isTrailing: boolean,
   isSessionRunning: boolean,
@@ -147,7 +147,7 @@ function flushProcessRun(
   // resolved permission blocks so their title and decision remain visible.
   if (thoughtCount === 0 && toolCount === 0) {
     return rawProcessItems.filter(
-      (item): item is Extract<AcpTimelineItem, { kind: 'permission' }> =>
+      (item): item is Extract<AcpRuntimeTimelineItem, { kind: 'permission' }> =>
         item.kind === 'permission',
     );
   }
@@ -181,13 +181,13 @@ function flushProcessRun(
  * - A trailing `process_group` (or one containing a running tool) stays marked `isRunning: true`.
  */
 export function groupTimelineItems(
-  items: readonly AcpTimelineItem[],
+  items: readonly AcpRuntimeTimelineItem[],
   locale: ResolvedLocale = getCurrentLocale(),
   options?: GroupTimelineItemsOptions,
 ): AcpDisplayBlock[] {
   const isSessionRunning = Boolean(options?.isSessionRunning);
   const blocks: AcpDisplayBlock[] = [];
-  let pendingProcess: AcpTimelineItem[] = [];
+  let pendingProcess: AcpRuntimeTimelineItem[] = [];
 
   for (let i = 0; i < items.length; i += 1) {
     const cur = items[i];

@@ -1,12 +1,13 @@
 mod common;
 
-use agent_workspace::{AcpClient, AcpEvent};
+use agent_workspace::AcpClient;
 use common::{
     in_memory_bus, node_agent_config, run_js_sandbox_in_node_worker, spawn_bus_and_mcp_http_server,
     wait_until,
 };
 use core_bus::EventBus;
 use futures_util::{SinkExt, StreamExt};
+use hub_contracts::ipc::AcpEvent;
 use serde_json::{json, Value};
 use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};

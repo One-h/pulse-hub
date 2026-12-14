@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { WidgetBundle } from '@contracts';
 import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +15,6 @@ import {
   type CanvasPointerMessage,
 } from '../src/features/canvas/engine/PointerInteraction';
 import { mapClientPointToCardLocal } from '../src/features/canvas/engine/Viewport';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { THEMES } from '@shared/theme/tokens';
 
 interface WorkerPointerStep {
@@ -411,7 +411,7 @@ describe('L2/L3: Canvas Worker Pointer Contract, Security & Idle 0 FPS', () => {
     });
 
     // Enforce manifest action permissions when click triggers actionId
-    const bundle: WidgetBundleDto = {
+    const bundle: WidgetBundle = {
       package: {
         manifest: {
           schemaVersion: '1.0',
@@ -453,6 +453,7 @@ describe('L2/L3: Canvas Worker Pointer Contract, Security & Idle 0 FPS', () => {
           export function render() { return false; }
         `,
       },
+      allowAiRead: true,
     };
 
     const workerRes = await simulateCanvasPointerSessionInWorker(bundle.package.viewJs ?? '', {}, [

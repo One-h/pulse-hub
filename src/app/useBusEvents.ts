@@ -16,7 +16,6 @@ import {
   savePulseTopologyEnabled,
   toPlainRecord,
   type CanvasSyncCoordinator,
-  type WidgetBundleDto,
 } from '@features/canvas';
 import {
   resolveWidgetConfig,
@@ -34,14 +33,18 @@ import type {
   CanvasLayoutItem,
   CanvasViewport,
   DesktopSettings,
+  DesktopStateDto,
+  DetectedAcpAgent,
   EdgeDirection,
+  EdgeHotkeysStatus,
   HitlInboxSnapshot,
   NotificationSettings,
   NotificationTriggerEvent,
   ResolvedLocale,
+  RuntimeInfo,
+  WidgetBundle,
 } from '@contracts';
 
-import type { RuntimeInfo } from '@app/appCoordinator';
 import { getDictionary } from '@shared/i18n';
 import {
   useCoordinatorEvent,
@@ -49,8 +52,6 @@ import {
   useIsomorphicLayoutEffect,
   type AppCoordinator,
 } from '@app/appCoordinator';
-import type { DetectedAcpAgent } from '@features/agent';
-import type { DesktopStateDto, EdgeHotkeysStatus } from '@features/settings';
 import type { DesignTokens } from '@shared/theme/tokens';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 import { isTauriRuntime } from '@platform/runtime';
@@ -453,7 +454,7 @@ export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   resolvedLocale: ResolvedLocale;
   windowHiddenRef: React.MutableRefObject<boolean>;
-  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
   pulseFeedStore: PulseFeedStore;
   coordinator: AppCoordinator;
@@ -609,7 +610,7 @@ export function useBusEvents({
   const dispatchEventsToWidgets = useCallback(
     async (
       events: BusEvent[],
-      targetBundles: WidgetBundleDto[],
+      targetBundles: WidgetBundle[],
       persistInTauri: boolean,
     ) => {
       emitPulseEvents(events);

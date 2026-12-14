@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EdgeHotkeysStatus",
+  "type": "object",
+  "required": [
+    "bottom",
+    "left",
+    "right",
+    "top"
+  ],
+  "properties": {
+    "bottom": {
+      "$ref": "#/definitions/HotkeyRuntimeStatus"
+    },
+    "left": {
+      "$ref": "#/definitions/HotkeyRuntimeStatus"
+    },
+    "right": {
+      "$ref": "#/definitions/HotkeyRuntimeStatus"
+    },
+    "top": {
+      "$ref": "#/definitions/HotkeyRuntimeStatus"
+    }
+  },
+  "definitions": {
+    "HotkeyRuntimeStatus": {
+      "type": "object",
+      "required": [
+        "registered",
+        "shortcut"
+      ],
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "registered": {
+          "type": "boolean"
+        },
+        "shortcut": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

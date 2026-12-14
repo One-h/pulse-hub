@@ -1,14 +1,5 @@
 import type { ActionSpec } from '@contracts';
 
-export interface ActionExecutionResult {
-  widgetId: string;
-  actionId: string;
-  label: string;
-  status: number;
-  ok: boolean;
-  response: unknown;
-}
-
 /** Return the canonical action kind (`kind` preferred when non-empty, falling back to `type`). */
 export function resolveActionKind(action: Pick<ActionSpec, 'type' | 'kind'>): string {
   const kind = typeof action.kind === 'string' ? action.kind.trim() : '';

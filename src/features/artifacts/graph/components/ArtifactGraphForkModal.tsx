@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { GraphForkRequestPayload } from '../model/artifactGraph';
 import { useI18n } from '@shared/i18n';
-import type { DetectedAcpAgent } from '@features/agent';
+import type { DetectedAcpAgent } from '@contracts';
 import './artifact-graph.css';
 
 export interface ArtifactGraphForkSubmitInput {

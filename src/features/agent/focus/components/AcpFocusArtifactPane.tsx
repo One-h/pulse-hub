@@ -10,7 +10,7 @@ import {
 } from '@features/artifacts';
 import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
@@ -23,7 +23,7 @@ import {
 import './acp-focus-split.css';
 
 export interface AcpFocusArtifactPaneProps {
-  bundle: WidgetBundleDto;
+  bundle: WidgetBundle;
   tokens: DesignTokens;
   windowHidden: boolean;
   lowPower: boolean;
@@ -35,7 +35,7 @@ export interface AcpFocusArtifactPaneProps {
   onReloadSourceFile?: (widgetId: string) => void;
   onRevealSourceFile?: (widgetId: string) => void;
   onExportSourceFile?: (widgetId: string) => void;
-  onLocateOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
+  onLocateOnCanvas?: (bundle: WidgetBundle) => void | Promise<void>;
   onOpenFullscreen?: (widgetId: string) => void;
   onDeleteArtifact?: (widgetId: string) => void | Promise<void>;
   onCollapseSplit: () => void;

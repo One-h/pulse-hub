@@ -3,14 +3,13 @@ import {
   formatArchivedRelativeTime,
   getArtifactKindBadgeLabel,
 } from '../../model/artifactDeliverables';
-import type { CanvasInfo } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { CanvasInfo, WidgetBundle } from '@contracts';
 import { resolveCanvasDisplayName, resolveWidgetName, useI18n } from '@shared/i18n';
 import '../../components/artifact-card.css';
 import './archived-artifacts.css';
 
 export interface ArchivedArtifactsSectionProps {
-  archivedArtifacts: readonly WidgetBundleDto[];
+  archivedArtifacts: readonly WidgetBundle[];
   canvases: readonly CanvasInfo[];
   onPreviewArtifact: (widgetId: string) => void;
   onRestoreArtifact: (widgetId: string) => void | Promise<unknown>;

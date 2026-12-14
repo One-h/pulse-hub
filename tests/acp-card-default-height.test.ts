@@ -20,8 +20,7 @@ import {
   WIDGET_HEADER_HEIGHT,
 } from '../src/features/canvas/engine/cardGeometry';
 import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';
-import type { AcpSessionCardRecord, RenderedBox } from '@contracts';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
 import { buildDefaultPreviewDrawerRecord } from '@platform/preview/acpPreviewRuntime';
 
 function makeAcpCard(
@@ -59,7 +58,7 @@ function makeWidgetBundle(
   w: number,
   h: number,
   hasActions = false,
-): WidgetBundleDto {
+): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -88,6 +87,7 @@ function makeWidgetBundle(
       },
       viewJs: 'export function render() { return false; }',
     },
+    allowAiRead: true,
     layout: {
       canvasId: 'default',
       widgetId: id,
@@ -218,7 +218,7 @@ describe('Issue #156: Default ACP Card Height (440px) & Dynamic Vertical Slot St
 
     const allBoxes: RenderedBox[] = [
       ...bundles
-        .filter((b): b is WidgetBundleDto & { layout: NonNullable<WidgetBundleDto['layout']> } =>
+        .filter((b): b is WidgetBundle & { layout: NonNullable<WidgetBundle['layout']> } =>
           Boolean(b.layout),
         )
         .map((b) => computeRenderedBox(b.layout, b.package)),

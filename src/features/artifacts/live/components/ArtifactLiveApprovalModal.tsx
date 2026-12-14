@@ -4,8 +4,7 @@ import {
   getArtifactKindBadgeLabel,
 } from '../../model/artifactDeliverables';
 import { describeArtifactFeedbackProposal } from '@features/notifications';
-import type { AcpSessionCardRecord, SharedResolverSummary } from '@contracts';
-import type { WidgetBundleDto } from '@features/canvas';
+import type { AcpSessionCardRecord, SharedResolverSummary, WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails } from '@shared/ui/InfoTip';
@@ -13,7 +12,7 @@ import '../../components/artifact-card.css';
 import './artifact-resolvers-approval.css';
 
 export interface ArtifactLiveApprovalModalProps {
-  bundle: WidgetBundleDto | null;
+  bundle: WidgetBundle | null;
   acpSessions?: readonly AcpSessionCardRecord[];
   sharedResolvers?: readonly SharedResolverSummary[];
   busy: boolean;

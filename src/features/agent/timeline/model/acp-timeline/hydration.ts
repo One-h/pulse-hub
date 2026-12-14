@@ -5,6 +5,7 @@ import type {
   AcpReadResult,
   AcpReadTimelineMessage,
   AcpSessionCardRecord,
+  AcpSessionTimelineSnapshot,
   AcpTimelineEntry,
   AcpTimelinePage,
   CanvasInfo,
@@ -18,9 +19,8 @@ import {
 } from './metadata';
 import { createInitialAcpRuntimeState } from '@shared/lib/acpPrimitives';
 import type {
+  AcpRuntimeTimelineItem,
   AcpSessionRuntimeState,
-  AcpSessionTimelineSnapshot,
-  AcpTimelineItem,
   BuildAcpListSnapshotParams,
   BuildAcpReadSnapshotParams,
   SortAcpSessionsOptions,
@@ -32,7 +32,7 @@ export function hydrateRuntimeFromSnapshot(
   snapshot: AcpSessionTimelineSnapshot,
   locale: ResolvedLocale = getCurrentLocale(),
 ): AcpSessionRuntimeState {
-  const items: AcpTimelineItem[] = snapshot.items.map((item) => {
+  const items: AcpRuntimeTimelineItem[] = snapshot.items.map((item) => {
     switch (item.kind) {
       case 'user':
         return {
@@ -117,7 +117,7 @@ export function hydrateRuntimeFromSnapshot(
 export function timelineEntryToUiItem(
   entry: AcpTimelineEntry,
   locale: ResolvedLocale = getCurrentLocale(),
-): AcpTimelineItem {
+): AcpRuntimeTimelineItem {
   switch (entry.kind) {
     case 'user':
       return {
@@ -195,7 +195,7 @@ export function prependEarlierTimelinePage(
   locale: ResolvedLocale = getCurrentLocale(),
 ): AcpSessionRuntimeState {
   const existingIds = new Set(prev.items.map((item) => item.id));
-  const prepended: AcpTimelineItem[] = [];
+  const prepended: AcpRuntimeTimelineItem[] = [];
   for (const entry of page.entries ?? []) {
     const uiItem = timelineEntryToUiItem(entry, locale);
     if (!existingIds.has(uiItem.id)) {
@@ -336,7 +336,7 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
 
   const pendingPermissions: AcpPendingPermissionInfo[] = items
     .filter(
-      (item): item is Extract<AcpTimelineItem, { kind: 'permission' }> =>
+      (item): item is Extract<AcpRuntimeTimelineItem, { kind: 'permission' }> =>
         item.kind === 'permission' && !item.resolution,
     )
     .map((item) => ({

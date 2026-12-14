@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { WidgetBundle } from '@contracts';
 import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -6,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { panViewport, toCssTransform, zoomViewportAt } from '../src/features/canvas/engine/Viewport';
 import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import { HybridCanvas, isCanvasPanTarget } from '../src/features/canvas/components/HybridCanvas';
-import type { WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 
@@ -18,7 +18,7 @@ function makeFakeElement(classes: string[]): EventTarget {
   } as unknown as EventTarget;
 }
 
-function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundleDto {
+function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundle {
   return {
     package: {
       manifest: {
@@ -53,6 +53,7 @@ function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundleDto {
       state: { title: 'Sample Card', badge: 'ok' },
       updatedAt: 1765000000000,
     },
+    allowAiRead: true,
   };
 }
 
@@ -207,7 +208,7 @@ describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Cont
   });
 
   it('marks Living Graph small card wheel capture inactive by default or when canvas scale < 0.75', () => {
-    const graphBundle: WidgetBundleDto = {
+    const graphBundle: WidgetBundle = {
       package: {
         manifest: {
           schemaVersion: '1.0',
@@ -259,6 +260,7 @@ describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Cont
         },
         updatedAt: 1765000000000,
       },
+      allowAiRead: true,
     };
 
     const baseProps = {

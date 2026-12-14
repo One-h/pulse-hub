@@ -1,5 +1,6 @@
-use super::types::{AcpEvent, AcpModeOption};
+use super::types::AcpModeOption;
 use hub_contracts::acp::{AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption};
+use hub_contracts::ipc::AcpEvent;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::io::AsyncWriteExt;

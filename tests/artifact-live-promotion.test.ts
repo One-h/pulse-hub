@@ -12,8 +12,8 @@ import {
 } from '@features/artifacts';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
-import type { ArtifactLiveProposal, CanvasLayoutItem } from '@contracts';
-import { toPlainRecord, type WidgetBundleDto } from '../src/features/canvas/engine/canvasSync';
+import type { ArtifactLiveProposal, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { THEMES } from '@shared/theme/tokens';
@@ -72,7 +72,7 @@ const SAMPLE_PR_PROPOSAL: ArtifactLiveProposal = {
 function makeArtifactBundle(
   liveStatus: 'static' | 'pending_approval' | 'active',
   liveProposal: ArtifactLiveProposal | null = SAMPLE_PR_PROPOSAL,
-): WidgetBundleDto & { layout: CanvasLayoutItem } {
+): WidgetBundle & { layout: CanvasLayoutItem } {
   const isActive = liveStatus === 'active';
   return {
     package: {
@@ -212,7 +212,7 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
   });
 
   it('renders WidgetCardFrame source bar controls cleanly across static, pending_approval, active, and promoted states', () => {
-    const renderCard = (bundle: WidgetBundleDto & { layout: CanvasLayoutItem }, locale: 'zh-CN' | 'en-US' = 'zh-CN') =>
+    const renderCard = (bundle: WidgetBundle & { layout: CanvasLayoutItem }, locale: 'zh-CN' | 'en-US' = 'zh-CN') =>
       renderToStaticMarkup(
         React.createElement(
           I18nProvider,

@@ -1,22 +1,22 @@
 use super::acp::default_acp_cwd;
-use crate::state::{
-    AdoptWidgetAiActionArgs, AppContext, AutoLayoutCanvasResult, StartWidgetAiActionArgs,
-    StartWidgetAiActionResp, WidgetBundleDto,
-};
+use crate::state::AppContext;
 #[cfg(test)]
 pub use agent_workspace::default_artifact_export_filename;
 use agent_workspace::{decode_base64, AdoptWidgetAiActionInput, StartWidgetAiActionInput};
-use core_bus::{ActionExecutionResult, AiActionBackfillOutcome};
 use hub_app::{AutoLayoutInput, AutoLayoutStrategy, InstallOptions, Origin, Placement};
 use hub_contracts::artifact::{AffectedArtifactsSummary, ArtifactFileExportResult};
 use hub_contracts::bus::{BusEvent, WidgetConfigRecord};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
-use serde::Serialize;
+use hub_contracts::ipc::{
+    ActionExecutionResult, AdoptWidgetAiActionArgs, AiActionBackfillOutcome,
+    AutoLayoutCanvasResult, ExportedMediaFileResult, StartWidgetAiActionArgs,
+    StartWidgetAiActionOutcome,
+};
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use widget_pkg::{ArtifactSourceReloadResult, WidgetPackage};
+use widget_pkg::{ArtifactSourceReloadResult, WidgetBundle, WidgetPackage};
 
 #[tauri::command]
 pub fn remove_widget_from_canvas(
@@ -33,7 +33,7 @@ pub fn remove_widget_from_canvas(
 pub fn list_widgets_with_state(
     ctx: State<'_, AppContext>,
     canvas_id: Option<String>,
-) -> Result<Vec<WidgetBundleDto>, String> {
+) -> Result<Vec<WidgetBundle>, String> {
     ctx.widget_service
         .list_with_state(canvas_id.as_deref())
         .map_err(|e| e.to_string())
@@ -147,14 +147,6 @@ pub fn export_widget_package(
 
 pub const MAX_EXPORTED_MEDIA_BYTES: usize = 64 * 1024 * 1024;
 const MAX_EXPORTED_MEDIA_FILENAME_LEN: usize = 128;
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportedMediaFileResult {
-    pub path: String,
-    pub filename: String,
-    pub size_bytes: usize,
-}
 
 /// Strictly validate an exported media filename:
 /// - Single safe path component (no `/`, `\`, `..`, drive prefix, leading `.`, or control chars)
@@ -424,7 +416,7 @@ pub fn widget_restore_artifact(
     ctx: State<'_, AppContext>,
     widget_id: String,
     fallback_canvas_id: Option<String>,
-) -> Result<WidgetBundleDto, String> {
+) -> Result<WidgetBundle, String> {
     ctx.artifact_service
         .restore(&widget_id, fallback_canvas_id.as_deref())
         .map_err(|e| e.to_string())
@@ -433,7 +425,7 @@ pub fn widget_restore_artifact(
 #[tauri::command]
 pub fn widget_list_archived_artifacts(
     ctx: State<'_, AppContext>,
-) -> Result<Vec<WidgetBundleDto>, String> {
+) -> Result<Vec<WidgetBundle>, String> {
     ctx.artifact_service
         .list_archived()
         .map_err(|e| e.to_string())
@@ -571,7 +563,7 @@ pub async fn start_widget_ai_action(
     app: AppHandle,
     ctx: State<'_, AppContext>,
     args: StartWidgetAiActionArgs,
-) -> Result<StartWidgetAiActionResp, String> {
+) -> Result<StartWidgetAiActionOutcome, String> {
     let app_for_emit = app.clone();
     ctx.widget_ai_action_service
         .start(
