@@ -1,7 +1,7 @@
 mod common;
 
 use agent_workspace::*;
-use common::{test_mcp_server, test_mcp_server_with_store, StubVerifier};
+use common::{test_mcp_server, test_mcp_server_with_store, test_services, StubVerifier};
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::bus::WidgetVerifyResult;
 use hub_store::StateStore;
@@ -131,12 +131,12 @@ async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_fee
             needs_next_frame: Some(true),
         },
     });
-    let mcp = McpServer::with_verifier(
-        store,
+    let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
+    let services = test_services(&store, &bus, &export_dir, "mcp-tok");
+    let mcp = McpServer::new(
+        services,
         bus,
-        std::env::temp_dir().join("pulse-hub-test-exports"),
-        "mcp-tok".into(),
-        verifier.clone(),
+        McpConfig::new(export_dir, "mcp-tok").with_verifier(verifier.clone()),
     );
 
     let unsafe_pkg = WidgetPackage {

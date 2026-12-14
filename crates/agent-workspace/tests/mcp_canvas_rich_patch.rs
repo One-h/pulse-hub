@@ -2,9 +2,9 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_canvas_rich_patch_reply_hint,
-    build_default_acp_context_prompt_for_locale, JsonRpcRequest, McpServer,
+    build_default_acp_context_prompt_for_locale, JsonRpcRequest,
 };
-use common::{call_mcp_tool, in_memory_bus, structured_content};
+use common::{call_mcp_tool, in_memory_bus, structured_content, test_mcp_server_from_bus};
 use hub_contracts::desktop::{DesktopSettings, LocalePreference, ResolvedLocale};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -58,11 +58,11 @@ fn assert_strict_array_items(node: &Value, path: &str) {
 #[tokio::test]
 async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neutral_description() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store,
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-rich-patch-schema"),
-        "tok".into(),
+        "tok",
     );
 
     let resp = mcp
@@ -202,11 +202,11 @@ async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neut
 #[tokio::test]
 async fn canvas_rich_patch_supports_all_five_ops_recursive_targeting_and_top_level_metadata() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-rich-patch-ops"),
-        "tok".into(),
+        "tok",
     );
 
     store
@@ -636,11 +636,11 @@ async fn canvas_rich_patch_supports_all_five_ops_recursive_targeting_and_top_lev
 #[tokio::test]
 async fn canvas_rich_patch_rejects_non_rich_kinds_invalid_ops_and_stays_atomic() {
     let (store, bus) = in_memory_bus();
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-rich-patch-errors"),
-        "tok".into(),
+        "tok",
     );
 
     // Seed markdown, graph, pr, and rich cards

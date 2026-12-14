@@ -1,7 +1,7 @@
 mod common;
 
 use agent_workspace::*;
-use common::{make_context_test_widget, test_mcp_server_with_store};
+use common::{make_context_test_widget, test_mcp_server_from_bus, test_mcp_server_with_store};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus, NetworkProxy};
 use hub_contracts::acp::{
     AcpPermissionDecision, AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus,
@@ -648,11 +648,11 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         store.upsert_acp_session(rec).expect("upsert session");
     }
 
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-acp-list"),
-        "tok".into(),
+        "tok",
     );
 
     // Seed timeline for sess-b-old including injected context and secret leak
@@ -868,11 +868,11 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         })
         .expect("upsert");
 
-    let mcp = McpServer::new(
-        store,
-        bus,
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-test-acp-read"),
-        "tok".into(),
+        "tok",
     );
 
     mcp.acp_pool()
@@ -1725,7 +1725,7 @@ async fn mcp_acp_list_hides_persisted_empty_drawer_without_live_cache() {
         })
         .expect("persist empty drawer");
 
-    let mcp = McpServer::new(store, bus, std::env::temp_dir(), "tok-drawer-sqlite".into());
+    let mcp = test_mcp_server_from_bus(&store, &bus, std::env::temp_dir(), "tok-drawer-sqlite");
     let resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),

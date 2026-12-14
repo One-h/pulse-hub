@@ -53,7 +53,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let resolved_locale = settings.locale.resolve_with(detect_system_locale);
     let is_zh = resolved_locale.is_zh();
     let is_hidden = ctx.bus.is_window_hidden();
-    let canvases = ctx.canvas_service.list().unwrap_or_default();
+    let canvases = ctx.services.canvas.list().unwrap_or_default();
 
     let toggle_label = match (is_zh, is_hidden) {
         (true, true) => "显示主窗口",
@@ -251,13 +251,18 @@ fn snapshot_window_activity(app: &AppHandle, ctx: &AppContext) -> (bool, bool) {
 }
 
 fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine: &str) -> String {
-    if let Some(meta) = ctx.acp_pool.acp_state().get_live_session(session_id) {
+    if let Some(meta) = ctx
+        .services
+        .acp_pool
+        .acp_state()
+        .get_live_session(session_id)
+    {
         let trimmed = meta.title.trim();
         if !trimmed.is_empty() {
             return trimmed.to_string();
         }
     }
-    if let Ok(Some(record)) = ctx.acp_service.get_stored_session(session_id, 0) {
+    if let Ok(Some(record)) = ctx.services.acp_session.get_stored_session(session_id, 0) {
         let trimmed = record.title.trim();
         if !trimmed.is_empty() {
             return trimmed.to_string();
@@ -273,7 +278,7 @@ fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine:
 
 pub fn handle_hitl_event_os_notification(app: &AppHandle, event: HitlEvent) {
     let ctx = app.state::<AppContext>();
-    let notif_settings = match ctx.settings_service.get_notification_settings() {
+    let notif_settings = match ctx.services.settings.get_notification_settings() {
         Ok(s) => s,
         Err(_) => return,
     };
@@ -320,7 +325,7 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
             ..
         } => {
             let ctx = app.state::<AppContext>();
-            let notif_settings = match ctx.settings_service.get_notification_settings() {
+            let notif_settings = match ctx.services.settings.get_notification_settings() {
                 Ok(s) => s,
                 Err(_) => return,
             };
@@ -364,7 +369,7 @@ pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent
         }
         AcpEvent::StatusChanged { status, message } => {
             let ctx = app.state::<AppContext>();
-            let notif_settings = match ctx.settings_service.get_notification_settings() {
+            let notif_settings = match ctx.services.settings.get_notification_settings() {
                 Ok(s) => s,
                 Err(_) => return,
             };
@@ -476,7 +481,7 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         warn!(error = %err, "failed to start notification action dispatcher");
     }
 
-    let mut hitl_rx = ctx.hitl.subscribe_events();
+    let mut hitl_rx = ctx.services.hitl.subscribe_events();
     let hitl_app = handle.clone();
     if let Err(err) = ctx.bus.spawn_source(async move {
         loop {

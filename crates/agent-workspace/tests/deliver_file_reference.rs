@@ -2,10 +2,13 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale,
-    build_auto_deliver_artifacts_guidance_with_observer_for_locale, ArtifactService, McpServer,
-    MAX_ARTIFACT_SOURCE_BYTES,
+    build_auto_deliver_artifacts_guidance_with_observer_for_locale, ArtifactService, McpConfig,
+    McpServer, MAX_ARTIFACT_SOURCE_BYTES,
 };
-use common::{call_mcp_tool, create_temp_dir, in_memory_bus, structured_content};
+use common::{
+    call_mcp_tool, create_temp_dir, in_memory_bus, structured_content, test_services_with_options,
+    TestServicesOptions,
+};
 use hub_app::AppPaths;
 use hub_contracts::artifact::{ArtifactReloadStatus, WidgetArtifactKind};
 use hub_contracts::desktop::ResolvedLocale;
@@ -26,13 +29,14 @@ fn make_server_with_artifacts_dir() -> (
     std::fs::create_dir_all(&export_dir).expect("create exports dir");
     std::fs::create_dir_all(&artifacts_dir).expect("create artifacts dir");
     let (store, bus) = in_memory_bus();
+    let mut opts = TestServicesOptions::for_export_dir(&export_dir, "tok-file-ref");
+    opts.paths.artifacts_dir = artifacts_dir.clone();
+    let services = test_services_with_options(&store, &bus, opts);
     let mcp = McpServer::new(
-        store.clone(),
+        services,
         bus.clone(),
-        export_dir,
-        "tok-file-ref".into(),
-    )
-    .with_artifacts_dir(artifacts_dir.clone());
+        McpConfig::new(export_dir, "tok-file-ref"),
+    );
     (store, mcp, bus, root, artifacts_dir)
 }
 

@@ -1,10 +1,10 @@
 mod common;
 
-use agent_workspace::{AcpSessionPool, AcpSessionSpec, JsonRpcResponse, McpServer};
+use agent_workspace::{AcpSessionPool, AcpSessionSpec, JsonRpcResponse};
 use common::{
     assistant_texts, call_mcp_tool, create_temp_dir, file_bus, in_memory_bus, make_acp_card,
     make_node_session_spec, pool_with_node_mock, spawn_mcp_http_server, spawned_session_id,
-    structured_content, wait_for_assistant_reply_containing, wait_until,
+    structured_content, test_mcp_server_with_pool, wait_for_assistant_reply_containing, wait_until,
 };
 use core_bus::HUB_NOTIFICATION_ROUTED_TOPIC;
 use hub_contracts::acp::{AcpSessionCardRecord, AcpSessionStatus};
@@ -53,8 +53,8 @@ rl.on('line', (line) => {
 
     let token = "e2e-limit-token".to_string();
     let pool = pool_with_node_mock(store.clone(), bus.clone(), &token, "claude", mock_agent_js);
-    let mcp = McpServer::new(store, bus.clone(), tmp_root.join("exports"), token)
-        .with_acp_pool(pool.clone());
+    let mcp =
+        test_mcp_server_with_pool(&store, &bus, tmp_root.join("exports"), token, pool.clone());
 
     let spawn_args = |title: &str| {
         json!({
@@ -117,8 +117,13 @@ rl.on('line', (line) => {
         "claude",
         mock_agent_js,
     );
-    let mcp2 = McpServer::new(store2, bus2, tmp_root.join("exports2"), "race-tok".into())
-        .with_acp_pool(pool2.clone());
+    let mcp2 = test_mcp_server_with_pool(
+        &store2,
+        &bus2,
+        tmp_root.join("exports2"),
+        "race-tok",
+        pool2.clone(),
+    );
 
     let (p1, p2) = tokio::join!(
         call_mcp_tool(&mcp2, 101, "acp_spawn", spawn_args("Race 1")),
@@ -203,8 +208,8 @@ rl.on('line', (line) => {{
         .expect("save");
     let token = "e2e-send-cancel-tok".to_string();
     let pool = pool_with_node_mock(store.clone(), bus.clone(), &token, "claude", &mock_agent_js);
-    let mcp = McpServer::new(store.clone(), bus.clone(), tmp_root.join("exports"), token)
-        .with_acp_pool(pool.clone());
+    let mcp =
+        test_mcp_server_with_pool(&store, &bus, tmp_root.join("exports"), token, pool.clone());
 
     // 1. Spawn Coordinator card (idle parent)
     let parent_resp = call_mcp_tool(
@@ -945,13 +950,13 @@ rl.on('line', (line) => {
         "claude",
         mock_agent_js,
     );
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_with_pool(
+        &store,
+        &bus,
         tmp_root.join("exports"),
-        "tok-sys".into(),
-    )
-    .with_acp_pool(pool.clone());
+        "tok-sys",
+        pool.clone(),
+    );
 
     // 1. acp_spawn with systemPrompt + initialPrompt injects <=3-line default context + systemPrompt on Turn 1
     let spawn_resp = call_mcp_tool(

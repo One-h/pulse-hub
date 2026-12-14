@@ -10,14 +10,15 @@ use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub fn list_bus_topics(ctx: State<'_, AppContext>) -> Vec<TopicSummary> {
-    ctx.settings_service.list_bus_topics()
+    ctx.services.settings.list_bus_topics()
 }
 
 #[tauri::command]
 pub fn list_notification_rules(
     ctx: State<'_, AppContext>,
 ) -> Result<Vec<NotificationRule>, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .list_notification_rules()
         .map_err(|e| e.to_string())
 }
@@ -27,7 +28,8 @@ pub fn save_notification_rule(
     ctx: State<'_, AppContext>,
     rule: NotificationRule,
 ) -> Result<NotificationRule, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .save_notification_rule(&rule)
         .map_err(|e| e.to_string())
 }
@@ -38,14 +40,16 @@ pub fn set_notification_rule_enabled(
     id: String,
     enabled: bool,
 ) -> Result<bool, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .set_notification_rule_enabled(&id, enabled)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_notification_rule(ctx: State<'_, AppContext>, id: String) -> Result<bool, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .delete_notification_rule(&id)
         .map_err(|e| e.to_string())
 }
@@ -56,7 +60,8 @@ pub fn test_fire_notification_rule(
     id: Option<String>,
     rule: Option<NotificationRule>,
 ) -> Result<NotificationTriggerEvent, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .test_fire_notification_rule(id.as_deref(), rule)
         .map_err(|e| e.to_string())
 }
@@ -65,7 +70,8 @@ pub fn test_fire_notification_rule(
 pub fn get_notification_settings(
     ctx: State<'_, AppContext>,
 ) -> Result<NotificationSettings, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .get_notification_settings()
         .map_err(|e| e.to_string())
 }
@@ -77,7 +83,8 @@ pub fn update_notification_settings(
     settings: NotificationSettings,
 ) -> Result<NotificationSettings, String> {
     let saved = ctx
-        .settings_service
+        .services
+        .settings
         .update_notification_settings(&settings)
         .map_err(|e| e.to_string())?;
     let _ = app.emit("notification-settings-changed", &saved);
@@ -89,7 +96,8 @@ pub fn list_notification_history(
     ctx: State<'_, AppContext>,
     limit: Option<usize>,
 ) -> Result<Vec<NotificationHistoryEntry>, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .list_notification_history(limit)
         .map_err(|e| e.to_string())
 }
@@ -99,14 +107,16 @@ pub fn mark_notification_history_read(
     ctx: State<'_, AppContext>,
     id: Option<String>,
 ) -> Result<usize, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .mark_notification_history_read(id.as_deref())
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn clear_notification_history(ctx: State<'_, AppContext>) -> Result<usize, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .clear_notification_history()
         .map_err(|e| e.to_string())
 }
@@ -116,14 +126,16 @@ pub fn list_acp_routing_history(
     ctx: State<'_, AppContext>,
     limit: Option<usize>,
 ) -> Result<Vec<AcpRoutingHistoryEntry>, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .list_acp_routing_history(limit)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn clear_acp_routing_history(ctx: State<'_, AppContext>) -> Result<usize, String> {
-    ctx.settings_service
+    ctx.services
+        .settings
         .clear_acp_routing_history()
         .map_err(|e| e.to_string())
 }
@@ -145,7 +157,7 @@ pub async fn send_test_os_notification(
     title: Option<String>,
     body: Option<String>,
 ) -> Result<OsNotificationTestResult, String> {
-    let locale = ctx.settings_service.resolve_locale();
+    let locale = ctx.services.settings.resolve_locale();
     let (default_title, default_body) = default_test_notification_copy(locale);
     let final_title = title
         .as_deref()

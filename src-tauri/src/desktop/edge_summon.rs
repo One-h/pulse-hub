@@ -213,7 +213,8 @@ pub fn resize_active_edge_drawer(
     if persist && settings.edge_summon.slot(edge).size_percent != result.size_percent {
         settings.edge_summon.slot_mut(edge).size_percent = result.size_percent;
         let saved = ctx
-            .settings_service
+            .services
+            .settings
             .save_desktop_settings(&settings)
             .map_err(|e| e.to_string())?;
         let _ = app.emit("desktop-settings-changed", &saved);

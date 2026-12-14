@@ -1,5 +1,7 @@
 pub mod analytics;
 pub mod artifact;
+pub mod canvas_context;
+pub mod container;
 pub mod deliver;
 pub mod graph;
 pub mod rich;
@@ -8,6 +10,11 @@ pub mod widget_ai_action;
 
 pub use analytics::AnalyticsService;
 pub use artifact::{default_artifact_export_filename, ArtifactService, PreparedArtifactExport};
+pub use canvas_context::{
+    build_canvas_context_summary, build_widget_context_detail, resolve_target_canvas,
+    resolve_target_canvas_for_caller, ContextEvaluator, WsContextEvaluator,
+};
+pub use container::Services;
 pub use deliver::{
     DeliverOutcome, DeliverRequest, DeliverService, RichPatchOutcome, RichPatchRequest,
 };

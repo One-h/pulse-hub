@@ -158,7 +158,7 @@ impl McpServer {
             changed_edge_ids,
             changed_group_ids,
             layout_warnings,
-        } = self.graph_service.patch(GraphPatchInput {
+        } = self.services.graph.patch(GraphPatchInput {
             raw_artifact_id,
             branch_id,
             caller_is_observer,
@@ -220,7 +220,7 @@ impl McpServer {
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        let outcome = self.graph_service.read_for_mcp(
+        let outcome = self.services.graph.read_for_mcp(
             raw_artifact_id,
             &branch_id,
             up_to_seq,

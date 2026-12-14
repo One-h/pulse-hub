@@ -1,9 +1,10 @@
 mod common;
 
 use agent_workspace::{
-    build_default_acp_context_prompt, fork_artifact_graph, AcpSessionPool, ArtifactGraphForkParams,
-    JsonRpcRequest, McpServer,
+    build_default_acp_context_prompt, fork_artifact_graph, ArtifactGraphForkParams, JsonRpcRequest,
+    McpServer,
 };
+use common::test_mcp_server_from_bus;
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::artifact::WidgetArtifactKind;
@@ -190,11 +191,11 @@ async fn mcp_living_graph_deliver_patch_read_replay_and_sqlite_restart_recovery(
     let store = StateStore::open_file(&db_path).expect("open sqlite file");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store.clone(), proxy);
-    let mcp = McpServer::new(
-        store.clone(),
-        bus.clone(),
+    let mcp = test_mcp_server_from_bus(
+        &store,
+        &bus,
         std::env::temp_dir().join("pulse-hub-graph-exports"),
-        "tok".into(),
+        "tok",
     );
     let mut rx = bus.subscribe();
 
@@ -390,14 +391,7 @@ async fn fork_from_historical_step_isolates_future_conclusions_and_spawns_linked
     let cwd = std::env::temp_dir().to_string_lossy().to_string();
     seed_acp_session(&store, "acp-parent-debug", "Main Debugger", &cwd);
 
-    // Build an AcpSessionPool wired to our EventBus with an inert command override (echo) so spawn succeeds in tests
-    let pool = Arc::new(AcpSessionPool::new(
-        store.clone(),
-        bus.clone(),
-        String::new(),
-        "tok".into(),
-    ));
-    let mcp = mcp.with_acp_pool(pool.clone());
+    let pool = mcp.acp_pool().clone();
 
     call_tool(
         &mcp,

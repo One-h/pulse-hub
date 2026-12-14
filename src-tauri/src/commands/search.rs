@@ -7,7 +7,8 @@ pub fn search_workspace_content(
     ctx: State<'_, AppContext>,
     args: WorkspaceSearchQuery,
 ) -> Result<Vec<WorkspaceSearchHit>, String> {
-    ctx.search_service
+    ctx.services
+        .search
         .search_workspace_content(&args)
         .map_err(|e| e.to_string())
 }

@@ -820,3 +820,74 @@ pub fn reveal_file_in_file_manager(path: &std::path::Path) -> Result<(), String>
         Err("Revealing exported files is not supported on this platform".to_string())
     }
 }
+
+fn build_file_dialog(
+    app: &AppHandle,
+    title: Option<&str>,
+    default_path: Option<&str>,
+    fallback_dir: Option<&std::path::Path>,
+) -> Result<tauri_plugin_dialog::FileDialogBuilder<tauri::Wry>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if app
+        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
+        .is_none()
+    {
+        return Err("system file picker is unavailable".to_string());
+    }
+    let mut builder = app.dialog().file();
+    if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
+        builder = builder.set_title(t);
+    }
+    if let Some(raw_dir) = default_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = std::path::PathBuf::from(core_bus::expand_tilde_path(raw_dir));
+        if p.is_dir() {
+            builder = builder.set_directory(p);
+        }
+    } else if let Some(fallback) = fallback_dir {
+        if fallback.is_dir() {
+            builder = builder.set_directory(fallback);
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        builder = builder.set_parent(&window);
+    }
+    Ok(builder)
+}
+
+pub async fn pick_folder_dialog(
+    app: &AppHandle,
+    title: Option<&str>,
+    default_path: Option<&str>,
+    fallback_dir: Option<&std::path::Path>,
+) -> Result<Option<String>, String> {
+    let builder = build_file_dialog(app, title, default_path, fallback_dir)
+        .map_err(|_| "system folder picker is unavailable".to_string())?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    builder.pick_folder(move |selected| {
+        let resolved = selected
+            .and_then(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string());
+        let _ = tx.send(resolved);
+    });
+    rx.await
+        .map_err(|_| "folder picker closed unexpectedly".to_string())
+}
+
+pub async fn pick_files_dialog(
+    app: &AppHandle,
+    title: Option<&str>,
+    default_path: Option<&str>,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let builder = build_file_dialog(app, title, default_path, None)?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    builder.pick_files(move |selected| {
+        let resolved = selected
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|fp| fp.into_path().ok())
+            .collect();
+        let _ = tx.send(resolved);
+    });
+    rx.await
+        .map_err(|_| "file picker closed unexpectedly".to_string())
+}
