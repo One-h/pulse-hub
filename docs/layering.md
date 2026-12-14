@@ -1,6 +1,6 @@
 # Pulse Hub 分层架构规范
 
-> 本文档为 Pulse Hub 架构分层整理（Epic `#360`）的唯一准绳，定义 Rust Workspace 与前端 `src/` 的目标分层、依赖边界、入口适配器规则、契约生成链、存储规范、过渡期规则与迁移进度。
+> 本文档为 Pulse Hub 架构分层整理（第一轮 Epic `#360` 已完成，第二轮 Epic `#397` 进行中）的唯一准绳，定义 Rust Workspace 与前端 `src/` 的目标分层、依赖边界、入口适配器规则、契约生成链、存储规范、过渡期规则与迁移进度。
 > 后续所有架构演进与重构 PR 均须严格遵循本文档，并与 [AGENTS.md](../AGENTS.md)、[docs/architecture.md](./architecture.md) 保持同步。
 
 ---
@@ -31,12 +31,12 @@ flowchart BT
 | Crate | 职责（只做这些） | 允许依赖的本仓 crate | 明确禁止 |
 |---|---|---|---|
 | `hub-contracts` | 所有跨进程、跨边界的 DTO（`canvas`、`acp`、`hitl`、`notifications`、`desktop`、`graph`、`rich`、`sketch`、`search`、`artifact`、`bus`、`validation`）和这些 DTO 的纯函数校验 | 无 | 依赖任何本仓 crate；做 I/O |
-| `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何计算与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出） |
+| `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何工具函数与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出；纯画布几何与唯一落位算法由第二轮 `#400` 统一收口至 `hub-app`，见 [§9.3](#93-画布几何单一归属)） |
 | `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排 |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
-| `hub-app` | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
-| `agent-workspace` | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store |
-| `src-tauri` | Tauri IPC 适配、窗口 / 托盘 / 快捷键 / 更新器、组合根（bootstrap 中完成依赖装配） | 全部 | command 内直接编排业务 |
+| `hub-app` | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
+| `agent-workspace` | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（仅作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store；服务/领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 持有 `StateStore` 或自行构造服务（第二轮迁移中，见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)、[§9.4](#94-组合根唯一)） |
+| `src-tauri` | Tauri IPC 适配、窗口 / 托盘 / 快捷键 / 更新器、唯一组合根（仅在 `src-tauri/src/bootstrap.rs` 中完成 `Services` 装配与注入） | 全部 | command 内直接编排业务；在 `bootstrap.rs` 之外另建组合根（第二轮迁移中，见 [§9.4](#94-组合根唯一)） |
 | `schema-export`（bin） | 从 `hub-contracts` 和 `widget-pkg` 导出 `schemas/*.json`（`cargo run -p schema-export -- schemas`） | `hub-contracts`、`widget-pkg` | — |
 
 ### 待迁出清单（`#369` 已清空）
@@ -49,11 +49,12 @@ flowchart BT
 
 适用于 **Tauri command**、**MCP tool**、**HTTP handler**。
 
-1. **只做三件事**：解析和校验入参 → 调用服务 → 映射错误并序列化结果。
+1. **只做三件事（语义纯度）**：解析和校验入参 → 调用**一个**服务方法 → 映射错误并序列化结果。不得包含内容归一化、state 构造、落位计算或多步编排（第二轮迁移中，见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)；`#402`/`#403` 合入前存量代码允许保持原样，新增代码必须遵守）。
 2. **禁止**直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、业务事件的 `publish`，以及文件系统副作用。这些全部属于服务。
-3. **读操作也走服务**（例如 `WidgetService::list_with_state`），不得因为「只是查询」就开后门。
-4. **事件来源标记保持不变**：`Origin`（如 `"ui:install"`、`"mcp:widget_write"` 等）由入口构造并传给服务，字符串保持不变。
-5. **入口纯度 CI 门禁**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**` 与 `crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验。
+3. **服务与领域模块禁止反向依赖适配器**：服务和领域模块不得 import 适配器模块（`crate::mcp::*`、`src-tauri::commands::*`）；适配器与服务共用的函数或常量须下沉到领域模块（第二轮迁移中，见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)）。
+4. **读操作也走服务**（例如 `WidgetService::list_with_state`），不得因为「只是查询」就开后门。
+5. **事件来源标记保持不变**：`Origin`（如 `"ui:install"`、`"mcp:widget_write"` 等）由入口构造并传给服务，字符串保持不变。
+6. **入口纯度与行数预算 CI 门禁**：`src-tauri/src/commands/**`、`crates/agent-workspace/src/mcp/**` 与 `crates/core-bus/src/server.rs` 生产代码的入口纯度由 `pnpm adapter:check`（`scripts/check-adapter-purity.mjs`）强制校验；第二轮新增的语义纯度与行数预算（不含测试：`mcp/tools_*.rs` ≤ 400 行、`src-tauri/src/commands/*.rs` ≤ 600 行、单个服务文件 ≤ 1000 行）将由 `#403` 纳入 CI 门禁。
 
 ---
 
@@ -68,9 +69,11 @@ flowchart BT
 
 ## 4. 契约与前端类型
 
+- **覆盖范围（第二轮扩展）**：**所有作为 Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload 被前端使用的类型**，一律定义在 `hub-contracts` 中（新增 `ipc` 模块，或按域放入现有模块），派生 `JsonSchema`。
 - **唯一真相链**：Rust 类型（`hub-contracts` / `widget-pkg`）→ `schemas/*.json` → **自动生成** `src/contracts/**/*.ts`（通过 `pnpm contracts:gen`）。
 - **禁止手改生成物**：`pnpm schema:check` 与 CI 重新生成后 `git diff --exit-code -- schemas src/contracts` 必须为空（字段级防漂移）。
-- **严格隔离手写类型**：前端专用的手写类型不得放进 `src/contracts/`。
+- **严格隔离手写类型，禁止手写后端对应类型与重名导出**：前端专用的手写类型不得放进 `src/contracts/`；前端**禁止**手写与后端对应的类型，`src/` 中不允许出现重名的 `export interface` / `export type`（详见 [§9.2](#92-契约所有跨-ipc-的类型都必须生成)）。
+- **过渡期规则（第二轮迁移中，见 `#399`）**：在 `#399` 合入并引入重名类型门禁前，存量手写后端对应类型允许暂时保留；**新增或修改的跨 Tauri command / MCP / Bus 事件类型必须直接进入 `hub-contracts` 生成链**，不得在前端手写或重名导出。
 
 ---
 
@@ -97,15 +100,37 @@ src/
 └── vite-env.d.ts
 ```
 
-**依赖规则与顶层门禁**（前端分层已完成：由 `eslint` 与 `pnpm boundaries:check` 强制校验）：
+**L0–L5 feature 层级与依赖方向**（第二轮迁移中，由 `#404`–`#408` 落地，完整规范见 [§9.5](#95-前端feature-分层与依赖方向)）：
+
+```text
+app/                         组合根：工作区装配、注册所有卡片类型和事件处理器、注入端口实现
+  ↑
+settings                     L5：聚合各 feature 提供的设置页
+  ↑
+notifications · search · hitl · desktop      L4：外围功能，同层之间互不依赖
+  ↑
+agent                        L3
+  ↑
+artifacts                    L2
+  ↑
+widgets                      L1
+  ↑
+canvas                       L0：画布引擎 + 卡片类型注册表 + 通用舞台，不依赖任何 feature
+  ↑
+platform · shared · contracts
+```
+
+**依赖规则与顶层门禁**（顶层隔离与 `index.ts` 入口已由 `eslint` 与 `pnpm boundaries:check` 强制校验；L0–L5 层级与防循环规则处于第二轮迁移中，将在 `#408` 纳入 CI 门禁）：
 
 | 层 | 可以 import | 不可以 import |
 |---|---|---|
-| `app/` | 任意 | — |
-| `features/<x>/` | `shared`、`platform`、`contracts`；其他 feature **只能经由** `features/<y>/index.ts` | 其他 feature 的内部文件、`app/` |
-| `platform/` | `contracts`、`shared/lib` | `features`、`app` |
-| `shared/` | `contracts` | `features`、`platform`、`app` |
-| `@tauri-apps/api/*` | 只允许在 `platform/` 中出现 | — |
+| `app/` | 任意（`platform/preview` 除外） | `platform/preview`（不得出现 `isTauriRuntime()` 分支） |
+| `features/<x>/` | `shared`、`platform`（不含 `platform/preview`）、`contracts`；**仅限更低层的** `features/<y>/index.ts`（遵循 L0–L5 单向依赖） | 同层或更高层的 `features`、其他 feature 的内部文件、`app/`、`platform/preview` |
+| `platform/` | `contracts`、`shared/lib`（**但 `shared/lib` 中不得有领域逻辑**） | `features`、`app` |
+| `shared/` | `contracts` | `features`、`platform`、`app`；领域逻辑不得进入 `shared/lib` |
+| `@tauri-apps/api/*` | 只允许在 `platform/` 中出现 | `app/`、`features/`、`shared/`、`contracts/` |
+
+> **过渡期说明（`#404`–`#408`）**：在对应子 issue 合入前，存量代码中的跨层/循环依赖、`isTauriRuntime()` 分支、`shared/lib` 既有领域逻辑及超过 40 个导出的 `index.ts` 允许保持原样；**任何新增代码必须严格遵守 L0–L5 单向依赖、注册式扩展（卡片类型 / Bus 事件处理器）、端口依赖倒置、预览逻辑只存在于 `platform/` 及 `shared/lib` 无领域逻辑等规则**（详见 [§9.5](#95-前端feature-分层与依赖方向)）。
 
 **feature 内部结构**：
 - `components/`：React 组件；同名 `.css` 与组件放在一起，由组件自己 import。
@@ -141,7 +166,7 @@ src/
 
 ---
 
-## 8. 迁移进度
+## 8. 迁移进度（第一轮 Epic #360 · 已完成）
 
 | 轨道 | Issue | 事项 | 依赖 | 当前状态 |
 |---|---|---|---|---|
@@ -163,3 +188,106 @@ src/
 | 前端 | `#376` | 迁移 `widgets` | `#372` | 已完成 |
 | 前端 | `#377` | 迁移 `agent` | `#375` | 已完成 |
 | 前端 | `#378` | 迁移 `canvas` + 删除遗留目录 + 收紧规则 | `#373`, `#374`, `#376`, `#377` | 已完成 |
+
+---
+
+## 9. 第二版增补（Epic #397）
+
+> 第一轮规范（`#360`，见 §1–§8）继续有效。针对第一轮合入后暴露出的适配器语义膨胀、跨 IPC 类型未闭环、画布几何分散、多组合根与前端 feature 网状循环依赖等问题，第二轮整理（Epic `#397`）增补以下 6 条约束。
+>
+> **过渡期处理原则**：在下列规则对应的子 issue（`#399`–`#408`）合入前，存量代码允许保持原样；**任何新增或修改的代码必须严格遵守本节所有新规则**，不得继续沿用旧写法。
+
+### 9.1 入口适配器：从"字面纯度"升级为"语义纯度"
+
+- Tauri command、MCP tool、HTTP handler **只能**做三件事：解析入参 → 调用**一个**服务方法 → 映射结果。不得包含内容归一化、state 构造、落位计算或多步编排。
+- **服务和领域模块不得 import 适配器模块**（`crate::mcp::*`、`src-tauri::commands::*`）。适配器与服务都需要的函数或常量，放在领域模块里。
+- 行数预算（不含测试）：
+  - 单个 `mcp/tools_*.rs` ≤ 400 行；
+  - 单个 `src-tauri/src/commands/*.rs` ≤ 600 行；
+  - 单个服务文件 ≤ 1000 行，超过就按子用例拆成目录。
+- 上述语义纯度与行数预算由 CI 检查（由 `#403` 引入门禁；过渡期内 `#401`–`#403` 合入前存量文件允许暂留，新增代码须严格遵守）。
+
+### 9.2 契约：所有跨 IPC 的类型都必须生成
+
+- 凡是作为 **Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload** 被前端使用的类型，一律定义在 `hub-contracts` 中（新增 `ipc` 模块，或按域放入现有模块），派生 `JsonSchema`，由 `schema-export` 导出，并生成到 `src/contracts`。
+- 前端**禁止**手写与后端对应的类型。`src/` 中不允许出现重名的 `export interface/type`，由 CI 检查（由 `#399` 落地并引入重名类型门禁；过渡期内存量手写类型暂留，新增跨 IPC 类型须直接进生成链）。
+
+### 9.3 画布几何：单一归属
+
+- 所有纯几何计算统一放在 `hub-app` 的 `canvas_geometry` 模块，包括 rendered box、chrome、不重叠落位、子卡落位、恢复布局、自动排布。依赖 `WidgetPackage` 的部分可以继续调用 `widget-pkg` 的工具函数。
+- `CanvasService` 统一提供 `place_card(kind, size, anchor)`。导入、交付、ACP 卡片创建、恢复都必须调用它。**全仓库只保留一套落位算法**（第二轮迁移中，由 `#400`、`#402` 落地收口并删除 `agent-workspace/src/layout.rs`）。
+
+### 9.4 组合根唯一
+
+- 服务**只在** `src-tauri/src/bootstrap.rs` 中构造一次，用 `Services` 结构体（`Arc` 集合）注入 `AppContext` 和 `McpServer`。
+- `McpServer` 不持有 `StateStore`，不构造任何服务。测试通过共享夹具 `test_services()` 构造服务（第二轮迁移中，由 `#403` 落地）。
+
+### 9.5 前端：feature 分层与依赖方向
+
+```text
+app/                         组合根：工作区装配、注册所有卡片类型和事件处理器、注入端口实现
+  ↑
+settings                     L5：聚合各 feature 提供的设置页
+  ↑
+notifications · search · hitl · desktop      L4：外围功能，同层之间互不依赖
+  ↑
+agent                        L3
+  ↑
+artifacts                    L2
+  ↑
+widgets                      L1
+  ↑
+canvas                       L0：画布引擎 + 卡片类型注册表 + 通用舞台，不依赖任何 feature
+  ↑
+platform · shared · contracts
+```
+
+- **只允许依赖更低层的 feature**，同层互不依赖，**禁止循环**。由 `dependency-cruiser` 或 `import/no-cycle` 加层级规则在 CI 中强制（`#408` 落地）。
+- **卡片类型改为注册式**：`canvas` 提供 `registerCardKind({ kind, measure, render, minimapMeta, semanticMeta })`。`widgets`、`artifacts`、`agent` 各自注册，由 `app/` 统一调用注册。`canvas` 只认识通用的 `CardDescriptor`（`#406` 落地）。
+- **依赖倒置**：低层需要高层能力时（例如 `artifacts` 需要「创建 ACP 会话」），由低层定义端口接口（port），高层实现，并在 `app/` 中注入（`#407` 落地）。
+- **Bus 事件处理器改为注册式**：各 feature 导出 `busHandlers`（`topic → handler`），由 `app/` 汇总后交给 `platform/events` 订阅（`#407` 落地）。
+- **预览模式只存在于 `platform/`**：`platform/api` 是唯一端口，启动时选择 `tauriTransport` 或 `previewTransport`。preview 实现与 `TAURI_COMMANDS` 相同的命令表来模拟后端。`features/` 和 `app/` 中**不得**出现 `isTauriRuntime()` 分支，也不得 import `platform/preview`（`#404` 落地）。
+- `shared/` 只放与领域无关的工具，以及纯 UI 和 i18n；**领域逻辑不得进入 `shared/lib`**（`#405` 落地）。
+- 每个 feature 的 `index.ts` 导出数 ≤ 40（`#408` 落地）。
+
+### 9.6 全局约束（沿用 #360 §7）
+
+- **零行为变更**：事件名、MCP tool 和 Tauri command 的名称与参数、SQLite 表结构、UI 外观一律不变。例外是 `#399` 会让 `schemas/` 和 `src/contracts` **新增**类型，但已有输出不变。
+- 一个 issue 对应一个 worktree、一个 PR，PR 正文写 `Closes #<id>`。
+- 涉及前端的 PR 必须真实启动冒烟并附截图，控制台 0 报错。
+- 改变边界的 PR 需同步更新 `docs/layering.md` 中的「第二轮迁移进度」表。
+- 前端轨道严格串行（`#404` → `#408`），Rust 轨道按依赖图推进；两条轨道之间唯一的交汇点是 `#399`。
+
+---
+
+## 10. 第二轮迁移进度（Epic #397）
+
+```mermaid
+flowchart LR
+  R0["#398 规范第二版落地"] --> T1["#399 IPC DTO 全量进契约"]
+  R0 --> G1["#400 画布几何 + 落位统一"]
+  T1 --> G3["#401 拆分 AcpSessionService"]
+  G1 --> G2["#402 DeliverService 迁出 MCP"]
+  T1 --> G2
+  G2 --> G4["#403 唯一组合根 + 语义纯度门禁"]
+  G3 --> G4
+  T1 --> FA["#404 预览改为 mock transport"]
+  FA --> FB["#405 共享内核归位"]
+  FB --> FC["#406 画布引擎解耦 + 卡片注册"]
+  FC --> FD["#407 依赖倒置 + 事件处理器注册"]
+  FD --> FE["#408 层级与防循环门禁"]
+```
+
+| 轨道 | Issue | 事项 | 依赖 | 当前状态 |
+|---|---|---|---|---|
+| 规范 | `#398` | 分层规范第二版写入 `docs/layering.md` 与 `AGENTS.md` | — | 已完成 |
+| 契约 | `#399` | Tauri / MCP 跨 IPC DTO 全部纳入 `hub-contracts` 生成链，删除前端手写类型并新增重名类型门禁 | `#398` | 待开始 |
+| Rust | `#400` | 画布几何集中到 `hub-app::canvas_geometry`，`CanvasService::place_card` 成为唯一落位入口 | `#398` | 待开始 |
+| Rust | `#401` | 按子用例拆分 `AcpSessionService`（`service/` 目录，单文件 ≤ 800 行） | `#399` | 待开始 |
+| Rust | `#402` | 新建 `DeliverService`：交付与 Rich Patch 用例迁出 MCP 适配器，服务不再依赖适配器 | `#400`, `#399` | 待开始 |
+| Rust | `#403` | 唯一组合根：`Services` 统一注入 `AppContext` / `McpServer`，并升级为语义纯度与行数预算门禁 | `#402`, `#401` | 待开始 |
+| 前端 | `#404` | 前端预览模式改为 mock transport，清除 `features/` / `app/` 中 `isTauriRuntime` 分支 | `#399` | 待开始 |
+| 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 待开始 |
+| 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 待开始 |
+| 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 待开始 |
+| 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 待开始 |
