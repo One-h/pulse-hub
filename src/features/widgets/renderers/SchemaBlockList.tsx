@@ -13,18 +13,23 @@ import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
   normalizeCalloutBlock,
+  normalizeChecklistItemsWithIndex,
+  normalizeKpiBlock,
+  normalizeTableColumns,
   normalizeTone,
+  resolveTableCellValue,
   toggleChecklistItemInState,
+  unescapeDoubleEscapedNewlines,
   validateImageSource,
   type BarChartBlock,
   type BlockPath,
   type CalloutBlock,
   type ChecklistBlock,
-  type ChecklistItem,
   type FlowBlock,
   type GridBlock,
   type ImageBlock,
   type KpiBlock,
+  type KpiItem,
   type LogBlock,
   type LogEntry,
   type MarkdownBlock,
@@ -43,8 +48,6 @@ import {
   type TabItem,
   type TableBlock,
   type TableCellObject,
-  type TableCellValue,
-  type TableColumn,
   type TabsBlock,
   type TimelineBlock,
 } from './schemaBlocks';
@@ -187,46 +190,78 @@ const CalloutBlockView: React.FC<{ block: CalloutBlock }> = ({ block }) => {
       </div>
       {normalized.detail && (
         <div className="schema-callout-detail" data-testid="schema-callout-detail">
-          <SafeInlineText text={normalized.detail} variant="schema" />
+          <SafeInlineText text={normalized.detail} variant="schema" breaks />
         </div>
       )}
     </div>
   );
 };
 
-const KpiBlockView: React.FC<{ block: KpiBlock }> = ({ block }) => {
-  const tone = block.tone ? normalizeTone(block.tone, 'accent') : null;
-  const deltaTone = block.deltaTone
-    ? normalizeTone(block.deltaTone, 'accent')
-    : block.delta
-      ? block.delta.trim().startsWith('-')
+const SingleKpiView: React.FC<{ item: KpiItem }> = ({ item }) => {
+  const tone = item.tone ? normalizeTone(item.tone, 'accent') : null;
+  const deltaTone = item.deltaTone
+    ? normalizeTone(item.deltaTone, 'accent')
+    : item.delta
+      ? item.delta.trim().startsWith('-')
         ? 'danger'
-        : block.delta.trim().startsWith('+')
+        : item.delta.trim().startsWith('+')
           ? 'success'
           : tone ?? 'accent'
       : null;
 
   return (
-    <div className="schema-kpi-block">
+    <div className="schema-kpi-block" data-testid="schema-kpi-item">
       <div className="schema-kpi-top">
-        <span className="schema-kpi-label" title={block.label}>
-          {block.label}
+        <span className="schema-kpi-label" title={item.label}>
+          {item.label}
         </span>
-        {block.delta && deltaTone && (
-          <span className={`schema-kpi-delta schema-tone-${deltaTone}`}>{block.delta}</span>
+        {item.delta && deltaTone && (
+          <span className={`schema-kpi-delta schema-tone-${deltaTone}`}>{item.delta}</span>
         )}
       </div>
       <div className="schema-kpi-value-row">
         <span className={`schema-kpi-value ${tone ? `schema-value-${tone}` : ''}`}>
-          {String(block.value)}
+          {String(item.value)}
         </span>
-        {block.unit && <span className="schema-kpi-unit">{block.unit}</span>}
+        {item.unit && <span className="schema-kpi-unit">{item.unit}</span>}
       </div>
-      {block.hint && (
-        <div className="schema-kpi-hint" title={block.hint}>
-          {block.hint}
+      {item.hint && (
+        <div className="schema-kpi-hint" title={item.hint}>
+          {item.hint}
         </div>
       )}
+    </div>
+  );
+};
+
+const KpiBlockView: React.FC<{ block: KpiBlock; compact?: boolean }> = ({
+  block,
+  compact = false,
+}) => {
+  const normalized = useMemo(() => normalizeKpiBlock(block), [block]);
+  if (!normalized) return null;
+
+  if (normalized.kind === 'single') {
+    return <SingleKpiView item={normalized.item} />;
+  }
+
+  return (
+    <div className="schema-kpi-group" data-testid="schema-kpi-group">
+      {normalized.label && <div className="schema-block-caption">{normalized.label}</div>}
+      <div
+        className="schema-grid-block schema-kpi-grid"
+        data-testid="schema-kpi-grid"
+        style={{
+          gridTemplateColumns: `repeat(${normalized.columns}, minmax(0, 1fr))`,
+          gap: compact ? 5 : 8,
+        }}
+      >
+        {normalized.items.map((item, idx) => (
+          <div key={item.id ?? `${item.label}-${idx}`} className="schema-layout-cell">
+            <SingleKpiView item={item} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 };
@@ -469,19 +504,15 @@ const TableBlockView: React.FC<{
   maxCompactRows?: number;
   overflowLabel?: (remaining: number) => string;
 }> = ({ block, compact = false, maxCompactRows = 6, overflowLabel }) => {
-  const columns = Array.isArray(block.columns)
-    ? block.columns.filter(
-        (c): c is TableColumn =>
-          isObjectRecord(c) && typeof c.key === 'string' && typeof c.label === 'string',
-      )
-    : [];
+  const { t } = useI18n();
+  const columns = useMemo(() => normalizeTableColumns(block.columns), [block.columns]);
   const allRows = Array.isArray(block.rows) ? block.rows : [];
   const shouldTruncate = compact && maxCompactRows > 0 && allRows.length > maxCompactRows;
   const visibleRows = shouldTruncate ? allRows.slice(0, maxCompactRows) : allRows;
   const hiddenRowCount = allRows.length - visibleRows.length;
 
   if (columns.length === 0) {
-    return <div className="schema-empty">Invalid table columns</div>;
+    return <div className="schema-empty">{t.cards.tableEmpty}</div>;
   }
 
   return (
@@ -491,9 +522,9 @@ const TableBlockView: React.FC<{
         <table className={`schema-table ${block.compact || compact ? 'schema-table-compact' : ''}`}>
           <thead>
             <tr>
-              {columns.map((col) => (
+              {columns.map((col, cIdx) => (
                 <th
-                  key={col.key}
+                  key={`${col.key}-${cIdx}`}
                   style={{
                     textAlign: col.align ?? 'left',
                     width: col.width,
@@ -508,27 +539,26 @@ const TableBlockView: React.FC<{
             {visibleRows.map((row, rIdx) => (
               <tr key={rIdx}>
                 {columns.map((col, cIdx) => {
-                  const rawCell: TableCellValue | undefined = Array.isArray(row)
-                    ? row[cIdx]
-                    : isObjectRecord(row)
-                      ? (row[col.key] as TableCellValue | undefined)
-                      : undefined;
+                  const rawCell = resolveTableCellValue(row, col, cIdx);
 
                   let text = '—';
                   let tone: SchemaTone | null = null;
                   let asBadge = false;
 
                   if (isTableCellObject(rawCell)) {
-                    text = String(rawCell.text ?? '—');
+                    text = unescapeDoubleEscapedNewlines(String(rawCell.text ?? '—'));
                     tone = rawCell.tone ? normalizeTone(rawCell.tone, 'accent') : null;
                     asBadge = Boolean(rawCell.badge);
                   } else if (rawCell !== undefined && rawCell !== null) {
-                    text = String(rawCell);
+                    text = unescapeDoubleEscapedNewlines(String(rawCell));
                   }
+
+                  const isMultiline = !asBadge && text.includes('\n');
 
                   return (
                     <td
-                      key={col.key}
+                      key={`${col.key}-${cIdx}`}
+                      className={isMultiline ? 'schema-table-cell-multiline' : undefined}
                       style={{ textAlign: col.align ?? 'left' }}
                       title={text}
                     >
@@ -708,12 +738,8 @@ const ChecklistBlockView: React.FC<{
   blockPath: BlockPath;
   onToggle: (path: BlockPath, itemIndex: number) => void;
 }> = ({ block, blockPath, onToggle }) => {
-  const items = Array.isArray(block.items)
-    ? block.items.filter(
-        (item): item is ChecklistItem => isObjectRecord(item) && typeof item.label === 'string',
-      )
-    : [];
-  const checkedCount = items.filter((item) => Boolean(item.checked)).length;
+  const items = useMemo(() => normalizeChecklistItemsWithIndex(block.items), [block.items]);
+  const checkedCount = items.filter((item) => item.checked).length;
 
   return (
     <div className="schema-checklist-block">
@@ -727,7 +753,7 @@ const ChecklistBlockView: React.FC<{
       )}
       <div className="schema-checklist-list">
         {items.map((item, idx) => {
-          const checked = Boolean(item.checked);
+          const checked = item.checked;
           const tone = item.tone ? normalizeTone(item.tone, 'accent') : null;
           return (
             <label
@@ -739,7 +765,7 @@ const ChecklistBlockView: React.FC<{
                 type="checkbox"
                 className="schema-checklist-input"
                 checked={checked}
-                onChange={() => onToggle(blockPath, idx)}
+                onChange={() => onToggle(blockPath, item.sourceIndex)}
               />
               <span className="schema-checklist-box" aria-hidden="true">
                 {checked && (
@@ -974,7 +1000,7 @@ const SchemaBlockItem: React.FC<{
   const renderInner = (): React.ReactNode => {
   switch (block.type) {
     case 'kpi':
-      return typeof block.label === 'string' ? <KpiBlockView block={block} /> : null;
+      return <KpiBlockView block={block} compact={compact} />;
     case 'progress':
       return typeof block.label === 'string' ? <ProgressBlockView block={block} /> : null;
     case 'sparkline':

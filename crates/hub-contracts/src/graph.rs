@@ -809,49 +809,6 @@ pub fn normalize_callout_block(block: &mut serde_json::Value) {
     }
 }
 
-fn normalize_graph_table_columns(columns: &mut Vec<serde_json::Value>) {
-    let mut normalized = Vec::with_capacity(columns.len());
-    for col in columns.drain(..) {
-        match col {
-            serde_json::Value::String(raw) => {
-                let trimmed = raw.trim();
-                if !trimmed.is_empty() {
-                    normalized.push(serde_json::json!({
-                        "key": trimmed,
-                        "label": trimmed,
-                    }));
-                }
-            }
-            serde_json::Value::Object(mut rec) => {
-                let key_opt = rec
-                    .get("key")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string);
-                let label_opt = rec
-                    .get("label")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string);
-                match (key_opt, label_opt) {
-                    (Some(k), None) => {
-                        rec.insert("label".into(), serde_json::Value::String(k));
-                    }
-                    (None, Some(l)) => {
-                        rec.insert("key".into(), serde_json::Value::String(l));
-                    }
-                    _ => {}
-                }
-                normalized.push(serde_json::Value::Object(rec));
-            }
-            other => normalized.push(other),
-        }
-    }
-    *columns = normalized;
-}
-
 fn validate_and_normalize_single_graph_block(
     block: &mut serde_json::Value,
     context: &str,
@@ -910,13 +867,8 @@ fn validate_and_normalize_single_graph_block(
     }
 
     match block_type.as_str() {
-        "table" => {
-            if let Some(cols) = obj
-                .get_mut("columns")
-                .and_then(serde_json::Value::as_array_mut)
-            {
-                normalize_graph_table_columns(cols);
-            }
+        "table" | "checklist" | "kpi" | "callout" => {
+            crate::rich::normalize_rich_block_fields(block);
         }
         "image" => {
             let src = obj
@@ -1061,9 +1013,6 @@ fn validate_and_normalize_single_graph_block(
         }
         "sketch" => {
             crate::sketch::validate_and_normalize_sketch_block(block, context)?;
-        }
-        "callout" => {
-            normalize_callout_block(block);
         }
         _ => {}
     }

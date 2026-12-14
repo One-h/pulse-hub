@@ -6,7 +6,11 @@ type SemanticCardTone = SemanticCardSummaryModel['tone'];
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import { firstMeaningfulSentence, truncateText } from '@shared/lib/textSummary';
 import type { ConfigReadinessResult } from '../catalog/configSchema';
-import { normalizeCalloutBlock, type SchemaBlock } from '../renderers/schemaBlocks';
+import {
+  normalizeCalloutBlock,
+  normalizeKpiBlock,
+  type SchemaBlock,
+} from '../renderers/schemaBlocks';
 
 export const WidgetAlertGlyph: React.FC = () => (
   <svg width={24} height={24} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -45,9 +49,19 @@ export function findFirstSchemaMetric(
 ): { value: string; label: string } | null {
   for (const blk of blocks) {
     if (!blk || typeof blk !== 'object') continue;
-    if (blk.type === 'kpi' && (typeof blk.value === 'string' || typeof blk.value === 'number')) {
-      const valText = blk.unit ? `${blk.value} ${blk.unit}` : String(blk.value);
-      return { value: truncateText(valText, 24), label: truncateText(blk.label || '', 32) };
+    if (blk.type === 'kpi') {
+      const normalizedKpi = normalizeKpiBlock(blk);
+      if (normalizedKpi?.kind === 'single') {
+        const { item } = normalizedKpi;
+        if (typeof item.value === 'string' || typeof item.value === 'number') {
+          const valText = item.unit ? `${item.value} ${item.unit}` : String(item.value);
+          return { value: truncateText(valText, 24), label: truncateText(item.label || '', 32) };
+        }
+      } else if (normalizedKpi?.kind === 'group' && normalizedKpi.items.length > 0) {
+        const first = normalizedKpi.items[0];
+        const valText = first.unit ? `${first.value} ${first.unit}` : String(first.value);
+        return { value: truncateText(valText, 24), label: truncateText(first.label || '', 32) };
+      }
     }
     if (blk.type === 'progress' && typeof blk.value === 'number') {
       const max = typeof blk.max === 'number' && blk.max > 0 ? blk.max : 100;
