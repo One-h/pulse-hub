@@ -62,14 +62,23 @@ fn find_tool<'a>(tools: &'a [Value], name: &str) -> &'a Value {
 }
 
 fn parse_frontend_schema_block_types() -> BTreeSet<String> {
-    let schema_blocks_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../src/features/widgets/renderers/schemaBlocks.ts");
+    let schema_blocks_dir =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/features/widgets/renderers");
+    let schema_blocks_path = schema_blocks_dir.join("schemaBlocks.ts");
     let source = std::fs::read_to_string(&schema_blocks_path).unwrap_or_else(|err| {
         panic!(
             "failed to read frontend schemaBlocks.ts at {}: {err}",
             schema_blocks_path.display()
         )
     });
+    let sketch_types_path = schema_blocks_dir.join("schema-blocks/sketchTypes.ts");
+    let sketch_types_source = std::fs::read_to_string(&sketch_types_path).unwrap_or_else(|err| {
+        panic!(
+            "failed to read frontend sketchTypes.ts at {}: {err}",
+            sketch_types_path.display()
+        )
+    });
+    let combined_sources = format!("{source}\n{sketch_types_source}");
 
     // Extract every interface named in `export type SchemaBlock = ...;`
     let union_start = source
@@ -99,10 +108,12 @@ fn parse_frontend_schema_block_types() -> BTreeSet<String> {
     let mut block_types = BTreeSet::new();
     for iface in interface_names {
         let header = format!("export interface {iface} {{");
-        let start = source
-            .find(&header)
-            .unwrap_or_else(|| panic!("interface '{iface}' not found in schemaBlocks.ts"));
-        let body = &source[start..];
+        let start = combined_sources.find(&header).unwrap_or_else(|| {
+            panic!(
+                "interface '{iface}' not found in schemaBlocks.ts or schema-blocks/sketchTypes.ts"
+            )
+        });
+        let body = &combined_sources[start..];
         let type_line = body
             .lines()
             .skip(1)
