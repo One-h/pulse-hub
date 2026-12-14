@@ -14,6 +14,7 @@ const EXPECTED_CONTRACT_DOMAINS = [
   'acp',
   'bus',
   'canvas',
+  'constants',
   'desktop',
   'graph',
   'hitl',

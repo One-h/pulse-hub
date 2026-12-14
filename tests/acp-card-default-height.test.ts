@@ -5,22 +5,24 @@ import {
   computeUnifiedAutoLayout,
   type AutoLayoutStrategy,
 } from '../src/features/canvas/engine/AutoLayout';
+import { computeNextAcpCardLayout } from '@features/agent';
 import {
-  computeNextAcpCardLayout,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-} from '@features/agent';
+  computeAcpCardRenderedBox,
+  computeRenderedBox,
+} from '../src/features/canvas/engine/cardGeometry';
+import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';
 import {
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
-  computeAcpCardRenderedBox,
-  computeRenderedBox,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../src/features/canvas/engine/cardGeometry';
-import { computeFitToViewViewport } from '../src/features/canvas/engine/Viewport';
-import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
+  type AcpSessionCardRecord,
+  type RenderedBox,
+  type WidgetBundle,
+} from '@contracts';
 import { buildDefaultPreviewDrawerRecord } from '@platform/preview/acpPreviewRuntime';
 
 function makeAcpCard(

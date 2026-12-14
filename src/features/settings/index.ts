@@ -11,15 +11,6 @@ export {
   getSettingsTabGroups,
   getSettingsTabs,
 } from './components/tabRegistry';
-export {
-  copyMcpConfigToClipboard,
-  type SettingsModalProps,
-  type SettingsTab,
-  type SettingsTabContext,
-  type SettingsTabDescriptor,
-  type SettingsTabGroupDescriptor,
-  type SettingsTabGroupId,
-} from './components/types';
 export { AppearanceTab } from './components/AppearanceTab';
 export { DesktopTab } from './components/DesktopTab';
 export { DebugTab } from './components/DebugTab';

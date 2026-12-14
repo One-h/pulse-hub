@@ -1,10 +1,5 @@
 import type { CanvasLayoutItem } from '@contracts';
 import { GRID_SIZE, snapToGrid, type ViewportState } from './Viewport';
-export {
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-} from './cardGeometry';
 
 export type CanvasInteractionMode = 'default' | 'marquee' | 'space-pan';
 

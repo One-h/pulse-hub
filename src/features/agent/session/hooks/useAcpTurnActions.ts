@@ -9,10 +9,14 @@ import {
   setAcpSessionThoughtLevel,
   updateAcpSessionConfig,
 } from '@platform/api/acp';
-import type { AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord } from '@contracts';
-import { recordAcpEngineRuntimePreferences } from '../model/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpSessionCardRecord,
+} from '@contracts';
+import { recordAcpEngineRuntimePreferences } from '../model/acpCreateDefaults';
+import {
   deriveDefaultAcpCardTitle,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,

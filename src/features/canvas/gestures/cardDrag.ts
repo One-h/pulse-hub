@@ -2,12 +2,14 @@ import type React from 'react';
 import { useCallback } from 'react';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
 import {
-  blurStaleEditableFocus,
-  computeGroupDragLayouts,
-  toggleWidgetSelection,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
+} from '@contracts';
+import {
+  blurStaleEditableFocus,
+  computeGroupDragLayouts,
+  toggleWidgetSelection,
   type DragItemSnapshot,
 } from '../engine/canvasInteraction';
 import {

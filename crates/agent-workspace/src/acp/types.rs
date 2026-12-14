@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
+pub use hub_contracts::acp::ACP_DRAWER_SESSION_ID;
 
 /// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
 /// `mcpServers` configs so Pulse Hub's local MCP server can identify the calling ACP session.

@@ -18,7 +18,7 @@ import {
 } from '../src/features/canvas/engine/canvasSync';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '@platform/preview/previewData';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetBundle } from '@contracts';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 
 function makeBundle(id: string, layout: CanvasLayoutItem | null = null): WidgetBundle {
   return {

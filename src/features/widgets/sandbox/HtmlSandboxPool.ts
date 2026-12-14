@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_ACTIVE_HTML_SANDBOXES } from '@features/settings';
+import { DEFAULT_MAX_ACTIVE_HTML_SANDBOXES } from '@contracts';
 import { LruSandboxPool, type PooledResourceHandle } from './LruSandboxPool';
 
 export const MAX_ACTIVE_HTML_SANDBOXES = DEFAULT_MAX_ACTIVE_HTML_SANDBOXES;

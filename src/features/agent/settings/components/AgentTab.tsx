@@ -6,7 +6,7 @@ import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
-} from '@features/settings';
+} from '@shared/config/desktopSettings';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import './agent-default-cwd.css';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
@@ -15,7 +15,7 @@ import { clearDefaultCwd, pickAndApplyDefaultCwd } from './defaultCwdPicker';
 import {
   copyMcpConfigToClipboard,
   type SettingsTabContext,
-} from '@features/settings';
+} from '@shared/ui/settings-kit';
 
 const DEFAULT_ACP_PERMISSION_OPTIONS: readonly DefaultAcpPermissionMode[] = [
   'ask',

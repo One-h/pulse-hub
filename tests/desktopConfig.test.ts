@@ -5,22 +5,24 @@ import { CanvasWorkerPool } from '../src/features/widgets/sandbox/CanvasWorkerPo
 import { FrameBudgetController } from '../src/features/widgets/sandbox/FrameBudgetController';
 import { DEMO_WIDGETS } from '@platform/preview/previewData';
 import {
-  acpToDefaultPermissionMode,
-  createDefaultEdgeSummonConfig,
-  DEFAULT_ACP_PERMISSION_MODE,
-  DEFAULT_DESKTOP_SETTINGS,
-  DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
-  defaultToAcpPermissionMode,
   findHotkeyConflict,
   formatHeldModifiers,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
   loadPreviewDesktopSettings,
+} from '@features/settings';
+import {
+  acpToDefaultPermissionMode,
+  createDefaultEdgeSummonConfig,
+  DEFAULT_ACP_PERMISSION_MODE,
+  DEFAULT_DESKTOP_SETTINGS,
+  DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  defaultToAcpPermissionMode,
   normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
   sanitizeEdgeSummonConfig,
-} from '@features/settings';
+} from '@shared/config/desktopSettings';
 
 describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
   it('provides cross-platform defaults and platform-aware hotkey display formatting', () => {

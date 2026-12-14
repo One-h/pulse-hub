@@ -2,7 +2,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ACP_DRAWER_SESSION_ID,
   buildHudAcpStatusSummary,
   createAcpRuntimeStore,
   createInitialAcpRuntimeState,
@@ -13,7 +12,11 @@ import {
   type AcpSessionRuntimeState,
 } from '@features/agent';
 import { AppHudHeader } from '@app/AppHudHeader';
-import type { AcpSessionCardRecord, CanvasInfo } from '@contracts';
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type CanvasInfo,
+} from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 
 const BANNED_DEFAULT_UI_JARGON = [

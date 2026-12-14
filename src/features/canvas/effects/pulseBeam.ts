@@ -1,9 +1,9 @@
 import {
-  totalChromeHeight,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../engine/cardGeometry';
+} from '@contracts';
+import { totalChromeHeight } from '../engine/cardGeometry';
 import type { Point } from '../engine/canvasInteraction';
 import { computeCanvasBackingSize, type ViewportState } from '../engine/Viewport';
 

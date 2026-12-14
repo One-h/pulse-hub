@@ -92,7 +92,7 @@ src/
 ├── app/          # 组合根：App.tsx、providers、appCoordinator、useBusEvents、全局快捷键、AppModals、HUD 外壳
 ├── platform/     # 宿主交互唯一出口：api/<domain>.ts（类型化 invoke）、events/（Bus WS + Tauri listen）、runtime.ts、preview/（mock 运行时）
 ├── contracts/    # 生成的协议类型（取代 generated/）
-├── shared/       # ui/、hooks/、lib/、i18n/、theme/（仅 tokens 与主题）
+├── shared/       # ui/（含 settings-kit/）、hooks/、lib/、config/（仅应用级配置模型）、i18n/、theme/（仅 tokens 与主题）
 ├── features/
 │   ├── canvas/  widgets/  agent/  artifacts/
 │   ├── notifications/  hitl/  search/  settings/  desktop/
@@ -127,7 +127,9 @@ platform · shared · contracts
 | `app/` | 任意（`platform/preview` 除外） | `platform/preview`（不得出现 `isTauriRuntime()` 分支） |
 | `features/<x>/` | `shared`、`platform`（不含 `platform/preview`）、`contracts`；**仅限更低层的** `features/<y>/index.ts`（遵循 L0–L5 单向依赖） | 同层或更高层的 `features`、其他 feature 的内部文件、`app/`、`platform/preview` |
 | `platform/` | `contracts`、`shared/lib`（**但 `shared/lib` 中不得有领域逻辑**） | `features`、`app` |
-| `shared/` | `contracts` | `features`、`platform`、`app`；领域逻辑不得进入 `shared/lib` |
+| `shared/` | `contracts` | `features`、`platform`、`app`；领域逻辑不得进入 `shared/lib` 或 `shared/config` |
+
+- **`shared/config/` 约束**：`shared/config/` 仅用于**应用级配置模型**（与桌面设置一一对应的默认值和规范化函数），不得放入任何 feature 领域逻辑。
 | `@tauri-apps/api/*` | 只允许在 `platform/` 中出现 | `app/`、`features/`、`shared/`、`contracts/` |
 
 > **过渡期说明（`#404`–`#408`）**：在对应子 issue 合入前，存量代码中的跨层/循环依赖、`isTauriRuntime()` 分支、`shared/lib` 既有领域逻辑及超过 40 个导出的 `index.ts` 允许保持原样；**任何新增代码必须严格遵守 L0–L5 单向依赖、注册式扩展（卡片类型 / Bus 事件处理器）、端口依赖倒置、预览逻辑只存在于 `platform/` 及 `shared/lib` 无领域逻辑等规则**（详见 [§9.5](#95-前端feature-分层与依赖方向)）。
@@ -287,7 +289,7 @@ flowchart LR
 | Rust | `#402` | 新建 `DeliverService`：交付与 Rich Patch 用例迁出 MCP 适配器，服务不再依赖适配器 | `#400`, `#399` | 已完成 |
 | Rust | `#403` | 唯一组合根：`Services` 统一注入 `AppContext` / `McpServer`，并升级为语义纯度与行数预算门禁 | `#402`, `#401` | 待开始 |
 | 前端 | `#404` | 前端预览模式改为 mock transport，清除 `features/` / `app/` 中 `isTauriRuntime` 分支 | `#399` | 已完成 |
-| 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 待开始 |
+| 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 已完成 |
 | 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 待开始 |
 | 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 待开始 |
 | 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 待开始 |

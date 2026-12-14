@@ -10,7 +10,8 @@ import type {
   NotificationHistoryEntry,
 } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
-import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
+import { SettingsModal } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 import { THEMES } from '@shared/theme/tokens';
 
 const SAMPLE_HISTORY: NotificationHistoryEntry[] = [

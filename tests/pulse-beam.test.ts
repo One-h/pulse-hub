@@ -26,7 +26,7 @@ import {
   type PulseCanvas2DContext,
   type PulseGradientLike,
 } from '../src/features/canvas/effects/pulseBeam';
-import { WIDGET_FRAME_BORDER_PX } from '../src/features/canvas/engine/cardGeometry';
+import { WIDGET_FRAME_BORDER_PX } from '@contracts';
 import { THEMES, THEME_LIST } from '@shared/theme/tokens';
 
 interface RecordedStroke {

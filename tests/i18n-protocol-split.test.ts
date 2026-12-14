@@ -64,6 +64,7 @@ describe('L1: Modular i18n & Protocol Split Contracts (Issue #140)', () => {
       'acp',
       'bus',
       'canvas',
+      'constants',
       'desktop',
       'graph',
       'hitl',

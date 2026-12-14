@@ -4,13 +4,11 @@ import type { DetectedAcpAgent } from '@contracts';
 import {
   loadAgentPreference,
   saveAgentPreference,
-  type AgentPreference,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
+import type { AgentPreference } from '@shared/config/desktopSettings';
 import { getDictionary } from '@shared/i18n';
-import type { ToastOptions, ToastTone } from '@shared/hooks/useToast';
-
-export type { ToastTone };
+import type { ToastOptions, ToastTone } from '@shared/ui/HudToast';
 
 export interface AgentRuntimeInfo {
   baseUrl: string;

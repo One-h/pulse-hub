@@ -19,9 +19,9 @@ import {
 import {
   loadPulseTopologyEnabled,
   savePulseTopologyEnabled,
-  toPlainRecord,
   type CanvasSyncCoordinator,
 } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import {
   resolveWidgetConfig,
   runLogicInSandbox,

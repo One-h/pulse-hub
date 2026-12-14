@@ -7,10 +7,8 @@ import {
   useViewportVisibilityGuard,
   zoomViewportAt,
 } from '@features/canvas';
-import {
-  useDesktopSettings,
-  type SettingsTab,
-} from '@features/settings';
+import { useDesktopSettings } from '@features/settings';
+import type { SettingsTab } from '@shared/ui/settings-kit';
 import type { CanvasInfo, EdgeDirection, LocalePreference } from '@contracts';
 import {
   useAcpFocusNavigation,

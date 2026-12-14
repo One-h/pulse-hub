@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isArtifactFeedbackRuleId } from '@features/notifications';
-import type { AcpSessionCardRecord, BusEvent } from '@contracts';
+import { isArtifactFeedbackRuleId } from '@features/artifacts';
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type BusEvent,
+} from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../model/acpRuntimeStore';
 import {
-  ACP_DRAWER_SESSION_ID,
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
   isAcpObserverSessionId,

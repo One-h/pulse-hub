@@ -13,8 +13,10 @@ import {
   normalizeAcpEngineId,
 } from '../../timeline/model/acpSessionTimeline';
 import { useI18n } from '@shared/i18n';
-import type { AgentPreference } from '../../model/agentConfig';
-import { normalizeCanvasObserverSettings } from '@features/settings';
+import {
+  normalizeCanvasObserverSettings,
+  type AgentPreference,
+} from '@shared/config/desktopSettings';
 import './acp-observer.css';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
 

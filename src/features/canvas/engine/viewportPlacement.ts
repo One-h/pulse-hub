@@ -1,9 +1,9 @@
-import type { RenderedBox } from '@contracts';
 import {
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
-} from './cardGeometry';
+  type RenderedBox,
+} from '@contracts';
 import { snapToGrid } from './Viewport';
 
 function normalizeZero(value: number): number {

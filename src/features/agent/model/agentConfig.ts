@@ -1,4 +1,5 @@
 import type { DetectedAcpAgent, RendererKind, ResolvedLocale } from '@contracts';
+import type { AgentPreference } from '@shared/config/desktopSettings';
 
 export interface TargetWidgetContext {
   widgetId: string;
@@ -152,12 +153,6 @@ export function buildTargetedAgentPrompt(
     '',
     `User request: ${trimmed}`,
   ].join('\n');
-}
-
-export interface AgentPreference {
-  selectedId: string;
-  customCommand: string;
-  customArgs: string;
 }
 
 const AGENT_PREF_KEY = 'pulse-hub:agent-pref';

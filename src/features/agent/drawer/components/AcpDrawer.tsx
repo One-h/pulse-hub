@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpPromptAttachment,
-  AcpSessionCardRecord,
-  DefaultAcpPermissionMode,
-  DetectedAcpAgent,
+import {
+  ACP_DRAWER_SESSION_ID,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpPromptAttachment,
+  type AcpSessionCardRecord,
+  type DefaultAcpPermissionMode,
+  type DetectedAcpAgent,
 } from '@contracts';
 import type { AgentRuntimeInfo } from '../../session/hooks/useAgentSession';
 import {
-  ACP_DRAWER_SESSION_ID,
   ACP_ENGINE_IDS,
   createInitialAcpRuntimeState,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
   deriveDefaultAcpCardTitle,
   getAcpEngineMeta,
   getAcpStatusMeta,
@@ -31,10 +31,12 @@ import { useAcpSessionRuntime } from '../../session/model/acpRuntimeStore';
 import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
-  type AgentPreference,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
-import { defaultToAcpPermissionMode } from '@features/settings';
+import {
+  defaultToAcpPermissionMode,
+  type AgentPreference,
+} from '@shared/config/desktopSettings';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { AcpCwdBadge } from '../../session/components/AcpCwdBadge';
 import { AcpSessionControls } from '../../session/components/AcpSessionControls';

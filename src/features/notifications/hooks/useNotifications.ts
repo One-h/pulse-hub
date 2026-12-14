@@ -30,7 +30,7 @@ import {
 } from '../model/osNotifications';
 import type { PulseSignal } from '@features/canvas';
 import type { WidgetAlertHighlight } from '@features/widgets';
-import type { SettingsTab } from '@features/settings';
+import type { SettingsTab } from '@shared/ui/settings-kit';
 import type {
   AcpRouteDispatchEvent,
   AcpRoutingHistoryEntry,

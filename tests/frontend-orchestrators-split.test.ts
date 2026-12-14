@@ -26,7 +26,7 @@ import {
 } from '@features/widgets';
 import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanvasViewport';
 import { useCanvasState } from '../src/features/canvas/hooks/useCanvasState';
-import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 
 function makeMinimalBundle(overrides?: Partial<WidgetBundle>): WidgetBundle {
   return {

@@ -14,10 +14,10 @@ import {
 } from '@platform/preview/acpPreviewRuntime';
 import { getDictionary } from '@shared/i18n';
 import {
-  DEFAULT_DESKTOP_SETTINGS,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
 } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 
 describe('Issue #212: Auto-Deliver Canvas Artifacts Toggle (Tier 1)', () => {
   it('defaults DesktopSettings.autoDeliverCanvasArtifacts to false and migrates legacy preview JSON', () => {

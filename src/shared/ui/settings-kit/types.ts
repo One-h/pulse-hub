@@ -20,11 +20,10 @@ import type {
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import type { PromoteWidgetResolverInput } from '@features/widgets';
+import type { AgentPreference } from '@shared/config/desktopSettings';
 import { getDictionary } from '@shared/i18n';
-import type { AgentPreference } from '@features/agent';
+import { copyTextToClipboard } from '@shared/lib/clipboard';
 import type { DesignTokens, ThemeId } from '@shared/theme/tokens';
-import type { NotificationTopicFilter } from '@features/notifications';
 
 export type SettingsTab =
   | 'appearance'
@@ -61,7 +60,11 @@ export interface SettingsModalProps {
   unreadNotificationCount?: number;
   busTopics?: TopicSummary[];
   osNotificationPermission?: OsNotificationPermissionInfo | null;
-  notificationTopicFilter?: NotificationTopicFilter | null;
+  notificationTopicFilter?: {
+    widgetId: string;
+    widgetName: string;
+    topics: string[];
+  } | null;
   onClearNotificationTopicFilter?: () => void;
   onSaveNotificationRule?: (rule: NotificationRule) => Promise<NotificationRule | null>;
   onToggleNotificationRule?: (id: string, enabled: boolean) => Promise<void>;
@@ -108,7 +111,14 @@ export interface SettingsModalProps {
     id?: string;
     spec?: SharedResolverSpec;
   }) => Promise<SharedResolverTestResult>;
-  onPromoteWidgetResolver?: (input: PromoteWidgetResolverInput) => Promise<unknown>;
+  onPromoteWidgetResolver?: (input: {
+    widgetId: string;
+    privateResolverId: string;
+    sharedId: string;
+    name?: string;
+    description?: string;
+    allowedTargetHosts?: string[];
+  }) => Promise<unknown>;
   onRefreshSharedResolvers?: () => Promise<void>;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
@@ -160,6 +170,8 @@ export async function copyMcpConfigToClipboard(
     null,
     2,
   );
-  await navigator.clipboard.writeText(cfg);
-  onNotify(getDictionary().debugTab.copiedMcpToast);
+  const copied = await copyTextToClipboard(cfg);
+  if (copied) {
+    onNotify(getDictionary().debugTab.copiedMcpToast);
+  }
 }

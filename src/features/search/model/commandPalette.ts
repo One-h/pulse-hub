@@ -32,7 +32,8 @@ import {
 } from '@features/artifacts';
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from '@features/artifacts';
 import type { CommandPaletteGroupId } from '@shared/i18n/types/commandPalette';
-import type { SettingsTab } from '@features/settings';
+import type { SettingsTab } from '@shared/ui/settings-kit';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 
 export type { CommandPaletteGroupId };
 
@@ -176,21 +177,6 @@ export interface CommandPaletteShortcutContext {
   isMac?: boolean;
   hasBlockingConfirmModal?: boolean;
   hasOtherModalOpen?: boolean;
-}
-
-export function isMacPlatform(platformOverride?: string): boolean {
-  if (typeof platformOverride === 'string') {
-    return /mac|iphone|ipad|ipod/i.test(platformOverride);
-  }
-  if (typeof navigator === 'undefined') {
-    return true;
-  }
-  const navPlatform =
-    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
-    navigator.platform ??
-    navigator.userAgent ??
-    '';
-  return /mac|iphone|ipad|ipod/i.test(navPlatform);
 }
 
 export function getCommandPaletteShortcutHint(isMac = isMacPlatform()): string {

@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { computeNextAcpCardLayout } from '@features/agent';
 import {
-  computeNextAcpCardLayout,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-} from '@features/agent';
-import {
-  CANVAS_GRID_SNAP,
-  CANVAS_RECOMMENDED_GAP,
-  CANVAS_SAFE_ORIGIN_X,
-  CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,
   computeRenderedBox,
 } from '../src/features/canvas/engine/cardGeometry';
 import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/features/canvas/engine/Viewport';
 import { isBoxFullyInViewport } from '../src/features/canvas/engine/viewportVisibilityGuard';
-import type { AcpSessionCardRecord, RenderedBox, WidgetBundle } from '@contracts';
+import {
+  CANVAS_GRID_SNAP,
+  CANVAS_RECOMMENDED_GAP,
+  CANVAS_SAFE_ORIGIN_X,
+  CANVAS_SAFE_ORIGIN_Y,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
+  type AcpSessionCardRecord,
+  type RenderedBox,
+  type WidgetBundle,
+} from '@contracts';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 
 function makeAcpCard(

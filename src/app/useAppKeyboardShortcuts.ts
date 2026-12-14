@@ -9,10 +9,8 @@ import {
   resolveCanvasFromShortcut,
   shouldTriggerCanvasSwitchShortcut,
 } from '@features/canvas';
-import {
-  isMacPlatform,
-  shouldTriggerCommandPaletteShortcut,
-} from '@features/search';
+import { shouldTriggerCommandPaletteShortcut } from '@features/search';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 import type { CanvasInfo } from '@contracts';
 import { isHotkeyRecordingActive } from '@features/settings';
 

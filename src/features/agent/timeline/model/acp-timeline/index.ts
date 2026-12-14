@@ -1,6 +1,5 @@
 export * from './types';
 export {
-  copyTextToClipboard,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   formatCompactCwdPath,

@@ -8,11 +8,9 @@ import {
 } from '@features/agent';
 import type { DesktopSettings } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
-import {
-  DEFAULT_DESKTOP_SETTINGS,
-  SettingsModal,
-  type SettingsModalProps,
-} from '@features/settings';
+import { SettingsModal } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
+import type { SettingsModalProps } from '@shared/ui/settings-kit';
 import { THEMES, type ThemeId } from '@shared/theme/tokens';
 
 function makeSettingsProps(overrides: Partial<SettingsModalProps> = {}): SettingsModalProps {

@@ -10,7 +10,7 @@ import {
   type ActionExecutionOutcome,
 } from '@features/widgets';
 import type { WidgetBundle } from '@contracts';
-import { toPlainRecord } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';

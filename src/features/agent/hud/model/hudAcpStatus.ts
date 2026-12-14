@@ -1,15 +1,15 @@
-import type {
-  AcpSessionCardRecord,
-  AcpSessionStatus,
-  AcpTimelineItem,
-  CanvasInfo,
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type AcpSessionStatus,
+  type AcpTimelineItem,
+  type CanvasInfo,
 } from '@contracts';
 import type { AcpRuntimeTimelineItem } from '../../timeline/model/acp-timeline/types';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '@shared/i18n';
 import { stripInjectedAcpPromptContext } from '../../model/agentConfig';
 import { isActiveVisibleAcpSession } from '../../lineage/model/acpLineage';
 import {
-  ACP_DRAWER_SESSION_ID,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   formatFriendlyAcpError,

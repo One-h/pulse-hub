@@ -12,24 +12,24 @@ import {
   updateAcpSessionConfig,
   updateAcpSessionLayout,
 } from '@platform/api/acp';
-import type {
-  AcpSessionCardRecord,
-  BusEvent,
-  CanvasLayoutItem,
-  CascadeArtifactsPolicy,
-  DefaultAcpPermissionMode,
-  DetectedAcpAgent,
-  RenderedBox,
-  WidgetBundle,
-} from '@contracts';
-import { getLinkedArtifactsForSession } from '@features/artifacts';
-import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
-  computeNextAcpCardLayout,
-  createInitialAcpRuntimeState,
   DEFAULT_ACP_CARD_HEIGHT,
   DEFAULT_ACP_CARD_WIDTH,
+  type AcpSessionCardRecord,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type CascadeArtifactsPolicy,
+  type DefaultAcpPermissionMode,
+  type DetectedAcpAgent,
+  type RenderedBox,
+  type WidgetBundle,
+} from '@contracts';
+import { getLinkedArtifactsForSession } from '@features/artifacts';
+import { defaultToAcpPermissionMode } from '@shared/config/desktopSettings';
+import {
+  computeNextAcpCardLayout,
+  createInitialAcpRuntimeState,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getAcpEngineMeta,

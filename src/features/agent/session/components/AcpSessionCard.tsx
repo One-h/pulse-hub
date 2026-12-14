@@ -1,21 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type {
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpPromptAttachment,
-  AcpSessionCardRecord,
-  RenderedBox,
-} from '@contracts';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpPromptAttachment,
+  type AcpSessionCardRecord,
+  type RenderedBox,
+} from '@contracts';
+import {
   CardResizeHandles,
   clampPinnedPosition,
   computeAcpCardRenderedBox,
   extractAcpSemanticModel,
   PinToggleButton,
   SemanticCardShell,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
   type DragPreviewState,
   type PinnedSafeInsets,
   type ResizeCorner,

@@ -13,7 +13,7 @@ import {
   type ArtifactSourceUiState,
 } from '../model/artifactSourceFiles';
 import type { ArtifactSourceReloadResult, DesktopSettings, WidgetBundle } from '@contracts';
-import { toPlainRecord } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '@features/widgets';
 import type { ShowToastFn } from '@shared/hooks/useToast';

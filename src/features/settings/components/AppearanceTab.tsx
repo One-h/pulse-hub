@@ -3,7 +3,7 @@ import type { LocalePreference } from '@contracts';
 import { resolveSystemLocale, useI18n } from '@shared/i18n';
 import { THEME_LIST } from '@shared/theme/tokens';
 import { InfoTip } from '@shared/ui/InfoTip';
-import type { SettingsTabContext } from './types';
+import type { SettingsTabContext } from '@shared/ui/settings-kit';
 
 export const AppearanceTab: React.FC<SettingsTabContext> = ({
   activeTheme,

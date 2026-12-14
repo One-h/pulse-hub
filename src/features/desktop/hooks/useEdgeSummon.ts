@@ -6,7 +6,7 @@ import { getDictionary, resolveCanvasDisplayName } from '@shared/i18n';
 import {
   DEFAULT_DESKTOP_SETTINGS,
   getEdgeDirectionMeta,
-} from '@features/settings';
+} from '@shared/config/desktopSettings';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
 export interface UseEdgeSummonParams {

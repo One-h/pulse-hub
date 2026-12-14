@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { sendAcpSessionPrompt } from '@platform/api/acp';
 import { listenAcpEvent } from '@platform/events/hostEvents';
-import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '@contracts';
-import { recordAcpEngineRuntimePreferences } from '../model/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,
+  type AcpPromptAttachment,
+  type AcpSessionCardRecord,
+  type BusEvent,
+} from '@contracts';
+import { recordAcpEngineRuntimePreferences } from '../model/acpCreateDefaults';
+import {
   createInitialAcpRuntimeState,
   deriveDefaultAcpCardTitle,
   markAcpSessionRead,

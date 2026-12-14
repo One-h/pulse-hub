@@ -6,12 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInitialUpdateState } from '@features/desktop';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 import {
-  DEFAULT_DESKTOP_SETTINGS,
   getSettingsTabGroups,
   SettingsModal,
-  type SettingsModalProps,
-  type SettingsTab,
 } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
+import type { SettingsModalProps, SettingsTab } from '@shared/ui/settings-kit';
 import { THEMES } from '@shared/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;

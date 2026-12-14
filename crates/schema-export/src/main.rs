@@ -4,6 +4,9 @@ use hub_contracts::acp::{
     AcpPromptAttachment, AcpPromptCapabilities, AcpReadResult, AcpReadTimelineMessage,
     AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult,
     AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage,
+    ACP_CARD_MIN_CONTENT_HEIGHT, ACP_DRAWER_SESSION_ID, ACP_OBSERVER_SESSION_PREFIX,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    MAX_RECENT_ACP_CWDS,
 };
 use hub_contracts::artifact::{
     AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactLiveStatus, ArtifactReloadStatus,
@@ -15,11 +18,14 @@ use hub_contracts::bus::{
 };
 use hub_contracts::canvas::{
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor,
-    CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X,
+    CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX,
+    CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
 };
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
-    ResolvedLocale,
+    ResolvedLocale, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES, DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+    EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
 };
 use hub_contracts::graph::{
     GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind, GraphForkResult, GraphGroup,
@@ -762,6 +768,77 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::write(out_dir.join(name), format!("{content}\n"))?;
     }
 
-    println!("Exported {count} schemas to {}", out_dir.display());
+    let constants_json = serde_json::to_string_pretty(&exported_constants())?;
+    fs::write(
+        out_dir.join("constants.json"),
+        format!("{constants_json}\n"),
+    )?;
+
+    println!(
+        "Exported {count} schemas and constants.json to {}",
+        out_dir.display()
+    );
     Ok(())
+}
+
+fn exported_constants() -> serde_json::Value {
+    serde_json::json!({
+        "ACP_CARD_MIN_CONTENT_HEIGHT": ACP_CARD_MIN_CONTENT_HEIGHT,
+        "ACP_DRAWER_SESSION_ID": ACP_DRAWER_SESSION_ID,
+        "ACP_OBSERVER_SESSION_PREFIX": ACP_OBSERVER_SESSION_PREFIX,
+        "ACP_TIMELINE_PAGE_LIMIT": DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+        "CANVAS_DEFAULT_ORIGIN_X": CANVAS_DEFAULT_ORIGIN_X,
+        "CANVAS_DEFAULT_ORIGIN_Y": CANVAS_DEFAULT_ORIGIN_Y,
+        "CANVAS_GRID_SNAP": CANVAS_GRID_SNAP,
+        "CANVAS_RECOMMENDED_GAP": CANVAS_RECOMMENDED_GAP,
+        "CARD_FRAME_BORDER_PX": CARD_FRAME_BORDER_PX,
+        "CARD_HEADER_HEIGHT": CARD_HEADER_HEIGHT,
+        "DEFAULT_ACP_CARD_HEIGHT": DEFAULT_ACP_CARD_HEIGHT,
+        "DEFAULT_ACP_CARD_WIDTH": DEFAULT_ACP_CARD_WIDTH,
+        "DEFAULT_ACTION_BAR_HEIGHT": DEFAULT_ACTION_BAR_HEIGHT,
+        "DEFAULT_CANVAS_ID": DEFAULT_CANVAS_ID,
+        "DEFAULT_MAX_ACTIVE_HTML_SANDBOXES": DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
+        "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+        "EDGE_SIZE_PERCENT_MAX": EDGE_SIZE_PERCENT_MAX,
+        "EDGE_SIZE_PERCENT_MIN": EDGE_SIZE_PERCENT_MIN,
+        "MAX_RECENT_ACP_CWDS": MAX_RECENT_ACP_CWDS,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exported_constants_match_hub_contracts() {
+        let map = exported_constants();
+        assert_eq!(map["ACP_DRAWER_SESSION_ID"], ACP_DRAWER_SESSION_ID);
+        assert_eq!(
+            map["ACP_OBSERVER_SESSION_PREFIX"],
+            ACP_OBSERVER_SESSION_PREFIX
+        );
+        assert_eq!(
+            map["ACP_CARD_MIN_CONTENT_HEIGHT"],
+            ACP_CARD_MIN_CONTENT_HEIGHT
+        );
+        assert_eq!(map["DEFAULT_ACP_CARD_WIDTH"], DEFAULT_ACP_CARD_WIDTH);
+        assert_eq!(map["DEFAULT_ACP_CARD_HEIGHT"], DEFAULT_ACP_CARD_HEIGHT);
+        assert_eq!(map["CANVAS_DEFAULT_ORIGIN_X"], CANVAS_DEFAULT_ORIGIN_X);
+        assert_eq!(map["CANVAS_DEFAULT_ORIGIN_Y"], CANVAS_DEFAULT_ORIGIN_Y);
+        assert_eq!(map["CANVAS_GRID_SNAP"], CANVAS_GRID_SNAP);
+        assert_eq!(map["CANVAS_RECOMMENDED_GAP"], CANVAS_RECOMMENDED_GAP);
+        assert_eq!(map["CARD_HEADER_HEIGHT"], CARD_HEADER_HEIGHT);
+        assert_eq!(map["DEFAULT_ACTION_BAR_HEIGHT"], DEFAULT_ACTION_BAR_HEIGHT);
+        assert_eq!(map["CARD_FRAME_BORDER_PX"], CARD_FRAME_BORDER_PX);
+        assert_eq!(
+            map["DEFAULT_MAX_ACTIVE_HTML_SANDBOXES"],
+            DEFAULT_MAX_ACTIVE_HTML_SANDBOXES
+        );
+        assert_eq!(
+            map["DEFAULT_MAX_CONCURRENT_ACP_SESSIONS"],
+            DEFAULT_MAX_CONCURRENT_ACP_SESSIONS
+        );
+        assert_eq!(map["EDGE_SIZE_PERCENT_MIN"], EDGE_SIZE_PERCENT_MIN);
+        assert_eq!(map["EDGE_SIZE_PERCENT_MAX"], EDGE_SIZE_PERCENT_MAX);
+    }
 }

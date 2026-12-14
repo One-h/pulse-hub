@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { WidgetBundle } from '@contracts';
-import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
 import {
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
-  computeCardChrome,
-  computeRenderedBox,
-  DEFAULT_CANVAS_GEOMETRY,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
+  type WidgetBundle,
+} from '@contracts';
+import { computeAutoLayout, computeEdgeAdaptedLayout } from '../src/features/canvas/engine/AutoLayout';
+import {
+  computeCardChrome,
+  computeRenderedBox,
+  DEFAULT_CANVAS_GEOMETRY,
 } from '../src/features/canvas/engine/cardGeometry';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
 

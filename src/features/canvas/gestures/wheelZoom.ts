@@ -1,14 +1,16 @@
 import type React from 'react';
 import { getVisibleBarActions } from '../engine/cardGeometry';
+import { resolveSemanticZoomLod, type SemanticZoomLod } from '../engine/semanticZoom';
+import { panViewport, type ViewportState, zoomViewportAt } from '../engine/Viewport';
+import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../engine/wheelGestureLock';
 import {
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../engine/canvasInteraction';
-import { resolveSemanticZoomLod, type SemanticZoomLod } from '../engine/semanticZoom';
-import { panViewport, type ViewportState, zoomViewportAt } from '../engine/Viewport';
-import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../engine/wheelGestureLock';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
+  type CanvasLayoutItem,
+  type EdgeDirection,
+  type WidgetBundle,
+} from '@contracts';
 
 export const WHEEL_IDLE_COMMIT_MS = 105;
 

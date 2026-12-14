@@ -14,7 +14,7 @@ import {
   normalizeAcpEngineId,
 } from '../../timeline/model/acpSessionTimeline';
 import { getNewAcpSessionShortcutHint } from '@features/canvas';
-import { isMacPlatform } from '@features/search';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 import type {
   AcpPermissionMode,
   AcpSessionCardRecord,
@@ -25,7 +25,7 @@ import { getRuntimeMode } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '@shared/i18n';
-import { defaultToAcpPermissionMode } from '@features/settings';
+import { defaultToAcpPermissionMode } from '@shared/config/desktopSettings';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import './acp-session-card.css';
 import './acp-auto-deliver.css';

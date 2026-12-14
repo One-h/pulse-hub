@@ -1,4 +1,4 @@
-use hub_contracts::acp::AcpSessionCardRecord;
+use hub_contracts::acp::{AcpSessionCardRecord, ACP_CARD_MIN_CONTENT_HEIGHT};
 use hub_contracts::canvas::{
     CardChromeMetrics, RenderedBox, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
 };
@@ -13,14 +13,14 @@ pub fn compute_acp_card_chrome() -> CardChromeMetrics {
 }
 
 /// Compute the real outer `.acp-session-card` bounding box from coordinates, content `w`/`h`,
-/// and ACP card chrome (enforcing the minimum `140` content height).
+/// and ACP card chrome (enforcing the minimum `ACP_CARD_MIN_CONTENT_HEIGHT` content height).
 pub fn compute_acp_card_rendered_box_from_size(x: f64, y: f64, w: u32, h: u32) -> RenderedBox {
     let chrome = compute_acp_card_chrome();
     RenderedBox {
         x,
         y,
         width: f64::from(w) + chrome.border_px,
-        height: f64::from(h.max(140)) + chrome.total_height(),
+        height: f64::from(h.max(ACP_CARD_MIN_CONTENT_HEIGHT)) + chrome.total_height(),
     }
 }
 

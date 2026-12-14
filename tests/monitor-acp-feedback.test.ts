@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  artifactFeedbackRuleId,
   buildPreviewManagedFeedbackRules,
   deriveMonitorFeedbackPillState,
-  describeArtifactFeedbackProposal,
   formatFeedbackLastTime,
+} from '@features/notifications';
+import {
+  artifactFeedbackRuleId,
+  describeArtifactFeedbackProposal,
   isArtifactFeedbackRuleForWidget,
   isArtifactFeedbackRuleId,
   normalizeAcpFeedbackList,
-} from '@features/notifications';
+} from '@features/artifacts';
 import type { AcpRoutingHistoryEntry, AcpSessionCardRecord, WidgetPackage } from '@contracts';
 import { getDictionary } from '@shared/i18n';
 

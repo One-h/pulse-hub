@@ -20,7 +20,7 @@ import {
 } from '../src/features/canvas/engine/Viewport';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
-import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

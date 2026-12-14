@@ -1,7 +1,10 @@
 import React from 'react';
-import type { AcpPermissionMode, AcpSessionCardRecord } from '@contracts';
 import {
   ACP_DRAWER_SESSION_ID,
+  type AcpPermissionMode,
+  type AcpSessionCardRecord,
+} from '@contracts';
+import {
   isDblClickInteractiveTarget,
   type AcpObserverRuntimeStatus,
 } from '../../timeline/model/acpSessionTimeline';

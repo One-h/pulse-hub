@@ -12,6 +12,7 @@ export * from './components/ArtifactFocusModal';
 export * from './components/ArtifactPreviewBody';
 export * from './hooks/useOffscreenArtifactLocate';
 export * from './model/artifactDeliverables';
+export * from './model/artifactFeedback';
 export * from './model/offscreenArtifactLocate';
 
 // Graph

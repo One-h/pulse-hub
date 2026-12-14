@@ -13,7 +13,7 @@ import {
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { ArtifactLiveProposal, CanvasLayoutItem, WidgetBundle } from '@contracts';
-import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { THEMES } from '@shared/theme/tokens';

@@ -3,7 +3,7 @@ import type { AutoLayoutStrategy } from '../engine/AutoLayout';
 import { isArchivedArtifact } from '@features/artifacts';
 import { getNewAcpSessionShortcutHint } from '../engine/canvasShortcuts';
 import { isLayoutVisibleOnCanvas } from '../engine/canvasSync';
-import { isMacPlatform } from '@features/search';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 import { zoomViewportAt, type ViewportState } from '../engine/Viewport';
 import type {
   AcpSessionCardRecord,

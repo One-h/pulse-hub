@@ -11,7 +11,7 @@ import { zhCNSettings } from '@shared/i18n/locales/zh-CN/settings';
 import {
   DEFAULT_CANVAS_OBSERVER_SETTINGS,
   normalizeCanvasObserverSettings,
-} from '@features/settings';
+} from '@shared/config/desktopSettings';
 
 const FORBIDDEN_DEFAULT_JARGON = [
   'canvasObserver',

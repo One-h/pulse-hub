@@ -14,11 +14,9 @@ import { HudToast } from '@shared/ui/HudToast';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/features/widgets/catalog/WidgetConfigModal';
 import { WidgetGallery } from '../src/features/widgets/catalog/WidgetGallery';
-import {
-  DEFAULT_DESKTOP_SETTINGS,
-  SettingsModal,
-  type SettingsModalProps,
-} from '@features/settings';
+import { SettingsModal } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
+import type { SettingsModalProps } from '@shared/ui/settings-kit';
 import {
   DEVELOPER_MODE_STORAGE_KEY,
   DeveloperModeContext,
