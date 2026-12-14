@@ -48,7 +48,8 @@ pub use artifact::{
     build_artifact_live_logic_js, build_artifact_static_logic_js, extract_artifact_export_content,
     is_file_backed_artifact_kind, managed_extension_for_kind, read_validated_artifact_source,
     sanitize_managed_path_segment, sha256_hex, validate_source_extension,
-    write_managed_artifact_source, ArtifactSourceFileRead, MAX_ARTIFACT_SOURCE_BYTES,
+    write_managed_artifact_source, ArtifactServiceError, ArtifactSourceFileRead,
+    MAX_ARTIFACT_SOURCE_BYTES,
 };
 pub use hitl::{build_hitl_router, HitlCoordinator, HitlError, HitlEvent, HitlRouterState};
 pub use mcp::{
@@ -60,7 +61,8 @@ pub use mcp::{
 pub use services::{
     default_artifact_export_filename, fork_artifact_graph, render_ai_prompt_template,
     resolve_graph_artifact_widget, resolve_rich_artifact_widget, AdoptWidgetAiActionInput,
-    AnalyticsService, ArtifactGraphForkParams, ArtifactService, GraphMcpReadOutcome,
-    GraphPatchInput, GraphPatchOutcome, GraphService, PreparedArtifactExport, RichPatchInput,
-    RichPatchOutcome, RichService, SearchService, StartWidgetAiActionInput, WidgetAiActionService,
+    AnalyticsService, ArtifactGraphForkParams, ArtifactService, DeliverOutcome, DeliverRequest,
+    DeliverService, GraphMcpReadOutcome, GraphPatchInput, GraphPatchOutcome, GraphService,
+    PreparedArtifactExport, RichPatchInput, RichPatchOutcome, RichPatchRequest, RichService,
+    SearchService, StartWidgetAiActionInput, WidgetAiActionService,
 };

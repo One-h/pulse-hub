@@ -8,10 +8,16 @@ export const ADAPTER_PURITY_TARGETS = Object.freeze([
   'crates/core-bus/src/server.rs',
 ]);
 
+export const AGENT_WORKSPACE_SRC_ROOT = 'crates/agent-workspace/src';
+
 const FORBIDDEN_PATTERNS = Object.freeze([
   { name: '.store()', regex: /\.store\s*\(\s*\)/g },
   { name: 'schedule_widget_sources', regex: /\bschedule_widget_sources\b/g },
   { name: 'stop_widget_sources', regex: /\bstop_widget_sources\b/g },
+]);
+
+const REVERSE_ADAPTER_PATTERNS = Object.freeze([
+  { name: 'crate::mcp', regex: /\bcrate\s*::\s*mcp\b/g },
 ]);
 
 function isExcludedPath(relPosixPath) {
@@ -339,13 +345,13 @@ function lineNumberAt(text, index) {
   return line;
 }
 
-export function scanRustProductionSource(filePath, source) {
+function scanWithPatterns(filePath, source, patterns) {
   const stripped = stripRustCommentsAndStrings(source);
   const prodOnly = maskCfgTestBlocks(stripped);
   const rawLines = source.split(/\r?\n/);
   const violations = [];
 
-  for (const rule of FORBIDDEN_PATTERNS) {
+  for (const rule of patterns) {
     rule.regex.lastIndex = 0;
     let match = rule.regex.exec(prodOnly);
     while (match) {
@@ -364,20 +370,44 @@ export function scanRustProductionSource(filePath, source) {
   return violations;
 }
 
+export function scanRustProductionSource(filePath, source) {
+  return scanWithPatterns(filePath, source, FORBIDDEN_PATTERNS);
+}
+
+export function scanReverseAdapterImports(filePath, source) {
+  return scanWithPatterns(filePath, source, REVERSE_ADAPTER_PATTERNS);
+}
+
 export function checkAdapterPurity({
   repoRoot = process.cwd(),
   targets = ADAPTER_PURITY_TARGETS,
+  reverseDepRoot = AGENT_WORKSPACE_SRC_ROOT,
 } = {}) {
   const files = collectRustFiles(repoRoot, targets);
   const violations = [];
+  const scannedSet = new Set();
 
   for (const file of files) {
+    scannedSet.add(file.rel);
     const content = fs.readFileSync(file.abs, 'utf8');
     violations.push(...scanRustProductionSource(file.rel, content));
   }
 
+  if (reverseDepRoot) {
+    const mcpPrefix = `${toPosixPath(reverseDepRoot).replace(/\/+$/, '')}/mcp/`;
+    const workspaceFiles = collectRustFiles(repoRoot, [reverseDepRoot]).filter(
+      (file) => !file.rel.startsWith(mcpPrefix),
+    );
+    for (const file of workspaceFiles) {
+      scannedSet.add(file.rel);
+      const content = fs.readFileSync(file.abs, 'utf8');
+      violations.push(...scanReverseAdapterImports(file.rel, content));
+    }
+  }
+
+  const scannedFiles = [...scannedSet].sort((a, b) => a.localeCompare(b));
   return {
-    scannedFiles: files.map((f) => f.rel),
+    scannedFiles,
     violations,
     ok: violations.length === 0,
   };
