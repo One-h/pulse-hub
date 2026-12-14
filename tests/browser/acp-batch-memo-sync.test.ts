@@ -15,6 +15,7 @@ const MEMO_AND_BATCH_HARNESS_HTML = `<!doctype html>
         useAcpEventStream,
       } from '/src/features/agent/index.ts';
       import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
+      import { registerWidgetFrameExtension } from '/src/features/widgets/index.ts';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { THEMES } from '/src/shared/theme/tokens.ts';
 
@@ -28,15 +29,19 @@ const MEMO_AND_BATCH_HARNESS_HTML = `<!doctype html>
       };
 
       function trackWidgetState(id, raw) {
-        return new Proxy(raw, {
-          get(target, prop, receiver) {
-            if (prop === 'livePulseTs') {
-              window.__perfCounters.widgetLivePulseReads[id] += 1;
-            }
-            return Reflect.get(target, prop, receiver);
-          },
-        });
+        return raw;
       }
+
+      registerWidgetFrameExtension({
+        id: 'test-perf-probe',
+        priority: 999,
+        renderHeaderBadges: (ctx) => {
+          if (ctx.widgetId in window.__perfCounters.widgetLivePulseReads) {
+            window.__perfCounters.widgetLivePulseReads[ctx.widgetId] += 1;
+          }
+          return null;
+        },
+      });
 
       function trackAcpSession(raw) {
         return new Proxy(raw, {

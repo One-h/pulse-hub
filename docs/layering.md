@@ -145,6 +145,17 @@ platform · shared · contracts
 - 各业务 feature（`widgets` / `artifacts` / `agent`）分别导出 `registerWidgetsCardKinds()`、`registerArtifactsCardKinds()`、`registerAgentCardKinds()`，声明各自卡片的识别（`matches`）、尺寸测量（`measure`）、分区边界（`zoneBox`）、minimap 元数据（`minimap`）、语义缩放摘要（`semantic`）、组件渲染（`render`）、脉冲路由及画布叠加层（如 `acp-lineage`），由 `src/app/workspace/registerWorkspaceCardKinds.ts` 在启动时统一注册。
 - 需要跨多个 feature 协调的工作区装配（`CanvasWorkspace`、`HybridCanvas`、`BottomDock`、`useCanvasState`、`useWidgetLayouts` 等）统一放置在 `src/app/workspace/`。
 
+**端口与插槽（Ports & Frame Extensions）与注册式 Bus 事件处理器（`#407`）**：
+- **卡片框架扩展插槽（`frameExtensions`）**：`src/features/widgets/frame/frameExtensions.ts` 定义 `WidgetFrameExtension` 与 `registerWidgetFrameExtension`，提供头部徽标（`renderHeaderBadges`）、工具栏动作（`renderToolbarActions`）、副标题栏/来源条（`renderSubHeader`）、内容区覆写（`renderContent`）、底部栏（`renderFooter`）、导出项（`renderExportItems`）、语义摘要（`resolveSemanticModel`）、扩展高度与属性等插槽；`artifacts`（`createArtifactFrameExtension`）与 `notifications`（`createNotificationFrameExtension`）各自注册实现，并通过 `selectCardData` + `WidgetCardFrame` 的片区浅比较保持兄弟卡片 `React.memo` 渲染隔离。
+- **低层端口（Ports）与组合根注入**：
+  - `widgets`（L1）在 `model/widgetPorts.ts` 定义 `WidgetAgentPort`、`WidgetNotificationPort`、`PackageApprovalDescriber`、`StandaloneSketchVideoExporter`（及 `TargetWidgetContext`）；
+  - `artifacts`（L2）在 `model/sessionPort.ts` 定义 `ArtifactSessionPort`（及 `ParentCardResolution`）；
+  - 高层 feature（`agent` / `artifacts` / `notifications`）各自导出 `register*Extensions()`，由 `src/app/workspace/registerWorkspaceExtensions.ts` 在启动时统一注入，`AppModals` / `AppWorkspaceContext` / `HybridCanvas` 同步装配运行时依赖。
+- **注册式 Bus 事件处理器（`busHandlers`）**：
+  - `@platform/events`（`busRegistry.ts`）提供通用的 `matchesBusTopicPattern`、`sortRegisteredBusHandlers` 与 `dispatchRegisteredBusEvent`；
+  - `hitl`、`notifications`、`canvas`、`agent`、`artifacts`、`widgets` 各自导出 `busHandlers`；
+  - `src/app/busHandlers.ts` 负责显式排序汇总（非 `hub.*` 最近主题缓存 `order: 10` → `artifacts` 信号预采集 `order: 20` → `hub.*` 领域系统处理器 `order: 30` → `*` 脉冲与卡片沙箱分发 `order: 100`），`src/app/useBusEvents.ts` 仅负责 hook 状态、订阅汇总、去重与生命周期管理（≤ 300 行）。
+
 **路径别名**：`@app/*`、`@features/*`、`@shared/*`、`@platform/*`、`@contracts/*`，需同时配置在 `tsconfig`、`vite` 和 `vitest` 中。
 
 **顶层结构约束**：
@@ -251,8 +262,8 @@ platform · shared · contracts
 
 - **只允许依赖更低层的 feature**，同层互不依赖，**禁止循环**。由 `dependency-cruiser` 或 `import/no-cycle` 加层级规则在 CI 中强制（`#408` 落地）。
 - **卡片类型改为注册式**：`canvas` 提供 `registerCardKind({ kind, measure, render, minimapMeta, semanticMeta })`。`widgets`、`artifacts`、`agent` 各自注册，由 `app/` 统一调用注册。`canvas` 只认识通用的 `CardDescriptor`（`#406` 落地）。
-- **依赖倒置**：低层需要高层能力时（例如 `artifacts` 需要「创建 ACP 会话」），由低层定义端口接口（port），高层实现，并在 `app/` 中注入（`#407` 落地）。
-- **Bus 事件处理器改为注册式**：各 feature 导出 `busHandlers`（`topic → handler`），由 `app/` 汇总后交给 `platform/events` 订阅（`#407` 落地）。
+- **依赖倒置（端口与插槽）**：低层需要高层能力或扩展 UI 时，由低层定义端口接口或插槽注册表（`widgets` 定义 `WidgetAgentPort` / `WidgetNotificationPort` / `PackageApprovalDescriber` / `StandaloneSketchVideoExporter` 与 `WidgetFrameExtension`；`artifacts` 定义 `ArtifactSessionPort`），高层（`agent` / `artifacts` / `notifications`）分别实现并通过 `src/app/workspace/registerWorkspaceExtensions.ts` 在组合根统一注册注入（`#407` 落地）。
+- **Bus 事件处理器改为注册式**：各 feature 导出 `busHandlers`（`topic → handler`），`src/app/busHandlers.ts` 显式排序汇总并注入依赖后经由 `@platform/events` 的 `busRegistry` 调度，`src/app/useBusEvents.ts` 仅保留订阅汇总、去重与生命周期管理（≤ 300 行，`#407` 落地）。
 - **预览模式只存在于 `platform/`**：`platform/api` 是唯一端口，启动时选择 `tauriTransport` 或 `previewTransport`。preview 实现与 `TAURI_COMMANDS` 相同的命令表来模拟后端。`features/` 和 `app/` 中**不得**出现 `isTauriRuntime()` 分支，也不得 import `platform/preview`（`#404` 落地）。
 - `shared/` 只放与领域无关的工具，以及纯 UI 和 i18n；**领域逻辑不得进入 `shared/lib`**（`#405` 落地）。
 - 每个 feature 的 `index.ts` 导出数 ≤ 40（`#408` 落地）。
@@ -296,5 +307,5 @@ flowchart LR
 | 前端 | `#404` | 前端预览模式改为 mock transport，清除 `features/` / `app/` 中 `isTauriRuntime` 分支 | `#399` | 已完成 |
 | 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 已完成 |
 | 前端 | `#406` | 画布引擎解耦：卡片类型注册表 + 工作区装配迁到 `app/`，`canvas` 不再依赖任何 feature | `#405` | 已完成 |
-| 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 待开始 |
+| 前端 | `#407` | 前端剩余上行依赖倒置（端口 / 插槽）+ Bus 事件处理器注册化 | `#406` | 已完成 |
 | 前端 | `#408` | 前端层级依赖与防循环门禁、收窄 `index.ts` 导出（≤ 40）、第二轮文档收尾 | `#407` | 待开始 |

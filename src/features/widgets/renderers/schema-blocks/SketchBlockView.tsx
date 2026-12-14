@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { resolveGraphVideoPalette, triggerBrowserBlobDownload } from '@features/artifacts';
-import {
-  exportRichReplayVideo,
-  planRichVideoKeyframes,
-  synthesizeSketchVideoSnapshots,
-} from '@features/artifacts';
+import { getStandaloneSketchVideoExporter } from '../../model/widgetPorts';
 import { useI18n } from '@shared/i18n';
 import type { RichReplayMotionSignal, RichSurfaceMode, SketchBlock, SketchStyle } from '../schemaBlocks';
 import {
@@ -461,27 +456,17 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         return;
       }
       if (localExportingVideo) return;
+      const exportStandaloneVideo = getStandaloneSketchVideoExporter();
+      if (!exportStandaloneVideo) return;
       setLocalExportingVideo(true);
-      const snapshots = synthesizeSketchVideoSnapshots(block, {
-        artifactId: block.id ?? 'sketch-board',
+      void exportStandaloneVideo({
+        block,
         title: scene.title ?? block.id ?? 'Sketch',
-        styleOverride: effectiveStyle,
-      });
-      const plan = planRichVideoKeyframes(snapshots, {
-        artifactId: block.id ?? 'sketch-board',
-        title: scene.title ?? block.id ?? 'Sketch',
+        style: effectiveStyle,
         locale: resolvedLocale,
-        sketchStyleOverride: effectiveStyle,
-      });
-      const palette = resolveGraphVideoPalette(document.documentElement);
-      void exportRichReplayVideo({
-        plan,
-        palette,
-        locale: resolvedLocale,
-        sketchStyleOverride: effectiveStyle,
+        rootElement: typeof document !== 'undefined' ? document.documentElement : null,
       })
-        .then((res) => {
-          triggerBrowserBlobDownload(res.blob, res.filename);
+        .then(() => {
           flashExportSaved('video');
         })
         .catch(() => {

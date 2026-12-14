@@ -15,7 +15,11 @@ export * from './model/artifactDeliverables';
 export * from './model/artifactFeedback';
 export * from './model/artifactSemantic';
 export * from './model/offscreenArtifactLocate';
+export * from './model/sessionPort';
+export * from './frame/artifactFrameExtension';
 export * from './registerArtifactsCardKinds';
+export * from './registerArtifactsExtensions';
+export * from './busHandlers';
 
 // Graph
 export * from './graph/components/ArtifactGraphCard';

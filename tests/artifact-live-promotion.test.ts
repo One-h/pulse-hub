@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ARTIFACT_FRAME_EXTENSION_ID,
   applyPreviewArtifactLiveActivation,
   applyPreviewArtifactLivePause,
   applyPreviewArtifactPromote,
@@ -12,6 +13,9 @@ import {
 } from '@features/artifacts';
 import { ArtifactLiveApprovalModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
+import { registerWorkspaceExtensions } from '../src/app/workspace/registerWorkspaceExtensions';
+
+registerWorkspaceExtensions();
 import type { ArtifactLiveProposal, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';
@@ -237,10 +241,14 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
             lastActionOutcome: null,
             registerFrameRef: vi.fn(),
             onHoverWidget: vi.fn(),
-            onRequestActivateArtifactLive: vi.fn(),
-            onPauseArtifactLive: vi.fn(),
-            onRefreshArtifactLive: vi.fn(),
-            onPromoteArtifact: vi.fn(),
+            extensionData: {
+              [ARTIFACT_FRAME_EXTENSION_ID]: {
+                onRequestActivateArtifactLive: vi.fn(),
+                onPauseArtifactLive: vi.fn(),
+                onRefreshArtifactLive: vi.fn(),
+                onPromoteArtifact: vi.fn(),
+              },
+            },
             onShiftSelectPointerDown: vi.fn(),
             onDragStart: vi.fn(),
             onResizeStart: vi.fn(),

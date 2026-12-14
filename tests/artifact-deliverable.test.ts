@@ -8,6 +8,7 @@ import {
   resolveHighlightedLineage,
 } from '@features/agent';
 import {
+  ARTIFACT_FRAME_EXTENSION_ID,
   extractArtifactCopyText,
   formatArtifactSourceCopy,
   isSafeArtifactUrl,
@@ -16,6 +17,9 @@ import {
 import { resolveLineageEdgeStyle } from '../src/features/agent/lineage/model/acpLineageOverlay';
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
+import { registerWorkspaceExtensions } from '../src/app/workspace/registerWorkspaceExtensions';
+
+registerWorkspaceExtensions();
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';
@@ -323,15 +327,19 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
           lowPower: false,
           cardPointerEventsEnabled: true,
           isSelected: false,
-          artifactSourceInfo: sourceInfo,
+          extensionData: {
+            [ARTIFACT_FRAME_EXTENSION_ID]: {
+              sourceInfo,
+              onFocusSourceSession: noop,
+              onOpenArtifactFocus: noop,
+            },
+          },
           dragPreview: null,
           resizingPreview: null,
           runningActionKey: null,
           lastActionOutcome: null,
           registerFrameRef: noop,
           onHoverWidget: noop,
-          onFocusSourceSession: noop,
-          onOpenArtifactFocus: noop,
           onShiftSelectPointerDown: noop,
           onDragStart: noop,
           onResizeStart: noop,

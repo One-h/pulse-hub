@@ -13,13 +13,13 @@ import {
   WidgetCardFrame,
   type WidgetAlertHighlight,
 } from './frame/WidgetCardFrame';
+import {
+  getRegisteredWidgetFrameExtensions,
+  type WidgetFrameExtension,
+} from './frame/frameExtensions';
 import { extractWidgetSemanticModel } from './frame/widgetSemantic';
 import type { ActionExecutionOutcome } from './ai-actions/aiActionRuntime';
 import type { ActionAdoptSignal, CardAiRunState } from './ai-actions/useCardAiActions';
-// TODO(#407): replace upward runtime context types with port-injected render context when cross-feature deps are inverted
-import type { ParentCardResolution } from '@features/agent';
-import type { ArtifactSourceUiState, GraphForkRequestPayload } from '@features/artifacts';
-import type { MonitorFeedbackPillState } from '@features/notifications';
 
 export const WIDGET_CARD_KIND = 'widget';
 
@@ -51,28 +51,12 @@ export interface WidgetCardRuntimeContext {
   highlightedLineageSessionIds?: ReadonlySet<string>;
   isLineageSpotlightActive?: boolean;
   spawningChildSessionIds?: ReadonlySet<string>;
-  artifactSourceInfoByWidgetId?: ReadonlyMap<string, ParentCardResolution>;
-  artifactLiveBusyWidgetId?: string | null;
-  artifactLivePulseByWidget?: Record<string, number>;
-  monitorFeedbackPillByWidgetId?: ReadonlyMap<string, MonitorFeedbackPillState>;
-  artifactSourceStateByWidget?: Record<string, ArtifactSourceUiState>;
+  extensionData?: Readonly<Record<string, unknown>>;
+  frameExtensions?: readonly WidgetFrameExtension[];
   onCancelAiAction?: (widgetId: string) => void;
   onCopyAiResult?: (widgetId: string) => void;
   onAdoptAiResult?: (widgetId: string) => void;
   onDismissAiResult?: (widgetId: string) => void;
-  onFocusSourceSession?: (info: ParentCardResolution) => void;
-  onOpenArtifactFocus?: (widgetId: string) => void;
-  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
-  onRequestActivateArtifactLive?: (widgetId: string) => void;
-  onToggleArtifactFeedback?: (widgetId: string, enabled: boolean) => void;
-  onLocateFeedbackSession?: React.ComponentProps<typeof WidgetCardFrame>['onLocateFeedbackSession'];
-  onPauseArtifactLive?: (widgetId: string) => void;
-  onRefreshArtifactLive?: (widgetId: string) => void;
-  onPromoteArtifact?: (widgetId: string) => void;
-  onArchiveArtifact?: (widgetId: string) => void;
-  onReloadArtifactSource?: (widgetId: string) => void;
-  onRevealArtifactSourceFile?: (widgetId: string) => void;
-  onExportArtifactFile?: (widgetId: string) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig?: (bundle: WidgetBundle) => void;
   onOpenWidgetNotifications?: (bundle: WidgetBundle) => void;
@@ -93,6 +77,30 @@ export interface WidgetCardRuntimeContext {
   onDeleteWidget?: (widgetId: string) => void;
   onRequestUnhide?: () => void;
   developerMode?: boolean;
+}
+
+function resolveCardExtensionData(
+  widgetId: string,
+  bundle: WidgetBundle,
+  rawExtensionData: Readonly<Record<string, unknown>> | undefined,
+  extensions: readonly WidgetFrameExtension[],
+): Readonly<Record<string, unknown>> | undefined {
+  if (!rawExtensionData) return undefined;
+  const resolved: Record<string, unknown> = {};
+  let hasAny = false;
+  for (const ext of extensions) {
+    if (ext.selectCardData) {
+      const slice = ext.selectCardData(widgetId, bundle, rawExtensionData);
+      if (slice !== null && slice !== undefined) {
+        resolved[ext.id] = slice;
+        hasAny = true;
+      }
+    } else if (rawExtensionData[ext.id] !== undefined) {
+      resolved[ext.id] = rawExtensionData[ext.id];
+      hasAny = true;
+    }
+  }
+  return hasAny ? resolved : undefined;
 }
 
 export function isWidgetBundleItem(item: unknown): item is WidgetBundle {
@@ -163,6 +171,8 @@ export function renderRegisteredWidgetBundle(props: CardRenderProps<WidgetBundle
   const states = ctx.states;
   const configs = ctx.configs ?? {};
   const originallyPinned = Boolean(ctx.originallyPinnedIds?.has(id));
+  const extensions = ctx.frameExtensions ?? getRegisteredWidgetFrameExtensions();
+  const cardExtensionData = resolveCardExtensionData(id, bundleWithLayout, ctx.extensionData, extensions);
 
   return (
     <WidgetCardFrame
@@ -188,7 +198,6 @@ export function renderRegisteredWidgetBundle(props: CardRenderProps<WidgetBundle
         !props.isSelected
       }
       isLineageSpawning={Boolean(ctx.spawningChildSessionIds?.has(id))}
-      artifactSourceInfo={ctx.artifactSourceInfoByWidgetId?.get(id) ?? null}
       alertHighlight={ctx.highlightedWidgets?.[id]}
       isLocateHighlighted={props.isLocateHighlighted}
       dragPreview={props.dragPreview}
@@ -208,23 +217,6 @@ export function renderRegisteredWidgetBundle(props: CardRenderProps<WidgetBundle
       onDismissAiResult={ctx.onDismissAiResult}
       registerFrameRef={props.registerFrameRef}
       onHoverWidget={props.onHoverCard}
-      onFocusSourceSession={ctx.onFocusSourceSession}
-      onOpenArtifactFocus={ctx.onOpenArtifactFocus}
-      onRequestGraphFork={ctx.onRequestGraphFork}
-      artifactLiveBusy={ctx.artifactLiveBusyWidgetId === id}
-      artifactLivePulseSeq={ctx.artifactLivePulseByWidget?.[id] ?? 0}
-      monitorFeedbackPill={ctx.monitorFeedbackPillByWidgetId?.get(id) ?? null}
-      onRequestActivateArtifactLive={ctx.onRequestActivateArtifactLive}
-      onToggleArtifactFeedback={ctx.onToggleArtifactFeedback}
-      onLocateFeedbackSession={ctx.onLocateFeedbackSession}
-      onPauseArtifactLive={ctx.onPauseArtifactLive}
-      onRefreshArtifactLive={ctx.onRefreshArtifactLive}
-      onPromoteArtifact={ctx.onPromoteArtifact}
-      onArchiveArtifact={ctx.onArchiveArtifact}
-      artifactSourceState={ctx.artifactSourceStateByWidget?.[id] ?? null}
-      onReloadArtifactSource={ctx.onReloadArtifactSource}
-      onRevealArtifactSourceFile={ctx.onRevealArtifactSourceFile}
-      onExportArtifactFile={ctx.onExportArtifactFile}
       onShiftSelectPointerDown={props.onShiftSelectPointerDown}
       onActivateCard={props.onActivateCard}
       onDragStart={props.onDragStart}
@@ -246,6 +238,8 @@ export function renderRegisteredWidgetBundle(props: CardRenderProps<WidgetBundle
       pinnedViewportBounds={props.pinnedViewportBounds}
       onRequestUnhide={ctx.onRequestUnhide}
       developerMode={ctx.developerMode}
+      extensionData={cardExtensionData}
+      frameExtensions={ctx.frameExtensions}
     />
   );
 }

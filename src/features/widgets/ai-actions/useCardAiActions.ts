@@ -22,7 +22,7 @@ import type {
   WidgetAiActionStreamEvent,
   WidgetBundle,
 } from '@contracts';
-import { resolveActiveAgentSpec } from '@features/agent';
+import { getWidgetAgentPort, type ActiveAgentSpec } from '../model/widgetPorts';
 import type { AgentPreference } from '@shared/config/desktopSettings';
 import type { ToastTone } from '@shared/ui/HudToast';
 import { getDictionary, resolveWidgetActionLabel } from '@shared/i18n';
@@ -87,6 +87,10 @@ export interface UseCardAiActionsParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
+  resolveActiveAgentSpec?: (
+    agents: DetectedAcpAgent[],
+    pref: AgentPreference,
+  ) => ActiveAgentSpec | null;
   persistWidgetState: PersistWidgetStateFn;
   coordinator: CardAiActionsCoordinatorPort;
   actionOutcomeSeqRef: React.MutableRefObject<number>;
@@ -136,6 +140,7 @@ export function useCardAiActions({
   desktopSettingsRef,
   agents,
   agentPref,
+  resolveActiveAgentSpec: resolveActiveAgentSpecProp,
   persistWidgetState,
   coordinator,
   actionOutcomeSeqRef,
@@ -154,6 +159,8 @@ export function useCardAiActions({
   agentsRef.current = agents;
   const agentPrefRef = useRef(agentPref);
   agentPrefRef.current = agentPref;
+  const resolveActiveAgentSpecRef = useRef(resolveActiveAgentSpecProp);
+  resolveActiveAgentSpecRef.current = resolveActiveAgentSpecProp;
 
   const refreshWidgetLogicAfterBackfill = useCallback(
     async (
@@ -442,7 +449,9 @@ export function useCardAiActions({
       }
 
       const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
-      const activeSpec = resolveActiveAgentSpec(agentsRef.current, agentPrefRef.current);
+      const resolveAgent =
+        resolveActiveAgentSpecRef.current ?? getWidgetAgentPort()?.resolveActiveAgentSpec;
+      const activeSpec = resolveAgent?.(agentsRef.current, agentPrefRef.current) ?? null;
       try {
         const resp: StartWidgetAiActionOutcome = await startWidgetAiAction({
           widgetId,

@@ -1,15 +1,11 @@
-import { canvasGeometry, type CardRenderProps } from '@features/canvas';
-// TODO(#407): decouple ACP session card box sizing via generic card registry
-import { computeAcpCardRenderedBox } from '@features/agent';
+import { canvasGeometry, resolveCardDescriptors, type CardRenderProps } from '@features/canvas';
 import { computeRenderedBox, getVisibleBarActions } from '../model/widgetGeometry';
 import {
-  ACP_DRAWER_SESSION_ID,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-  type AcpSessionCardRecord,
   type CanvasLayoutItem,
   type RenderedBox,
   type WidgetBundle,
@@ -242,7 +238,7 @@ export function computeNextWidgetLayout(
   defaultPinned = false,
   viewportSize?: CardRenderProps['pinnedViewportBounds']['viewportSize'],
   viewportWorldRect?: RenderedBox | null,
-  acpSessions?: readonly AcpSessionCardRecord[],
+  extraCards?: readonly unknown[],
 ): CanvasLayoutItem {
   const candidateChromeH = canvasGeometry.totalChromeHeight({
     headerHeight: WIDGET_HEADER_HEIGHT,
@@ -305,20 +301,11 @@ export function computeNextWidgetLayout(
       width: box.w,
       height: box.h,
     }));
-    if (acpSessions) {
-      for (const card of acpSessions) {
-        if (
-          !card.visible ||
-          card.archived ||
-          card.archivedAt != null ||
-          card.pinned ||
-          card.sessionId === ACP_DRAWER_SESSION_ID ||
-          card.canvasId !== canvasId
-        ) {
-          continue;
-        }
-        occupiedBoxes.push(computeAcpCardRenderedBox(card));
-        maxZ = Math.max(maxZ, card.zIndex ?? 0);
+    if (extraCards && extraCards.length > 0) {
+      for (const desc of resolveCardDescriptors(extraCards, { canvasId })) {
+        if (desc.pinned) continue;
+        occupiedBoxes.push(desc.box);
+        maxZ = Math.max(maxZ, desc.layout.zIndex ?? 0);
       }
     }
     const vpSlot = canvasGeometry.findViewportFirstSlot(
