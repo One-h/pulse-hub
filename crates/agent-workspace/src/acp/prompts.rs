@@ -103,10 +103,10 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"）\n\
-             职责分工：画布卡片完整呈现，对话极简导读（1–3 句结论、标题、下一步）：\n\
+             职责分工：画布卡片完整呈现，对话极简导读（1–3 句结论、卡片标题、待决策事项或下一步）：\n\
              - 主力 -> kind: \"rich\"+canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/flow/sketch）：\n\
                · 流程/排查/流转/拓扑 -> 一律 type: \"flow\"（direction/nodes/edges/groups，禁手算坐标），append_items 按 id 演化；\n\
-               · 构图/看板 -> type: \"sketch\" layout: \"stack\"/560–640（禁 sketch(layout: \"free\") 手算 (x, y) 画流程图，禁 default 无填充堆叠），columns: 2，group，ellipse+fill；append_items 按 id 续画+append_block。sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"结论\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}；callout(title,text,tone)。\n\
+               · 构图/看板 -> type: \"sketch\" layout: \"stack\"/560–640（禁硬压缩大段文字，禁 sketch(layout: \"free\") 手算 (x, y) 画流程图，禁 default 无填充堆叠），columns: 2，group，ellipse+fill；append_items 按 id 续画+append_block。sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"结论\",\"text\":\"...\",\"color\":\"green\",\"fill\":true}}；callout(title,text,tone)。\n\
              - 代码 -> kind: \"pr\"。图谱 -> kind: \"graph\"+canvas_graph_patch：多分支/证伪（rejected/refutes/verified/decided/fileRef/evidence/blocks）。\n\
              - 文档 -> media_compare(slider/gallery)、kind: \"html\"、kind: \"markdown\"（.md/.html 传 sourcePath）。\n\
              - 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。\n\
@@ -116,10 +116,10 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\")\n\
              Canvas holds full reports; chat = 1-3 sentence brief (card title, decisions/next steps):\n\
              - Primary -> kind: \"rich\"+canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/flow/sketch):\n\
-               * Flows/triage -> type: \"flow\" (direction/nodes/edges/groups, no coords); append_items by id.\n\
-               * Boards -> type: \"sketch\" layout: \"stack\" 560-640 (no sketch(layout: \"free\")(x, y)), columns: 2, group, ellipse+fill; append_items(id,from->to,gray,faded)+append_block. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"OK\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone).\n\
-             - PR -> kind: \"pr\". Graph -> kind: \"graph\"+canvas_graph_patch(verified/rejected/refutes/decided,fileRef,evidence).\n\
-             - Docs -> media_compare(slider/gallery),kind: \"html\",kind: \"markdown\"(sourcePath). Live -> canvas_deliver(liveProposal+acpFeedback). Q&A -> reply directly in text.\n\
+               * Flows: type: \"flow\"(direction/nodes/edges/groups, no coords); append_items by id.\n\
+               * Boards: type: \"sketch\" layout: \"stack\" 560-640(no cramming/sketch(layout: \"free\")(x,y)), columns: 2, group, ellipse+fill; append_items+append_block. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {{\"id\":\"ok\",\"kind\":\"rect\",\"label\":\"OK\",\"color\":\"green\",\"fill\":true}}; callout(title,text,tone).\n\
+             - PR -> kind: \"pr\". Graph -> kind: \"graph\"+canvas_graph_patch(verified/rejected/refutes/decided,fileRef,evidence,blocks).\n\
+             - Docs -> media_compare(slider/gallery),kind: \"html\",kind: \"markdown\"(.md/.html:sourcePath). Live -> canvas_deliver(liveProposal+acpFeedback). Q&A -> reply directly in text.\n\
              Show substance, not activity; no pivot-115; Language (en-US)."
         ),
     }
