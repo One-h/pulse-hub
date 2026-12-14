@@ -13,7 +13,7 @@ import {
 } from '@features/desktop';
 import type { EdgeDirection } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
-import { EDGE_DIRECTIONS } from '@features/settings';
+import { EDGE_DIRECTIONS } from '@shared/config/desktopSettings';
 
 describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Tooltip', () => {
   it('suppresses HUD and frameless drag regions when activeEdge !== null and restores them in standard mode', () => {

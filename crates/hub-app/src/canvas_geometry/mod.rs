@@ -27,7 +27,7 @@ pub use slot::{
 };
 pub use widget_pkg::{compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry};
 
-pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
+pub use hub_contracts::acp::ACP_DRAWER_SESSION_ID;
 pub const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 
 pub const DEFAULT_ORIGIN_X: f64 = hub_contracts::canvas::CANVAS_DEFAULT_ORIGIN_X;

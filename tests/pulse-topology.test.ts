@@ -30,7 +30,8 @@ import {
 import { PULSE_TRAVEL_DURATION_MS } from '../src/features/canvas/effects/pulseBeam';
 import { BottomDock } from '../src/features/canvas/components/BottomDock';
 import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
-import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
+import { SettingsModal } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 import { THEMES } from '@shared/theme/tokens';
 
 function makeWidgetBundle(options: {

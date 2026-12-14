@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  copyTextToClipboard,
-  splitCompactCwdDisplay,
-} from '../../timeline/model/acpSessionTimeline';
+import { splitCompactCwdDisplay } from '../../timeline/model/acpSessionTimeline';
+import { copyTextToClipboard } from '@shared/lib/clipboard';
 import { useI18n } from '@shared/i18n';
 
 export interface AcpCwdBadgeProps {

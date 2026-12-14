@@ -43,7 +43,8 @@ import {
 import { I18nProvider } from '@shared/i18n';
 import { DeveloperModeContext } from '@shared/lib/developerMode';
 import { dispatchHubSystemEvent } from '../src/app/useBusEvents';
-import { DEFAULT_DESKTOP_SETTINGS, SettingsModal } from '@features/settings';
+import { SettingsModal } from '@features/settings';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
 import { THEMES } from '@shared/theme/tokens';
 import type { AcpSessionCardRecord, WidgetBundle } from '@contracts';
 

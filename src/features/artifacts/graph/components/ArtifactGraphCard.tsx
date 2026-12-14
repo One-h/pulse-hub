@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { copyTextToClipboard } from '@features/agent';
+import { copyTextToClipboard } from '@shared/lib/clipboard';
 import { isSafeArtifactUrl } from '../../model/artifactDeliverables';
 import {
   clampGraphScrollViewport,

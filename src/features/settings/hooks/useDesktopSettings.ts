@@ -9,10 +9,8 @@ import {
   resolveLocale,
   setCurrentLocale,
 } from '@shared/i18n';
-import {
-  applyFramelessGlassToDom,
-  DEFAULT_DESKTOP_SETTINGS,
-} from '../model/desktopConfig';
+import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
+import { applyFramelessGlassToDom } from '../model/desktopConfig';
 import {
   applyThemeTokensToDom,
   loadSavedThemeId,

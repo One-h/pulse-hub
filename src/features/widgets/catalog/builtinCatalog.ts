@@ -1,7 +1,4 @@
-import { ACP_DRAWER_SESSION_ID } from '@features/agent';
 import {
-  CANVAS_SAFE_ORIGIN_X,
-  CANVAS_SAFE_ORIGIN_Y,
   computeAcpCardRenderedBox,
   computeNextPinnedViewportSlot,
   computeRenderedBox,
@@ -10,19 +7,22 @@ import {
   isValidViewportWorldRect,
   snapToGrid,
   totalChromeHeight,
+  type ViewportDimensions,
+} from '@features/canvas';
+import {
+  ACP_DRAWER_SESSION_ID,
+  CANVAS_SAFE_ORIGIN_X,
+  CANVAS_SAFE_ORIGIN_Y,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-  type ViewportDimensions,
-} from '@features/canvas';
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  RenderedBox,
-  WidgetBundle,
-  WidgetManifest,
-  WidgetPackage,
-  WidgetSize,
+  type AcpSessionCardRecord,
+  type CanvasLayoutItem,
+  type RenderedBox,
+  type WidgetBundle,
+  type WidgetManifest,
+  type WidgetPackage,
+  type WidgetSize,
 } from '@contracts';
 import {
   getCurrentLocale,

@@ -1,31 +1,26 @@
-import type {
-  AcpDispatchSource,
-  AcpModelOption,
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpPermissionOption,
-  AcpPromptAttachment,
-  AcpPromptCapabilities,
-  AcpQueuedPromptItem,
-  AcpSessionCardRecord,
-  AcpSessionStatus,
-  AcpThoughtLevelOption,
-  AcpTimelineItem as ProtocolAcpTimelineItem,
-  CanvasInfo,
+import {
+  ACP_OBSERVER_SESSION_PREFIX,
+  type AcpDispatchSource,
+  type AcpModelOption,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpPermissionOption,
+  type AcpPromptAttachment,
+  type AcpPromptCapabilities,
+  type AcpQueuedPromptItem,
+  type AcpSessionCardRecord,
+  type AcpSessionStatus,
+  type AcpThoughtLevelOption,
+  type AcpTimelineItem as ProtocolAcpTimelineItem,
+  type CanvasInfo,
 } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
-
-export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
-export const ACP_OBSERVER_SESSION_PREFIX = 'acp-observer-';
 
 export function isAcpObserverSessionId(sessionId: string | null | undefined): boolean {
   return typeof sessionId === 'string' && sessionId.trim().startsWith(ACP_OBSERVER_SESSION_PREFIX);
 }
 
 export type AcpObserverRuntimeStatus = 'idle' | 'observing' | 'updating' | 'paused' | 'error';
-
-export const DEFAULT_ACP_CARD_WIDTH = 360;
-export const DEFAULT_ACP_CARD_HEIGHT = 440;
 
 export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode', 'dsh'] as const;
 export type AcpEngineId = (typeof ACP_ENGINE_IDS)[number] | 'custom';

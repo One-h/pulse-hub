@@ -1,9 +1,17 @@
-import type { AcpSessionCardRecord, CanvasLayoutItem, RenderedBox, WidgetBundle } from '@contracts';
 import {
+  ACP_DRAWER_SESSION_ID,
   CANVAS_GRID_SNAP,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
+  type AcpSessionCardRecord,
+  type CanvasLayoutItem,
+  type RenderedBox,
+  type WidgetBundle,
+} from '@contracts';
+import {
   computeAcpCardRenderedBox,
   computeRenderedBox,
   findViewportFirstSlot,
@@ -11,11 +19,6 @@ import {
   isValidViewportWorldRect,
   snapToGrid,
 } from '@features/canvas';
-import {
-  ACP_DRAWER_SESSION_ID,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-} from './types';
 
 function snapAfter(target: number, minExclusiveOrEqual: number): number {
   const step = CANVAS_GRID_SNAP;

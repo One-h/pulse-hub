@@ -2,7 +2,7 @@ import React from 'react';
 import { formatConditionSummary } from '../../model/notificationRules';
 import type { NotificationRule, NotificationSettings } from '@contracts';
 import { useI18n } from '@shared/i18n';
-import { getEdgeDirectionMeta } from '@features/settings';
+import { getEdgeDirectionMeta } from '@shared/config/desktopSettings';
 import type { NotificationTopicFilter } from './ruleDraft';
 
 export interface RuleListSectionProps {

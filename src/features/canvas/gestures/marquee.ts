@@ -4,14 +4,17 @@ import {
   findIntersectingWidgetIds,
   mergeMarqueeSelection,
   normalizeRect,
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
   type Rect,
   type WidgetBounds,
 } from '../engine/canvasInteraction';
 import type { ViewportState } from '../engine/Viewport';
-import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
+import {
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type CanvasLayoutItem,
+  type WidgetBundle,
+} from '@contracts';
 import type { MarqueePointerGesture } from './types';
 
 export function computeVisibleWidgetBounds(

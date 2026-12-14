@@ -12,7 +12,7 @@ import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type { PendingActionConfirm } from './ActionConfirmModal';
 import type { ActionSpec, BusEvent, WidgetBundle } from '@contracts';
 import type { ActionExecutionOutcome, ActionExecutionResult } from '../ai-actions/aiActionRuntime';
-import { toPlainRecord } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import {
   getCurrentLocale,
   getDictionary,

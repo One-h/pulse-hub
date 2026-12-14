@@ -11,8 +11,14 @@ import {
   resolveArtifactDisplayTitle,
 } from '@features/artifacts';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '@features/artifacts';
-import { WIDGET_FRAME_BORDER_PX, WIDGET_HEADER_HEIGHT } from '../src/features/canvas/engine/cardGeometry';
-import type { BusEvent, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import {
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type BusEvent,
+  type CanvasInfo,
+  type CanvasLayoutItem,
+  type WidgetBundle,
+} from '@contracts';
 import {
   DEFAULT_ACTION_TOAST_DURATION_MS,
   DEFAULT_ERROR_TOAST_DURATION_MS,

@@ -9,10 +9,13 @@ import {
   takeAcpAutoResumeNotice,
   updateAcpSessionConfig,
 } from '@platform/api/acp';
-import type { AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
-import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type DefaultAcpPermissionMode,
+} from '@contracts';
+import { defaultToAcpPermissionMode } from '@shared/config/desktopSettings';
+import {
   ACP_TIMELINE_PAGE_LIMIT,
   createInitialAcpRuntimeState,
   hydrateRuntimeFromSnapshot,

@@ -1,17 +1,23 @@
-import type {
-  ActionSpec,
-  AcpSessionCardRecord,
-  CanvasGeometry,
-  CanvasLayoutItem,
-  CardChromeMetrics,
-  RenderedBox,
-  RenderedLayoutEntry,
-  WidgetManifest,
-  WidgetPackage,
+import {
+  ACP_CARD_MIN_CONTENT_HEIGHT,
+  CANVAS_GRID_SNAP,
+  CANVAS_RECOMMENDED_GAP,
+  CANVAS_SAFE_ORIGIN_X,
+  CANVAS_SAFE_ORIGIN_Y,
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type ActionSpec,
+  type AcpSessionCardRecord,
+  type CanvasGeometry,
+  type CanvasLayoutItem,
+  type CardChromeMetrics,
+  type RenderedBox,
+  type RenderedLayoutEntry,
+  type WidgetManifest,
+  type WidgetPackage,
 } from '@contracts';
 import { actionRequiresConfirm, resolveActionKind } from '@features/widgets';
-
-export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;
 
 /** Return actions rendered in the widget card footer bar (excludes silent html-sandbox bus_publish triggers). */
 export function getVisibleBarActions(
@@ -27,14 +33,6 @@ export function getVisibleBarActions(
       ),
   );
 }
-
-export const CANVAS_SAFE_ORIGIN_X = 60;
-export const CANVAS_SAFE_ORIGIN_Y = 80;
-export const CANVAS_RECOMMENDED_GAP = 24;
-export const CANVAS_GRID_SNAP = 20;
-export const WIDGET_HEADER_HEIGHT = 30;
-export const WIDGET_ACTION_BAR_HEIGHT = 40;
-export const WIDGET_FRAME_BORDER_PX = 2;
 
 export const DEFAULT_CANVAS_GEOMETRY: CanvasGeometry = {
   safeOriginX: CANVAS_SAFE_ORIGIN_X,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import type { SketchBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import {
   createRichReplayControllerState,

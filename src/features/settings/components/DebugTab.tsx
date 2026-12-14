@@ -3,7 +3,7 @@ import { globalHtmlSandboxPool } from '@features/widgets';
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { CollapsibleDetails, InfoTip } from '@shared/ui/InfoTip';
-import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
+import { copyMcpConfigToClipboard, type SettingsTabContext } from '@shared/ui/settings-kit';
 
 export const DebugTab: React.FC<SettingsTabContext> = ({
   runtime,

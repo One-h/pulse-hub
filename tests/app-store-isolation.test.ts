@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { App, getHudDragRegion } from '@app/App';
 import {
-  ACP_DRAWER_SESSION_ID,
   createAcpRuntimeStore,
   createInitialAcpRuntimeState,
   reduceAcpEvent,
@@ -13,7 +12,13 @@ import {
 import { AppModals } from '@app/AppModals';
 import { CanvasWorkspace } from '../src/features/canvas/components/CanvasWorkspace';
 import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
-import type { AcpSessionCardRecord, BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type WidgetBundle,
+} from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { createAppCoordinator } from '@app/appCoordinator';
 import { AppRuntimeProvider } from '@app/AppRuntimeProvider';

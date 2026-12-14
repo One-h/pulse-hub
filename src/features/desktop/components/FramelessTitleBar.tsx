@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getHostWindowControls } from '@platform/events/hostEvents';
 import { getDictionary, useI18n, type ResolvedLocale } from '@shared/i18n';
-import { isMacPlatform } from '@features/settings';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 
 export type WindowControlAction = 'minimize' | 'toggle-maximize' | 'close';
 

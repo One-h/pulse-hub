@@ -3,7 +3,7 @@ import { createInitialUpdateState } from '../hooks/useAppUpdater';
 import { useI18n } from '@shared/i18n';
 import './app-update.css';
 import { useDeveloperMode } from '@shared/lib/developerMode';
-import type { SettingsTabContext } from '@features/settings';
+import type { SettingsTabContext } from '@shared/ui/settings-kit';
 
 function formatBytesShort(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';

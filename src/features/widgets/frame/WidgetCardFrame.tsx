@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { copyTextToClipboard, type ParentCardResolution } from '@features/agent';
+import type { ParentCardResolution } from '@features/agent';
+import { copyTextToClipboard } from '@shared/lib/clipboard';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import {
   actionRequiresConfirm,
   resolveActionKind,
@@ -29,16 +31,17 @@ import {
   getVisibleBarActions,
   PinToggleButton,
   SemanticCardShell,
-  toPlainRecord,
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
   type PinnedSafeInsets,
   type ResizeCorner,
   type ResizingPreviewState,
   type SemanticZoomLod,
   type ViewportDimensions,
 } from '@features/canvas';
+import {
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from '@contracts';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,

@@ -3,6 +3,8 @@ use crate::error::ContractError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
+pub const ACP_CARD_MIN_CONTENT_HEIGHT: u32 = 140;
 pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
 pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 440;
 pub const ACP_OBSERVER_SESSION_PREFIX: &str = "acp-observer-";

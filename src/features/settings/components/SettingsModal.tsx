@@ -3,10 +3,8 @@ import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '@contracts'
 import { useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { getSettingsTabGroups } from './tabRegistry';
-import type { SettingsModalProps, SettingsTab, SettingsTabContext } from './types';
+import type { SettingsModalProps, SettingsTab, SettingsTabContext } from '@shared/ui/settings-kit';
 import './settings.css';
-
-export type { SettingsModalProps, SettingsTab, SettingsTabGroupId } from './types';
 
 const EMPTY_EDGE_ERRORS: Partial<Record<EdgeDirection, string>> = {};
 

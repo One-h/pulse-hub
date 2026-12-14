@@ -1,8 +1,8 @@
-import type { CanvasLayoutItem } from '@contracts';
 import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from './cardGeometry';
+  type CanvasLayoutItem,
+} from '@contracts';
 import {
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,

@@ -1,14 +1,14 @@
-import type {
-  AcpSessionCardRecord,
-  AcpSessionStatus,
-  BusEvent,
-  CanvasLayoutItem,
-  RenderedBox,
-  WidgetBundle,
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
+  type AcpSessionStatus,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type RenderedBox,
+  type WidgetBundle,
 } from '@contracts';
 import type { DesignTokens } from '@shared/theme/tokens';
 import {
-  ACP_DRAWER_SESSION_ID,
   buildLineageLayoutPlan,
   compareLineageVisualPriority,
   computeLineageFlowPhaseOffset,

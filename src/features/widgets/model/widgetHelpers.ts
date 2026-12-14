@@ -1,5 +1,5 @@
 import type { BusEvent, WidgetBundle } from '@contracts';
-import { toPlainRecord } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { resolveWidgetConfig } from '../catalog/configSchema';
 
 export function formatActionResponseSummary(response: unknown): string {

@@ -11,7 +11,7 @@ import {
   validateAiActionSpec,
 } from './aiActionRuntime';
 import { resolveWidgetConfig } from '../catalog/configSchema';
-import { toPlainRecord } from '@features/canvas';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type {
   ActionSpec,
@@ -22,11 +22,9 @@ import type {
   WidgetAiActionStreamEvent,
   WidgetBundle,
 } from '@contracts';
-import {
-  resolveActiveAgentSpec,
-  type AgentPreference,
-  type ToastTone,
-} from '@features/agent';
+import { resolveActiveAgentSpec } from '@features/agent';
+import type { AgentPreference } from '@shared/config/desktopSettings';
+import type { ToastTone } from '@shared/ui/HudToast';
 import { getDictionary, resolveWidgetActionLabel } from '@shared/i18n';
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
 import type { PersistWidgetStateFn } from '../hooks/useWidgetStore';

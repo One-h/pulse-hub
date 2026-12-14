@@ -3,7 +3,7 @@ import {
   describeArtifactLiveProposal,
   getArtifactKindBadgeLabel,
 } from '../../model/artifactDeliverables';
-import { describeArtifactFeedbackProposal } from '@features/notifications';
+import { describeArtifactFeedbackProposal } from '../../model/artifactFeedback';
 import type { AcpSessionCardRecord, SharedResolverSummary, WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';

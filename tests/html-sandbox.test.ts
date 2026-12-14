@@ -22,12 +22,14 @@ import {
   type SandboxRuntimeAdapter,
 } from '../src/features/widgets/sandbox/SandboxVerifier';
 import { HtmlSandboxCard } from '../src/features/widgets/renderers/HtmlSandboxCard';
-import type { SandboxVerifyRequest } from '@contracts';
+import {
+  DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
+  type SandboxVerifyRequest,
+} from '@contracts';
 import {
   DEFAULT_DESKTOP_SETTINGS,
-  DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
   normalizeMaxActiveHtmlSandboxes,
-} from '@features/settings';
+} from '@shared/config/desktopSettings';
 import { THEMES } from '@shared/theme/tokens';
 
 describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () => {

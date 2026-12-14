@@ -10,14 +10,16 @@ import {
   EDGE_DIRECTIONS,
   EDGE_SIZE_MAX_PERCENT,
   EDGE_SIZE_MIN_PERCENT,
-  formatHotkeyDisplay,
   getEdgeDirectionMeta,
+} from '@shared/config/desktopSettings';
+import {
+  formatHotkeyDisplay,
   getHotkeyPresets,
 } from '../model/desktopConfig';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
 import { InfoTip } from '@shared/ui/InfoTip';
-import type { SettingsTabContext } from './types';
+import type { SettingsTabContext } from '@shared/ui/settings-kit';
 
 export const DesktopTab: React.FC<SettingsTabContext> = ({
   runtime,

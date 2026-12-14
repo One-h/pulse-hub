@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getSecondaryActionShortcutHint,
-  isMacPlatform,
   searchCommandPalette,
   type CommandPaletteGroupId,
   type CommandPaletteItem,
 } from '../model/commandPalette';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 import {
   createWorkspaceContentSearchController,
   mergeCommandPaletteContentMatches,

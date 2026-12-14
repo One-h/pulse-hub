@@ -1,6 +1,5 @@
 import type { AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { copyTextToClipboard } from '@shared/lib/clipboard';
 import {
   MAX_RECENT_ACP_CWDS,
   type AcpEngineId,
@@ -10,8 +9,6 @@ import {
   type FormatCompactCwdOptions,
   type FriendlyAcpError,
 } from './types';
-
-export { copyTextToClipboard };
 
 export function normalizeAcpEngineId(raw: string): AcpEngineId {
   const s = raw.trim().toLowerCase();

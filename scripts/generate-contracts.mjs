@@ -487,7 +487,49 @@ export async function generateContracts(rootDir = process.cwd()) {
     writtenFiles.push(`${domain}.ts`);
   }
 
-  const indexExports = [...CONTRACT_DOMAINS]
+  const constantsFile = path.join(schemasDir, 'constants.json');
+  if (fs.existsSync(constantsFile)) {
+    const rawConstants = JSON.parse(fs.readFileSync(constantsFile, 'utf8'));
+    if (!rawConstants || typeof rawConstants !== 'object' || Array.isArray(rawConstants)) {
+      throw new Error('Invalid schemas/constants.json: expected a flat JSON object.');
+    }
+    const formatLiteral = (val) =>
+      typeof val === 'string'
+        ? `'${val.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+        : JSON.stringify(val);
+    const constLines = Object.keys(rawConstants)
+      .sort()
+      .map((key) => `export const ${key} = ${formatLiteral(rawConstants[key])};`);
+
+    const aliasPairs = [
+      ['CANVAS_SAFE_ORIGIN_X', 'CANVAS_DEFAULT_ORIGIN_X'],
+      ['CANVAS_SAFE_ORIGIN_Y', 'CANVAS_DEFAULT_ORIGIN_Y'],
+      ['WIDGET_HEADER_HEIGHT', 'CARD_HEADER_HEIGHT'],
+      ['WIDGET_ACTION_BAR_HEIGHT', 'DEFAULT_ACTION_BAR_HEIGHT'],
+      ['WIDGET_FRAME_BORDER_PX', 'CARD_FRAME_BORDER_PX'],
+      ['EDGE_SIZE_MIN_PERCENT', 'EDGE_SIZE_PERCENT_MIN'],
+      ['EDGE_SIZE_MAX_PERCENT', 'EDGE_SIZE_PERCENT_MAX'],
+    ];
+    const aliasLines = aliasPairs
+      .filter(([, sourceKey]) => Object.prototype.hasOwnProperty.call(rawConstants, sourceKey))
+      .map(([aliasKey, sourceKey]) => `export const ${aliasKey} = ${sourceKey};`);
+
+    const constantsParts = [GENERATED_HEADER, constLines.join('\n')];
+    if (aliasLines.length > 0) {
+      constantsParts.push(
+        `// Frontend naming aliases mapped 1:1 from Rust contract constants\n${aliasLines.join('\n')}`,
+      );
+    }
+    const constantsContent = `${constantsParts.join('\n\n')}\n`.replace(/\r\n/g, '\n');
+    fs.writeFileSync(path.join(outDir, 'constants.ts'), constantsContent, 'utf8');
+    writtenFiles.push('constants.ts');
+  }
+
+  const indexModules = [...CONTRACT_DOMAINS];
+  if (writtenFiles.includes('constants.ts')) {
+    indexModules.push('constants');
+  }
+  const indexExports = indexModules
     .sort()
     .map((domain) => `export * from './${domain}';`)
     .join('\n');

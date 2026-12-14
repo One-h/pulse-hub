@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { getCommandPaletteShortcutHint, isMacPlatform } from '@features/search';
+import { getCommandPaletteShortcutHint } from '@features/search';
+import { isMacPlatform } from '@shared/lib/platformInfo';
 import type { EdgeDirection } from '@contracts';
 import type { useAgentSession } from '@features/agent';
 import {
@@ -12,11 +13,9 @@ import type { useNotifications } from '@features/notifications';
 import type { ShowToastFn, ToastState } from '@shared/hooks/useToast';
 import { getDictionary } from '@shared/i18n';
 import { useOptionalAppWorkspace } from './AppWorkspaceContext';
-import {
-  getEdgeDirectionMeta,
-  type SettingsTab,
-  type useDesktopSettings,
-} from '@features/settings';
+import type { useDesktopSettings } from '@features/settings';
+import { getEdgeDirectionMeta } from '@shared/config/desktopSettings';
+import type { SettingsTab } from '@shared/ui/settings-kit';
 import { HudAcpStatusMenu } from '@features/agent';
 import { HudToast } from '@shared/ui/HudToast';
 import '@features/canvas';

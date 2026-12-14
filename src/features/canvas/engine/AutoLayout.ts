@@ -1,23 +1,23 @@
-import type {
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  CardChromeMetrics,
-  EdgeDirection,
-  WidgetBundle,
-} from '@contracts';
-import { ACP_DRAWER_SESSION_ID } from '@features/agent';
-import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
+  ACP_DRAWER_SESSION_ID,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+  type AcpSessionCardRecord,
+  type CanvasLayoutItem,
+  type CardChromeMetrics,
+  type EdgeDirection,
+  type WidgetBundle,
+} from '@contracts';
+import { isLayoutVisibleOnCanvas } from './canvasSync';
+import {
   computeAcpCardChrome,
   computeCardChrome,
   getVisibleBarActions,
   totalChromeHeight,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
 } from './cardGeometry';
 import { GRID_SIZE, snapToGrid } from './Viewport';
 

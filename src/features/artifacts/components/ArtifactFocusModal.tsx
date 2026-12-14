@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { copyTextToClipboard, type ParentCardResolution } from '@features/agent';
+import type { ParentCardResolution } from '@features/agent';
+import { copyTextToClipboard } from '@shared/lib/clipboard';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import {
   extractArtifactCopyText,
   formatArtifactSourceCopy,
@@ -16,7 +18,6 @@ import {
 import type { GraphForkRequestPayload } from '../graph/model/artifactGraph';
 import type { ActionExecutionOutcome, ActionAdoptSignal } from '@features/widgets';
 import type { WidgetBundle } from '@contracts';
-import { toPlainRecord } from '@features/canvas';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';

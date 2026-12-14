@@ -17,7 +17,7 @@ import { resolveLineageEdgeStyle } from '../src/features/canvas/effects/pulseTop
 import { ArtifactFocusModal } from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
 import type { AcpSessionCardRecord, CanvasInfo, CanvasLayoutItem, WidgetBundle } from '@contracts';
-import { toPlainRecord } from '../src/features/canvas/engine/canvasSync';
+import { toPlainRecord } from '@shared/lib/plainRecord';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

@@ -16,7 +16,7 @@ import type {
   SettingsTabDescriptor,
   SettingsTabGroupDescriptor,
   SettingsTabGroupId,
-} from './types';
+} from '@shared/ui/settings-kit';
 
 const EMPTY_BUNDLES: WidgetBundle[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { AcpSessionCardRecord, EdgeDirection, WidgetBundle } from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
-import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@features/settings';
+import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@shared/config/desktopSettings';
 import type { RuleEditorDraft } from './ruleDraft';
 
 export interface RuleActionsEditorProps {

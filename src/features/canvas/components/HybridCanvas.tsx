@@ -26,11 +26,11 @@ import type { GraphForkRequestPayload } from '@features/artifacts';
 import type { ArtifactSourceUiState } from '@features/artifacts';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
-  getVisibleBarActions,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-} from '../engine/cardGeometry';
+} from '@contracts';
+import { getVisibleBarActions } from '../engine/cardGeometry';
 import {
   collectZoneCardGeometries,
   computeZoneDiveInBox,

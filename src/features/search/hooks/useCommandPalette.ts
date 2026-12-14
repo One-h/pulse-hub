@@ -5,7 +5,6 @@ import {
   type AutoLayoutStrategy,
 } from '@features/canvas';
 import {
-  ACP_DRAWER_SESSION_ID,
   loadAcpCreateDefaults,
   resolveInitialAcpCreateFormValues,
   type AcpSessionRuntimeState,
@@ -20,9 +19,10 @@ import {
   buildContentMatchItems,
   searchWorkspaceContent,
 } from '../model/workspaceContentSearch';
-import type { SettingsTab } from '@features/settings';
-import type {
-  AcpSessionCardRecord,
+import type { SettingsTab } from '@shared/ui/settings-kit';
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpSessionCardRecord,
   CanvasInfo,
   CanvasLayoutItem,
   DefaultAcpPermissionMode,

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { ToastState } from '../hooks/useToast';
+import type {
+  ShowToastFn,
+  ToastAction,
+  ToastOptions,
+  ToastState,
+  ToastTone,
+} from '../hooks/useToast';
 import { useI18n } from '../i18n';
 import './toast.css';
 import './toast-action.css';
+
+export type { ShowToastFn, ToastAction, ToastOptions, ToastState, ToastTone };
 
 interface HudToastProps {
   toast: ToastState | null;
