@@ -3,9 +3,10 @@ mod common;
 use agent_workspace::*;
 use common::test_mcp_server_with_store;
 use core_bus::EventBus;
+use hub_app::canvas_geometry::{compute_acp_card_rendered_box, find_non_overlapping_card_slot};
 use hub_contracts::acp::{
-    compute_acp_card_rendered_box, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::canvas::{
     RenderedBox, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,

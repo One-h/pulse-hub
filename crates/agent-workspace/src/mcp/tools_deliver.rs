@@ -10,24 +10,21 @@ use crate::artifact::{
     read_validated_artifact_source, sanitize_managed_path_segment, sha256_hex,
     write_managed_artifact_source,
 };
-use crate::layout::{
-    find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
-};
 use core_bus::{BusError, EventBus};
+use hub_app::canvas_geometry::{compute_rendered_layout_entry, ARTIFACT_SOURCE_BAR_CHROME_HEIGHT};
 use hub_app::{
-    ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput, WidgetService,
+    ArtifactSourceSync, CardParentAnchor, CardPlacementKind, CardPlacementRequest, Origin,
+    RichStepInput, UpsertArtifactWidgetInput, WidgetService,
 };
-use hub_contracts::acp::compute_acp_card_rendered_box;
 use hub_contracts::artifact::{
     validate_artifact_source_url, ArtifactLiveStatus, WidgetArtifactKind,
 };
-use hub_contracts::canvas::{CanvasLayoutItem, RenderedBox};
+use hub_contracts::canvas::CanvasLayoutItem;
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::graph::GraphOp;
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
-use widget_pkg::{compute_rendered_box, compute_rendered_layout_entry};
 use widget_pkg::{
     ArtifactLiveProposal, RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage,
     WidgetPermissions, WidgetSize,
@@ -308,7 +305,6 @@ fn deliver_content_object_schema() -> Value {
         }
     })
 }
-const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 const MIN_ARTIFACT_WIDTH: u32 = 240;
 const MAX_ARTIFACT_WIDTH: u32 = 1600;
 const MIN_ARTIFACT_HEIGHT: u32 = 160;
@@ -1591,93 +1587,32 @@ impl McpServer {
             preserved.visible = true;
             preserved
         } else {
-            let mut occupied: Vec<RenderedBox> = Vec::new();
-            let mut sibling_boxes: Vec<RenderedBox> = Vec::new();
-            let mut max_z: i32 = 0;
-
-            for layout in &existing_layouts {
-                if !layout.visible {
-                    continue;
-                }
-                let existing_pkg = self.widget_service.get(&layout.widget_id)?;
-                let mut rbox = compute_rendered_box(layout, existing_pkg.as_ref());
-                if existing_pkg
-                    .as_ref()
-                    .and_then(|p| p.manifest.artifact.as_ref())
-                    .is_some()
-                {
-                    rbox.height += ARTIFACT_SOURCE_BAR_CHROME_HEIGHT;
-                }
-                if let Some(ref sid) = source_session_id {
-                    if existing_pkg
-                        .as_ref()
-                        .and_then(|p| p.manifest.artifact.as_ref())
-                        .and_then(|a| a.source_session_id.as_deref())
-                        == Some(sid.as_str())
-                    {
-                        sibling_boxes.push(rbox);
-                    }
-                }
-                occupied.push(rbox);
-                max_z = max_z.max(layout.z_index);
-            }
-
-            let mut parent_anchor: Option<(RenderedBox, bool)> = None;
-            let acp_cards = self
-                .acp_service
-                .list_stored_sessions(Some(&target_canvas.id))?;
-            for card in acp_cards {
-                if !card.visible
-                    || card.archived
-                    || card.archived_at.is_some()
-                    || card.session_id == ACP_DRAWER_SESSION_ID
-                {
-                    continue;
-                }
-                let card_box = compute_acp_card_rendered_box(&card);
-                if let Some(ref sid) = source_session_id {
-                    if card.session_id == *sid {
-                        parent_anchor = Some((card_box, card.pinned));
-                    } else if card.parent_session_id.as_deref() == Some(sid.as_str()) {
-                        sibling_boxes.push(card_box);
-                    }
-                }
-                occupied.push(card_box);
-                max_z = max_z.max(card.z_index);
-            }
-
-            let (x, y) = match parent_anchor {
-                Some((parent_box, parent_pinned)) => find_non_overlapping_child_card_slot(
-                    &occupied,
-                    ChildSlotParentAnchor {
-                        rendered_box: parent_box,
-                        pinned: parent_pinned,
-                        sibling_boxes: &sibling_boxes,
-                    },
-                    init_w,
-                    init_h,
-                    ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
-                    None,
-                ),
-                None => find_non_overlapping_card_slot(
-                    &occupied,
-                    init_w,
-                    init_h,
-                    ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
-                    None,
-                ),
-            };
+            let placement = self.canvas_service.place_card(
+                &target_canvas.id,
+                CardPlacementRequest {
+                    kind: CardPlacementKind::Artifact,
+                    size: (init_w, init_h),
+                    parent_anchor: source_session_id.as_ref().map(|sid| {
+                        CardParentAnchor::Session {
+                            session_id: sid.clone(),
+                        }
+                    }),
+                    pinned: false,
+                    extra_chrome_height: Some(ARTIFACT_SOURCE_BAR_CHROME_HEIGHT),
+                    exclude_widget_id: None,
+                },
+            )?;
 
             CanvasLayoutItem {
-                canvas_id: target_canvas.id.clone(),
+                canvas_id: placement.canvas_id,
                 widget_id: widget_id.clone(),
-                x,
-                y,
-                w: init_w,
-                h: init_h,
+                x: placement.x,
+                y: placement.y,
+                w: placement.w,
+                h: placement.h,
                 visible: true,
-                z_index: max_z + 1,
-                pinned: false,
+                z_index: placement.z_index,
+                pinned: placement.pinned,
             }
         };
 

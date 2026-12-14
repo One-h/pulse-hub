@@ -1,10 +1,9 @@
 mod common;
 
-use agent_workspace::{
-    compute_restore_artifact_layout, ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer,
-};
+use agent_workspace::{ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer};
 use axum::{routing::get, Json, Router};
 use common::test_mcp_server_with_store;
+use hub_app::canvas_geometry::compute_restore_artifact_layout;
 use hub_app::AppPaths;
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::artifact::ArtifactLiveStatus;

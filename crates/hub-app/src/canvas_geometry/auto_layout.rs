@@ -1,17 +1,12 @@
+use super::chrome::compute_acp_card_chrome;
+use super::{
+    snap, snap_after, ACP_DRAWER_SESSION_ID, DEFAULT_GAP, DEFAULT_ORIGIN_X, DEFAULT_ORIGIN_Y,
+};
 use hub_contracts::acp::AcpSessionCardRecord;
 use hub_contracts::canvas::{
-    compute_acp_card_chrome, CanvasLayoutItem, CardChromeMetrics, CANVAS_DEFAULT_ORIGIN_X,
-    CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX,
-    DEFAULT_CANVAS_ID,
+    CanvasLayoutItem, CardChromeMetrics, CARD_FRAME_BORDER_PX, DEFAULT_CANVAS_ID,
 };
 use widget_pkg::{compute_card_chrome, WidgetPackage};
-
-pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
-
-const DEFAULT_ORIGIN_X: f64 = CANVAS_DEFAULT_ORIGIN_X;
-const DEFAULT_ORIGIN_Y: f64 = CANVAS_DEFAULT_ORIGIN_Y;
-const DEFAULT_GAP: f64 = CANVAS_RECOMMENDED_GAP;
-const GRID_SNAP: f64 = CANVAS_GRID_SNAP;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoLayoutStrategy {
@@ -35,29 +30,6 @@ impl AutoLayoutStrategy {
             Self::Masonry => "masonry",
             Self::Focus => "focus",
         }
-    }
-}
-
-fn snap(v: f64) -> f64 {
-    let snapped = (v / GRID_SNAP).round() * GRID_SNAP;
-    if snapped == 0.0 {
-        0.0
-    } else {
-        snapped
-    }
-}
-
-fn snap_after(raw: f64, min_pos: f64) -> f64 {
-    let snapped = snap(raw);
-    if snapped < min_pos {
-        let ceiled = (min_pos / GRID_SNAP).ceil() * GRID_SNAP;
-        if ceiled == 0.0 {
-            0.0
-        } else {
-            ceiled
-        }
-    } else {
-        snapped
     }
 }
 

@@ -11,9 +11,8 @@ pub use source::{
     MAX_ARTIFACT_SOURCE_BYTES,
 };
 
-use crate::layout::compute_restore_artifact_layout;
 use core_bus::{BusError, EventBus};
-use hub_app::{AppError, AppPaths, WidgetBundle, WidgetLifecycleHook};
+use hub_app::{AppError, AppPaths, CanvasService, WidgetBundle, WidgetLifecycleHook};
 use hub_contracts::artifact::{ArtifactFileExportResult, WidgetArtifactKind};
 use hub_store::StateStore;
 use std::path::{Path, PathBuf};
@@ -86,7 +85,9 @@ impl ArtifactService {
             .store
             .get_widget(widget_id)?
             .ok_or_else(|| AppError::Bus(BusError::WidgetNotFound(widget_id.to_string())))?;
-        let next_layout = compute_restore_artifact_layout(&self.store, &pkg, fallback_canvas_id)?;
+        let next_layout =
+            CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
+                .restore_layout(&pkg, fallback_canvas_id)?;
         let (restored_pkg, applied_layout) =
             self.restore_artifact_widget_with_layout(widget_id, next_layout)?;
         let state = self.store.get_widget_state(widget_id)?;

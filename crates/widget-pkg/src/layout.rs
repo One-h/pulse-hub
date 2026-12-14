@@ -1,3 +1,8 @@
+//! 画布几何的唯一入口是 `hub_app::canvas_geometry`。
+//!
+//! 本模块仅保留直接依赖 [`WidgetPackage`] 的卡片外框与 chrome 计算工具函数，
+//! 由 `hub-app::canvas_geometry` 统一调用与重导出。
+
 use crate::manifest::RendererKind;
 use crate::package::WidgetPackage;
 #[cfg(test)]

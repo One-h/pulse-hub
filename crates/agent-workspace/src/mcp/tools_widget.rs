@@ -1,13 +1,12 @@
 use super::{McpError, McpServer};
 use core_bus::EventBus;
+use hub_app::canvas_geometry::{compute_card_chrome, compute_rendered_layout_entry};
 use hub_app::{InstallOptions, Origin};
 use hub_contracts::bus::{BusEvent, WidgetVerifyResult};
 use hub_contracts::canvas::{CanvasGeometry, RenderedLayoutEntry};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use widget_pkg::{
-    compute_card_chrome, compute_rendered_layout_entry, SandboxVerifyRequest, WidgetPackage,
-};
+use widget_pkg::{SandboxVerifyRequest, WidgetPackage};
 
 impl McpServer {
     pub(super) fn widget_tool_definitions() -> Vec<Value> {

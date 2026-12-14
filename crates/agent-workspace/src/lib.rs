@@ -1,7 +1,6 @@
 pub mod acp;
 pub mod artifact;
 pub mod hitl;
-pub mod layout;
 pub mod mcp;
 pub mod services;
 
@@ -55,10 +54,6 @@ pub use artifact::{
     write_managed_artifact_source, ArtifactSourceFileRead, MAX_ARTIFACT_SOURCE_BYTES,
 };
 pub use hitl::{build_hitl_router, HitlCoordinator, HitlError, HitlEvent, HitlRouterState};
-pub use layout::{
-    compute_restore_artifact_layout, find_non_overlapping_card_slot,
-    find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
-};
 pub use mcp::{
     build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, build_mcp_router,
     ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpCallerRole, McpError, McpRequestContext,
