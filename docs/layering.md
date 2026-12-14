@@ -283,8 +283,8 @@ flowchart LR
 | 规范 | `#398` | 分层规范第二版写入 `docs/layering.md` 与 `AGENTS.md` | — | 已完成 |
 | 契约 | `#399` | Tauri / MCP 跨 IPC DTO 全部纳入 `hub-contracts` 生成链，删除前端手写类型并新增重名类型门禁 | `#398` | 已完成 |
 | Rust | `#400` | 画布几何集中到 `hub-app::canvas_geometry`，`CanvasService::place_card` 成为唯一落位入口 | `#398` | 已完成 |
-| Rust | `#401` | 按子用例拆分 `AcpSessionService`（`service/` 目录，单文件 ≤ 800 行） | `#399` | 待开始 |
-| Rust | `#402` | 新建 `DeliverService`：交付与 Rich Patch 用例迁出 MCP 适配器，服务不再依赖适配器 | `#400`, `#399` | 待开始 |
+| Rust | `#401` | 按子用例拆分 `AcpSessionService`（`service/` 目录，单文件 ≤ 800 行） | `#399` | 已完成 |
+| Rust | `#402` | 新建 `DeliverService`：交付与 Rich Patch 用例迁出 MCP 适配器，服务不再依赖适配器 | `#400`, `#399` | 已完成 |
 | Rust | `#403` | 唯一组合根：`Services` 统一注入 `AppContext` / `McpServer`，并升级为语义纯度与行数预算门禁 | `#402`, `#401` | 待开始 |
 | 前端 | `#404` | 前端预览模式改为 mock transport，清除 `features/` / `app/` 中 `isTauriRuntime` 分支 | `#399` | 已完成 |
 | 前端 | `#405` | 前端共享内核归位：跨领域常量 / 工具 / 桌面设置模型下沉，领域逻辑迁出 `shared/lib` | `#404` | 待开始 |

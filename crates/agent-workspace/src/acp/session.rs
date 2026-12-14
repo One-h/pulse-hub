@@ -7,7 +7,11 @@ use super::permissions::{
 use super::protocol::{
     extract_session_title_from_value, is_method_unsupported_error, parse_thought_level_snapshot,
 };
-use super::types::{AcpClientOptions, AcpError, AcpSessionCapabilitiesSnapshot};
+use super::types::{
+    AcpClientOptions, AcpError, AcpSessionCapabilitiesSnapshot,
+    MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
+    MCP_SESSION_ID_HEADER,
+};
 use hub_contracts::acp::{
     AcpPermissionDecision, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
     AcpThoughtLevelSetResult,
@@ -84,7 +88,7 @@ impl AcpSessionClient {
             mcp_url,
             mcp_token,
             Some(observer_session_id),
-            Some(crate::mcp::MCP_ROLE_OBSERVER),
+            Some(MCP_ROLE_OBSERVER),
             Some(target_session_id),
         )
     }
@@ -110,19 +114,19 @@ impl AcpSessionClient {
         }
         if let Some(sid) = sanitize_header(pulse_session_id) {
             headers.push(json!({
-                "name": crate::mcp::MCP_SESSION_ID_HEADER,
+                "name": MCP_SESSION_ID_HEADER,
                 "value": sid
             }));
         }
         if let Some(r) = sanitize_header(role) {
             headers.push(json!({
-                "name": crate::mcp::MCP_ROLE_HEADER,
+                "name": MCP_ROLE_HEADER,
                 "value": r
             }));
         }
         if let Some(target_sid) = sanitize_header(observer_target_session_id) {
             headers.push(json!({
-                "name": crate::mcp::MCP_OBSERVER_TARGET_SESSION_ID_HEADER,
+                "name": MCP_OBSERVER_TARGET_SESSION_ID_HEADER,
                 "value": target_sid
             }));
         }
