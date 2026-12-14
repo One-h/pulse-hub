@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeTransport } from '../runtime';
 import type {
   DesktopSettings,
   DesktopStateDto,
@@ -9,27 +9,27 @@ import type {
 import { TAURI_COMMANDS } from './commands';
 
 export function getRuntimeInfo(): Promise<RuntimeInfo> {
-  return invoke<RuntimeInfo>(TAURI_COMMANDS.getRuntimeInfo);
+  return invokeTransport(TAURI_COMMANDS.getRuntimeInfo);
 }
 
 export function getDesktopState(): Promise<DesktopStateDto> {
-  return invoke<DesktopStateDto>(TAURI_COMMANDS.getDesktopState);
+  return invokeTransport(TAURI_COMMANDS.getDesktopState);
 }
 
 export function updateDesktopSettings(settings: DesktopSettings): Promise<DesktopSettings> {
-  return invoke<DesktopSettings>(TAURI_COMMANDS.updateDesktopSettings, { settings });
+  return invokeTransport(TAURI_COMMANDS.updateDesktopSettings, { settings });
 }
 
 export function setHotkeyRecordingMode(active: boolean): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.setHotkeyRecordingMode, { active });
+  return invokeTransport(TAURI_COMMANDS.setHotkeyRecordingMode, { active });
 }
 
 export function toggleWindowVisibility(): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.toggleWindowVisibility);
+  return invokeTransport(TAURI_COMMANDS.toggleWindowVisibility);
 }
 
 export function summonEdge(edge?: EdgeDirection | null): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.summonEdge, { edge: edge ?? null });
+  return invokeTransport(TAURI_COMMANDS.summonEdge, { edge: edge ?? null });
 }
 
 export function resizeEdgeDrawer(args: {
@@ -38,13 +38,13 @@ export function resizeEdgeDrawer(args: {
   sizePercent?: number | null;
   persist?: boolean | null;
 }): Promise<EdgeDrawerResizeDto> {
-  return invoke<EdgeDrawerResizeDto>(TAURI_COMMANDS.resizeEdgeDrawer, args);
+  return invokeTransport(TAURI_COMMANDS.resizeEdgeDrawer, args);
 }
 
 export function setWindowHidden(hidden: boolean): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.setWindowHidden, { hidden });
+  return invokeTransport(TAURI_COMMANDS.setWindowHidden, { hidden });
 }
 
 export function openExternalUrlCommand(url: string): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.openExternalUrl, { url });
+  return invokeTransport(TAURI_COMMANDS.openExternalUrl, { url });
 }

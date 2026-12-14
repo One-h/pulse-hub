@@ -6,13 +6,7 @@ import {
   listHitlCards,
   submitHitlResponse,
 } from '@platform/api/hitl';
-import { loadPreviewHitlSnapshot } from '@platform/preview/browserPreview';
-import { isTauriRuntime } from '@platform/runtime';
 import {
-  applyPreviewAskSubmission,
-  applyPreviewClearAllPresents,
-  applyPreviewClearCompletedPresents,
-  applyPreviewDismissPresent,
   detectNewAttentionCard,
   EMPTY_HITL_SNAPSHOT,
   HITL_BULK_BUSY_ID,
@@ -40,15 +34,11 @@ export interface UseHitlInboxParams {
 }
 
 export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInboxParams) {
-  const [hitlSnapshot, setHitlSnapshot] = useState<HitlInboxSnapshot>(() =>
-    isTauriRuntime() ? EMPTY_HITL_SNAPSHOT : loadPreviewHitlSnapshot(),
-  );
+  const [hitlSnapshot, setHitlSnapshot] = useState<HitlInboxSnapshot>(EMPTY_HITL_SNAPSHOT);
   const hitlSnapshotRef = useRef<HitlInboxSnapshot>(hitlSnapshot);
   const onTrayOpenRef = useRef(onTrayOpen);
   onTrayOpenRef.current = onTrayOpen;
-  const [hitlTrayOpen, setHitlTrayOpenState] = useState<boolean>(
-    () => !isTauriRuntime() && hitlSnapshot.hasAttention,
-  );
+  const [hitlTrayOpen, setHitlTrayOpenState] = useState<boolean>(false);
   const hitlTrayOpenRef = useRef(hitlTrayOpen);
   hitlTrayOpenRef.current = hitlTrayOpen;
   const setHitlTrayOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
@@ -81,7 +71,6 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
   }, [coordinator, setHitlTrayOpen]);
 
   const refreshHitlSnapshot = useCallback(async () => {
-    if (!isTauriRuntime()) return;
     try {
       const latest = await listHitlCards();
       applyHitlSnapshot(latest);
@@ -101,31 +90,13 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
     setHitlTrayOpen(next);
   }, [coordinator, refreshHitlSnapshot, setHitlTrayOpen]);
 
-  useEffect(() => {
-    if (isTauriRuntime()) return;
-    const onPreviewHitl = (e: Event) => {
-      const custom = e as CustomEvent<HitlInboxSnapshot>;
-      if (custom.detail && typeof custom.detail === 'object') {
-        applyHitlSnapshot(custom.detail);
-      }
-    };
-    window.addEventListener('pulse-hub:preview-hitl', onPreviewHitl);
-    return () => {
-      window.removeEventListener('pulse-hub:preview-hitl', onPreviewHitl);
-    };
-  }, [applyHitlSnapshot]);
-
   const handleSubmitHitlAsk = useCallback(
     async (submission: HitlAskSubmission) => {
       setHitlBusyId(submission.requestId);
       try {
-        if (isTauriRuntime()) {
-          await submitHitlResponse(submission);
-          const latest = await listHitlCards();
-          applyHitlSnapshot(latest);
-        } else {
-          applyHitlSnapshot(applyPreviewAskSubmission(hitlSnapshotRef.current, submission));
-        }
+        await submitHitlResponse(submission);
+        const latest = await listHitlCards();
+        applyHitlSnapshot(latest);
         const { toasts } = getDictionary();
         showToast(
           submission.status === 'dismissed'
@@ -136,7 +107,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
           'success',
         );
       } catch (err) {
-        if (isTauriRuntime() && isHitlStaleError(err)) {
+        if (isHitlStaleError(err)) {
           await refreshHitlSnapshot();
           showToast(getDictionary().toasts.hitlAlreadyResolved);
         } else {
@@ -153,18 +124,12 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
     async (cardId: string) => {
       setHitlBusyId(cardId);
       try {
-        if (isTauriRuntime()) {
-          await dismissHitlPresentCard(cardId);
-          const latest = await listHitlCards();
-          applyHitlSnapshot(latest);
-        } else {
-          applyHitlSnapshot(applyPreviewDismissPresent(hitlSnapshotRef.current, cardId));
-        }
+        await dismissHitlPresentCard(cardId);
+        const latest = await listHitlCards();
+        applyHitlSnapshot(latest);
         showToast(getDictionary().toasts.hitlClearedCard);
       } catch (err) {
-        if (isTauriRuntime()) {
-          await refreshHitlSnapshot();
-        }
+        await refreshHitlSnapshot();
         if (isHitlStaleError(err)) {
           showToast(getDictionary().toasts.hitlAlreadyResolved);
         } else {
@@ -180,9 +145,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
   const handleClearCompletedHitlPresents = useCallback(async () => {
     setHitlBusyId(HITL_BULK_BUSY_ID);
     try {
-      const result = isTauriRuntime()
-        ? await clearCompletedPresentCards()
-        : applyPreviewClearCompletedPresents(hitlSnapshotRef.current);
+      const result = await clearCompletedPresentCards();
       applyHitlSnapshot(result.snapshot);
       const { toasts } = getDictionary();
       if (result.clearedCount > 0) {
@@ -191,9 +154,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
         showToast(toasts.hitlNothingToClear);
       }
     } catch (err) {
-      if (isTauriRuntime()) {
-        await refreshHitlSnapshot();
-      }
+      await refreshHitlSnapshot();
       showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
     } finally {
       setHitlBusyId((cur) => (cur === HITL_BULK_BUSY_ID ? null : cur));
@@ -203,9 +164,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
   const handleClearAllHitlPresents = useCallback(async () => {
     setHitlBusyId(HITL_BULK_BUSY_ID);
     try {
-      const result = isTauriRuntime()
-        ? await clearAllPresentCards()
-        : applyPreviewClearAllPresents(hitlSnapshotRef.current);
+      const result = await clearAllPresentCards();
       applyHitlSnapshot(result.snapshot);
       const { toasts } = getDictionary();
       if (result.clearedCount > 0) {
@@ -217,9 +176,7 @@ export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInbo
         showToast(toasts.hitlNothingToClear);
       }
     } catch (err) {
-      if (isTauriRuntime()) {
-        await refreshHitlSnapshot();
-      }
+      await refreshHitlSnapshot();
       showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
     } finally {
       setHitlBusyId((cur) => (cur === HITL_BULK_BUSY_ID ? null : cur));

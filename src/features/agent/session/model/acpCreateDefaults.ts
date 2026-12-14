@@ -98,7 +98,7 @@ export interface ResolveEngineCandidatesInput {
   engine: string;
   stored: AcpCreateDefaults;
   sessions?: readonly AcpSessionCardRecord[];
-  isTauriRuntime: boolean;
+  desktopHost: boolean;
 }
 
 export interface ResolvedEngineCandidates {
@@ -488,7 +488,7 @@ export function resolveEngineCandidates({
   engine,
   stored,
   sessions = [],
-  isTauriRuntime,
+  desktopHost,
 }: ResolveEngineCandidatesInput): ResolvedEngineCandidates {
   const engineKey = resolveEnginePreferenceKey(engine);
   if (!engineKey) {
@@ -536,9 +536,9 @@ export function resolveEngineCandidates({
   addModels(cachedEntry?.cachedModels);
   addThoughtLevels(cachedEntry?.cachedThoughtLevels);
 
-  // In non-Tauri browser preview mode, expose switchable preview presets so users and E2E tests
+  // In non-desktop browser preview mode, expose switchable preview presets so users and E2E tests
   // can pick engine-specific models/thought levels right from the creation form.
-  if (!isTauriRuntime) {
+  if (!desktopHost) {
     const preset = getPreviewEngineModelPreset(engineKey);
     if (preset.modelSwitchSupported && preset.availableModels.length > 1) {
       addModels(preset.availableModels);

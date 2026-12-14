@@ -1,6 +1,5 @@
 import React, { useCallback } from 'react';
 import { toggleWindowVisibility } from '@platform/api/desktop';
-import { isTauriRuntime } from '@platform/runtime';
 import { resolveArtifactSourceInfo } from '@features/artifacts';
 import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName } from '@shared/i18n';
@@ -433,9 +432,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onCreateCanvas={(name) => void canvas.handleCreateCanvas(name)}
         onDeleteCanvas={(id) => void canvas.handleDeleteCanvas(id)}
         onToggleWindowVisibility={() => {
-          if (isTauriRuntime()) {
-            void toggleWindowVisibility();
-          }
+          void toggleWindowVisibility().catch(() => {});
         }}
         onChangeAgentPref={handleChangeAgentPref}
         onDisconnectAgent={() => void agent.handleDisconnectAgent()}

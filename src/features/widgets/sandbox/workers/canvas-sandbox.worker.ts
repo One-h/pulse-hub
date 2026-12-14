@@ -11,7 +11,7 @@ import {
   sanitizePointerEffect,
   type CanvasPointerMessage,
   type CanvasViewMeta,
-} from '@shared/lib/canvasPrimitives';
+} from './workerProtocol';
 import { THEMES, type DesignTokens } from '@shared/theme/tokens';
 
 interface InitMsg {

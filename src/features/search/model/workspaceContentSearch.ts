@@ -1,5 +1,4 @@
 import { searchWorkspaceContent as searchWorkspaceContentApi } from '@platform/api/search';
-import { isTauriRuntime } from '@platform/runtime';
 import type {
   AcpSessionCardRecord,
   AcpTimelineItem,
@@ -714,7 +713,6 @@ export async function searchWorkspaceContent(
     canvasId?: string | null;
     limit?: number;
   },
-  previewInput?: Omit<PreviewWorkspaceSearchInput, 'query' | 'canvasId' | 'limit'>,
 ): Promise<WorkspaceSearchHit[]> {
   const trimmed = params.query.trim();
   if (Array.from(trimmed).length < WORKSPACE_CONTENT_SEARCH_MIN_QUERY_CHARS) {
@@ -725,23 +723,10 @@ export async function searchWorkspaceContent(
     Math.max(1, params.limit ?? WORKSPACE_CONTENT_SEARCH_DEFAULT_LIMIT),
   );
 
-  if (isTauriRuntime()) {
-    return searchWorkspaceContentApi({
-      query: trimmed,
-      canvasId: params.canvasId ?? null,
-      limit,
-    });
-  }
-
-  if (!previewInput) {
-    return [];
-  }
-
-  return searchPreviewWorkspaceContent({
+  return searchWorkspaceContentApi({
     query: trimmed,
     canvasId: params.canvasId ?? null,
     limit,
-    ...previewInput,
   });
 }
 

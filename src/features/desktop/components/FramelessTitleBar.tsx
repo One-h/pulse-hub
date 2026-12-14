@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getHostWindowControls } from '@platform/events/hostEvents';
-import { isTauriRuntime } from '@platform/runtime';
 import { getDictionary, useI18n, type ResolvedLocale } from '@shared/i18n';
 import { isMacPlatform } from '@features/settings';
 
@@ -265,10 +264,10 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
   }, [clearHideTimer]);
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
+    const win = getHostWindowControls();
+    if (!win) return;
     let disposed = false;
     let unlistenResize: (() => void) | undefined;
-    const win = getHostWindowControls();
 
     const syncMaximized = async () => {
       try {
@@ -305,17 +304,15 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
     if (action === 'toggle-maximize' && edgeLocked) {
       return;
     }
-    const api: WindowControlApi | null = isTauriRuntime()
-      ? (() => {
-          const win = getHostWindowControls();
-          return {
-            minimize: () => win.minimize(),
-            toggleMaximize: () => win.toggleMaximize(),
-            isMaximized: () => win.isMaximized(),
-            close: () => win.close(),
-            hide: () => win.hide(),
-          };
-        })()
+    const win = getHostWindowControls();
+    const api: WindowControlApi | null = win
+      ? {
+          minimize: () => win.minimize(),
+          toggleMaximize: () => win.toggleMaximize(),
+          isMaximized: () => win.isMaximized(),
+          close: () => win.close(),
+          hide: () => win.hide(),
+        }
       : null;
 
     void performWindowControl(action, api)

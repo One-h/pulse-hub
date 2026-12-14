@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeTransport } from '../runtime';
 import type {
   AffectedArtifactsSummary,
   ArtifactFileExportResult,
@@ -13,69 +13,69 @@ export function activateArtifactLive(args: {
   widgetId: string;
   enableFeedback?: boolean | null;
 }): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.widgetActivateArtifactLive, args);
+  return invokeTransport(TAURI_COMMANDS.widgetActivateArtifactLive, args);
 }
 
 export function setArtifactFeedbackEnabled(args: {
   widgetId: string;
   enabled: boolean;
 }): Promise<NotificationRule[]> {
-  return invoke<NotificationRule[]>(TAURI_COMMANDS.widgetSetArtifactFeedbackEnabled, args);
+  return invokeTransport(TAURI_COMMANDS.widgetSetArtifactFeedbackEnabled, args);
 }
 
 export function pauseArtifactLive(widgetId: string): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.widgetPauseArtifactLive, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.widgetPauseArtifactLive, { widgetId });
 }
 
 export function refreshArtifactLive(widgetId: string): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.widgetRefreshArtifactLive, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.widgetRefreshArtifactLive, { widgetId });
 }
 
 export function promoteArtifact(widgetId: string): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.widgetPromoteArtifact, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.widgetPromoteArtifact, { widgetId });
 }
 
 export function archiveArtifact(widgetId: string): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.widgetArchiveArtifact, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.widgetArchiveArtifact, { widgetId });
 }
 
 export function restoreArtifact(args: {
   widgetId: string;
   fallbackCanvasId?: string | null;
 }): Promise<WidgetBundle> {
-  return invoke<WidgetBundle>(TAURI_COMMANDS.widgetRestoreArtifact, args);
+  return invokeTransport(TAURI_COMMANDS.widgetRestoreArtifact, args);
 }
 
 export function listArchivedArtifacts(): Promise<WidgetBundle[]> {
-  return invoke<WidgetBundle[]>(TAURI_COMMANDS.widgetListArchivedArtifacts);
+  return invokeTransport(TAURI_COMMANDS.widgetListArchivedArtifacts);
 }
 
 export function clearArchivedArtifacts(
   confirmed: boolean,
 ): Promise<AffectedArtifactsSummary | string[]> {
-  return invoke<AffectedArtifactsSummary | string[]>(
+  return invokeTransport(
     TAURI_COMMANDS.widgetClearArchivedArtifacts,
     { confirmed },
   );
 }
 
 export function reloadArtifactFromSource(widgetId: string): Promise<ArtifactSourceReloadResult> {
-  return invoke<ArtifactSourceReloadResult>(TAURI_COMMANDS.reloadArtifactFromSource, {
+  return invokeTransport(TAURI_COMMANDS.reloadArtifactFromSource, {
     widgetId,
   });
 }
 
 export function syncArtifactSources(widgetIds: string[]): Promise<ArtifactSourceReloadResult[]> {
-  return invoke<ArtifactSourceReloadResult[]>(TAURI_COMMANDS.syncArtifactSources, { widgetIds });
+  return invokeTransport(TAURI_COMMANDS.syncArtifactSources, { widgetIds });
 }
 
 export function revealArtifactSourceFile(widgetId: string): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.revealArtifactSourceFile, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.revealArtifactSourceFile, { widgetId });
 }
 
 export function exportArtifactFile(args: {
   widgetId: string;
   targetPath?: string | null;
 }): Promise<ArtifactFileExportResult> {
-  return invoke<ArtifactFileExportResult>(TAURI_COMMANDS.exportArtifactFile, args);
+  return invokeTransport(TAURI_COMMANDS.exportArtifactFile, args);
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setHotkeyRecordingMode } from '@platform/api/desktop';
-import { isTauriRuntime } from '@platform/runtime';
 import type { EdgeDirection } from '@contracts';
 import {
   formatHeldModifiers,
@@ -59,17 +58,15 @@ export async function syncHotkeyRecordingMode(
   active: boolean,
   options: SyncHotkeyRecordingModeOptions = {},
 ): Promise<boolean> {
-  const inTauri = options.tauriRuntime ?? isTauriRuntime();
-  if (!inTauri) {
+  if (options.tauriRuntime === false) {
     return false;
   }
   try {
     if (options.invokeFn) {
       await options.invokeFn('set_hotkey_recording_mode', { active });
-    } else {
-      await setHotkeyRecordingMode(active);
+      return true;
     }
-    return true;
+    return await setHotkeyRecordingMode(active);
   } catch {
     return false;
   }

@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveCanvasViewport } from '@platform/api/canvas';
-import {
-  loadInitialPreviewViewports,
-  persistPreviewViewport,
-  removePreviewCanvasViewport,
-} from '@platform/preview/canvasPreviewStorage';
-import { isTauriRuntime } from '@platform/runtime';
 import { isEligibleAcpAutoLayoutCard } from '../engine/AutoLayout';
 import { isLayoutVisibleOnCanvas } from '../engine/canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from '../engine/cardGeometry';
@@ -92,9 +86,7 @@ export function useCanvasViewport({
   coordinator,
   viewportStore: viewportStoreProp,
 }: UseCanvasViewportParams) {
-  const viewportsByCanvasRef = useRef<Record<string, ViewportState>>(
-    loadInitialPreviewViewports(),
-  );
+  const viewportsByCanvasRef = useRef<Record<string, ViewportState>>({});
   const [fallbackStore] = useState<ViewportStore>(() => createViewportStore());
   const viewportStore = viewportStoreProp ?? fallbackStore;
   const initializedStoreRef = useRef(false);
@@ -140,7 +132,7 @@ export function useCanvasViewport({
       viewportPersistTimerRef.current = null;
     }
     const pending = pendingTauriViewportRef.current;
-    if (pending && isTauriRuntime()) {
+    if (pending) {
       pendingTauriViewportRef.current = null;
       void saveCanvasViewport({
         canvasId: pending.canvasId,
@@ -174,10 +166,6 @@ export function useCanvasViewport({
         ...viewportsByCanvasRef.current,
         [cid]: sanitized,
       };
-      if (!isTauriRuntime()) {
-        persistPreviewViewport(cid, sanitized);
-        return;
-      }
       if (viewportPersistTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(viewportPersistTimerRef.current);
         viewportPersistTimerRef.current = null;
@@ -222,7 +210,7 @@ export function useCanvasViewport({
       const sanitized = sanitizeViewportState(nextOverride ?? viewportRef.current);
       viewportRef.current = sanitized;
       viewportStore.commit(sanitized, { animating: false });
-      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, false);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, true);
     },
     [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
@@ -236,7 +224,7 @@ export function useCanvasViewport({
       const sanitized = sanitizeViewportState(rawNext);
       viewportRef.current = sanitized;
       viewportStore.commit(sanitized, { animating: false });
-      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, false);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId ?? 'default', sanitized, true);
     },
     [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
@@ -287,13 +275,10 @@ export function useCanvasViewport({
     [clearViewportAnimation, flushPendingViewportSave, viewportStore],
   );
 
-  const removeCanvasViewport = useCallback((canvasId: string, persistPreview = false) => {
+  const removeCanvasViewport = useCallback((canvasId: string) => {
     const nextViewports = { ...viewportsByCanvasRef.current };
     delete nextViewports[canvasId];
     viewportsByCanvasRef.current = nextViewports;
-    if (persistPreview) {
-      removePreviewCanvasViewport(canvasId);
-    }
   }, []);
 
   const handleEdgeAdaptViewportSync = useCallback(

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDesktopState, setWindowHidden, updateDesktopSettings } from '@platform/api/desktop';
-import { isTauriRuntime } from '@platform/runtime';
 import { CanvasSyncCoordinator } from '@features/canvas';
 import { globalCanvasWorkerPool, globalHtmlSandboxPool } from '@features/widgets';
 import type { CanvasInfo, DesktopSettings, EdgeDirection, EdgeHotkeysStatus } from '@contracts';
@@ -13,10 +12,6 @@ import {
 import {
   applyFramelessGlassToDom,
   DEFAULT_DESKTOP_SETTINGS,
-  findHotkeyConflict,
-  getEdgeDirectionMeta,
-  loadPreviewDesktopSettings,
-  savePreviewDesktopSettings,
 } from '../model/desktopConfig';
 import {
   applyThemeTokensToDom,
@@ -53,14 +48,10 @@ export function useDesktopSettings({
   activeThemeRef.current = activeTheme;
 
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() => {
-    const base = isTauriRuntime()
-      ? DEFAULT_DESKTOP_SETTINGS
-      : (() => {
-          const loaded = loadPreviewDesktopSettings();
-          return initialCanvases.some((c) => c.id === loaded.activeCanvasId)
-            ? loaded
-            : { ...loaded, activeCanvasId: initialCanvases[0]?.id ?? 'default' };
-        })();
+    const base = {
+      ...DEFAULT_DESKTOP_SETTINGS,
+      activeCanvasId: initialCanvases[0]?.id ?? DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
+    };
     return initialFramelessGlass !== undefined
       ? { ...base, framelessGlass: initialFramelessGlass }
       : base;
@@ -88,11 +79,12 @@ export function useDesktopSettings({
   const [documentHidden, setDocumentHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false,
   );
-  const [nativeWindowHidden, setNativeWindowHidden] = useState(false);
-  const windowHidden = documentHidden || nativeWindowHidden;
+  const [windowHiddenFallback, setNativeWindowHidden] = useState(false);
+  const windowHidden = documentHidden || windowHiddenFallback;
   const windowHiddenRef = useRef(windowHidden);
   windowHiddenRef.current = windowHidden;
   const [lowPower, setLowPower] = useState(false);
+  const [settingsHydrated, setSettingsHydrated] = useState(false);
 
   const commitDesktopSettingsState = useCallback(
     (next: DesktopSettings, prevCanvasId: string) => {
@@ -128,9 +120,6 @@ export function useDesktopSettings({
 
   useEffect(() => {
     applyFramelessGlassToDom(desktopSettings.framelessGlass ?? false);
-    if (!isTauriRuntime()) {
-      savePreviewDesktopSettings(desktopSettings);
-    }
   }, [desktopSettings]);
 
   useEffect(() => {
@@ -150,9 +139,7 @@ export function useDesktopSettings({
     }
     setDocumentHidden(false);
     setNativeWindowHidden(false);
-    if (isTauriRuntime()) {
-      void setWindowHidden(false).catch(() => {});
-    }
+    void setWindowHidden(false).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -162,9 +149,7 @@ export function useDesktopSettings({
       if (!hidden) {
         setNativeWindowHidden(false);
       }
-      if (isTauriRuntime()) {
-        void setWindowHidden(hidden).catch(() => {});
-      }
+      void setWindowHidden(hidden).catch(() => {});
     };
     const onWindowFocus = () => {
       setLowPower(false);
@@ -180,7 +165,6 @@ export function useDesktopSettings({
   }, [markWindowVisibleFromFrontend]);
 
   const refreshDesktopState = useCallback(async () => {
-    if (!isTauriRuntime()) return;
     const sync = canvasSyncRef.current;
     const reqSeq = sync?.nextSettingsSeq() ?? 0;
     try {
@@ -189,6 +173,7 @@ export function useDesktopSettings({
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(dto.settings) : dto.settings;
         commitDesktopSettingsState(resolved, desktopSettingsRef.current.activeCanvasId ?? 'default');
       }
+      setSettingsHydrated(true);
       setHotkeyRegistered(dto.hotkeyRegistered);
       setHotkeyError(dto.hotkeyError ?? null);
       setEdgeHotkeys(dto.edgeHotkeys ?? null);
@@ -208,6 +193,8 @@ export function useDesktopSettings({
       return dto;
     } catch {
       return undefined;
+    } finally {
+      setSettingsHydrated(true);
     }
   }, [commitDesktopSettingsState]);
 
@@ -223,56 +210,6 @@ export function useDesktopSettings({
         ...rawNext,
         locale: normalizeLocalePreference(rawNext.locale),
       };
-      const nextResolvedLocale = resolveLocale(next.locale);
-      const nextDict = getDictionary(nextResolvedLocale);
-
-      if (!isTauriRuntime()) {
-        const conflict = findHotkeyConflict(next, nextResolvedLocale);
-        if (conflict) {
-          if (conflict.edge) {
-            setEdgeErrors((prev) => ({ ...prev, [conflict.edge as EdgeDirection]: conflict.message }));
-          } else {
-            setHotkeyError(conflict.message);
-          }
-          showToast(conflict.message, 'error');
-          return false;
-        }
-
-        applyDesktopSettings(next);
-        setCurrentLocale(nextResolvedLocale);
-        setHotkeyError(null);
-        if (targetEdge) {
-          setEdgeErrors((prev) => {
-            const copy = { ...prev };
-            delete copy[targetEdge];
-            return copy;
-          });
-        } else {
-          setEdgeErrors({});
-        }
-
-        if (next.locale !== prevSnapshot.locale) {
-          showToast(nextDict.toasts.localeUpdated(nextDict.meta.nativeName), 'success');
-        } else if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
-          showToast(
-            next.alwaysOnTop
-              ? nextDict.toasts.alwaysOnTopEnabled
-              : nextDict.toasts.alwaysOnTopDisabled,
-          );
-        } else if (next.framelessGlass !== prevSnapshot.framelessGlass) {
-          showToast(
-            next.framelessGlass
-              ? nextDict.toasts.framelessEnabled
-              : nextDict.toasts.framelessDisabled,
-          );
-        } else if (targetEdge) {
-          const meta = getEdgeDirectionMeta(targetEdge, nextResolvedLocale);
-          showToast(nextDict.toasts.edgeUpdated(meta.label), 'success');
-        } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
-          showToast(nextDict.toasts.hotkeyUpdated);
-        }
-        return true;
-      }
 
       try {
         const saved = await updateDesktopSettings(next);
@@ -281,6 +218,7 @@ export function useDesktopSettings({
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;
         sync?.nextSettingsSeq();
         commitDesktopSettingsState(resolved, prevCanvasId);
+        setSettingsHydrated(true);
         setCurrentLocale(resolveLocale(normalizeLocalePreference(resolved.locale)));
         setHotkeyError(null);
         if (targetEdge) {
@@ -312,7 +250,7 @@ export function useDesktopSettings({
         return false;
       }
     },
-    [applyDesktopSettings, commitDesktopSettingsState, refreshDesktopState, showToast],
+    [commitDesktopSettingsState, refreshDesktopState, showToast],
   );
 
   return {
@@ -343,6 +281,7 @@ export function useDesktopSettings({
     windowHiddenRef,
     lowPower,
     setLowPower,
+    settingsHydrated,
     markWindowVisibleFromFrontend,
     commitDesktopSettingsState,
     applyDesktopSettings,

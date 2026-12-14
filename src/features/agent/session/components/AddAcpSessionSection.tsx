@@ -21,7 +21,7 @@ import type {
   DefaultAcpPermissionMode,
   DetectedAcpAgent,
 } from '@contracts';
-import { isTauriRuntime as checkTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import { useAcpEngineCapabilitiesProbe } from '../hooks/useAcpEngineCapabilitiesProbe';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '@shared/i18n';
@@ -187,7 +187,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const currentEngineDraft = draftPerEngine[engineKey] ?? { modelId: '', thoughtLevel: '' };
   const selectedModelId = currentEngineDraft.modelId;
   const selectedThoughtLevel = currentEngineDraft.thoughtLevel;
-  const isTauriRuntime = checkTauriRuntime();
+  const desktopHost = getRuntimeMode() === 'tauri';
 
   const selectedDetectedAgent = useMemo(
     () =>
@@ -206,9 +206,9 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         engine: engineKey,
         stored: storedDefaults,
         sessions,
-        isTauriRuntime,
+        desktopHost,
       }),
-    [engineKey, isTauriRuntime, sessions, storedDefaults],
+    [desktopHost, engineKey, sessions, storedDefaults],
   );
 
   const {
@@ -221,7 +221,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
     cwd,
     detectedInstalled: isSelectedEngineInstalled,
     hasCachedModels: candidates.models.length > 0,
-    isTauriRuntime,
+    desktopHost,
     onDefaultsUpdated: setStoredDefaults,
   });
 

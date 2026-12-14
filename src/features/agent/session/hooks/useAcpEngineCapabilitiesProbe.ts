@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { probeAcpEngineCapabilities } from '@platform/api/acp';
-import { isTauriRuntime as isPlatformTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import {
   recordAcpEngineRuntimePreferences,
   resolveEnginePreferenceKey,
@@ -23,7 +23,7 @@ export interface EngineProbeContext {
   cwd: string;
   detectedInstalled: boolean;
   hasCachedModels: boolean;
-  isTauriRuntime: boolean;
+  desktopHost: boolean;
 }
 
 export interface EngineCapabilitiesProbeState {
@@ -50,11 +50,11 @@ export function shouldAutoProbeEngineCapabilities(ctx: {
   engineKey: string;
   detectedInstalled: boolean;
   hasCachedModels: boolean;
-  isTauriRuntime: boolean;
+  desktopHost: boolean;
   alreadyAttempted: boolean;
 }): boolean {
   return (
-    ctx.isTauriRuntime &&
+    ctx.desktopHost &&
     ctx.detectedInstalled &&
     ctx.engineKey.trim().length > 0 &&
     !ctx.hasCachedModels &&
@@ -123,7 +123,7 @@ export class AcpEngineCapabilitiesProbeCoordinator {
     const engineChanged = normalizedEngine !== this.activeEngine;
 
     this.activeInstalled = ctx.detectedInstalled;
-    this.activeIsTauri = ctx.isTauriRuntime;
+    this.activeIsTauri = ctx.desktopHost;
 
     if (engineChanged) {
       this.clearDebounceTimer();
@@ -133,7 +133,7 @@ export class AcpEngineCapabilitiesProbeCoordinator {
       this.emitState();
     }
 
-    if (!normalizedEngine || !ctx.isTauriRuntime || !ctx.detectedInstalled) {
+    if (!normalizedEngine || !ctx.desktopHost || !ctx.detectedInstalled) {
       if (this.probingEngine !== null) {
         this.clearDebounceTimer();
         this.requestSeq += 1;
@@ -151,7 +151,7 @@ export class AcpEngineCapabilitiesProbeCoordinator {
       engineKey: normalizedEngine,
       detectedInstalled: ctx.detectedInstalled,
       hasCachedModels: ctx.hasCachedModels,
-      isTauriRuntime: ctx.isTauriRuntime,
+      desktopHost: ctx.desktopHost,
       alreadyAttempted: this.attemptedEngines.has(normalizedEngine),
     });
 
@@ -256,7 +256,7 @@ export interface UseAcpEngineCapabilitiesProbeOptions {
   cwd: string;
   detectedInstalled: boolean;
   hasCachedModels: boolean;
-  isTauriRuntime?: boolean;
+  desktopHost?: boolean;
   debounceMs?: number;
   probeInvoke?: AcpProbeInvokeFn;
   onDefaultsUpdated: (nextDefaults: AcpCreateDefaults) => void;
@@ -274,12 +274,12 @@ export function useAcpEngineCapabilitiesProbe({
   cwd,
   detectedInstalled,
   hasCachedModels,
-  isTauriRuntime,
+  desktopHost,
   debounceMs = ACP_ENGINE_CAPABILITIES_PROBE_DEBOUNCE_MS,
   probeInvoke,
   onDefaultsUpdated,
 }: UseAcpEngineCapabilitiesProbeOptions): UseAcpEngineCapabilitiesProbeResult {
-  const runtimeIsTauri = isTauriRuntime ?? isPlatformTauriRuntime();
+  const runtimeIsTauri = desktopHost ?? getRuntimeMode() === 'tauri';
   const cwdRef = useRef(cwd);
   cwdRef.current = cwd;
   const onDefaultsUpdatedRef = useRef(onDefaultsUpdated);
@@ -321,7 +321,7 @@ export function useAcpEngineCapabilitiesProbe({
       cwd: cwdRef.current,
       detectedInstalled,
       hasCachedModels,
-      isTauriRuntime: runtimeIsTauri,
+      desktopHost: runtimeIsTauri,
     });
   }, [detectedInstalled, engineKey, ensureCoordinator, hasCachedModels, runtimeIsTauri]);
 

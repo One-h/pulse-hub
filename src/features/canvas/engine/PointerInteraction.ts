@@ -1,26 +1,111 @@
-import {
-  normalizePointerEvent,
-  sanitizePointerCursor,
-  sanitizePointerEffect,
-  type CanvasPointerEvent,
-  type CanvasPointerKind,
-  type CanvasPointerMessage,
-  type CanvasPointerMeta,
-  type CanvasViewMeta,
-  type SanitizedPointerEffect,
-} from '@shared/lib/canvasPrimitives';
+import type { DesignTokens } from '@shared/theme/tokens';
 
-export {
-  normalizePointerEvent,
-  sanitizePointerCursor,
-  sanitizePointerEffect,
-  type CanvasPointerEvent,
-  type CanvasPointerKind,
-  type CanvasPointerMessage,
-  type CanvasPointerMeta,
-  type CanvasViewMeta,
-  type SanitizedPointerEffect,
-};
+export type CanvasPointerKind = 'move' | 'down' | 'up' | 'click' | 'leave';
+
+export interface CanvasPointerEvent {
+  kind: CanvasPointerKind;
+  x: number;
+  y: number;
+  button: number;
+  buttons?: number;
+}
+
+export interface CanvasPointerMessage extends CanvasPointerEvent {
+  type: 'pointer';
+}
+
+export interface CanvasPointerMeta {
+  x: number;
+  y: number;
+  inside: boolean;
+}
+
+export interface CanvasViewMeta {
+  width: number;
+  height: number;
+  dpr: number;
+  theme: string;
+  tokens: DesignTokens;
+  pointer: CanvasPointerMeta | null;
+  locale: string;
+}
+
+export interface SanitizedPointerEffect {
+  cursor?: string;
+  actionId?: string;
+  redraw: boolean;
+}
+
+const ALLOWED_CURSORS = new Set([
+  'auto',
+  'default',
+  'pointer',
+  'crosshair',
+  'grab',
+  'grabbing',
+  'move',
+  'text',
+  'not-allowed',
+  'help',
+  'wait',
+  'progress',
+  'col-resize',
+  'row-resize',
+  'ew-resize',
+  'ns-resize',
+  'nesw-resize',
+  'nwse-resize',
+  'zoom-in',
+  'zoom-out',
+  'none',
+]);
+
+export function sanitizePointerCursor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalized = raw.trim().toLowerCase();
+  return ALLOWED_CURSORS.has(normalized) ? normalized : undefined;
+}
+
+export function normalizePointerEvent(raw: unknown): CanvasPointerEvent | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (
+    rec.kind !== 'move' &&
+    rec.kind !== 'down' &&
+    rec.kind !== 'up' &&
+    rec.kind !== 'click' &&
+    rec.kind !== 'leave'
+  ) {
+    return null;
+  }
+  const x = typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : 0;
+  const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : 0;
+  const button = typeof rec.button === 'number' && Number.isFinite(rec.button) ? rec.button : 0;
+  if (typeof rec.buttons === 'number' && Number.isFinite(rec.buttons)) {
+    return { kind: rec.kind, x, y, button, buttons: rec.buttons };
+  }
+  return { kind: rec.kind, x, y, button };
+}
+
+export function sanitizePointerEffect(
+  raw: unknown,
+  kind: CanvasPointerKind,
+): SanitizedPointerEffect {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { redraw: true };
+  }
+  const rec = raw as Record<string, unknown>;
+  const cursor = sanitizePointerCursor(rec.cursor);
+  const redraw = rec.redraw !== false;
+  let actionId: string | undefined;
+  if (kind === 'click' && typeof rec.actionId === 'string') {
+    const trimmed = rec.actionId.trim();
+    if (trimmed.length > 0) {
+      actionId = trimmed;
+    }
+  }
+  return { cursor, actionId, redraw };
+}
 
 export const POINTER_MOVE_THROTTLE_MS = 34; // <= 30Hz max pointermove postMessage rate
 

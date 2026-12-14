@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeTransport } from '../runtime';
 import type {
   ArtifactRichHistoryMetaArgs,
   ArtifactRichStepReadArgs,
@@ -10,11 +10,11 @@ import { TAURI_COMMANDS } from './commands';
 export function readRichArtifactHistoryMeta(
   args: ArtifactRichHistoryMetaArgs,
 ): Promise<RichArtifactHistoryMeta> {
-  return invoke<RichArtifactHistoryMeta>(TAURI_COMMANDS.artifactRichHistoryMeta, { args });
+  return invokeTransport(TAURI_COMMANDS.artifactRichHistoryMeta, { args });
 }
 
 export function readRichArtifactStep(
   args: ArtifactRichStepReadArgs,
 ): Promise<RichArtifactStepSnapshot> {
-  return invoke<RichArtifactStepSnapshot>(TAURI_COMMANDS.artifactRichStepRead, { args });
+  return invokeTransport(TAURI_COMMANDS.artifactRichStepRead, { args });
 }

@@ -1,8 +1,14 @@
 import type { AcpAttachmentKind, AcpPromptAttachment, AcpPromptCapabilities } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { getPreviewDefaultPromptCapabilities } from '@shared/lib/acpPrimitives';
+import { normalizeAcpEngineId } from '../../timeline/model/acp-timeline/metadata';
 
-export { getPreviewDefaultPromptCapabilities };
+export function getPreviewDefaultPromptCapabilities(engine: string): AcpPromptCapabilities {
+  const norm = normalizeAcpEngineId(engine);
+  if (norm === 'dsh') {
+    return { image: false, audio: false, embeddedContext: true };
+  }
+  return { image: true, audio: false, embeddedContext: true };
+}
 
 export const ACP_MAX_ATTACHMENTS_PER_PROMPT = 8;
 export const ACP_MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024;

@@ -100,7 +100,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       cwd: '  /tmp/project-claude  ',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
 
     expect(states.some((s) => s.probing && s.probingEngine === 'claude')).toBe(true);
@@ -171,21 +171,21 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       cwd: '/tmp/repo',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     coord.syncContext({
       engineKey: 'claude',
       cwd: '/tmp/repo',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     coord.syncContext({
       engineKey: 'codex',
       cwd: '/tmp/repo',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
 
     expect(coord.getState().probing).toBe(true);
@@ -257,7 +257,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
         cwd: '/tmp/repo',
         detectedInstalled: true,
         hasCachedModels: false,
-        isTauriRuntime: true,
+        desktopHost: true,
       });
       await vi.advanceTimersByTimeAsync(20);
       coord.syncContext({
@@ -265,7 +265,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
         cwd: '/tmp/repo',
         detectedInstalled: true,
         hasCachedModels: false,
-        isTauriRuntime: true,
+        desktopHost: true,
       });
       await vi.advanceTimersByTimeAsync(20);
       coord.syncContext({
@@ -273,7 +273,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
         cwd: '/tmp/repo',
         detectedInstalled: true,
         hasCachedModels: false,
-        isTauriRuntime: true,
+        desktopHost: true,
       });
 
       expect(probeInvoke).not.toHaveBeenCalled();
@@ -308,7 +308,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       cwd: '/tmp/repo',
       detectedInstalled: false,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     expect(probeInvoke).not.toHaveBeenCalled();
     expect(coord.refresh('/tmp/repo')).toBe(false);
@@ -320,7 +320,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       cwd: '/tmp/repo',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: false,
+      desktopHost: false,
     });
     expect(probeInvoke).not.toHaveBeenCalled();
 
@@ -330,7 +330,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
       cwd: '/tmp/repo',
       detectedInstalled: true,
       hasCachedModels: false,
-      isTauriRuntime: true,
+      desktopHost: true,
     });
     await flushMicrotasks();
 
@@ -365,7 +365,7 @@ describe('Issue #343: ACP create-form engine capabilities probe (Tier 1)', () =>
         engineKey: 'claude',
         detectedInstalled: true,
         hasCachedModels: true,
-        isTauriRuntime: true,
+        desktopHost: true,
         alreadyAttempted: false,
       }),
     ).toBe(false);
