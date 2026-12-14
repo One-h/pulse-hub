@@ -7,22 +7,22 @@ import type {
   DetectedAcpAgent,
 } from '@contracts';
 import {
-  ACP_DRAWER_SESSION_ID,
-  appendUserPrompt,
-  createInitialAcpRuntimeState,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-  dequeuePromptAt,
-  deriveDefaultAcpCardTitle,
-  extractCwdName,
-  getPreviewDefaultPromptCapabilities,
-  getPreviewEngineModelPreset,
-  isAcpObserverSessionId,
-  normalizeAcpEngineId,
-  promoteQueuedPromptAt,
-  type AcpSessionRuntimeState,
-  type AcpStreamEventPayload,
-} from '@shared/lib/acpPrimitives';
+  isPreviewAcpObserverSessionId as isAcpObserverSessionId,
+  PREVIEW_ACP_DRAWER_SESSION_ID as ACP_DRAWER_SESSION_ID,
+  PREVIEW_DEFAULT_ACP_CARD_HEIGHT as DEFAULT_ACP_CARD_HEIGHT,
+  PREVIEW_DEFAULT_ACP_CARD_WIDTH as DEFAULT_ACP_CARD_WIDTH,
+  previewAppendUserPrompt as appendUserPrompt,
+  previewCreateInitialAcpRuntimeState as createInitialAcpRuntimeState,
+  previewDequeuePromptAt as dequeuePromptAt,
+  previewDeriveDefaultAcpCardTitle as deriveDefaultAcpCardTitle,
+  previewExtractCwdName as extractCwdName,
+  previewGetDefaultPromptCapabilities as getPreviewDefaultPromptCapabilities,
+  previewGetEngineModelPreset as getPreviewEngineModelPreset,
+  previewNormalizeAcpEngineId as normalizeAcpEngineId,
+  previewPromoteQueuedPromptAt as promoteQueuedPromptAt,
+  type PreviewAcpRuntimeState as AcpSessionRuntimeState,
+  type PreviewAcpStreamEventPayload as AcpStreamEventPayload,
+} from './previewHelpers';
 import { getDictionary, isZhLocale } from '@shared/i18n';
 
 export const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';

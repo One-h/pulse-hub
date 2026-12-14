@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeTransport } from '../runtime';
 import type {
   ArtifactGraphForkArgs,
   ArtifactGraphReadArgs,
@@ -8,9 +8,9 @@ import type {
 import { TAURI_COMMANDS } from './commands';
 
 export function readArtifactGraph(args: ArtifactGraphReadArgs): Promise<GraphArtifactSnapshot> {
-  return invoke<GraphArtifactSnapshot>(TAURI_COMMANDS.artifactGraphRead, { args });
+  return invokeTransport(TAURI_COMMANDS.artifactGraphRead, { args });
 }
 
 export function forkArtifactGraph(args: ArtifactGraphForkArgs): Promise<GraphForkResult> {
-  return invoke<GraphForkResult>(TAURI_COMMANDS.artifactGraphFork, { args });
+  return invokeTransport(TAURI_COMMANDS.artifactGraphFork, { args });
 }

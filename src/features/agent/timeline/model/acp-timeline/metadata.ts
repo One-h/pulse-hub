@@ -1,29 +1,170 @@
-import type { AcpSessionStatus } from '@contracts';
+import type { AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import {
-  deriveDefaultAcpCardTitle,
-  extractCwdName,
-  getAcpEngineMeta,
-  getPreviewEngineModelPreset,
-  normalizeAcpEngineId,
-} from '@shared/lib/acpPrimitives';
 import { copyTextToClipboard } from '@shared/lib/clipboard';
 import {
   MAX_RECENT_ACP_CWDS,
+  type AcpEngineId,
+  type AcpEngineMeta,
   type AcpStatusMeta,
   type CompactCwdDisplay,
   type FormatCompactCwdOptions,
   type FriendlyAcpError,
 } from './types';
 
-export {
-  copyTextToClipboard,
-  deriveDefaultAcpCardTitle,
-  extractCwdName,
-  getAcpEngineMeta,
-  getPreviewEngineModelPreset,
-  normalizeAcpEngineId,
-};
+export { copyTextToClipboard };
+
+export function normalizeAcpEngineId(raw: string): AcpEngineId {
+  const s = raw.trim().toLowerCase();
+  if (s === 'claude' || s === 'claude-code' || s === 'claude_code' || s === 'claude-agent-acp') {
+    return 'claude';
+  }
+  if (s === 'codex' || s === 'codex-cli' || s === 'codex-acp') {
+    return 'codex';
+  }
+  if (s === 'agy' || s === 'antigravity') {
+    return 'agy';
+  }
+  if (s === 'opencode' || s === 'open-code' || s === 'opencode-cli') {
+    return 'opencode';
+  }
+  if (s === 'dsh' || s === 'deepseek-harness' || s === 'dsh-cli') {
+    return 'dsh';
+  }
+  return 'custom';
+}
+
+export function getAcpEngineMeta(
+  engine: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpEngineMeta {
+  switch (normalizeAcpEngineId(engine)) {
+    case 'claude':
+      return { id: 'claude', label: 'Claude Code', shortLabel: 'Claude', toneClass: 'claude' };
+    case 'codex':
+      return { id: 'codex', label: 'Codex', shortLabel: 'Codex', toneClass: 'codex' };
+    case 'agy':
+      return { id: 'agy', label: 'AGY', shortLabel: 'AGY', toneClass: 'agy' };
+    case 'opencode':
+      return { id: 'opencode', label: 'OpenCode', shortLabel: 'OpenCode', toneClass: 'opencode' };
+    case 'dsh':
+      return { id: 'dsh', label: 'DSH', shortLabel: 'DSH', toneClass: 'dsh' };
+    default:
+      return {
+        id: 'custom',
+        label: engine.trim() || getDictionary(locale).acpSession.customAgentFallback,
+        shortLabel: engine.trim() || 'Agent',
+        toneClass: 'custom',
+      };
+  }
+}
+
+export function extractCwdName(cwd: string): string {
+  const cleaned = cwd.trim().replace(/[\\/]+$/, '');
+  if (!cleaned) return cwd.trim() || 'workspace';
+  const parts = cleaned.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? cleaned;
+}
+
+export function deriveDefaultAcpCardTitle(
+  engine: string,
+  cwd: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
+  const meta = getAcpEngineMeta(engine, locale);
+  const dirName = extractCwdName(cwd);
+  return dirName ? `${meta.label} · ${dirName}` : meta.label;
+}
+
+export function getPreviewEngineModelPreset(engine: string): {
+  defaultModelId: string;
+  availableModels: AcpModelOption[];
+  modelSwitchSupported: boolean;
+  defaultThoughtLevel: string | null;
+  availableThoughtLevels: AcpThoughtLevelOption[];
+  thoughtLevelSwitchSupported: boolean;
+} {
+  switch (normalizeAcpEngineId(engine)) {
+    case 'claude':
+      return {
+        defaultModelId: 'claude-sonnet-4-5',
+        availableModels: [
+          { modelId: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
+          { modelId: 'claude-opus-4-1', name: 'Claude Opus 4.1' },
+          { modelId: 'claude-haiku-3-5', name: 'Claude Haiku 3.5' },
+        ],
+        modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+          { value: 'max', name: 'Max' },
+        ],
+        thoughtLevelSwitchSupported: true,
+      };
+    case 'codex':
+      return {
+        defaultModelId: 'gpt-5.4',
+        availableModels: [
+          { modelId: 'gpt-5.4', name: 'GPT-5.4' },
+          { modelId: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
+        ],
+        modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+          { value: 'xhigh', name: 'Extra High' },
+        ],
+        thoughtLevelSwitchSupported: true,
+      };
+    case 'opencode':
+      return {
+        defaultModelId: 'opencode/big-pickle',
+        availableModels: [
+          { modelId: 'opencode/big-pickle', name: 'Big Pickle' },
+          { modelId: 'opencode/glm-4.7-free', name: 'GLM-4.7' },
+        ],
+        modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+        ],
+        thoughtLevelSwitchSupported: true,
+      };
+    case 'dsh':
+      return {
+        defaultModelId: '["deepseek-official","deepseek-v4-flash"]',
+        availableModels: [
+          { modelId: '["deepseek-official","deepseek-v4-flash"]', name: 'DeepSeek-V4-Flash' },
+          { modelId: '["deepseek-official","deepseek-flash"]', name: 'DeepSeek-V4.1-Flash' },
+          { modelId: '["deepseek-official","deepseek-v4-pro"]', name: 'DeepSeek-V4-Pro' },
+        ],
+        modelSwitchSupported: true,
+        defaultThoughtLevel: 'high',
+        availableThoughtLevels: [
+          { value: 'off', name: 'Off' },
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' },
+          { value: 'max', name: 'Max' },
+        ],
+        thoughtLevelSwitchSupported: true,
+      };
+    case 'agy':
+    default:
+      return {
+        defaultModelId: 'agy-default',
+        availableModels: [{ modelId: 'agy-default', name: 'AGY Default' }],
+        modelSwitchSupported: false,
+        defaultThoughtLevel: null,
+        availableThoughtLevels: [],
+        thoughtLevelSwitchSupported: false,
+      };
+  }
+}
 
 function tailChars(text: string, maxChars: number): string {
   if (maxChars <= 0) return '';

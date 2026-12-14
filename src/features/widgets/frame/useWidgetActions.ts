@@ -1,13 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   executeWidgetAction as executeWidgetActionApi,
+  getRecentTopicEvents,
   listSecretKeys,
   saveWidgetConfig,
   setSecret,
   setWidgetAiReadable,
 } from '@platform/api/widgets';
-import { executePreviewAction } from '@platform/preview/browserPreview';
-import { isTauriRuntime } from '@platform/runtime';
 import { actionRequiresConfirm, resolveActionKind } from '../ai-actions/aiActionRuntime';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
 import type { PendingActionConfirm } from './ActionConfirmModal';
@@ -23,15 +22,7 @@ import {
 import type { WidgetRuntimeStore } from '../model/widgetRuntimeStore';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 import type { PersistWidgetStateFn } from '../hooks/useWidgetStore';
-import {
-  buildConfigReevalEvent,
-  formatActionResponseSummary,
-  loadInitialPreviewSecretKeys,
-  loadPreviewSecretKeys,
-  persistPreviewConfig,
-  persistPreviewSecretKey,
-  persistPreviewWidgetAiRead,
-} from '@platform/preview/canvasPreviewStorage';
+import { buildConfigReevalEvent, formatActionResponseSummary } from '../model/widgetHelpers';
 
 export interface WidgetActionsCoordinatorPort {
   getLastWidgetEvent(widgetId: string): BusEvent | undefined;
@@ -75,7 +66,7 @@ export function useWidgetActions({
   coordinator,
   showToast,
 }: UseWidgetActionsParams) {
-  const [secretKeys, setSecretKeys] = useState<string[]>(loadInitialPreviewSecretKeys);
+  const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const secretKeySet = useMemo(() => new Set(secretKeys), [secretKeys]);
   const secretKeySetRef = useRef<Set<string>>(secretKeySet);
   secretKeySetRef.current = secretKeySet;
@@ -88,11 +79,6 @@ export function useWidgetActions({
   const actionOutcomeSeqRef = useRef(0);
 
   const refreshSecretKeys = useCallback(async () => {
-    if (!isTauriRuntime()) {
-      const keys = loadPreviewSecretKeys();
-      setSecretKeys(keys);
-      return keys;
-    }
     try {
       const list = await listSecretKeys();
       setSecretKeys(list);
@@ -108,12 +94,6 @@ export function useWidgetActions({
       if (!cleanKey || !plaintext.trim()) {
         throw new Error(getDictionary().toasts.secretNameValueRequired);
       }
-      if (!isTauriRuntime()) {
-        const next = persistPreviewSecretKey(cleanKey);
-        setSecretKeys(next);
-        showToast(getDictionary().toasts.secretPreviewSaved(cleanKey), 'success');
-        return;
-      }
       await setSecret({ key: cleanKey, value: plaintext });
       await refreshSecretKeys();
       showToast(getDictionary().toasts.secretSaved(cleanKey), 'success');
@@ -125,16 +105,11 @@ export function useWidgetActions({
     async (widgetId: string, nextConfig: Record<string, unknown>) => {
       setSavingConfig(true);
       try {
-        let updatedAt = Date.now();
-        if (isTauriRuntime()) {
-          const saved = await saveWidgetConfig({
-            widgetId,
-            config: nextConfig,
-          });
-          updatedAt = saved.updatedAt;
-        } else {
-          persistPreviewConfig(widgetId, nextConfig);
-        }
+        const saved = await saveWidgetConfig({
+          widgetId,
+          config: nextConfig,
+        });
+        const updatedAt = saved.updatedAt;
 
         setConfigs((prev) => {
           const next = { ...prev, [widgetId]: nextConfig };
@@ -153,15 +128,24 @@ export function useWidgetActions({
         if (bundle?.package.logicJs) {
           const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
           const prevEvent = coordinator.getLastWidgetEvent(widgetId);
-          const { eventToRun, previewFallbackEvent } = buildConfigReevalEvent(
+          let fallbackEvent: BusEvent | undefined;
+          if (!prevEvent && (bundle.package.manifest.topics?.length ?? 0) > 0) {
+            try {
+              const recent = await getRecentTopicEvents(bundle.package.manifest.topics ?? []);
+              fallbackEvent = recent[0];
+            } catch {
+              // Ignore replay unavailability
+            }
+          }
+          const eventToRun = buildConfigReevalEvent(
             bundle,
             currentState,
             prevEvent,
-            isTauriRuntime(),
+            fallbackEvent,
           );
 
-          if (previewFallbackEvent && !prevEvent) {
-            coordinator.setLastWidgetEvent(widgetId, previewFallbackEvent);
+          if (fallbackEvent && !prevEvent) {
+            coordinator.setLastWidgetEvent(widgetId, fallbackEvent);
           }
 
           const nextState = await runLogicInSandbox(
@@ -199,15 +183,10 @@ export function useWidgetActions({
   const handleToggleWidgetAiRead = useCallback(
     async (widgetId: string, allowAiRead: boolean) => {
       try {
-        let resolved = allowAiRead;
-        if (isTauriRuntime()) {
-          resolved = await setWidgetAiReadable({
-            widgetId,
-            allowAiRead,
-          });
-        } else {
-          persistPreviewWidgetAiRead(widgetId, allowAiRead);
-        }
+        const resolved = await setWidgetAiReadable({
+          widgetId,
+          allowAiRead,
+        });
         applyBundles((prev) =>
           prev.map((item) =>
             item.package.manifest.id === widgetId
@@ -254,49 +233,12 @@ export function useWidgetActions({
       const actionKey = `${widgetId}:${action.id}`;
       setRunningActionKey(actionKey);
       try {
-        const result: ActionExecutionResult = isTauriRuntime()
-          ? await executeWidgetActionApi({
-              widgetId,
-              actionId: action.id,
-              confirmed,
-              payload: payload ?? null,
-            })
-          : await executePreviewAction(bundle, action.id, confirmed, payload);
-
-        if (!isTauriRuntime() && kind === 'bus_publish' && result.response) {
-          const respRec = result.response as { event?: BusEvent };
-          if (respRec.event && typeof respRec.event.topic === 'string') {
-            coordinator.setRecentTopicEvent(respRec.event.topic, respRec.event);
-            void coordinator.dispatchEventsToWidgets([respRec.event], bundlesRef.current, false);
-          }
-        }
-
-        if (!isTauriRuntime() && kind === 'http_webhook' && action.url) {
-          try {
-            const parsedUrl = new URL(action.url);
-            const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
-            if (
-              pushMatch &&
-              (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
-            ) {
-              const topic = decodeURIComponent(pushMatch[1]);
-              await coordinator.dispatchEventsToWidgets(
-                [
-                  {
-                    topic,
-                    payload: action.body ?? result.response ?? {},
-                    ts: Date.now(),
-                    source: `widget:${widgetId}`,
-                  },
-                ],
-                bundlesRef.current,
-                false,
-              );
-            }
-          } catch {
-            // Ignore malformed action URLs
-          }
-        }
+        const result: ActionExecutionResult = await executeWidgetActionApi({
+          widgetId,
+          actionId: action.id,
+          confirmed,
+          payload: payload ?? null,
+        });
 
         const summary = formatActionResponseSummary(result.response);
         actionOutcomeSeqRef.current += 1;

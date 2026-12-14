@@ -52,7 +52,6 @@ export {
 } from './hooks/useAppUpdater';
 export {
   isSafeExternalUrl,
-  isTauriDesktopRuntime,
   openExternalUrl,
   sanitizeExternalUrl,
   type OpenExternalUrlDeps,

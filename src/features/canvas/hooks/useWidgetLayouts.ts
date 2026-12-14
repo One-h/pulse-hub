@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { isPreviewUnsupportedError } from '@platform/api';
 import {
   autoLayoutCanvas,
   removeWidgetFromCanvas,
@@ -9,21 +10,14 @@ import {
   exportWidgetPackage,
   installWidgetPackage,
 } from '@platform/api/widgets';
-import { persistPreviewLayoutItems } from '@platform/preview/canvasPreviewStorage';
-import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
-import { isTauriRuntime } from '@platform/runtime';
-import { computeUnifiedAutoLayout, type AutoLayoutStrategy } from '../engine/AutoLayout';
+import { type AutoLayoutStrategy } from '../engine/AutoLayout';
 import {
   type CanvasSyncCoordinator,
   isLayoutVisibleOnCanvas,
-  removeWidgetFromAllCanvases,
-  removeWidgetFromCanvasLayoutMap,
-  upsertCanvasLayoutMap,
 } from '../engine/canvasSync';
 import { getVisibleBarActions } from '../engine/cardGeometry';
 import {
   computeNextWidgetLayout,
-  evaluateWidgetConfigReadiness,
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import type {
@@ -33,7 +27,7 @@ import type {
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
-import { getCurrentLocale, getDictionary, resolveWidgetName } from '@shared/i18n';
+import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetLayoutsCoordinatorPort } from '../model/canvasCoordinatorPort';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
@@ -83,11 +77,7 @@ export function useWidgetLayouts({
   desktopSettingsRef,
   canvasSyncRef,
   bundlesRef,
-  configsRef,
-  secretKeySetRef,
   applyBundles,
-  applyLayoutsByCanvas,
-  widgetRuntimeStore,
   cancelPendingWidgetState,
   loadWidgets,
   getViewportWorldRect,
@@ -116,13 +106,6 @@ export function useWidgetLayouts({
         getViewportWorldRect?.() ?? null,
         coordinator.getAcpSessions(),
       );
-      if (!isTauriRuntime()) {
-        applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
-        applyBundles((prev) =>
-          prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
-        );
-        return item;
-      }
       applyBundles((prev) =>
         prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
       );
@@ -136,7 +119,6 @@ export function useWidgetLayouts({
     },
     [
       applyBundles,
-      applyLayoutsByCanvas,
       bundlesRef,
       coordinator,
       desktopSettingsRef,
@@ -148,14 +130,6 @@ export function useWidgetLayouts({
   const handleRemoveFromCanvas = useCallback(
     async (widgetId: string) => {
       const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      if (!isTauriRuntime()) {
-        applyLayoutsByCanvas((prev) => removeWidgetFromCanvasLayoutMap(prev, cid, widgetId));
-        applyBundles((prev) =>
-          prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
-        );
-        showToast(getDictionary().toasts.removedCardFromCanvas);
-        return;
-      }
       applyBundles((prev) =>
         prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
       );
@@ -166,7 +140,7 @@ export function useWidgetLayouts({
         showToast(getDictionary().toasts.removeCardFailed, 'error', { details: err });
       }
     },
-    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
+    [applyBundles, desktopSettingsRef, showToast],
   );
 
   const handleBatchLayoutChange = useCallback(
@@ -191,22 +165,11 @@ export function useWidgetLayouts({
         );
       }
       if (options?.persist === false) return;
-      if (!isTauriRuntime()) {
-        persistPreviewLayoutItems(normalizedItems);
-        applyLayoutsByCanvas((prev) => {
-          let next = prev;
-          for (const item of normalizedItems) {
-            next = upsertCanvasLayoutMap(next, item);
-          }
-          return next;
-        });
-        return;
-      }
       void Promise.all(
         normalizedItems.map((item) => saveLayout(item).catch(() => {})),
       );
     },
-    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef],
+    [applyBundles, desktopSettingsRef],
   );
 
   const handleLayoutChange = useCallback(
@@ -297,29 +260,9 @@ export function useWidgetLayouts({
           getViewportWorldRect?.() ?? null,
           coordinator.getAcpSessions(),
         );
-        if (isTauriRuntime()) {
-          await installWidgetPackage(pkg);
-          await saveLayout(layout);
-          await loadWidgets();
-        } else {
-          const nextBundle: WidgetBundle = {
-            package: pkg,
-            state: null,
-            layout,
-            allowAiRead: pkg.manifest.allowAiRead ?? true,
-          };
-          applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
-          applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
-          const readiness = evaluateWidgetConfigReadiness(
-            pkg.manifest.configSchema,
-            configsRef.current[id] ?? null,
-            secretKeySetRef.current,
-          );
-          if (readiness.ready) {
-            const samples = buildSampleEventsForWidget(id, Date.now(), getCurrentLocale());
-            await coordinator.dispatchEventsToWidgets(samples, [nextBundle], false);
-          }
-        }
+        await installWidgetPackage(pkg);
+        await saveLayout(layout);
+        await loadWidgets();
         showToast(getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)));
         return layout;
       } catch (err) {
@@ -330,15 +273,11 @@ export function useWidgetLayouts({
       }
     },
     [
-      applyBundles,
-      applyLayoutsByCanvas,
       bundlesRef,
-      configsRef,
       coordinator,
       desktopSettingsRef,
       getViewportWorldRect,
       loadWidgets,
-      secretKeySetRef,
       showToast,
     ],
   );
@@ -350,7 +289,6 @@ export function useWidgetLayouts({
       setGalleryBusyId('__all__');
       try {
         let workingBundles = [...bundlesRef.current];
-        const addedBundles: WidgetBundle[] = [];
         const viewportWorldRect = getViewportWorldRect?.() ?? null;
         const activeAcpSessions = coordinator.getAcpSessions();
 
@@ -370,10 +308,8 @@ export function useWidgetLayouts({
             viewportWorldRect,
             activeAcpSessions,
           );
-          if (isTauriRuntime()) {
-            await installWidgetPackage(pkg);
-            await saveLayout(layout);
-          }
+          await installWidgetPackage(pkg);
+          await saveLayout(layout);
           const bundle: WidgetBundle = {
             package: pkg,
             state: null,
@@ -381,34 +317,9 @@ export function useWidgetLayouts({
             allowAiRead: pkg.manifest.allowAiRead ?? true,
           };
           workingBundles = [...workingBundles.filter((b) => b.package.manifest.id !== id), bundle];
-          addedBundles.push(bundle);
         }
 
-        if (isTauriRuntime()) {
-          await loadWidgets();
-        } else {
-          applyBundles(workingBundles);
-          applyLayoutsByCanvas((prev) => {
-            let next = prev;
-            for (const b of addedBundles) {
-              if (b.layout) {
-                next = upsertCanvasLayoutMap(next, b.layout);
-              }
-            }
-            return next;
-          });
-          const readyBundles = addedBundles.filter((b) =>
-            evaluateWidgetConfigReadiness(
-              b.package.manifest.configSchema,
-              configsRef.current[b.package.manifest.id] ?? null,
-              secretKeySetRef.current,
-            ).ready,
-          );
-          const samples = readyBundles.flatMap((b) =>
-            buildSampleEventsForWidget(b.package.manifest.id, Date.now(), getCurrentLocale()),
-          );
-          await coordinator.dispatchEventsToWidgets(samples, readyBundles, false);
-        }
+        await loadWidgets();
         showToast(getDictionary().toasts.installedBatchCards(pkgs.length));
       } catch (err) {
         showToast(getDictionary().toasts.batchInstallFailed, 'error', { details: err });
@@ -417,15 +328,11 @@ export function useWidgetLayouts({
       }
     },
     [
-      applyBundles,
-      applyLayoutsByCanvas,
       bundlesRef,
-      configsRef,
       coordinator,
       desktopSettingsRef,
       getViewportWorldRect,
       loadWidgets,
-      secretKeySetRef,
       showToast,
     ],
   );
@@ -433,86 +340,39 @@ export function useWidgetLayouts({
   const removeWidgetCore = useCallback(
     async (widgetId: string) => {
       cancelPendingWidgetState?.(widgetId);
-      if (isTauriRuntime()) {
-        await deleteWidget({ widgetId, confirmed: true });
-        cancelPendingWidgetState?.(widgetId);
-        await loadWidgets();
-      } else {
-        applyBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
-        applyLayoutsByCanvas((prev) => removeWidgetFromAllCanvases(prev, widgetId));
-        widgetRuntimeStore.deleteState(widgetId);
-      }
+      await deleteWidget({ widgetId, confirmed: true });
+      cancelPendingWidgetState?.(widgetId);
+      await loadWidgets();
     },
-    [applyBundles, applyLayoutsByCanvas, cancelPendingWidgetState, loadWidgets, widgetRuntimeStore],
+    [cancelPendingWidgetState, loadWidgets],
   );
 
   const handleAutoLayout = useCallback(
     async (strategy: AutoLayoutStrategy) => {
       const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      if (isTauriRuntime()) {
-        try {
-          const result = await autoLayoutCanvas({
-            strategy,
-            canvasId: cid,
-          });
-          if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
-            applyBundles((prev) =>
-              prev.map((b) => {
-                const match = result.widgets.find((i) => i.widgetId === b.package.manifest.id);
-                return match ? { ...b, layout: match } : b;
-              }),
-            );
-            if (result.acpSessions.length > 0) {
-              coordinator.applyAcpLayouts(result.acpSessions, false);
-            }
+      try {
+        const result = await autoLayoutCanvas({
+          strategy,
+          canvasId: cid,
+        });
+        if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
+          applyBundles((prev) =>
+            prev.map((b) => {
+              const match = result.widgets.find((i) => i.widgetId === b.package.manifest.id);
+              return match ? { ...b, layout: match } : b;
+            }),
+          );
+          if (result.acpSessions.length > 0) {
+            coordinator.applyAcpLayouts(result.acpSessions, false);
           }
-          showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
-        } catch (err) {
-          showToast(getDictionary().toasts.arrangeLayoutFailed, 'error', { details: err });
         }
-        return;
+        showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
+      } catch (err) {
+        showToast(getDictionary().toasts.arrangeLayoutFailed, 'error', { details: err });
       }
-
-      const activeBundles = bundlesRef.current.filter((b) =>
-        cid === 'default'
-          ? !b.layout || isLayoutVisibleOnCanvas(b.layout, cid)
-          : isLayoutVisibleOnCanvas(b.layout, cid),
-      );
-      const pinnedItems = activeBundles
-        .map((b) => b.layout)
-        .filter((l): l is CanvasLayoutItem => Boolean(l && l.pinned));
-      const outcome = computeUnifiedAutoLayout(
-        activeBundles,
-        coordinator.getAcpSessions(),
-        strategy,
-        undefined,
-        cid,
-      );
-      applyLayoutsByCanvas((prev) => {
-        const replacedIds = new Set([
-          ...pinnedItems.map((i) => i.widgetId),
-          ...outcome.widgets.map((i) => i.widgetId),
-        ]);
-        const preservedHidden = (prev[cid] ?? []).filter(
-          (item) => !item.visible && !replacedIds.has(item.widgetId),
-        );
-        return { ...prev, [cid]: [...pinnedItems, ...outcome.widgets, ...preservedHidden] };
-      });
-      applyBundles((prev) =>
-        prev.map((b) => {
-          const match = outcome.widgets.find((i) => i.widgetId === b.package.manifest.id);
-          return match ? { ...b, layout: match } : b;
-        }),
-      );
-      if (outcome.acpSessions.length > 0) {
-        coordinator.applyAcpLayouts(outcome.acpSessions, true);
-      }
-      showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
     },
     [
       applyBundles,
-      applyLayoutsByCanvas,
-      bundlesRef,
       canvasSyncRef,
       coordinator,
       desktopSettingsRef,
@@ -522,14 +382,14 @@ export function useWidgetLayouts({
 
   const handleExportWidget = useCallback(
     async (widgetId: string) => {
-      if (!isTauriRuntime()) {
-        showToast(getDictionary().toasts.exportPreviewUnsupported);
-        return;
-      }
       try {
         const exportedPath = await exportWidgetPackage(widgetId);
         showToast(getDictionary().toasts.exportedPackage(exportedPath), 'success');
       } catch (err) {
+        if (isPreviewUnsupportedError(err)) {
+          showToast(getDictionary().toasts.exportPreviewUnsupported);
+          return;
+        }
         showToast(getDictionary().toasts.exportFailed, 'error', { details: err });
       }
     },
@@ -553,12 +413,7 @@ export function useWidgetLayouts({
           const toasts = getDictionary().toasts;
           try {
             await removeWidgetCore(widgetId);
-            showToast(
-              isTauriRuntime()
-                ? toasts.deletedWidget(targetName)
-                : toasts.removedPreviewWidget(targetName),
-              'success',
-            );
+            showToast(toasts.deletedWidget(targetName), 'success');
           } catch (err) {
             showToast(toasts.deleteFailed, 'error', { details: err });
           }

@@ -1,6 +1,4 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { loadPreviewCanvases } from '@platform/preview/browserPreview';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   CanvasWorkspaceContext,
   useCanvasMinimap,
@@ -13,7 +11,7 @@ import {
   useDesktopSettings,
   type SettingsTab,
 } from '@features/settings';
-import type { EdgeDirection, LocalePreference } from '@contracts';
+import type { CanvasInfo, EdgeDirection, LocalePreference } from '@contracts';
 import {
   useAcpFocusNavigation,
   useAcpSessions,
@@ -157,9 +155,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     setFocusArtifactWidgetId(null);
   }, []);
 
-  const initialCanvases = useMemo(
-    () =>
-      isTauriRuntime() ? [{ id: 'default', name: '默认画布', sortOrder: 0 }] : loadPreviewCanvases(),
+  const initialCanvases = useMemo<CanvasInfo[]>(
+    () => [{ id: 'default', name: '默认画布', sortOrder: 0 }],
     [],
   );
 
@@ -248,6 +245,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     activeCanvasName: activeCanvasDisplayName,
     defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode ?? 'ask',
     defaultAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts ?? false,
+    settingsHydrated: desktop.settingsHydrated,
     defaultEngine: agent.agentPref.selectedId,
     bundles: canvas.bundles,
     agents: agent.agents,
@@ -346,7 +344,6 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     applyNotificationSettings: notifications.applyNotificationSettings,
     applyAcpRoutingHistoryUpdate: notifications.applyAcpRoutingHistoryUpdate,
     refreshNotificationData: notifications.refreshNotificationData,
-    evaluatePreviewNotificationEvents: notifications.evaluatePreviewEvents,
     setNativeWindowHidden: desktop.setNativeWindowHidden,
     setDocumentHidden: desktop.setDocumentHidden,
     setLowPower: desktop.setLowPower,
@@ -572,7 +569,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     [desktop.handleUpdateDesktopSettings],
   );
 
-  const sharedResolvers = useSharedResolvers(canvas.bundles);
+  const sharedResolvers = useSharedResolvers();
 
   const overlays = useMemo<AppShellOverlaysState>(
     () => ({

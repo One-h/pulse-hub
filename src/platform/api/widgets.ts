@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invokeTransport } from '../runtime';
 import type {
   ActionExecutionResult,
   AdoptWidgetAiActionArgs,
@@ -14,27 +14,27 @@ import type {
 import { TAURI_COMMANDS } from './commands';
 
 export function listWidgetsWithState(canvasId?: string | null): Promise<WidgetBundle[]> {
-  return invoke<WidgetBundle[]>(TAURI_COMMANDS.listWidgetsWithState, {
+  return invokeTransport(TAURI_COMMANDS.listWidgetsWithState, {
     canvasId: canvasId ?? null,
   });
 }
 
 export function saveWidgetState(args: { widgetId: string; state: unknown }): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.saveWidgetState, args);
+  return invokeTransport(TAURI_COMMANDS.saveWidgetState, args);
 }
 
 export function saveWidgetConfig(args: {
   widgetId: string;
   config: unknown;
 }): Promise<WidgetConfigRecord> {
-  return invoke<WidgetConfigRecord>(TAURI_COMMANDS.saveWidgetConfig, args);
+  return invokeTransport(TAURI_COMMANDS.saveWidgetConfig, args);
 }
 
 export function setWidgetAiReadable(args: {
   widgetId: string;
   allowAiRead: boolean;
 }): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.setWidgetAiReadable, args);
+  return invokeTransport(TAURI_COMMANDS.setWidgetAiReadable, args);
 }
 
 export function executeWidgetAction(args: {
@@ -43,71 +43,71 @@ export function executeWidgetAction(args: {
   confirmed: boolean;
   payload?: unknown;
 }): Promise<ActionExecutionResult> {
-  return invoke<ActionExecutionResult>(TAURI_COMMANDS.executeWidgetAction, args);
+  return invokeTransport(TAURI_COMMANDS.executeWidgetAction, args);
 }
 
 export function installWidgetPackage(pkg: WidgetPackage): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.installWidgetPackage, { package: pkg });
+  return invokeTransport(TAURI_COMMANDS.installWidgetPackage, { package: pkg });
 }
 
 export function getRecentTopicEvents(topics: string[]): Promise<BusEvent[]> {
-  return invoke<BusEvent[]>(TAURI_COMMANDS.getRecentTopicEvents, { topics });
+  return invokeTransport(TAURI_COMMANDS.getRecentTopicEvents, { topics });
 }
 
 export function exportWidgetPackage(widgetId: string): Promise<string> {
-  return invoke<string>(TAURI_COMMANDS.exportWidgetPackage, { widgetId });
+  return invokeTransport(TAURI_COMMANDS.exportWidgetPackage, { widgetId });
 }
 
 export function saveExportedMediaFile(args: {
   filename: string;
   base64Data: string;
 }): Promise<ExportedMediaFileResult> {
-  return invoke<ExportedMediaFileResult>(TAURI_COMMANDS.saveExportedMediaFile, args);
+  return invokeTransport(TAURI_COMMANDS.saveExportedMediaFile, args);
 }
 
 export function revealExportedMediaFile(path: string): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.revealExportedMediaFile, { path });
+  return invokeTransport(TAURI_COMMANDS.revealExportedMediaFile, { path });
 }
 
 export function setSecret(args: { key: string; value: string }): Promise<void> {
-  return invoke<void>(TAURI_COMMANDS.setSecret, args);
+  return invokeTransport(TAURI_COMMANDS.setSecret, args);
 }
 
 export function deleteSecret(key: string): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.deleteSecret, { key });
+  return invokeTransport(TAURI_COMMANDS.deleteSecret, { key });
 }
 
 export function listSecretKeys(): Promise<string[]> {
-  return invoke<string[]>(TAURI_COMMANDS.listSecretKeys);
+  return invokeTransport(TAURI_COMMANDS.listSecretKeys);
 }
 
 export function previewWidgetZip(bytes: number[]): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.previewWidgetZip, { bytes });
+  return invokeTransport(TAURI_COMMANDS.previewWidgetZip, { bytes });
 }
 
 export function importWidgetZip(args: {
   bytes: number[];
   canvasId?: string | null;
 }): Promise<WidgetPackage> {
-  return invoke<WidgetPackage>(TAURI_COMMANDS.importWidgetZip, args);
+  return invokeTransport(TAURI_COMMANDS.importWidgetZip, args);
 }
 
 export function deleteWidget(args: { widgetId: string; confirmed: boolean }): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.deleteWidget, args);
+  return invokeTransport(TAURI_COMMANDS.deleteWidget, args);
 }
 
 export function startWidgetAiAction(
   args: StartWidgetAiActionArgs,
 ): Promise<StartWidgetAiActionOutcome> {
-  return invoke<StartWidgetAiActionOutcome>(TAURI_COMMANDS.startWidgetAiAction, { args });
+  return invokeTransport(TAURI_COMMANDS.startWidgetAiAction, { args });
 }
 
 export function cancelWidgetAiAction(runId: string): Promise<boolean> {
-  return invoke<boolean>(TAURI_COMMANDS.cancelWidgetAiAction, { runId });
+  return invokeTransport(TAURI_COMMANDS.cancelWidgetAiAction, { runId });
 }
 
 export function adoptWidgetAiAction(
   args: AdoptWidgetAiActionArgs,
 ): Promise<AiActionBackfillOutcome> {
-  return invoke<AiActionBackfillOutcome>(TAURI_COMMANDS.adoptWidgetAiAction, { args });
+  return invokeTransport(TAURI_COMMANDS.adoptWidgetAiAction, { args });
 }

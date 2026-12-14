@@ -5,12 +5,8 @@ import {
   startWidgetAiAction,
 } from '@platform/api/widgets';
 import { listenWidgetAiEvent } from '@platform/events/hostEvents';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   type ActionExecutionOutcome,
-  applyAiResultToWidgetState,
-  buildAiResultTopicPayload,
-  executePreviewAiPromptStream,
   extractStructuredAiResult,
   validateAiActionSpec,
 } from './aiActionRuntime';
@@ -156,7 +152,6 @@ export function useCardAiActions({
   const [lastAdoptedAiAction, setLastAdoptedAiAction] = useState<ActionAdoptSignal | null>(null);
   const adoptSeqRef = useRef(0);
 
-  const previewCancelsRef = useRef<Map<string, () => void>>(new Map());
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
   const agentPrefRef = useRef(agentPref);
@@ -189,7 +184,7 @@ export function useCardAiActions({
         }
       }
       widgetRuntimeStore.setState(widgetId, nextState);
-      if (persistInTauri || !isTauriRuntime()) {
+      if (persistInTauri) {
         persistWidgetState(widgetId, nextState, { immediate: true });
       }
       return nextState;
@@ -198,7 +193,6 @@ export function useCardAiActions({
   );
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
@@ -405,18 +399,10 @@ export function useCardAiActions({
       const activeRun = runsRef.current[widgetId];
       if (!activeRun || activeRun.status !== 'running') return;
 
-      const previewCancel = previewCancelsRef.current.get(activeRun.runId);
-      if (previewCancel) {
-        previewCancelsRef.current.delete(activeRun.runId);
-        previewCancel();
-      }
-
-      if (isTauriRuntime()) {
-        try {
-          await cancelWidgetAiAction(activeRun.runId);
-        } catch {
-          // Ignore already-finished run
-        }
+      try {
+        await cancelWidgetAiAction(activeRun.runId);
+      } catch {
+        // Ignore already-finished run
       }
 
       setRunsByWidget((prev) => {
@@ -458,139 +444,27 @@ export function useCardAiActions({
       }
 
       const currentState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
-      const currentConfig = configsRef.current[widgetId] ?? toPlainRecord(bundle.config?.config);
-
-      if (isTauriRuntime()) {
-        const activeSpec = resolveActiveAgentSpec(agentsRef.current, agentPrefRef.current);
-        try {
-          const resp: StartWidgetAiActionOutcome = await startWidgetAiAction({
-            widgetId,
-            actionId: action.id,
-            confirmed,
-            payload: payload ?? null,
-            currentState,
-            agentCommand: activeSpec?.command ?? null,
-            agentArgs: activeSpec?.args ?? [],
-          });
-          setRunsByWidget((prev) => ({
-            ...prev,
-            [widgetId]: {
-              runId: resp.runId,
-              widgetId,
-              actionId: action.id,
-              label: actionLabel,
-              cwd: resp.cwd,
-              status: 'running',
-              phaseText: d.aiActions.phaseStartingInCwd(resp.cwd),
-              toolCalls: [],
-              thoughts: '',
-              text: '',
-              structured: null,
-              adopted: false,
-              resultTopic: action.resultTopic ?? null,
-              resultTarget: action.resultTarget ?? null,
-              updatedAt: Date.now(),
-            },
-          }));
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setRunsByWidget((prev) => ({
-            ...prev,
-            [widgetId]: {
-              runId: `err-${Date.now()}`,
-              widgetId,
-              actionId: action.id,
-              label: actionLabel,
-              cwd: desktopSettingsRef.current.defaultCwd ?? '.',
-              status: 'error',
-              phaseText: d.aiActions.phaseStartFailed,
-              toolCalls: [],
-              thoughts: '',
-              text: '',
-              structured: null,
-              error: msg,
-              adopted: false,
-              resultTopic: action.resultTopic ?? null,
-              resultTarget: action.resultTarget ?? null,
-              updatedAt: Date.now(),
-            },
-          }));
-          showToast(`${d.toasts.cardAiFailed(actionLabel)}：${msg}`, 'error');
-        } finally {
-          setPendingAction(null);
-        }
-        return;
-      }
-
-      // Browser Preview streaming execution
-      const runId = `preview-ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const activeSpec = resolveActiveAgentSpec(agentsRef.current, agentPrefRef.current);
       try {
-        const stream = executePreviewAiPromptStream({
-          package: bundle.package,
-          action,
-          state: currentState,
-          config: currentConfig,
-          globalDefaultCwd: desktopSettingsRef.current.defaultCwd,
-          payload,
-          callbacks: {
-            onThoughtChunk: (text) => {
-              setRunsByWidget((prev) => {
-                const cur = prev[widgetId];
-                if (!cur || cur.runId !== runId || cur.status !== 'running') return prev;
-                return {
-                  ...prev,
-                  [widgetId]: {
-                    ...cur,
-                    thoughts: cur.thoughts + text,
-                    phaseText: text.trim() || cur.phaseText,
-                    updatedAt: Date.now(),
-                  },
-                };
-              });
-            },
-            onToolCall: (title, status) => {
-              setRunsByWidget((prev) => {
-                const cur = prev[widgetId];
-                if (!cur || cur.runId !== runId || cur.status !== 'running') return prev;
-                return {
-                  ...prev,
-                  [widgetId]: {
-                    ...cur,
-                    toolCalls: [...cur.toolCalls, { title, status }],
-                    phaseText: getDictionary().aiActions.phaseCallingTool(title),
-                    updatedAt: Date.now(),
-                  },
-                };
-              });
-            },
-            onTextChunk: (text) => {
-              setRunsByWidget((prev) => {
-                const cur = prev[widgetId];
-                if (!cur || cur.runId !== runId || cur.status !== 'running') return prev;
-                return {
-                  ...prev,
-                  [widgetId]: {
-                    ...cur,
-                    text: cur.text + text,
-                    updatedAt: Date.now(),
-                  },
-                };
-              });
-            },
-          },
+        const resp: StartWidgetAiActionOutcome = await startWidgetAiAction({
+          widgetId,
+          actionId: action.id,
+          confirmed,
+          payload: payload ?? null,
+          currentState,
+          agentCommand: activeSpec?.command ?? null,
+          agentArgs: activeSpec?.args ?? [],
         });
-
-        previewCancelsRef.current.set(runId, stream.cancel);
         setRunsByWidget((prev) => ({
           ...prev,
           [widgetId]: {
-            runId,
+            runId: resp.runId,
             widgetId,
             actionId: action.id,
             label: actionLabel,
-            cwd: stream.cwd,
+            cwd: resp.cwd,
             status: 'running',
-            phaseText: d.aiActions.phaseConnectingCwd(stream.cwd),
+            phaseText: d.aiActions.phaseStartingInCwd(resp.cwd),
             toolCalls: [],
             thoughts: '',
             text: '',
@@ -601,103 +475,18 @@ export function useCardAiActions({
             updatedAt: Date.now(),
           },
         }));
-        setPendingAction(null);
-
-        const done = await stream.promise;
-        previewCancelsRef.current.delete(runId);
-        if (done.cancelled) {
-          showToast(d.toasts.cardAiCancelled(actionLabel));
-          return;
-        }
-
-        const latestState = widgetRuntimeStore.getState(widgetId) ?? currentState;
-        const backfill = applyAiResultToWidgetState({
-          currentState: latestState,
-          action,
-          cwd: stream.cwd,
-          rawText: done.text,
-          structured: done.structured,
-          adopted: false,
-          forceWriteState: false,
-        });
-
-        let publishedEvent: BusEvent | null = null;
-        if (action.resultTopic) {
-          publishedEvent = {
-            topic: action.resultTopic,
-            payload: buildAiResultTopicPayload({
-              widgetId,
-              action,
-              cwd: stream.cwd,
-              rawText: done.text,
-              structured: done.structured,
-              adopted: false,
-            }),
-            ts: Date.now(),
-            source: `action:${widgetId}:${action.id}`,
-          };
-          coordinator.setRecentTopicEvent(publishedEvent.topic, publishedEvent);
-          await coordinator.dispatchEventsToWidgets([publishedEvent], bundlesRef.current, false);
-        }
-
-        const updatedBase = backfill.writtenToState
-          ? { ...(widgetRuntimeStore.getState(widgetId) ?? latestState), ...backfill.nextState }
-          : (widgetRuntimeStore.getState(widgetId) ?? latestState);
-        if (
-          backfill.writtenToState &&
-          !(publishedEvent && (bundle.package.manifest.topics ?? []).includes(publishedEvent.topic))
-        ) {
-          await refreshWidgetLogicAfterBackfill(bundle, updatedBase, publishedEvent, false);
-        } else if (backfill.writtenToState) {
-          persistWidgetState(widgetId, updatedBase, { immediate: true });
-        }
-
-        setRunsByWidget((prev) => {
-          const cur = prev[widgetId];
-          if (!cur || cur.runId !== runId) return prev;
-          return {
-            ...prev,
-            [widgetId]: {
-              ...cur,
-              status: 'completed',
-              text: done.text,
-              structured: done.structured,
-              phaseText: d.aiActions.phaseCompleted,
-              updatedAt: Date.now(),
-            },
-          };
-        });
-
-        actionOutcomeSeqRef.current += 1;
-        setLastActionOutcome({
-          seq: actionOutcomeSeqRef.current,
-          widgetId,
-          actionId: action.id,
-          ok: true,
-          status: 200,
-          response: {
-            text: done.text,
-            structured: done.structured,
-            cwd: stream.cwd,
-            resultTopic: action.resultTopic ?? null,
-            resultTarget: action.resultTarget ?? null,
-            mode: 'browser-preview-acp',
-          },
-        });
-        showToast(d.toasts.cardAiCompleted(actionLabel), 'success');
       } catch (err) {
-        previewCancelsRef.current.delete(runId);
         const msg = err instanceof Error ? err.message : String(err);
         setRunsByWidget((prev) => ({
           ...prev,
           [widgetId]: {
-            runId,
+            runId: `err-${Date.now()}`,
             widgetId,
             actionId: action.id,
             label: actionLabel,
             cwd: desktopSettingsRef.current.defaultCwd ?? '.',
             status: 'error',
-            phaseText: d.aiActions.phaseFailed,
+            phaseText: d.aiActions.phaseStartFailed,
             toolCalls: [],
             thoughts: '',
             text: '',
@@ -710,19 +499,13 @@ export function useCardAiActions({
           },
         }));
         showToast(`${d.toasts.cardAiFailed(actionLabel)}：${msg}`, 'error');
+      } finally {
         setPendingAction(null);
       }
     },
     [
-      actionOutcomeSeqRef,
-      bundlesRef,
       cancelAiAction,
-      configsRef,
-      coordinator,
       desktopSettingsRef,
-      persistWidgetState,
-      refreshWidgetLogicAfterBackfill,
-      setLastActionOutcome,
       setPendingAction,
       showToast,
       widgetRuntimeStore,
@@ -759,60 +542,29 @@ export function useCardAiActions({
 
       const latestState = widgetRuntimeStore.getState(widgetId) ?? toPlainRecord(bundle.state?.state);
 
-      if (isTauriRuntime()) {
-        try {
-          const outcome = await adoptWidgetAiAction({
-            widgetId,
-            actionId: action.id,
-            cwd: run.cwd,
-            text: run.text,
-            structured: run.structured,
-            currentState: latestState,
-          });
-          if (outcome.backfilledState) {
-            await refreshWidgetLogicAfterBackfill(
-              bundle,
-              toPlainRecord(outcome.backfilledState),
-              outcome.publishedEvent ?? null,
-              true,
-            );
-          }
-        } catch (err) {
-          showToast(
-            `${getDictionary().toasts.cardAiAdoptFailed}：${err instanceof Error ? err.message : String(err)}`,
-            'error',
-          );
-          return;
-        }
-      } else {
-        const backfill = applyAiResultToWidgetState({
-          currentState: latestState,
-          action,
+      try {
+        const outcome = await adoptWidgetAiAction({
+          widgetId,
+          actionId: action.id,
           cwd: run.cwd,
-          rawText: run.text,
+          text: run.text,
           structured: run.structured,
-          adopted: true,
-          forceWriteState: true,
+          currentState: latestState,
         });
-        let publishedEvent: BusEvent | null = null;
-        if (action.resultTopic) {
-          publishedEvent = {
-            topic: action.resultTopic,
-            payload: buildAiResultTopicPayload({
-              widgetId,
-              action,
-              cwd: run.cwd,
-              rawText: run.text,
-              structured: run.structured,
-              adopted: true,
-            }),
-            ts: Date.now(),
-            source: `action:${widgetId}:${action.id}`,
-          };
-          coordinator.setRecentTopicEvent(publishedEvent.topic, publishedEvent);
-          await coordinator.dispatchEventsToWidgets([publishedEvent], bundlesRef.current, false);
+        if (outcome.backfilledState) {
+          await refreshWidgetLogicAfterBackfill(
+            bundle,
+            toPlainRecord(outcome.backfilledState),
+            outcome.publishedEvent ?? null,
+            true,
+          );
         }
-        await refreshWidgetLogicAfterBackfill(bundle, backfill.nextState, publishedEvent, false);
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.cardAiAdoptFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+        return;
       }
 
       adoptSeqRef.current += 1;
@@ -837,7 +589,6 @@ export function useCardAiActions({
     },
     [
       bundlesRef,
-      coordinator,
       refreshWidgetLogicAfterBackfill,
       showToast,
       widgetRuntimeStore,

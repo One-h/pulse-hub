@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isPreviewUnsupportedError } from '@platform/api';
 import {
   pickAcpAttachments,
   prepareAcpAttachmentPaths,
   saveInlineAcpAttachment,
 } from '@platform/api/acp';
 import { listenWebviewDragDrop } from '@platform/events/hostEvents';
-import { isTauriRuntime } from '@platform/runtime';
 import type { AcpPromptAttachment } from '@contracts';
 import {
   ACP_MAX_ATTACHMENTS_PER_PROMPT,
@@ -75,7 +75,6 @@ export function useAcpComposerAttachments({
       const existingCount = attachmentsRef.current.length;
       const added: AcpPromptAttachment[] = [];
       let firstError: string | null = null;
-      const tauri = isTauriRuntime();
 
       for (const file of files) {
         const validation = validateAttachmentCandidate({
@@ -105,38 +104,21 @@ export function useAcpComposerAttachments({
               ? await readImageDimensionsFromUrl(dataUrl)
               : null;
 
-          if (tauri) {
-            const saved = await saveInlineAcpAttachment({
-              sessionId,
-              name: displayName,
-              mimeType: validation.mimeType,
-              base64Data: extractBase64FromDataUrl(dataUrl),
-              kind: validation.kind,
-            });
-            if (validation.kind === 'image' && isSafeImagePreviewUrl(dataUrl)) {
-              cacheAttachmentPreviewUrl(saved, dataUrl, false);
-            }
-            added.push({
-              ...saved,
-              width: saved.width ?? dims?.width ?? null,
-              height: saved.height ?? dims?.height ?? null,
-            });
-          } else {
-            const att: AcpPromptAttachment = {
-              id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-              kind: validation.kind,
-              name: displayName,
-              mimeType: validation.mimeType,
-              sizeBytes: file.size,
-              path: `/preview-attachments/${sessionId}/${displayName}`,
-              width: dims?.width ?? null,
-              height: dims?.height ?? null,
-            };
-            if (validation.kind === 'image' && isSafeImagePreviewUrl(dataUrl)) {
-              cacheAttachmentPreviewUrl(att, dataUrl, true);
-            }
-            added.push(att);
+          const saved = await saveInlineAcpAttachment({
+            sessionId,
+            name: displayName,
+            mimeType: validation.mimeType,
+            base64Data: extractBase64FromDataUrl(dataUrl),
+            kind: validation.kind,
+          });
+          if (validation.kind === 'image' && isSafeImagePreviewUrl(dataUrl)) {
+            cacheAttachmentPreviewUrl(saved, dataUrl, false);
           }
+          added.push({
+            ...saved,
+            width: saved.width ?? dims?.width ?? null,
+            height: saved.height ?? dims?.height ?? null,
+          });
         } catch {
           if (!firstError) {
             firstError = getDictionary(locale).acpSession.attachErrPrepareFailed;
@@ -164,42 +146,37 @@ export function useAcpComposerAttachments({
       return;
     }
 
-    if (isTauriRuntime()) {
-      try {
-        const picked = await pickAcpAttachments({
-          sessionId,
-          defaultPath: cwd,
-          title: getDictionary(locale).acpSession.attachBtnTitle,
-        });
-        if (picked && picked.length > 0) {
-          setErrorMessage(null);
-          appendPreparedAttachments(picked);
-        }
-        return;
-      } catch (err) {
-        const raw = err instanceof Error ? err.message : String(err);
-        if (raw.toLowerCase().includes('unavailable')) {
-          fileInputRef.current?.click();
-          return;
-        }
-        if (raw.toLowerCase().includes('too many attachments')) {
-          setErrorMessage(
-            getDictionary(locale).acpSession.attachErrTooMany(ACP_MAX_ATTACHMENTS_PER_PROMPT),
-          );
-        } else if (raw.toLowerCase().includes('exceeds')) {
-          setErrorMessage(
-            raw.toLowerCase().includes('image')
-              ? getDictionary(locale).acpSession.attachErrImageTooLarge('', 10)
-              : getDictionary(locale).acpSession.attachErrFileTooLarge('', 20),
-          );
-        } else {
-          setErrorMessage(getDictionary(locale).acpSession.attachErrPrepareFailed);
-        }
+    try {
+      const picked = await pickAcpAttachments({
+        sessionId,
+        defaultPath: cwd,
+        title: getDictionary(locale).acpSession.attachBtnTitle,
+      });
+      if (picked && picked.length > 0) {
+        setErrorMessage(null);
+        appendPreparedAttachments(picked);
+      }
+      return;
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      if (isPreviewUnsupportedError(err) || raw.toLowerCase().includes('unavailable')) {
+        fileInputRef.current?.click();
         return;
       }
+      if (raw.toLowerCase().includes('too many attachments')) {
+        setErrorMessage(
+          getDictionary(locale).acpSession.attachErrTooMany(ACP_MAX_ATTACHMENTS_PER_PROMPT),
+        );
+      } else if (raw.toLowerCase().includes('exceeds')) {
+        setErrorMessage(
+          raw.toLowerCase().includes('image')
+            ? getDictionary(locale).acpSession.attachErrImageTooLarge('', 10)
+            : getDictionary(locale).acpSession.attachErrFileTooLarge('', 20),
+        );
+      } else {
+        setErrorMessage(getDictionary(locale).acpSession.attachErrPrepareFailed);
+      }
     }
-
-    fileInputRef.current?.click();
   }, [appendPreparedAttachments, cwd, locale, sessionId]);
 
   const handleFileInputChange = useCallback(
@@ -266,9 +243,8 @@ export function useAcpComposerAttachments({
     [addFiles],
   );
 
-  // Tauri native OS file drag-and-drop bridge (delivers real filesystem paths)
+  // Native OS file drag-and-drop bridge (delivers real filesystem paths in Tauri, no-op in preview)
   useEffect(() => {
-    if (!isTauriRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
 

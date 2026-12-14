@@ -81,6 +81,7 @@ export interface UseAcpSessionsParams {
   activeCanvasName?: string;
   defaultPermissionMode?: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts?: boolean;
+  settingsHydrated?: boolean;
   defaultEngine?: string;
   bundles: readonly WidgetBundle[];
   agents: readonly DetectedAcpAgent[];

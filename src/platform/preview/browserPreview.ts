@@ -20,14 +20,12 @@ import type {
   WidgetPermissions,
 } from '@contracts';
 import {
-  actionRequiresConfirm,
-  resolveActionKind,
-} from '@shared/lib/widgetAction';
-import {
-  sanitizeViewportState,
-  upsertCanvasLayoutMap,
-  type ViewportState,
-} from '@shared/lib/canvasPrimitives';
+  previewActionRequiresConfirm as actionRequiresConfirm,
+  previewResolveActionKind as resolveActionKind,
+  previewSanitizeViewportState as sanitizeViewportState,
+  previewUpsertCanvasLayoutMap as upsertCanvasLayoutMap,
+  type PreviewViewportState as ViewportState,
+} from './previewHelpers';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
 const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';

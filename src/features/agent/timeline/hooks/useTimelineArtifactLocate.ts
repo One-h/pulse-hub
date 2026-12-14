@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { listWidgetsWithState } from '@platform/api/widgets';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   resolveTimelineArtifact,
   type ResolvedTimelineArtifact,
@@ -33,7 +32,6 @@ export function useTimelineArtifactLocate({
   canvases,
   canvasesRef,
   activeCanvasId,
-  previewLayoutsByCanvasRef,
   resolvedLocale,
   focusSessionId,
   setFocusSessionId,
@@ -46,10 +44,9 @@ export function useTimelineArtifactLocate({
         bundles,
         canvases,
         activeCanvasId,
-        previewLayoutsByCanvas: isTauriRuntime() ? undefined : previewLayoutsByCanvasRef.current,
         locale: resolvedLocale,
       }),
-    [activeCanvasId, bundles, canvases, previewLayoutsByCanvasRef, resolvedLocale],
+    [activeCanvasId, bundles, canvases, resolvedLocale],
   );
 
   const handleLocateTimelineArtifact = useCallback(
@@ -67,7 +64,7 @@ export function useTimelineArtifactLocate({
       let targetCanvasId = resolved.canvasId;
       let fallbackLayout = resolved.fallbackLayout;
 
-      if (resolved.status === 'cross-canvas' && isTauriRuntime()) {
+      if (resolved.status === 'cross-canvas') {
         const candidateCanvases = targetCanvasId
           ? [targetCanvasId]
           : canvasesRef.current

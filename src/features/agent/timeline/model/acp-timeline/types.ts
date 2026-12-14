@@ -1,43 +1,194 @@
 import type {
+  AcpDispatchSource,
+  AcpModelOption,
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpPermissionOption,
+  AcpPromptAttachment,
+  AcpPromptCapabilities,
+  AcpQueuedPromptItem,
   AcpSessionCardRecord,
   AcpSessionStatus,
+  AcpThoughtLevelOption,
   AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasInfo,
 } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
-import {
-  ACP_DRAWER_SESSION_ID,
-  ACP_ENGINE_IDS,
-  ACP_OBSERVER_SESSION_PREFIX,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-  isAcpObserverSessionId,
-  type AcpEngineId,
-  type AcpEngineMeta,
-  type AcpObserverRuntimeStatus,
-  type AcpRuntimeTimelineItem,
-  type AcpSessionRuntimeState,
-  type AcpStreamEventPayload,
-  type AcpTimelineHistoryMeta,
-} from '@shared/lib/acpPrimitives';
 
-export {
-  ACP_DRAWER_SESSION_ID,
-  ACP_ENGINE_IDS,
-  ACP_OBSERVER_SESSION_PREFIX,
-  DEFAULT_ACP_CARD_HEIGHT,
-  DEFAULT_ACP_CARD_WIDTH,
-  isAcpObserverSessionId,
-};
-export type {
-  AcpEngineId,
-  AcpEngineMeta,
-  AcpObserverRuntimeStatus,
-  AcpRuntimeTimelineItem,
-  AcpSessionRuntimeState,
-  AcpStreamEventPayload,
-  AcpTimelineHistoryMeta,
-};
+export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
+export const ACP_OBSERVER_SESSION_PREFIX = 'acp-observer-';
+
+export function isAcpObserverSessionId(sessionId: string | null | undefined): boolean {
+  return typeof sessionId === 'string' && sessionId.trim().startsWith(ACP_OBSERVER_SESSION_PREFIX);
+}
+
+export type AcpObserverRuntimeStatus = 'idle' | 'observing' | 'updating' | 'paused' | 'error';
+
+export const DEFAULT_ACP_CARD_WIDTH = 360;
+export const DEFAULT_ACP_CARD_HEIGHT = 440;
+
+export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode', 'dsh'] as const;
+export type AcpEngineId = (typeof ACP_ENGINE_IDS)[number] | 'custom';
+
+export interface AcpEngineMeta {
+  id: AcpEngineId;
+  label: string;
+  shortLabel: string;
+  toneClass: string;
+}
+
+export type AcpRuntimeTimelineItem =
+  | {
+      id: string;
+      kind: 'user';
+      promptId?: string;
+      text: string;
+      source?: AcpDispatchSource | null;
+      sourceLabel?: string;
+      attachments?: AcpPromptAttachment[];
+      ts: number;
+    }
+  | { id: string; kind: 'thought'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'tool';
+      toolCallId?: string | null;
+      title: string;
+      status: string;
+      toolKind?: string | null;
+      detail?: string | null;
+      rawInput?: unknown;
+      rawOutput?: unknown;
+      locations?: string[];
+      ts: number;
+    }
+  | { id: string; kind: 'assistant'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'permission';
+      requestId: string;
+      toolCallId?: string | null;
+      title: string;
+      toolKind?: string | null;
+      rawInput?: unknown;
+      rawInputSummary?: string | null;
+      options?: AcpPermissionOption[];
+      resolution?: AcpPermissionDecision | null;
+      ts: number;
+    }
+  | {
+      id: string;
+      kind: 'error';
+      summary: string;
+      hint: string;
+      detail: string;
+      ts: number;
+    };
+
+export type AcpStreamEventPayload = {
+  sessionId: string;
+  engine?: string;
+  seq?: number;
+  ts?: number;
+} & (
+  | {
+      kind: 'userPrompt';
+      promptId?: string;
+      text: string;
+      source?: AcpDispatchSource | null;
+      sourceLabel?: string | null;
+      source_label?: string | null;
+      attachments?: AcpPromptAttachment[];
+    }
+  | { kind: 'queueUpdated'; queuedPrompts: AcpQueuedPromptItem[] }
+  | { kind: 'textChunk'; text: string }
+  | { kind: 'thoughtChunk'; text: string }
+  | {
+      kind: 'toolCall';
+      toolCallId?: string;
+      title: string;
+      status: string;
+      toolKind?: string;
+      detail?: string;
+      rawInput?: unknown;
+      rawOutput?: unknown;
+      locations?: string[];
+    }
+  | { kind: 'modelUpdated'; model: string }
+  | { kind: 'titleUpdated'; title: string }
+  | {
+      kind: 'permissionRequest';
+      requestId: string;
+      toolCallId?: string;
+      title: string;
+      toolKind?: string;
+      rawInput?: unknown;
+      options: AcpPermissionOption[];
+    }
+  | { kind: 'permissionApproved'; title: string }
+  | {
+      kind: 'permissionResolved';
+      requestId: string;
+      decision: AcpPermissionDecision;
+      title: string;
+    }
+  | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
+  | {
+      kind: 'sessionMetaUpdated';
+      remoteSessionId?: string;
+      modelId?: string;
+      availableModels?: AcpModelOption[];
+      modelSwitchSupported?: boolean;
+      thoughtLevel?: string | null;
+      availableThoughtLevels?: AcpThoughtLevelOption[];
+      thoughtLevelSwitchSupported?: boolean;
+      permissionMode?: AcpPermissionMode;
+      modeId?: string;
+      promptCapabilities?: AcpPromptCapabilities | null;
+      autoDeliverArtifacts?: boolean;
+      observerPaused?: boolean;
+    }
+  | {
+      kind: 'observerStatusChanged';
+      status: AcpObserverRuntimeStatus;
+      paused?: boolean;
+      updateCount?: number | null;
+      lastObservedSeq?: number | null;
+      engine?: string | null;
+      model?: string | null;
+      message?: string | null;
+    }
+  | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
+  | { kind: 'error'; message: string }
+);
+
+export interface AcpTimelineHistoryMeta {
+  totalTimelineCount?: number | null;
+  hasMoreHistory?: boolean | null;
+  oldestTimelineSeq?: number | null;
+}
+
+export interface AcpSessionRuntimeState {
+  status: AcpSessionStatus;
+  lastError: string | null;
+  hasUnreadReply?: boolean;
+  observerStatus?: AcpObserverRuntimeStatus;
+  observerUpdateCount?: number;
+  observerLastObservedSeq?: number;
+  observerEngine?: string | null;
+  observerModel?: string | null;
+  observerLastError?: string | null;
+  items: AcpRuntimeTimelineItem[];
+  queuedPrompts: string[];
+  queuedPromptSources?: Array<AcpDispatchSource | null>;
+  queuedPromptAttachments?: Array<AcpPromptAttachment[] | null>;
+  hydratedSeq?: number;
+  nextSeq: number;
+  totalTimelineCount?: number;
+  hasMoreHistory?: boolean;
+  oldestTimelineSeq?: number | null;
+  loadingEarlierHistory?: boolean;
+}
 
 export const ACP_TIMELINE_PAGE_LIMIT = 80;
 export const MAX_RECENT_ACP_CWDS = 15;

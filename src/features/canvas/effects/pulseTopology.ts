@@ -8,6 +8,7 @@ import type {
 } from '@contracts';
 import type { DesignTokens } from '@shared/theme/tokens';
 import {
+  ACP_DRAWER_SESSION_ID,
   buildLineageLayoutPlan,
   compareLineageVisualPriority,
   computeLineageFlowPhaseOffset,
@@ -22,7 +23,6 @@ import {
   type RoutedLineageEdge,
 } from '@features/agent';
 import {
-  ACP_DRAWER_SESSION_ID,
   computeAcpCardRenderedBox,
   computeRenderedBox,
 } from '../engine/cardGeometry';

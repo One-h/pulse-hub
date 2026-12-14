@@ -17,11 +17,11 @@ import {
   savePreviewWidgetAiRead,
 } from './browserPreview';
 import {
-  projectBundlesForCanvas,
-  toPlainRecord,
-  type ViewportState,
-} from '@shared/lib/canvasPrimitives';
-import { resolveWidgetConfig } from '@shared/lib/widgetConfig';
+  previewProjectBundlesForCanvas as projectBundlesForCanvas,
+  previewResolveWidgetConfig as resolveWidgetConfig,
+  previewToPlainRecord as toPlainRecord,
+  type PreviewViewportState as ViewportState,
+} from './previewHelpers';
 import type {
   BusEvent,
   CanvasInfo,

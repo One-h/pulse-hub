@@ -41,6 +41,31 @@ const FEATURE_LAYER_PATTERNS = [
   },
 ];
 
+const PREVIEW_LAYER_PATTERNS = [
+  {
+    group: [
+      '@platform/preview',
+      '@platform/preview/*',
+      '@platform/preview/**',
+      '**/platform/preview',
+      '**/platform/preview/**',
+    ],
+    message:
+      'features/ and app/ must not import @platform/preview directly; use @platform/api or @platform/events instead (#404).',
+  },
+];
+
+const NO_DYNAMIC_TAURI_IMPORT_SYNTAX = {
+  selector: 'ImportExpression[source.value=/^@tauri-apps\\/api/]',
+  message: 'Use @platform/* instead of dynamically importing @tauri-apps/api.',
+};
+
+const NO_TAURI_RUNTIME_SYNTAX = {
+  selector: 'Identifier[name="isTauriRuntime"]',
+  message:
+    'features/ and app/ must not branch on isTauriRuntime(); use @platform/api / @platform/events transport (or getRuntimeMode() only for explicit UI mode badges) (#404).',
+};
+
 function createCrossFeatureInternalPatterns(currentFeature) {
   const otherFeatures = FEATURE_DOMAINS.filter((name) => name !== currentFeature);
   return otherFeatures.map((other) => ({
@@ -72,13 +97,7 @@ export default tseslint.config(
     ignores: ['src/platform/**'],
     rules: {
       'no-restricted-imports': ['error', { patterns: TAURI_API_PATTERNS }],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'ImportExpression[source.value=/^@tauri-apps\\/api/]',
-          message: 'Use @platform/* instead of dynamically importing @tauri-apps/api.',
-        },
-      ],
+      'no-restricted-syntax': ['error', NO_DYNAMIC_TAURI_IMPORT_SYNTAX],
     },
   },
   // Boundary rule: shared/ cannot import features/, platform/, or app/
@@ -110,7 +129,24 @@ export default tseslint.config(
       ],
     },
   },
-  // Boundary rule: features/<x>/ cannot import features/<y>/** internals or app/
+  // Boundary rule (#404): features/ root files cannot import @platform/preview or branch on isTauriRuntime
+  {
+    files: ['src/features/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [...TAURI_API_PATTERNS, ...PREVIEW_LAYER_PATTERNS, ...APP_LAYER_PATTERNS],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_TAURI_RUNTIME_SYNTAX,
+      ],
+    },
+  },
+  // Boundary rule: features/<x>/ cannot import features/<y>/** internals, app/, or @platform/preview
   ...FEATURE_DOMAINS.map((feature) => ({
     files: [`src/features/${feature}/**/*.{ts,tsx}`],
     rules: {
@@ -119,13 +155,36 @@ export default tseslint.config(
         {
           patterns: [
             ...TAURI_API_PATTERNS,
+            ...PREVIEW_LAYER_PATTERNS,
             ...APP_LAYER_PATTERNS,
             ...createCrossFeatureInternalPatterns(feature),
           ],
         },
       ],
+      'no-restricted-syntax': [
+        'error',
+        NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_TAURI_RUNTIME_SYNTAX,
+      ],
     },
   })),
+  // Boundary rule (#404): app/ cannot import @platform/preview or branch on isTauriRuntime
+  {
+    files: ['src/app/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [...TAURI_API_PATTERNS, ...PREVIEW_LAYER_PATTERNS],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
+        NO_TAURI_RUNTIME_SYNTAX,
+      ],
+    },
+  },
   // Boundary rule: nothing outside src/main.tsx and src/app/** may import app/
   {
     files: ['src/**/*.{ts,tsx}'],

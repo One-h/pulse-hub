@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isPreviewUnsupportedError } from '@platform/api';
 import {
   checkAppUpdate,
   downloadAndInstallAppUpdate,
@@ -7,11 +8,12 @@ import {
   skipAppUpdateVersion,
 } from '@platform/api/updater';
 import {
+  HOST_EVENT_NAMES,
   listenAppUpdateProgress,
   listenAppUpdateStateChanged,
+  listenHostEvent,
   listenOpenAppUpdateModal,
 } from '@platform/events/hostEvents';
-import { isTauriRuntime } from '@platform/runtime';
 import {
   useAcpStatusVersion,
   type AcpRuntimeStore,
@@ -209,35 +211,8 @@ export function useAppUpdater({
   );
   const resolvedLocaleRef = useRef(resolvedLocale);
   resolvedLocaleRef.current = resolvedLocale;
-  const tauriMode = isTauriRuntime();
 
   useEffect(() => {
-    if (!tauriMode) {
-      const handlePreviewUpdate = (evt: Event) => {
-        const detail = (evt as CustomEvent<PreviewUpdateEventDetail>).detail;
-        if (!detail) return;
-        if (detail.state) {
-          setUpdateState((prev) => ({
-            ...prev,
-            ...detail.state,
-          }));
-          if (detail.state.availableRelease?.version) {
-            setDismissedSessionVersion(null);
-          }
-        }
-        if (detail.activeAcpOverride !== undefined) {
-          setPreviewAcpOverride(detail.activeAcpOverride);
-        }
-        if (typeof detail.openModal === 'boolean') {
-          setModalOpen(detail.openModal);
-        }
-      };
-      window.addEventListener(PREVIEW_UPDATE_STATE_EVENT, handlePreviewUpdate);
-      return () => {
-        window.removeEventListener(PREVIEW_UPDATE_STATE_EVENT, handlePreviewUpdate);
-      };
-    }
-
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
@@ -255,6 +230,9 @@ export function useAppUpdater({
         const unState = await listenAppUpdateStateChanged((payload) => {
           if (!disposed && isValidAppUpdateState(payload)) {
             setUpdateState(payload);
+            if (payload.availableRelease?.version) {
+              setDismissedSessionVersion(null);
+            }
           }
         });
         const unProgress = await listenAppUpdateProgress((payload) => {
@@ -266,21 +244,32 @@ export function useAppUpdater({
             }));
           }
         });
-        const unOpen = await listenOpenAppUpdateModal(() => {
+        const unOpen = await listenOpenAppUpdateModal((open) => {
           if (!disposed) {
-            setDismissedSessionVersion(null);
-            setModalOpen(true);
+            if (open) {
+              setDismissedSessionVersion(null);
+            }
+            setModalOpen(open);
           }
         });
+        const unOverride = await listenHostEvent(
+          HOST_EVENT_NAMES.appUpdateActiveAcpOverride,
+          (override) => {
+            if (!disposed) {
+              setPreviewAcpOverride(override);
+            }
+          },
+        );
         if (disposed) {
           unState();
           unProgress();
           unOpen();
+          unOverride();
         } else {
-          unlisteners.push(unState, unProgress, unOpen);
+          unlisteners.push(unState, unProgress, unOpen, unOverride);
         }
       } catch {
-        // Ignore event registration issues outside desktop runtime
+        // Ignore event registration issues if listener subscription fails
       }
     };
 
@@ -291,14 +280,14 @@ export function useAppUpdater({
         unlisten();
       }
     };
-  }, [tauriMode]);
+  }, []);
 
   // Subscribe only to ACP status transitions (never streaming text chunks), and only while modal is open.
   const acpStatusVersion = useAcpStatusVersion(modalOpen, acpRuntimeStore);
 
   const activeAcpSummary = useMemo(() => {
     void acpStatusVersion;
-    if (!tauriMode && previewAcpOverride) {
+    if (previewAcpOverride) {
       return previewAcpOverride;
     }
     const runtimeSnapshot = acpRuntimeById ?? acpRuntimeStore?.getSnapshot() ?? {};
@@ -310,7 +299,6 @@ export function useAppUpdater({
     acpStatusVersion,
     drawerSession,
     previewAcpOverride,
-    tauriMode,
   ]);
 
   const showHudPill = useMemo(
@@ -337,10 +325,7 @@ export function useAppUpdater({
       if (options?.openModal) {
         setModalOpen(true);
       }
-      if (!tauriMode) {
-        showToast(dict.toastPreviewUnavailable, 'info');
-        return null;
-      }
+      const prevStatus = updateState.status;
       setDismissedSessionVersion(null);
       setUpdateState((prev) => ({
         ...prev,
@@ -363,6 +348,11 @@ export function useAppUpdater({
         }
         return next;
       } catch (err) {
+        if (isPreviewUnsupportedError(err)) {
+          setUpdateState((prev) => ({ ...prev, status: prevStatus }));
+          showToast(dict.toastPreviewUnavailable, 'info');
+          return null;
+        }
         const rawMsg = err instanceof Error ? err.message : String(err);
         setUpdateState((prev) => ({
           ...prev,
@@ -373,34 +363,21 @@ export function useAppUpdater({
         return null;
       }
     },
-    [showToast, tauriMode],
+    [showToast, updateState.status],
   );
 
   const startDownloadAndInstall = useCallback(async () => {
     const dict = getDictionary(resolvedLocaleRef.current).updater;
-    if (!tauriMode) {
-      if (updateState.status === 'available' && updateState.availableRelease?.canInAppInstall) {
-        setUpdateState((prev) => ({
-          ...prev,
-          status: 'downloading',
-          progress: {
-            downloadedBytes: 16_384_000,
-            totalBytes: 25_600_000,
-            percent: 64,
-          },
-          error: null,
-        }));
-        return;
-      }
-      showToast(dict.toastPreviewUnavailable, 'info');
-      return;
-    }
     try {
       const next = await downloadAndInstallAppUpdate();
       if (isValidAppUpdateState(next)) {
         setUpdateState(next);
       }
     } catch (err) {
+      if (isPreviewUnsupportedError(err)) {
+        showToast(dict.toastPreviewUnavailable, 'info');
+        return;
+      }
       const rawMsg = err instanceof Error ? err.message : String(err);
       setUpdateState((prev) => ({
         ...prev,
@@ -409,24 +386,24 @@ export function useAppUpdater({
       }));
       showToast(dict.toastDownloadFailed, 'error', { details: rawMsg });
     }
-  }, [showToast, tauriMode, updateState.availableRelease?.canInAppInstall, updateState.status]);
+  }, [showToast]);
 
   const restartToApply = useCallback(async () => {
     const dict = getDictionary(resolvedLocaleRef.current).updater;
-    if (!tauriMode) {
-      showToast(dict.toastPreviewUnavailable, 'info');
-      setModalOpen(false);
-      return;
-    }
     setRestarting(true);
     try {
       await restartToApplyUpdate();
     } catch (err) {
       setRestarting(false);
+      if (isPreviewUnsupportedError(err)) {
+        showToast(dict.toastPreviewUnavailable, 'info');
+        setModalOpen(false);
+        return;
+      }
       const rawMsg = err instanceof Error ? err.message : String(err);
       showToast(dict.toastRestartFailed, 'error', { details: rawMsg });
     }
-  }, [showToast, tauriMode]);
+  }, [showToast]);
 
   const remindLater = useCallback(() => {
     if (updateState.status === 'available' && updateState.availableRelease?.version) {
@@ -440,37 +417,28 @@ export function useAppUpdater({
       const clean = normalizeVersionTag(version);
       if (!clean) return;
       const dict = getDictionary(resolvedLocaleRef.current).updater;
-      if (tauriMode) {
-        try {
-          await skipAppUpdateVersion(clean);
-          await onUpdateDesktopSettings((prev) => ({
-            ...prev,
-            skippedUpdateVersion: clean,
-          }));
-        } catch (err) {
-          showToast(dict.toastCheckFailed, 'error', { details: err });
-          return;
-        }
-      } else {
+      try {
+        await skipAppUpdateVersion(clean);
         await onUpdateDesktopSettings((prev) => ({
           ...prev,
           skippedUpdateVersion: clean,
         }));
+      } catch (err) {
+        showToast(dict.toastCheckFailed, 'error', { details: err });
+        return;
       }
       setModalOpen(false);
       showToast(dict.toastVersionSkipped(clean), 'info');
     },
-    [onUpdateDesktopSettings, showToast, tauriMode],
+    [onUpdateDesktopSettings, showToast],
   );
 
   const clearSkippedVersion = useCallback(async () => {
     const dict = getDictionary(resolvedLocaleRef.current).updater;
-    if (tauriMode) {
-      try {
-        await skipAppUpdateVersion(null);
-      } catch {
-        // Fallback to settings patch
-      }
+    try {
+      await skipAppUpdateVersion(null);
+    } catch {
+      // Fallback to settings patch
     }
     await onUpdateDesktopSettings((prev) => ({
       ...prev,
@@ -478,7 +446,7 @@ export function useAppUpdater({
     }));
     setDismissedSessionVersion(null);
     showToast(dict.toastSkipCleared, 'info');
-  }, [onUpdateDesktopSettings, showToast, tauriMode]);
+  }, [onUpdateDesktopSettings, showToast]);
 
   const openReleasePage = useCallback((url?: string | null) => {
     const candidate = url ? sanitizeExternalUrl(url) : null;
@@ -488,7 +456,6 @@ export function useAppUpdater({
   }, []);
 
   return {
-    tauriMode,
     updateState,
     modalOpen,
     restarting,

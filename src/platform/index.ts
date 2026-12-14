@@ -1,4 +1,10 @@
-export * from './runtime';
+export {
+  type RuntimeMode,
+  runtimeMode,
+  getRuntimeMode,
+  getTransport,
+  invokeTransport,
+  isTauriRuntime,
+} from './runtime';
 export * from './api';
 export * from './events';
-export * from './preview';

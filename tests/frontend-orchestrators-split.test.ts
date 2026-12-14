@@ -18,12 +18,12 @@ import {
   hydratePreviewSessionDefaults,
   toDispatchedPulseEvent,
 } from '@platform/preview/acpPreviewRuntime';
+import { cleanupDeletedCanvasSettings } from '@features/canvas';
 import {
   buildConfigReevalEvent,
-  cleanupDeletedCanvasSettings,
   extractBundleStatesAndConfigs,
   formatActionResponseSummary,
-} from '@platform/preview/canvasPreviewStorage';
+} from '@features/widgets';
 import { measureViewportSafeMetrics } from '../src/features/canvas/hooks/useCanvasViewport';
 import { useCanvasState } from '../src/features/canvas/hooks/useCanvasState';
 import { DEFAULT_DESKTOP_SETTINGS } from '@features/settings';
@@ -127,12 +127,18 @@ describe('L1: Frontend Orchestrator Submodules & Contract Preservation (Issue #1
     expect(extracted.configs['com.test.sample']).toEqual({ threshold: 80 });
 
     const prevEvt = { topic: 'test.topic', payload: { value: 9 }, ts: 100, source: 'bus' };
-    const fromPrev = buildConfigReevalEvent(bundle, { value: 42 }, prevEvt, true, 5000);
-    expect(fromPrev.eventToRun).toEqual({ ...prevEvt, ts: 5000, source: 'ui:config' });
-    expect(fromPrev.previewFallbackEvent).toBeUndefined();
+    const fromPrev = buildConfigReevalEvent(bundle, { value: 42 }, prevEvt, undefined, 5000);
+    expect(fromPrev).toEqual({ ...prevEvt, ts: 5000, source: 'ui:config' });
 
-    const fallbackTauri = buildConfigReevalEvent(bundle, { value: 42 }, undefined, true, 5000);
-    expect(fallbackTauri.eventToRun).toEqual({
+    const fallbackEvt = { topic: 'test.topic', payload: { value: 11 }, ts: 200, source: 'sample' };
+    expect(buildConfigReevalEvent(bundle, { value: 42 }, undefined, fallbackEvt, 5000)).toEqual({
+      ...fallbackEvt,
+      ts: 5000,
+      source: 'ui:config',
+    });
+
+    const fallbackState = buildConfigReevalEvent(bundle, { value: 42 }, undefined, undefined, 5000);
+    expect(fallbackState).toEqual({
       topic: 'test.topic',
       payload: { value: 42 },
       ts: 5000,

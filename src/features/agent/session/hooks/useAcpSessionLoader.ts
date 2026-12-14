@@ -9,15 +9,6 @@ import {
   takeAcpAutoResumeNotice,
   updateAcpSessionConfig,
 } from '@platform/api/acp';
-import {
-  hasSavedPreviewDrawerSession,
-  hydratePreviewSessionDefaults,
-  loadPreviewDrawerSession,
-  loadPreviewRecentCwds,
-  loadPreviewSessions,
-  savePreviewDrawerSession,
-} from '@platform/preview/acpPreviewRuntime';
-import { isTauriRuntime } from '@platform/runtime';
 import type { AcpSessionCardRecord, DefaultAcpPermissionMode } from '@contracts';
 import { defaultToAcpPermissionMode } from '@features/settings';
 import {
@@ -53,6 +44,7 @@ export interface UseAcpSessionLoaderParams {
   activeCanvasId: string;
   defaultPermissionMode: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts: boolean;
+  settingsHydrated?: boolean;
   deferInitialTauriLoad?: boolean;
   activeCanvasIdRef: React.MutableRefObject<string>;
   defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
@@ -76,6 +68,7 @@ export function useAcpSessionLoader({
   activeCanvasId,
   defaultPermissionMode,
   defaultAutoDeliverArtifacts,
+  settingsHydrated = true,
   deferInitialTauriLoad = false,
   activeCanvasIdRef,
   defaultPermissionModeRef,
@@ -97,6 +90,7 @@ export function useAcpSessionLoader({
   const hydratedOnceRef = useRef<Set<string>>(new Set());
   const notifiedAutoResumeIdsRef = useRef<Set<string>>(new Set());
   const prevDefaultAutoDeliverRef = useRef<boolean>(defaultAutoDeliverArtifacts);
+  const wasSettingsHydratedRef = useRef<boolean>(settingsHydrated);
   const loadSeqRef = useRef<number>(0);
 
   const notifyAutoResumed = useCallback(
@@ -121,60 +115,6 @@ export function useAcpSessionLoader({
     }
     const inheritedPermMode = defaultToAcpPermissionMode(defaultPermissionModeRef.current);
     const inheritedAutoDeliver = Boolean(defaultAutoDeliverArtifactsRef.current);
-    if (!isTauriRuntime()) {
-      const local = hydratePreviewSessionDefaults(loadPreviewSessions());
-      const localDrawerBase = loadPreviewDrawerSession(
-        defaultEngineRef.current,
-        '~/workspace/pulse-hub',
-        inheritedPermMode,
-        resolvedCanvasId,
-        inheritedAutoDeliver,
-      );
-      const isFreshDrawer = (localDrawerBase.timeline?.length ?? 0) === 0;
-      const hasSavedDrawer = hasSavedPreviewDrawerSession();
-      const localDrawer = {
-        ...localDrawerBase,
-        ...(!drawerPermOverriddenRef.current && isFreshDrawer
-          ? { permissionMode: inheritedPermMode }
-          : {}),
-        ...(!drawerAutoDeliverOverriddenRef.current && !hasSavedDrawer && isFreshDrawer
-          ? { autoDeliverArtifacts: inheritedAutoDeliver }
-          : {}),
-      };
-      setDrawerSession(localDrawer);
-      drawerSessionRef.current = localDrawer;
-      sessionsRef.current = local;
-      setSessions(local);
-      setRecentCwds(loadPreviewRecentCwds());
-      const prevMap = runtimeRef.current;
-      const nextMap: Record<string, AcpSessionRuntimeState> = {
-        [ACP_DRAWER_SESSION_ID]:
-          prevMap[ACP_DRAWER_SESSION_ID] ??
-          createInitialAcpRuntimeState(
-            localDrawer.status,
-            localDrawer.lastError ?? null,
-            localDrawer.timeline ?? [],
-            {
-              totalTimelineCount: localDrawer.totalTimelineCount,
-              hasMoreHistory: localDrawer.hasMoreHistory,
-              oldestTimelineSeq: localDrawer.oldestTimelineSeq,
-            },
-          ),
-      };
-      for (const rec of local) {
-        if (!rec.visible || rec.archivedAt != null) continue;
-        nextMap[rec.sessionId] =
-          prevMap[rec.sessionId] ??
-          createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? [], {
-            totalTimelineCount: rec.totalTimelineCount,
-            hasMoreHistory: rec.hasMoreHistory,
-            oldestTimelineSeq: rec.oldestTimelineSeq,
-          });
-      }
-      runtimeRef.current = nextMap;
-      acpRuntimeStore.replaceAll(nextMap);
-      return;
-    }
 
     try {
       const [records, cwd, recents, rawDrawerRec, autoResumeNotice] = await Promise.all([
@@ -340,35 +280,24 @@ export function useAcpSessionLoader({
   loadSessionsRef.current = loadSessions;
 
   useEffect(() => {
-    if (deferInitialTauriLoad && isTauriRuntime()) {
+    if (deferInitialTauriLoad) {
       return;
     }
     void loadSessions();
   }, [deferInitialTauriLoad, loadSessions]);
 
-  // Allow browser preview harnesses to reload seeded ACP session additions dynamically
-  useEffect(() => {
-    if (isTauriRuntime() || typeof window === 'undefined') {
-      return;
-    }
-    const onPreviewSessionsUpdated = () => {
-      void loadSessionsRef.current();
-    };
-    window.addEventListener('pulse-hub:preview-acp-sessions-updated', onPreviewSessionsUpdated);
-    return () => {
-      window.removeEventListener(
-        'pulse-hub:preview-acp-sessions-updated',
-        onPreviewSessionsUpdated,
-      );
-    };
-  }, [loadSessionsRef]);
-
   // Keep built-in drawer canvas_id synced and inherit global defaults while not explicitly overridden
   useEffect(() => {
     const inheritedPerm = defaultToAcpPermissionMode(defaultPermissionMode);
     const inheritedAutoDeliver = Boolean(defaultAutoDeliverArtifacts);
+    if (!settingsHydrated) {
+      prevDefaultAutoDeliverRef.current = inheritedAutoDeliver;
+      return;
+    }
+    const firstHydratedSync = !wasSettingsHydratedRef.current;
+    wasSettingsHydratedRef.current = true;
     const globalAutoDeliverChanged =
-      prevDefaultAutoDeliverRef.current !== inheritedAutoDeliver;
+      !firstHydratedSync && prevDefaultAutoDeliverRef.current !== inheritedAutoDeliver;
     prevDefaultAutoDeliverRef.current = inheritedAutoDeliver;
     setDrawerSession((prev) => {
       if (!prev) return prev;
@@ -377,7 +306,7 @@ export function useAcpSessionLoader({
       const shouldSyncAutoDeliver =
         !drawerAutoDeliverOverriddenRef.current &&
         isFresh &&
-        (globalAutoDeliverChanged || (!isTauriRuntime() && !hasSavedPreviewDrawerSession()));
+        globalAutoDeliverChanged;
       const nextPerm = shouldSyncPerm ? inheritedPerm : prev.permissionMode;
       const nextAutoDeliver = shouldSyncAutoDeliver
         ? inheritedAutoDeliver
@@ -398,7 +327,6 @@ export function useAcpSessionLoader({
       };
       drawerSessionRef.current = next;
       if (
-        isTauriRuntime() &&
         shouldSyncAutoDeliver &&
         Boolean(prev.autoDeliverArtifacts) !== nextAutoDeliver
       ) {
@@ -407,15 +335,13 @@ export function useAcpSessionLoader({
           autoDeliverArtifacts: nextAutoDeliver,
         }).catch(() => {});
       }
-      if (!isTauriRuntime() && hasSavedPreviewDrawerSession()) {
-        savePreviewDrawerSession(next);
-      }
       return next;
     });
   }, [
     activeCanvasId,
     defaultPermissionMode,
     defaultAutoDeliverArtifacts,
+    settingsHydrated,
     drawerPermOverriddenRef,
     drawerAutoDeliverOverriddenRef,
     drawerSessionRef,
@@ -426,9 +352,6 @@ export function useAcpSessionLoader({
     async (sessionId: string): Promise<boolean> => {
       const cur = runtimeRef.current[sessionId];
       if (!cur || !cur.hasMoreHistory || cur.loadingEarlierHistory || cur.oldestTimelineSeq == null) {
-        return false;
-      }
-      if (!isTauriRuntime()) {
         return false;
       }
       const beforeSeq = cur.oldestTimelineSeq;

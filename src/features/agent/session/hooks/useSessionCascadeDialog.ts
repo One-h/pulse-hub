@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { getLinkedArtifactsForSession } from '@features/artifacts';
 import type { AcpSessionCardRecord, CascadeArtifactsPolicy, WidgetBundle } from '@contracts';
-import { isTauriRuntime } from '@platform/runtime';
 
 export interface SessionCascadeDialogState {
   mode: 'archive' | 'delete';
@@ -32,7 +31,6 @@ export function useSessionCascadeDialog({
   bundles,
   archiveSessionCard,
   deleteArchivedSession,
-  applyPreviewSessionArtifactCascade,
   reloadWidgets,
 }: UseSessionCascadeDialogParams) {
   const [dialog, setDialog] = useState<SessionCascadeDialogState | null>(null);
@@ -106,11 +104,7 @@ export function useSessionCascadeDialog({
           await deleteArchivedSession(session.sessionId, policy);
         }
         if (policy !== 'keep') {
-          if (isTauriRuntime()) {
-            await reloadWidgets();
-          } else {
-            applyPreviewSessionArtifactCascade(session.sessionId, policy);
-          }
+          await reloadWidgets();
         }
         setDialog(null);
       } finally {
@@ -118,7 +112,6 @@ export function useSessionCascadeDialog({
       }
     },
     [
-      applyPreviewSessionArtifactCascade,
       archiveSessionCard,
       deleteArchivedSession,
       dialog,

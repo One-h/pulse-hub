@@ -3,7 +3,6 @@ import { isArtifactFeedbackRuleId } from '@features/notifications';
 import type { AcpSessionCardRecord, BusEvent } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import { createAcpRuntimeStore } from '../model/acpRuntimeStore';
-import { defaultToAcpPermissionMode } from '@features/settings';
 import {
   ACP_DRAWER_SESSION_ID,
   acpRecordToCanvasLayoutItem,
@@ -12,15 +11,6 @@ import {
   markAcpSessionRead,
   type AcpSessionRuntimeState,
 } from '../../timeline/model/acpSessionTimeline';
-import {
-  buildInitialPreviewRuntimeMap,
-  loadPreviewDrawerSession,
-  loadPreviewRecentCwds,
-  loadPreviewSessions,
-  savePreviewDrawerSession,
-  savePreviewSessions,
-} from '@platform/preview/acpPreviewRuntime';
-import { isTauriRuntime } from '@platform/runtime';
 import type {
   AcpRecordPatch,
   AcpSessionsCoordinator,
@@ -131,6 +121,7 @@ export function useAcpSessions({
   activeCanvasName,
   defaultPermissionMode = 'ask',
   defaultAutoDeliverArtifacts = false,
+  settingsHydrated = true,
   defaultEngine = 'claude',
   bundles,
   agents,
@@ -141,33 +132,12 @@ export function useAcpSessions({
   showToast,
   onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
-  const initialDefaultPermMode = defaultToAcpPermissionMode(defaultPermissionMode);
-  const initialDefaultCwd = isTauriRuntime() ? '' : '~/workspace/pulse-hub';
+  const initialDefaultCwd = '';
 
-  const [sessions, setSessions] = useState<AcpSessionCardRecord[]>(() =>
-    isTauriRuntime() ? [] : loadPreviewSessions(),
-  );
-  const [drawerSession, setDrawerSession] = useState<AcpSessionCardRecord | null>(() =>
-    isTauriRuntime()
-      ? null
-      : loadPreviewDrawerSession(
-          defaultEngine,
-          initialDefaultCwd,
-          initialDefaultPermMode,
-          activeCanvasId,
-          defaultAutoDeliverArtifacts,
-        ),
-  );
+  const [sessions, setSessions] = useState<AcpSessionCardRecord[]>([]);
+  const [drawerSession, setDrawerSession] = useState<AcpSessionCardRecord | null>(null);
   const [acpRuntimeStore] = useState(() => {
-    const initialMap = isTauriRuntime()
-      ? { [ACP_DRAWER_SESSION_ID]: createInitialAcpRuntimeState('idle') }
-      : buildInitialPreviewRuntimeMap(
-          defaultEngine,
-          initialDefaultCwd,
-          initialDefaultPermMode,
-          activeCanvasId,
-          defaultAutoDeliverArtifacts,
-        );
+    const initialMap = { [ACP_DRAWER_SESSION_ID]: createInitialAcpRuntimeState('idle') };
     if (providedStore) {
       if (Object.keys(providedStore.getSnapshot()).length === 0) {
         providedStore.replaceAll(initialMap);
@@ -177,9 +147,7 @@ export function useAcpSessions({
     return createAcpRuntimeStore(initialMap);
   });
   const [defaultCwd, setDefaultCwd] = useState<string>(initialDefaultCwd);
-  const [recentCwds, setRecentCwds] = useState<string[]>(() =>
-    isTauriRuntime() ? [] : loadPreviewRecentCwds(),
-  );
+  const [recentCwds, setRecentCwds] = useState<string[]>([]);
   const [focusSessionId, setFocusSessionIdRaw] = useState<string | null>(null);
   const focusSessionIdRef = useRef<string | null>(focusSessionId);
   focusSessionIdRef.current = focusSessionId;
@@ -256,9 +224,6 @@ export function useAcpSessions({
             updatedAt: Date.now(),
           };
           drawerSessionRef.current = next;
-          if (!isTauriRuntime()) {
-            savePreviewDrawerSession(next);
-          }
           return next;
         });
         return;
@@ -273,9 +238,6 @@ export function useAcpSessions({
         });
         if (!changed) return prev;
         sessionsRef.current = next;
-        if (!isTauriRuntime()) {
-          savePreviewSessions(next);
-        }
         return next;
       });
     },
@@ -328,6 +290,7 @@ export function useAcpSessions({
     activeCanvasId,
     defaultPermissionMode,
     defaultAutoDeliverArtifacts,
+    settingsHydrated,
     deferInitialTauriLoad,
     activeCanvasIdRef,
     defaultPermissionModeRef,

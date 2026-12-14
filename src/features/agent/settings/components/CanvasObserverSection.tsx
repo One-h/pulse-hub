@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { probeAcpEngineCapabilities } from '@platform/api/acp';
-import { isTauriRuntime } from '@platform/runtime';
+import { getRuntimeMode } from '@platform/runtime';
 import type {
   AcpModelOption,
   AcpThoughtLevelOption,
@@ -111,7 +111,7 @@ export const CanvasObserverSection: React.FC<CanvasObserverSectionProps> = ({
   const handleDetectModels = async () => {
     if (probing) return;
     setProbeError(null);
-    if (!isTauriRuntime()) {
+    if (getRuntimeMode() === 'preview') {
       setProbedByEngine((prev) => ({
         ...prev,
         [effectiveEngine]: {
