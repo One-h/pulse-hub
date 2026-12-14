@@ -65,7 +65,7 @@ export function buildAutoDeliverArtifactsGuidance(
       '- 代码 -> kind: "pr"。图谱 -> kind: "graph"+canvas_graph_patch：多分支/证伪（rejected/refutes/verified/decided/fileRef/evidence/blocks）。',
       '- 文档 -> media_compare(slider/gallery)、kind: "html"、kind: "markdown"（.md/.html 传 sourcePath）。',
       '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
-      '只画实质结论，禁流水账（rg/重试），语义分色，禁内部 id（pivot-115）作标题。语言对齐（zh-CN）：中文输出，代码原文。',
+      '只画实质结论，禁工具流水账（rg/重试），语义分色，禁内部 id（pivot-115）作标题。语言对齐（zh-CN）：中文输出，代码原文。',
     ].join('\n');
   }
   return [
@@ -73,10 +73,10 @@ export function buildAutoDeliverArtifactsGuidance(
     'Canvas holds full reports; chat = 1-3 sentence brief (card title, decisions/next steps):',
     '- Primary -> kind: "rich"+canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/flow/sketch):',
     '  * Flows/triage -> type: "flow" (direction/nodes/edges/groups, no coords); append_items by id.',
-    '  * Boards -> type: "sketch" layout: "stack" 560-640 (no sketch(layout: "free") (x, y) flowcharts), columns: 2, group, ellipse+fill; append_items(id,from->to,gray,faded)+append_block. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {"id":"ok","kind":"rect","label":"OK","color":"green","fill":true}; callout.',
+    '  * Boards -> type: "sketch" layout: "stack" 560-640 (no sketch(layout: "free")(x, y)), columns: 2, group, ellipse+fill; append_items(id,from->to,gray,faded)+append_block. sketch(id,kind,x,y,w,h,text,label,color,fill) color(blue|teal|green|orange|red|violet|yellow|pink|gray) {"id":"ok","kind":"rect","label":"OK","color":"green","fill":true}; callout(title,text,tone).',
     '- PR -> kind: "pr". Graph -> kind: "graph"+canvas_graph_patch(verified/rejected/refutes/decided,fileRef,evidence).',
-    '- Docs -> media_compare(slider/gallery),kind: "html",kind: "markdown"(sourcePath). Monitor -> canvas_deliver(liveProposal+acpFeedback). Q&A -> reply directly in text.',
-    'Substance only; no pivot-115 IDs; Language (en-US).',
+    '- Docs -> media_compare(slider/gallery),kind: "html",kind: "markdown"(sourcePath). Live -> canvas_deliver(liveProposal+acpFeedback). Q&A -> reply directly in text.',
+    'Show substance, not activity; no pivot-115; Language (en-US).',
   ].join('\n');
 }
 
