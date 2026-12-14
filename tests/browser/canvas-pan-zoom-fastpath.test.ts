@@ -292,9 +292,10 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
       import ReactDOM from 'react-dom/client';
       import { AppHudHeader } from '/src/app/AppHudHeader.tsx';
       import { AppModals } from '/src/app/AppModals.tsx';
-      import { BottomDock } from '/src/features/canvas/components/BottomDock.tsx';
+      import { resolveCardDescriptors } from '/src/features/canvas/index.ts';
+      import { BottomDock } from '/src/app/workspace/BottomDock.tsx';
       import { CanvasMinimap } from '/src/features/canvas/components/CanvasMinimap.tsx';
-      import { HybridCanvas } from '/src/features/canvas/components/HybridCanvas.tsx';
+      import { HybridCanvas } from '/src/app/workspace/HybridCanvas.tsx';
       import { I18nProvider } from '/src/shared/i18n/index.ts';
       import { createAcpRuntimeStore } from '/src/features/agent/index.ts';
       import { createAppCoordinator } from '/src/app/appCoordinator.ts';
@@ -462,6 +463,15 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
           [ws.canvas.handleDeleteWidget],
         );
 
+        const minimapCards = React.useMemo(
+          () =>
+            resolveCardDescriptors(
+              [...ws.canvas.bundles, ...ws.acpSessions.sessions],
+              { canvasId: ws.desktop.activeCanvasId },
+            ),
+          [ws.acpSessions.sessions, ws.canvas.bundles, ws.desktop.activeCanvasId],
+        );
+
         return React.createElement(
           I18nProvider,
           {
@@ -511,10 +521,9 @@ const RENDER_PROBE_HARNESS_HTML = `<!doctype html>
           }),
           React.createElement(CanvasMinimap, {
             activeCanvasId: ws.desktop.activeCanvasId,
-            bundles: ws.canvas.bundles,
-            acpSessions: ws.acpSessions.sessions,
+            cards: minimapCards,
             isEdgeAdapted: false,
-            acpDrawerOpen: false,
+            rightDrawerOpen: false,
             visible: true,
             collapsed: false,
             onToggleCollapsed: ws.minimap.toggleMinimapCollapsed,

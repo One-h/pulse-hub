@@ -10,14 +10,14 @@ import {
   exportWidgetPackage,
   installWidgetPackage,
 } from '@platform/api/widgets';
-import { type AutoLayoutStrategy } from '../engine/AutoLayout';
 import {
+  canvasGeometry,
+  type AutoLayoutStrategy,
   type CanvasSyncCoordinator,
-  isLayoutVisibleOnCanvas,
-} from '../engine/canvasSync';
-import { getVisibleBarActions } from '../engine/cardGeometry';
+} from '@features/canvas';
 import {
   computeNextWidgetLayout,
+  getVisibleBarActions,
   type WidgetRuntimeStore,
 } from '@features/widgets';
 import type {
@@ -28,7 +28,7 @@ import type {
   WidgetPackage,
 } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
-import type { WidgetLayoutsCoordinatorPort } from '../model/canvasCoordinatorPort';
+import type { WidgetLayoutsCoordinatorPort } from './canvasCoordinatorPort';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 
@@ -93,7 +93,7 @@ export function useWidgetLayouts({
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       if (!bundle) return null;
       const placedOnCanvas = bundlesRef.current.filter((b) =>
-        isLayoutVisibleOnCanvas(b.layout, cid),
+        canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
       );
       const item = computeNextWidgetLayout(
         placedOnCanvas,
@@ -247,7 +247,7 @@ export function useWidgetLayouts({
       setGalleryBusyId(id);
       try {
         const placedOnCanvas = bundlesRef.current.filter((b) =>
-          isLayoutVisibleOnCanvas(b.layout, cid),
+          canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
         );
         const layout = computeNextWidgetLayout(
           placedOnCanvas,
@@ -295,7 +295,7 @@ export function useWidgetLayouts({
         for (const pkg of pkgs) {
           const id = pkg.manifest.id;
           const placedOnCanvas = workingBundles.filter((b) =>
-            isLayoutVisibleOnCanvas(b.layout, cid),
+            canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
           );
           const layout = computeNextWidgetLayout(
             placedOnCanvas,

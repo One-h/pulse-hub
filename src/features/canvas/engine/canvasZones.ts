@@ -1,16 +1,10 @@
 import type {
-  AcpSessionCardRecord,
   CanvasLayoutItem,
   CanvasZone,
   CanvasZoneColor,
   RenderedBox,
-  WidgetBundle,
 } from '@contracts';
-import { acpRecordToCanvasLayoutItem } from '@features/agent';
-import { isArchivedArtifact } from '@features/artifacts';
-import { isLayoutVisibleOnCanvas } from './canvasSync';
-import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
-import { computeArtifactCardRenderedBox, isArtifactWidgetId } from '@features/artifacts';
+import type { CardDescriptor } from '../model/cardRegistry';
 import {
   computeCardsUnionBounds,
   GRID_SIZE,
@@ -40,7 +34,7 @@ export const DEFAULT_ZONE_HEIGHT = 360;
 
 export interface ZoneCardGeometry {
   id: string;
-  kind: 'widget' | 'acp';
+  kind: string;
   layout: CanvasLayoutItem;
   box: RenderedBox;
   pinned: boolean;
@@ -132,45 +126,23 @@ function floorToGrid(value: number, grid = GRID_SIZE): number {
 
 export function collectZoneCardGeometries(params: {
   canvasId: string;
-  bundles: readonly WidgetBundle[];
-  acpSessions: readonly AcpSessionCardRecord[];
+  cards: readonly CardDescriptor[];
 }): ZoneCardGeometry[] {
-  const { canvasId, bundles, acpSessions } = params;
-  const cards: ZoneCardGeometry[] = [];
+  const { canvasId, cards } = params;
+  const out: ZoneCardGeometry[] = [];
 
-  for (const bundle of bundles) {
-    if (isArchivedArtifact(bundle)) continue;
-    if (!isLayoutVisibleOnCanvas(bundle.layout, canvasId)) continue;
-    const layout = bundle.layout;
-    const id = bundle.package.manifest.id;
-    const isArtifact = Boolean(bundle.package.manifest.artifact) || isArtifactWidgetId(id);
-    const box = isArtifact
-      ? computeArtifactCardRenderedBox(layout, bundle.package)
-      : computeRenderedBox(layout, bundle.package);
-    cards.push({
-      id,
-      kind: 'widget',
-      layout,
-      box,
-      pinned: Boolean(layout.pinned),
+  for (const card of cards) {
+    if (!card.layout.visible || card.canvasId !== canvasId) continue;
+    out.push({
+      id: card.id,
+      kind: card.kind,
+      layout: card.layout,
+      box: card.zoneBox,
+      pinned: card.pinned,
     });
   }
 
-  for (const session of acpSessions) {
-    if (session.sessionId === 'acp-drawer') continue;
-    if (!session.visible || session.archived || session.archivedAt != null) continue;
-    if ((session.canvasId || 'default') !== canvasId) continue;
-    const layout = acpRecordToCanvasLayoutItem(session);
-    cards.push({
-      id: session.sessionId,
-      kind: 'acp',
-      layout,
-      box: computeAcpCardRenderedBox(session),
-      pinned: Boolean(session.pinned),
-    });
-  }
-
-  return cards;
+  return out;
 }
 
 export function isCardCenterInZone(

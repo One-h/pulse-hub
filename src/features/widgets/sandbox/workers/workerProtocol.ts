@@ -4,7 +4,7 @@ import type {
   CanvasPointerMessage,
   CanvasViewMeta,
   SanitizedPointerEffect,
-} from '@features/canvas';
+} from '../pointerInteraction';
 
 export type { CanvasPointerMessage, CanvasViewMeta };
 

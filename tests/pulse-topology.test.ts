@@ -6,8 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@shared/i18n';
 import {
   coalesceCardArrivalPulses,
-  collectVisibleAcpNodes,
-  collectVisibleWidgetNodes,
+  collectVisibleCardNodes,
   computeBoxEdgeAnchor,
   computePulseBezierGeometry,
   derivePulseEdges,
@@ -28,7 +27,9 @@ import {
   type ActivePulseAnimation,
 } from '../src/features/canvas/effects/pulseTopology';
 import { PULSE_TRAVEL_DURATION_MS } from '../src/features/canvas/effects/pulseBeam';
-import { BottomDock } from '../src/features/canvas/components/BottomDock';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
+import { BottomDock } from '../src/app/workspace/BottomDock';
 import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { SettingsModal } from '@features/settings';
 import { DEFAULT_DESKTOP_SETTINGS } from '@shared/config/desktopSettings';
@@ -134,7 +135,10 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
       }),
     ];
 
-    const visibleNodes = collectVisibleWidgetNodes(bundles, 'default');
+    registerWorkspaceCardKinds();
+    const visibleNodes = collectVisibleCardNodes(
+      resolveCardDescriptors(bundles, { canvasId: 'default' }),
+    );
     const knownIds = new Set(bundles.map((b) => b.package.manifest.id));
 
     // Widget -> Widget via widget:<id> (skips alpha self-loop, connects alpha -> beta)
@@ -222,7 +226,10 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
       }),
     ];
 
-    const visibleOnDefault = collectVisibleWidgetNodes(bundles, 'default');
+    registerWorkspaceCardKinds();
+    const visibleOnDefault = collectVisibleCardNodes(
+      resolveCardDescriptors(bundles, { canvasId: 'default' }),
+    );
     expect(visibleOnDefault.map((n) => n.widgetId)).toEqual(['com.pulsehub.visible-target']);
 
     const knownIds = new Set(bundles.map((b) => b.package.manifest.id));
@@ -260,7 +267,10 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         layout: makeLayout('default', 'com.pulsehub.w2', 420, 80),
       }),
     ];
-    const visible = collectVisibleWidgetNodes(bundles, 'default');
+    registerWorkspaceCardKinds();
+    const visible = collectVisibleCardNodes(
+      resolveCardDescriptors(bundles, { canvasId: 'default' }),
+    );
     const coalescer = new PulseBurstCoalescer(PULSE_COALESCE_WINDOW_MS);
 
     const first = coalescer.filter(
@@ -392,7 +402,11 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
       ['com.pulsehub.src', { dx: 40, dy: 20 }],
       ['com.pulsehub.dst', { w: 400, h: 220 }],
     ]);
-    const nodes = collectVisibleWidgetNodes([sourceBundle, targetBundle], 'default', overrides);
+    registerWorkspaceCardKinds();
+    const nodes = collectVisibleCardNodes(
+      resolveCardDescriptors([sourceBundle, targetBundle], { canvasId: 'default' }),
+      overrides,
+    );
     const srcNode = nodes[0];
     const dstNode = nodes[1];
 
@@ -452,7 +466,10 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
       }),
     ];
 
-    const nodes = collectVisibleWidgetNodes(bundles, 'default');
+    registerWorkspaceCardKinds();
+    const nodes = collectVisibleCardNodes(
+      resolveCardDescriptors(bundles, { canvasId: 'default' }),
+    );
     const hoverEdges = deriveStaticHoverEdges('com.pulsehub.radar', nodes);
     expect(
       hoverEdges.some(
@@ -580,58 +597,61 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
   });
 
   it('derives pulse edges for hub.notification.routed targeting visible ACP session cards cleanly', () => {
-    const visibleAcp = collectVisibleAcpNodes(
-      [
-        {
-          sessionId: 'sess-visible',
-          canvasId: 'default',
-          title: 'Active Agent',
-          engine: 'claude',
-          cwd: '/tmp/a',
-          x: 400,
-          y: 120,
-          w: 440,
-          h: 360,
-          visible: true,
-          zIndex: 1,
-          status: 'idle',
-          createdAt: 1,
-          updatedAt: 1,
-        },
-        {
-          sessionId: 'sess-hidden',
-          canvasId: 'default',
-          title: 'Archived Agent',
-          engine: 'claude',
-          cwd: '/tmp/b',
-          x: 600,
-          y: 120,
-          w: 440,
-          h: 360,
-          visible: false,
-          zIndex: 2,
-          status: 'idle',
-          createdAt: 1,
-          updatedAt: 1,
-        },
-        {
-          sessionId: 'sess-other-canvas',
-          canvasId: 'work',
-          title: 'Work Agent',
-          engine: 'codex',
-          cwd: '/tmp/c',
-          x: 200,
-          y: 120,
-          w: 440,
-          h: 360,
-          visible: true,
-          zIndex: 3,
-          status: 'idle',
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      'default',
+    registerWorkspaceCardKinds();
+    const visibleAcp = collectVisibleCardNodes(
+      resolveCardDescriptors(
+        [
+          {
+            sessionId: 'sess-visible',
+            canvasId: 'default',
+            title: 'Active Agent',
+            engine: 'claude',
+            cwd: '/tmp/a',
+            x: 400,
+            y: 120,
+            w: 440,
+            h: 360,
+            visible: true,
+            zIndex: 1,
+            status: 'idle',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            sessionId: 'sess-hidden',
+            canvasId: 'default',
+            title: 'Archived Agent',
+            engine: 'claude',
+            cwd: '/tmp/b',
+            x: 600,
+            y: 120,
+            w: 440,
+            h: 360,
+            visible: false,
+            zIndex: 2,
+            status: 'idle',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            sessionId: 'sess-other-canvas',
+            canvasId: 'work',
+            title: 'Work Agent',
+            engine: 'codex',
+            cwd: '/tmp/c',
+            x: 200,
+            y: 120,
+            w: 440,
+            h: 360,
+            visible: true,
+            zIndex: 3,
+            status: 'idle',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        { canvasId: 'default' },
+      ),
     );
     expect(visibleAcp.map((n) => n.widgetId)).toEqual(['sess-visible']);
 

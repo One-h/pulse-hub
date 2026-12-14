@@ -1,5 +1,5 @@
 import type { CanvasInfo, CanvasLayoutItem, WidgetArtifactKind, WidgetBundle } from '@contracts';
-import { isLayoutVisibleOnCanvas } from '@features/canvas';
+import { canvasGeometry } from '@features/canvas';
 import {
   getCurrentLocale,
   getDictionary,
@@ -537,7 +537,7 @@ export function resolveTimelineArtifact(
   }
 
   const activeLayout: CanvasLayoutItem | null | undefined = bundle.layout;
-  if (isLayoutVisibleOnCanvas(activeLayout, activeCanvasId)) {
+  if (canvasGeometry.isLayoutVisibleOnCanvas(activeLayout, activeCanvasId)) {
     const activeCanvas = context.canvases.find((c) => c.id === activeCanvasId);
     return {
       ref,

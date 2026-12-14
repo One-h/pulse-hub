@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
-import { computeAutoLayout } from '../src/features/canvas/engine/AutoLayout';
+import { computeDescriptorAutoLayout } from '../src/features/canvas/engine/AutoLayout';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 import {
   CanvasWorkerPool,
   MAX_ACTIVE_CANVAS_WORKERS,
@@ -177,8 +179,15 @@ describe('L1: Viewport & FrameBudgetController', () => {
       allowAiRead: true,
     }));
 
+    registerWorkspaceCardKinds();
     for (const strategy of ['grid', 'masonry', 'focus'] as const) {
-      const items = computeAutoLayout(bundles, strategy, 2);
+      const descriptors = resolveCardDescriptors(bundles, {
+        canvasId: 'default',
+        includeUnplaced: true,
+      });
+      const items = computeDescriptorAutoLayout(descriptors, strategy, 2, 'default').items.map(
+        (entry) => entry.layout,
+      );
       expect(items).toHaveLength(4);
       for (let a = 0; a < items.length; a++) {
         for (let b = a + 1; b < items.length; b++) {

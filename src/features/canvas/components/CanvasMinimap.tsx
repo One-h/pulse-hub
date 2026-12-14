@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  useAcpRuntimeStore,
-  useAcpStatusVersion,
-  type AcpSessionRuntimeState,
-} from '@features/agent';
-import {
   collectZoneCardGeometries,
   computeZoneMemberships,
 } from '../engine/canvasZones';
@@ -31,10 +26,10 @@ import {
   DEFAULT_FIT_TOP_INSET_PX,
   type ViewportState,
 } from '../engine/Viewport';
-import type { AcpSessionCardRecord, CanvasZone, WidgetBundle } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
+import type { CanvasZone } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { useCommittedViewport, useOptionalViewportStore } from '../model/ViewportContext';
-import type { WidgetAlertHighlight } from '@features/widgets';
 import './canvas-minimap.css';
 import './canvas-offscreen-perf.css';
 import './canvas-zones.css';
@@ -55,16 +50,15 @@ interface MinimapDragSession {
 
 export interface CanvasMinimapProps {
   activeCanvasId: string;
-  bundles: readonly WidgetBundle[];
-  acpSessions: readonly AcpSessionCardRecord[];
+  cards: readonly CardDescriptor[];
   zones?: readonly CanvasZone[];
-  acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
-  highlightedWidgets?: Readonly<Record<string, WidgetAlertHighlight>>;
   viewport?: ViewportState;
   isEdgeAdapted: boolean;
-  acpDrawerOpen: boolean;
+  rightDrawerOpen: boolean;
   visible: boolean;
   collapsed: boolean;
+  subscribeInvalidation?: (onInvalidate: () => void) => () => void;
+  getLatestCards?: () => readonly CardDescriptor[];
   onToggleCollapsed: () => void;
   onViewportChange: (next: ViewportState) => void;
   onFastPathViewportChange?: (next: ViewportState) => void;
@@ -124,16 +118,15 @@ function mapClientToMinimapPoint(
 
 export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function CanvasMinimap({
   activeCanvasId,
-  bundles,
-  acpSessions,
+  cards: cardsProp,
   zones,
-  acpRuntimeById,
-  highlightedWidgets,
   viewport: viewportProp,
   isEdgeAdapted,
-  acpDrawerOpen,
+  rightDrawerOpen,
   visible,
   collapsed,
+  subscribeInvalidation,
+  getLatestCards,
   onToggleCollapsed,
   onViewportChange,
   onFastPathViewportChange,
@@ -141,14 +134,18 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   onViewportJump,
   onFocusOffscreenCard,
 }) {
-  const { t, resolvedLocale } = useI18n();
+  const { t } = useI18n();
   const isHidden = isEdgeAdapted || !visible;
   const viewportStore = useOptionalViewportStore();
   const viewport = useCommittedViewport(viewportProp);
 
-  // Subscribe only to ACP status transitions (never streaming chunks) when runtime map isn't passed directly.
-  const acpRuntimeStore = useAcpRuntimeStore();
-  const acpStatusVersion = useAcpStatusVersion(!isHidden && !acpRuntimeById);
+  const [invalidationVersion, setInvalidationVersion] = useState(0);
+  useEffect(() => {
+    if (isHidden || !subscribeInvalidation) return;
+    return subscribeInvalidation(() => {
+      setInvalidationVersion((prev) => prev + 1);
+    });
+  }, [isHidden, subscribeInvalidation]);
 
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
@@ -183,13 +180,13 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
     return () => window.removeEventListener('resize', handleResize);
   }, [isHidden]);
 
-  const effectiveRuntimeMap = useMemo(() => {
-    if (acpRuntimeById) return acpRuntimeById;
-    if (isHidden) return undefined;
-    // Reference acpStatusVersion so memo recomputes solely on status transitions.
-    void acpStatusVersion;
-    return acpRuntimeStore?.getSnapshot();
-  }, [acpRuntimeById, acpRuntimeStore, acpStatusVersion, isHidden]);
+  const effectiveDescriptors = useMemo(() => {
+    if (isHidden) return [];
+    if (invalidationVersion > 0 && getLatestCards) {
+      return getLatestCards();
+    }
+    return cardsProp;
+  }, [cardsProp, getLatestCards, invalidationVersion, isHidden]);
 
   const safeZones = useMemo(() => (Array.isArray(zones) ? zones : []), [zones]);
 
@@ -204,33 +201,19 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
     if (!hasCollapsed) return undefined;
     const cardsGeo = collectZoneCardGeometries({
       canvasId: activeCanvasId,
-      bundles,
-      acpSessions,
+      cards: effectiveDescriptors,
     });
     return computeZoneMemberships(safeZones, cardsGeo).collapsedCardIds;
-  }, [acpSessions, activeCanvasId, bundles, isHidden, safeZones]);
+  }, [activeCanvasId, effectiveDescriptors, isHidden, safeZones]);
 
   const cards = useMemo(() => {
     if (isHidden) return [];
     return collectMinimapCards({
       canvasId: activeCanvasId,
-      bundles,
-      acpSessions,
-      acpRuntimeById: effectiveRuntimeMap,
-      highlightedWidgets,
+      cards: effectiveDescriptors,
       collapsedCardIds: collapsedZoneCardIds,
-      locale: resolvedLocale,
     });
-  }, [
-    acpSessions,
-    activeCanvasId,
-    bundles,
-    collapsedZoneCardIds,
-    effectiveRuntimeMap,
-    highlightedWidgets,
-    isHidden,
-    resolvedLocale,
-  ]);
+  }, [activeCanvasId, collapsedZoneCardIds, effectiveDescriptors, isHidden]);
 
   const visibilityOptions = useMemo(
     () => ({
@@ -467,7 +450,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
   const rootClassName = [
     'canvas-minimap',
     collapsed ? 'is-collapsed' : '',
-    acpDrawerOpen ? 'is-drawer-open' : '',
+    rightDrawerOpen ? 'is-drawer-open' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -484,7 +467,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
         aria-label={t.minimap.regionAria}
         data-testid="canvas-minimap"
         data-collapsed="true"
-        data-drawer-open={acpDrawerOpen ? 'true' : 'false'}
+        data-drawer-open={rightDrawerOpen ? 'true' : 'false'}
         data-offscreen-attention={offscreen.attentionCount}
         data-offscreen-running={offscreen.runningCount}
         onPointerDown={stopBubble}
@@ -530,7 +513,7 @@ export const CanvasMinimap: React.FC<CanvasMinimapProps> = React.memo(function C
       aria-label={t.minimap.regionAria}
       data-testid="canvas-minimap"
       data-collapsed="false"
-      data-drawer-open={acpDrawerOpen ? 'true' : 'false'}
+      data-drawer-open={rightDrawerOpen ? 'true' : 'false'}
       data-offscreen-attention={offscreen.attentionCount}
       data-offscreen-running={offscreen.runningCount}
       onPointerDown={stopBubble}

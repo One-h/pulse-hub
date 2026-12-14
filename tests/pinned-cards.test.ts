@@ -6,11 +6,11 @@ import {
   computeNextAcpCardLayout,
 } from '@features/agent';
 import {
-  computeAutoLayout,
-  computeEdgeAdaptedLayout,
+  computeDescriptorAutoLayout,
+  computeEdgeAdaptedDescriptorLayout,
 } from '../src/features/canvas/engine/AutoLayout';
 import { computeGroupDragLayouts } from '../src/features/canvas/engine/canvasInteraction';
-import { computeRenderedLayoutEntry } from '../src/features/canvas/engine/cardGeometry';
+import { computeRenderedLayoutEntry } from '../src/features/widgets/model/widgetGeometry';
 import {
   canvasToViewportPoint,
   clampPinnedPosition,
@@ -21,11 +21,13 @@ import {
   viewportToCanvasPoint,
 } from '../src/features/canvas/engine/pinnedLayout';
 import {
-  collectVisibleWidgetNodes,
+  collectVisibleCardNodes,
   renderPulseTopologyCanvas,
   type ActivePulseAnimation,
 } from '../src/features/canvas/effects/pulseTopology';
-import { HybridCanvas } from '../src/features/canvas/components/HybridCanvas';
+import { resolveCardDescriptors } from '../src/features/canvas';
+import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
+import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
@@ -178,8 +180,14 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
     const stageA = makeBundle('card.a', { x: 400, y: 300, w: 340, h: 180, pinned: false, zIndex: 1 });
     const stageB = makeBundle('card.b', { x: 600, y: 400, w: 300, h: 180, pinned: false, zIndex: 2 });
 
+    registerWorkspaceCardKinds();
     for (const strategy of ['grid', 'masonry', 'focus'] as const) {
-      const out = computeAutoLayout([pinnedBundle, stageA, stageB], strategy, undefined, 'default');
+      const out = computeDescriptorAutoLayout(
+        resolveCardDescriptors([pinnedBundle, stageA, stageB], { canvasId: 'default' }),
+        strategy,
+        undefined,
+        'default',
+      ).items.map((e) => e.layout);
       expect(out.map((i) => i.widgetId)).toEqual(['card.a', 'card.b']);
       expect(out.every((i) => i.pinned === false)).toBe(true);
     }
@@ -219,13 +227,14 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
       updatedAt: 2,
     };
 
-    const edgeOut = computeEdgeAdaptedLayout(
-      [pinnedBundle, stageA, stageB],
+    const edgeOut = computeEdgeAdaptedDescriptorLayout(
+      resolveCardDescriptors([pinnedBundle, stageA, stageB, acpStage, acpPinned], {
+        canvasId: 'default',
+      }),
       'right',
       480,
       800,
       'default',
-      { acpSessions: [acpStage, acpPinned] },
     );
     expect(edgeOut.map((i) => i.widgetId)).toEqual([
       'card.pinned',
@@ -243,13 +252,13 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
     }
 
     // Deducts open right Agent drawer footprint so cards stay clear of the drawer
-    const withDrawer = computeEdgeAdaptedLayout(
-      [pinnedBundle, stageA, stageB],
+    const withDrawer = computeEdgeAdaptedDescriptorLayout(
+      resolveCardDescriptors([pinnedBundle, stageA, stageB, acpStage], { canvasId: 'default' }),
       'right',
       900,
       800,
       'default',
-      { acpSessions: [acpStage], rightReservedWidth: 426 },
+      { rightReservedWidth: 426 },
     );
     for (const item of withDrawer) {
       expect(item.x).toBe(16);
@@ -257,13 +266,13 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
     }
 
     // Horizontal edge (top/bottom) also promotes pinned cards first and includes ACP cards side-by-side
-    const topOut = computeEdgeAdaptedLayout(
-      [pinnedBundle, stageA],
+    const topOut = computeEdgeAdaptedDescriptorLayout(
+      resolveCardDescriptors([pinnedBundle, stageA, acpStage], { canvasId: 'default' }),
       'top',
       1000,
       360,
       'default',
-      { acpSessions: [acpStage], rightReservedWidth: 426 },
+      { rightReservedWidth: 426 },
     );
     expect(topOut.map((i) => i.widgetId)).toEqual(['card.pinned', 'acp-stage', 'card.a']);
     expect(topOut.every((i) => i.pinned === false)).toBe(true);
@@ -493,9 +502,9 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
     );
 
     const viewport = { offsetX: 250, offsetY: -120, scale: 1.6 };
-    const nodes = collectVisibleWidgetNodes(
-      [pinnedBundle, stageBundle],
-      'default',
+    registerWorkspaceCardKinds();
+    const nodes = collectVisibleCardNodes(
+      resolveCardDescriptors([pinnedBundle, stageBundle], { canvasId: 'default' }),
       undefined,
       { viewportSize: { width: 1280, height: 800 } },
     );

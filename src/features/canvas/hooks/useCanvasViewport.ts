@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveCanvasViewport } from '@platform/api/canvas';
-import { isEligibleAcpAutoLayoutCard } from '../engine/AutoLayout';
-import { isLayoutVisibleOnCanvas } from '../engine/canvasSync';
-import { computeAcpCardRenderedBox, computeRenderedBox } from '../engine/cardGeometry';
 import {
   areViewportsEqual,
   computeCenterOnBoxViewport,
@@ -15,8 +12,7 @@ import {
   sanitizeViewportState,
   type ViewportState,
 } from '../engine/Viewport';
-import type { CanvasViewport, DesktopSettings, RenderedBox, WidgetBundle } from '@contracts';
-import type { CanvasViewportCoordinatorPort } from '../model/canvasCoordinatorPort';
+import type { CanvasViewport, DesktopSettings, RenderedBox } from '@contracts';
 import { createViewportStore, type ViewportStore } from '../model/viewportStore';
 
 export interface ViewportContainerMetricsInput {
@@ -75,15 +71,13 @@ export function measureViewportSafeMetrics(container?: ViewportContainerMetricsI
 
 export interface UseCanvasViewportParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
-  coordinator: CanvasViewportCoordinatorPort;
+  getFitBoxes?: (canvasId: string) => RenderedBox[];
   viewportStore?: ViewportStore;
 }
 
 export function useCanvasViewport({
   desktopSettingsRef,
-  bundlesRef,
-  coordinator,
+  getFitBoxes,
   viewportStore: viewportStoreProp,
 }: UseCanvasViewportParams) {
   const viewportsByCanvasRef = useRef<Record<string, ViewportState>>({});
@@ -344,17 +338,7 @@ export function useCanvasViewport({
   const handleFitToView = useCallback(
     (container?: ViewportContainerMetricsInput) => {
       const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      const boxes: RenderedBox[] = [];
-      for (const b of bundlesRef.current) {
-        if (b.layout && isLayoutVisibleOnCanvas(b.layout, cid) && !b.layout.pinned) {
-          boxes.push(computeRenderedBox(b.layout, b.package));
-        }
-      }
-      for (const session of coordinator.getAcpSessions()) {
-        if (isEligibleAcpAutoLayoutCard(session, cid)) {
-          boxes.push(computeAcpCardRenderedBox(session));
-        }
-      }
+      const boxes: RenderedBox[] = getFitBoxes ? getFitBoxes(cid) : [];
 
       const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
       const next =
@@ -363,7 +347,7 @@ export function useCanvasViewport({
         };
       applyAnimatedViewport(next, cid);
     },
-    [applyAnimatedViewport, bundlesRef, coordinator, desktopSettingsRef],
+    [applyAnimatedViewport, desktopSettingsRef, getFitBoxes],
   );
 
   const handleCenterOnBox = useCallback(

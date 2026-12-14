@@ -1,14 +1,7 @@
 import { useEffect, useRef } from 'react';
-import {
-  isBlockedUiOverlayTarget,
-  isEditableTarget,
-  isFitToViewShortcut,
-  isNewAcpSessionShortcut,
-  parseCanvasShortcut,
-  parseViewportZoomShortcut,
-  resolveCanvasFromShortcut,
-  shouldTriggerCanvasSwitchShortcut,
-} from '@features/canvas';
+import { canvasShortcuts } from '@features/canvas';
+import { isNewAcpSessionShortcut } from '@features/agent';
+import { isEditableTarget } from '@shared/lib/domFocus';
 import { shouldTriggerCommandPaletteShortcut } from '@features/search';
 import { isMacPlatform } from '@shared/lib/platformInfo';
 import type { CanvasInfo } from '@contracts';
@@ -132,12 +125,12 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
-      if (isFitToViewShortcut(e)) {
+      if (canvasShortcuts.isFitToViewShortcut(e)) {
         if (
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
-          isBlockedUiOverlayTarget(e.target) ||
-          isBlockedUiOverlayTarget(activeEl) ||
+          canvasShortcuts.isBlockedUiOverlayTarget(e.target) ||
+          canvasShortcuts.isBlockedUiOverlayTarget(activeEl) ||
           (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
         ) {
           return;
@@ -147,13 +140,13 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
-      const zoomAction = parseViewportZoomShortcut(e);
+      const zoomAction = canvasShortcuts.parseViewportZoomShortcut(e);
       if (zoomAction) {
         if (
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
-          isBlockedUiOverlayTarget(e.target) ||
-          isBlockedUiOverlayTarget(activeEl) ||
+          canvasShortcuts.isBlockedUiOverlayTarget(e.target) ||
+          canvasShortcuts.isBlockedUiOverlayTarget(activeEl) ||
           (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
         ) {
           return;
@@ -169,13 +162,13 @@ export function useAppKeyboardShortcuts({
         return;
       }
 
-      const action = parseCanvasShortcut(e);
+      const action = canvasShortcuts.parseCanvasShortcut(e);
       if (action) {
         const hasModalOpen =
           typeof document !== 'undefined' &&
           document.querySelector('.modal-backdrop') !== null;
         if (
-          !shouldTriggerCanvasSwitchShortcut(e, {
+          !canvasShortcuts.shouldTriggerCanvasSwitchShortcut(e, {
             target: e.target,
             activeElement: activeEl,
             hasBlockingConfirmModal,
@@ -185,7 +178,7 @@ export function useAppKeyboardShortcuts({
           return;
         }
         e.preventDefault();
-        const target = resolveCanvasFromShortcut(
+        const target = canvasShortcuts.resolveCanvasFromShortcut(
           canvasesRef.current,
           activeCanvasIdRef.current,
           action,

@@ -1,14 +1,11 @@
 import type React from 'react';
+import type { CanvasLayoutItem, EdgeDirection } from '@contracts';
+import type { WebKitGestureEvent, WebKitGestureState } from '@shared/lib/wheel';
 import type { DragItemSnapshot } from '../engine/canvasInteraction';
 import type { PinnedSafeInsets } from '../engine/pinnedLayout';
 import type { SemanticZoomLod } from '../engine/semanticZoom';
-import type {
-  ResizeCorner,
-  ViewportState,
-  WebKitGestureEvent,
-  WebKitGestureState,
-} from '../engine/Viewport';
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundle } from '@contracts';
+import type { ResizeCorner, ViewportState } from '../engine/Viewport';
+import type { CardDescriptor } from '../model/cardRegistry';
 
 export type { WebKitGestureEvent, WebKitGestureState };
 
@@ -112,8 +109,7 @@ export interface UseCanvasGesturesParams {
   activeCanvasId: string;
   activeEdge: EdgeDirection | null;
   isEdgeAdapted: boolean;
-  visibleBundles: Array<WidgetBundle & { layout: CanvasLayoutItem }>;
-  extraCardLayouts?: CanvasLayoutItem[];
+  cards: readonly CardDescriptor[];
   visibleIdSet: Set<string>;
   viewport: ViewportState;
   liveViewportRef?: React.RefObject<ViewportState>;

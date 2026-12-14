@@ -5,8 +5,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { panViewport, toCssTransform, zoomViewportAt } from '../src/features/canvas/engine/Viewport';
-import { BottomDock } from '../src/features/canvas/components/BottomDock';
-import { HybridCanvas, isCanvasPanTarget } from '../src/features/canvas/components/HybridCanvas';
+import { BottomDock } from '../src/app/workspace/BottomDock';
+import { HybridCanvas, isCanvasPanTarget } from '../src/app/workspace/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
 

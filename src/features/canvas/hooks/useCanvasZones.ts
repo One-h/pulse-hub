@@ -19,13 +19,12 @@ import {
 } from '../engine/canvasZones';
 import { DEFAULT_VIEWPORT, type ViewportState } from '../engine/Viewport';
 import type {
-  AcpSessionCardRecord,
   CanvasLayoutItem,
   CanvasZone,
   CanvasZoneColor,
   DesktopSettings,
-  WidgetBundle,
 } from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
 import { getDictionary } from '@shared/i18n';
 import {
   useCanvasCoordinatorEvent,
@@ -67,12 +66,13 @@ export function persistPreviewZonesByCanvas(map: Record<string, CanvasZone[]>): 
 export interface UseCanvasZonesParams {
   activeCanvasId: string;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
-  bundlesRef: React.MutableRefObject<WidgetBundle[]>;
-  acpSessionsRef: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
+  getCards: (canvasId: string) => readonly CardDescriptor[];
   viewportRef: React.MutableRefObject<ViewportState>;
   selectedIdsRef: React.MutableRefObject<ReadonlySet<string>>;
-  onBatchWidgetLayouts: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
-  onBatchAcpLayouts: (items: CanvasLayoutItem[], persist: boolean) => void;
+  onCommitCardLayouts: (
+    layouts: readonly CanvasLayoutItem[],
+    memberCards: readonly ZoneCardGeometry[],
+  ) => void;
   coordinator: CanvasZonesCoordinatorPort;
   showToast: ShowToastFn;
 }
@@ -80,15 +80,15 @@ export interface UseCanvasZonesParams {
 export function useCanvasZones({
   activeCanvasId,
   desktopSettingsRef,
-  bundlesRef,
-  acpSessionsRef,
+  getCards,
   viewportRef,
   selectedIdsRef,
-  onBatchWidgetLayouts,
-  onBatchAcpLayouts,
+  onCommitCardLayouts,
   coordinator,
   showToast,
 }: UseCanvasZonesParams) {
+  const getCardsRef = useRef(getCards);
+  getCardsRef.current = getCards;
   const [zones, setZones] = useState<CanvasZone[]>([]);
   const zonesRef = useRef<CanvasZone[]>(zones);
   zonesRef.current = zones;
@@ -196,8 +196,7 @@ export function useCanvasZones({
     const cid = desktopSettingsRef.current.activeCanvasId || 'default';
     const cards = collectZoneCardGeometries({
       canvasId: cid,
-      bundles: bundlesRef.current,
-      acpSessions: acpSessionsRef.current,
+      cards: getCardsRef.current(cid),
     });
     const dict = getDictionary();
     const defaultTitle = dict.zones.defaultTitle(zonesRef.current.length + 1);
@@ -215,7 +214,7 @@ export function useCanvasZones({
     const saved = await upsertZone(created);
     showToast(dict.zones.createdToast(created.title), 'success');
     return saved;
-  }, [acpSessionsRef, bundlesRef, desktopSettingsRef, selectedIdsRef, showToast, upsertZone]);
+  }, [desktopSettingsRef, selectedIdsRef, showToast, upsertZone]);
 
   const createEmptyZone = useCallback(async () => {
     const cid = desktopSettingsRef.current.activeCanvasId || 'default';
@@ -278,24 +277,9 @@ export function useCanvasZones({
   const commitMixedLayouts = useCallback(
     (layouts: readonly CanvasLayoutItem[], memberCards: readonly ZoneCardGeometry[]) => {
       if (layouts.length === 0) return;
-      const kindById = new Map(memberCards.map((c) => [c.id, c.kind]));
-      const widgetItems: CanvasLayoutItem[] = [];
-      const acpItems: CanvasLayoutItem[] = [];
-      for (const item of layouts) {
-        if (kindById.get(item.widgetId) === 'acp') {
-          acpItems.push(item);
-        } else {
-          widgetItems.push(item);
-        }
-      }
-      if (widgetItems.length > 0) {
-        onBatchWidgetLayouts(widgetItems, { persist: true });
-      }
-      if (acpItems.length > 0) {
-        onBatchAcpLayouts(acpItems, true);
-      }
+      onCommitCardLayouts(layouts, memberCards);
     },
-    [onBatchAcpLayouts, onBatchWidgetLayouts],
+    [onCommitCardLayouts],
   );
 
   const commitZoneDragAndCards = useCallback(
@@ -327,8 +311,7 @@ export function useCanvasZones({
       if (!target) return;
       const cards = collectZoneCardGeometries({
         canvasId: cid,
-        bundles: bundlesRef.current,
-        acpSessions: acpSessionsRef.current,
+        cards: getCardsRef.current(cid),
       });
       const memberships = computeZoneMemberships(zonesRef.current, cards);
       const memberCards = memberships.cardsByZoneId.get(zoneId) ?? [];
@@ -344,7 +327,7 @@ export function useCanvasZones({
       }
       showToast(getDictionary().zones.arrangedToast(target.title, memberCards.length), 'success');
     },
-    [acpSessionsRef, bundlesRef, commitMixedLayouts, desktopSettingsRef, showToast, upsertZone],
+    [commitMixedLayouts, desktopSettingsRef, showToast, upsertZone],
   );
 
   return {

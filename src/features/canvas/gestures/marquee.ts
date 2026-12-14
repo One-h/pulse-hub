@@ -8,69 +8,29 @@ import {
   type WidgetBounds,
 } from '../engine/canvasInteraction';
 import type { ViewportState } from '../engine/Viewport';
-import {
-  WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
-  type CanvasLayoutItem,
-  type WidgetBundle,
-} from '@contracts';
+import type { CardDescriptor } from '../model/cardRegistry';
 import type { MarqueePointerGesture } from './types';
 
 export function computeVisibleWidgetBounds(
-  visibleBundles: ReadonlyArray<WidgetBundle & { layout: CanvasLayoutItem }>,
-  extraCardLayouts: readonly CanvasLayoutItem[],
+  cards: readonly CardDescriptor[],
   cardFrameMap: Map<string, HTMLDivElement>,
 ): WidgetBounds[] {
-  const widgetBounds = visibleBundles
-    .filter((bundle) => !bundle.layout.pinned)
-    .map((bundle) => {
-      const id = bundle.package.manifest.id;
-      const layout = bundle.layout;
-      const hasActions = (bundle.package.manifest.actions?.length ?? 0) > 0;
-      const el = cardFrameMap.get(id);
-      const totalW =
-        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
-      const totalH =
-        el && el.offsetHeight > 0
-          ? el.offsetHeight
-          : layout.h +
-            WIDGET_HEADER_HEIGHT +
-            (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-            WIDGET_FRAME_BORDER_PX;
+  return cards
+    .filter((card) => !card.pinned)
+    .map((card) => {
+      const el = cardFrameMap.get(card.id);
+      const totalW = el && el.offsetWidth > 0 ? el.offsetWidth : card.box.width;
+      const totalH = el && el.offsetHeight > 0 ? el.offsetHeight : card.box.height;
       return {
-        id,
+        id: card.id,
         rect: {
-          x: layout.x,
-          y: layout.y,
+          x: card.layout.x,
+          y: card.layout.y,
           w: totalW,
           h: totalH,
         },
       };
     });
-
-  const extraBounds = extraCardLayouts
-    .filter((layout) => !layout.pinned)
-    .map((layout) => {
-      const el = cardFrameMap.get(layout.widgetId);
-      const totalW =
-        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
-      const totalH =
-        el && el.offsetHeight > 0
-          ? el.offsetHeight
-          : layout.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX;
-      return {
-        id: layout.widgetId,
-        rect: {
-          x: layout.x,
-          y: layout.y,
-          w: totalW,
-          h: totalH,
-        },
-      };
-    });
-
-  return [...widgetBounds, ...extraBounds];
 }
 
 export function createMarqueePointerGesture(

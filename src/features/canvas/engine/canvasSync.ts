@@ -2,48 +2,10 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
-  WidgetBundle,
 } from '@contracts';
 
 /**
- * Projects `bundles` onto `targetCanvasId` using the given per-canvas layout map.
- */
-export function projectBundlesForCanvas(
-  bundles: WidgetBundle[],
-  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
-  targetCanvasId: string,
-): WidgetBundle[] {
-  const canvasLayouts = layoutsByCanvas[targetCanvasId] ?? [];
-  return bundles.map((bundle) => {
-    const widgetId = bundle.package.manifest.id;
-    const layout =
-      canvasLayouts.find(
-        (item) => item.widgetId === widgetId && item.canvasId === targetCanvasId,
-      ) ?? null;
-    return { ...bundle, layout };
-  });
-}
-
-/**
- * Inserts or updates a layout item inside its target canvas bucket.
- */
-export function upsertCanvasLayoutMap(
-  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
-  item: CanvasLayoutItem,
-): Record<string, CanvasLayoutItem[]> {
-  const cid = item.canvasId ?? 'default';
-  const existing = layoutsByCanvas[cid] ?? [];
-  const replaced = existing.some((entry) => entry.widgetId === item.widgetId);
-  return {
-    ...layoutsByCanvas,
-    [cid]: replaced
-      ? existing.map((entry) => (entry.widgetId === item.widgetId ? item : entry))
-      : [...existing, item],
-  };
-}
-
-/**
- * Returns true only when a widget layout belongs to `activeCanvasId` and is marked visible.
+ * Returns true only when a card layout belongs to `activeCanvasId` and is marked visible.
  * Used as a rendering and action guard so stale layouts from another canvas never leak across tabs.
  */
 export function isLayoutVisibleOnCanvas(
@@ -51,25 +13,6 @@ export function isLayoutVisibleOnCanvas(
   activeCanvasId: string,
 ): layout is CanvasLayoutItem {
   return Boolean(layout && layout.visible && layout.canvasId === activeCanvasId);
-}
-
-/**
- * Clears any layout entries that do not belong to `targetCanvasId` so switching or creating
- * a canvas immediately hides cards from the previous canvas before async loading finishes.
- */
-export function clearStaleCanvasLayouts(
-  bundles: WidgetBundle[],
-  targetCanvasId: string,
-): WidgetBundle[] {
-  let changed = false;
-  const next = bundles.map((bundle) => {
-    if (!bundle.layout || bundle.layout.canvasId === targetCanvasId) {
-      return bundle;
-    }
-    changed = true;
-    return { ...bundle, layout: null };
-  });
-  return changed ? next : bundles;
 }
 
 
