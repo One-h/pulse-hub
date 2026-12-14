@@ -12,9 +12,12 @@ export * from './model/widgetRuntimeStore';
 export * from './model/pulseFeedStore';
 export * from './model/widgetHelpers';
 export * from './model/widgetGeometry';
+export * from './model/widgetPorts';
 export * from './hooks/useWidgetStore';
+export * from './busHandlers';
 
 // Frame & Actions
+export * from './frame/frameExtensions';
 export * from './frame/WidgetCardFrame';
 export * from './frame/widgetSemantic';
 export * from './frame/ActionConfirmModal';

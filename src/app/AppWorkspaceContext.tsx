@@ -19,6 +19,7 @@ import type {
   LocalePreference,
 } from '@contracts';
 import {
+  resolveActiveAgentSpec,
   useAcpFocusNavigation,
   useAcpSessions,
   useAgentSession,
@@ -229,6 +230,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     desktopSettingsRef: desktop.desktopSettingsRef,
     agents: agent.agents,
     agentPref: agent.agentPref,
+    resolveActiveAgentSpec,
     persistWidgetState: canvas.persistWidgetState,
     coordinator,
     actionOutcomeSeqRef: canvas.actionOutcomeSeqRef,

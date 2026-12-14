@@ -16,10 +16,12 @@ import {
   type TimelineArtifactRef,
 } from '@features/agent';
 import {
+  ARTIFACT_FRAME_EXTENSION_ID,
   ARTIFACT_SOURCE_BAR_HEIGHT,
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   isArchivedArtifact,
+  type ArtifactFrameExtensionData,
   type ArtifactSourceUiState,
   type GraphForkRequestPayload,
 } from '@features/artifacts';
@@ -34,7 +36,11 @@ import {
   type ViewportState,
 } from '@features/canvas';
 import { useEdgeAdaptedCanvas } from '@features/desktop';
-import type { MonitorFeedbackPillState } from '@features/notifications';
+import {
+  NOTIFICATION_FRAME_EXTENSION_ID,
+  type MonitorFeedbackPillState,
+  type NotificationFrameExtensionData,
+} from '@features/notifications';
 import {
   getVisibleBarActions,
   usePulseFeedStore,
@@ -70,8 +76,10 @@ import {
 import { useI18n } from '@shared/i18n';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { registerWorkspaceCardKinds } from './registerWorkspaceCardKinds';
+import { registerWorkspaceExtensions } from './registerWorkspaceExtensions';
 
 registerWorkspaceCardKinds();
+registerWorkspaceExtensions();
 
 export { isCanvasPanTarget };
 export type { PulseFeedItem, PulseSignal, WidgetAlertHighlight };
@@ -742,6 +750,54 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     }));
   }, [pulseEvents]);
 
+  const extensionData = useMemo(
+    () => ({
+      [ARTIFACT_FRAME_EXTENSION_ID]: {
+        sourceInfoByWidgetId: artifactSourceInfoByWidgetId,
+        liveBusyWidgetId: artifactLiveBusyWidgetId,
+        livePulseByWidget: artifactLivePulseByWidget,
+        sourceStateByWidget: artifactSourceStateByWidget,
+        onFocusSourceSession: onFocusParentAcpSession,
+        onOpenArtifactFocus,
+        onRequestGraphFork,
+        onRequestActivateArtifactLive,
+        onPauseArtifactLive,
+        onRefreshArtifactLive,
+        onPromoteArtifact,
+        onArchiveArtifact,
+        onReloadArtifactSource,
+        onRevealArtifactSourceFile,
+        onExportArtifactFile,
+      } satisfies ArtifactFrameExtensionData,
+      [NOTIFICATION_FRAME_EXTENSION_ID]: {
+        monitorFeedbackPillByWidgetId,
+        busyWidgetId: artifactLiveBusyWidgetId,
+        onToggleArtifactFeedback,
+        onLocateFeedbackSession,
+      } satisfies NotificationFrameExtensionData,
+    }),
+    [
+      artifactLiveBusyWidgetId,
+      artifactLivePulseByWidget,
+      artifactSourceInfoByWidgetId,
+      artifactSourceStateByWidget,
+      monitorFeedbackPillByWidgetId,
+      onArchiveArtifact,
+      onExportArtifactFile,
+      onFocusParentAcpSession,
+      onLocateFeedbackSession,
+      onOpenArtifactFocus,
+      onPauseArtifactLive,
+      onPromoteArtifact,
+      onRefreshArtifactLive,
+      onReloadArtifactSource,
+      onRequestActivateArtifactLive,
+      onRequestGraphFork,
+      onRevealArtifactSourceFile,
+      onToggleArtifactFeedback,
+    ],
+  );
+
   const cardContext = useMemo<WidgetCardRuntimeContext & AcpCardRuntimeContext>(
     () => ({
       states,
@@ -760,28 +816,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       highlightedLineageSessionIds,
       isLineageSpotlightActive,
       spawningChildSessionIds,
-      artifactSourceInfoByWidgetId,
-      artifactLiveBusyWidgetId,
-      artifactLivePulseByWidget,
-      monitorFeedbackPillByWidgetId,
-      artifactSourceStateByWidget,
+      extensionData,
       onCancelAiAction,
       onCopyAiResult,
       onAdoptAiResult,
       onDismissAiResult,
-      onFocusSourceSession: onFocusParentAcpSession,
-      onOpenArtifactFocus,
-      onRequestGraphFork,
-      onRequestActivateArtifactLive,
-      onToggleArtifactFeedback,
-      onLocateFeedbackSession,
-      onPauseArtifactLive,
-      onRefreshArtifactLive,
-      onPromoteArtifact,
-      onArchiveArtifact,
-      onReloadArtifactSource,
-      onRevealArtifactSourceFile,
-      onExportArtifactFile,
       onUpdateWidgetState,
       onOpenConfig,
       onOpenWidgetNotifications,
@@ -828,15 +867,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       activeCanvasName,
       aiRunsByWidget,
       artifactCollapseBySessionId,
-      artifactLiveBusyWidgetId,
-      artifactLivePulseByWidget,
-      artifactSourceInfoByWidgetId,
-      artifactSourceStateByWidget,
       canvasObserverEnabled,
       childCountByParentId,
       composerFocusRequest,
       configs,
       effectiveResolveTimelineArtifact,
+      extensionData,
       handleToggleSessionArtifactsCollapse,
       highlightedLineageSessionIds,
       highlightedWidgets,
@@ -845,10 +881,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       lastActionOutcome,
       lastAdoptedAiAction,
       lowPower,
-      monitorFeedbackPillByWidgetId,
       onAcpLayoutChange,
       onAdoptAiResult,
-      onArchiveArtifact,
       onCancelAcpTurn,
       onCancelAiAction,
       onChangeAcpModel,
@@ -859,28 +893,18 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onDeleteWidget,
       onDismissAiResult,
       onDismissWidgetHighlight,
-      onExportArtifactFile,
       onExportWidget,
       onFocusAcpFamily,
       onFocusParentAcpSession,
       onLoadEarlierAcpHistory,
-      onLocateFeedbackSession,
       onLocateTimelineArtifact,
       onMarkAcpSessionRead,
       onOpenAcpFocus,
-      onOpenArtifactFocus,
       onOpenConfig,
       onOpenWidgetNotifications,
-      onPauseArtifactLive,
-      onPromoteArtifact,
-      onRefreshArtifactLive,
-      onReloadArtifactSource,
-      onRemixWidget,
       onRemoveAcpQueuedPrompt,
       onRemoveFromCanvas,
       onRenameAcpSession,
-      onRequestActivateArtifactLive,
-      onRequestGraphFork,
       onRequestUnhide,
       onRespondAcpPermission,
       onRunAcpQueuedPrompt,
@@ -888,7 +912,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onSendAcpPrompt,
       onToggleAcpAutoDeliverArtifacts,
       onToggleAcpObserverPaused,
-      onToggleArtifactFeedback,
       onTriggerAction,
       onTriggerActionById,
       onUpdateWidgetState,

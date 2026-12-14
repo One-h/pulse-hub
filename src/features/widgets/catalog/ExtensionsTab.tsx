@@ -7,7 +7,7 @@ import {
   setSecret,
 } from '@platform/api/widgets';
 import type { WidgetPackage } from '@contracts';
-import { describeArtifactLiveProposal } from '@features/artifacts';
+import { getPackageApprovalDescriber } from '../model/widgetPorts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
@@ -125,18 +125,11 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   const previewPermission = previewPkg
     ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode, resolvedLocale)
     : null;
-  const previewApproval = previewPkg
-    ? describeArtifactLiveProposal(
-        {
-          sources: previewPkg.manifest.sources,
-          resolvers: previewPkg.manifest.resolvers,
-          permissions: previewPkg.manifest.permissions,
-          actions: previewPkg.manifest.actions,
-        },
-        resolvedLocale,
-        sharedResolvers,
-      )
-    : null;
+  const describePackageApproval = getPackageApprovalDescriber();
+  const previewApproval =
+    previewPkg && describePackageApproval
+      ? describePackageApproval(previewPkg, resolvedLocale, sharedResolvers)
+      : null;
   const previewNonGetSources = (previewApproval?.sources ?? []).filter((src) => src.isNonGet);
   const previewResolvers = previewApproval?.resolvers ?? [];
   const previewSharedResolvers = previewApproval?.sharedResolvers ?? [];

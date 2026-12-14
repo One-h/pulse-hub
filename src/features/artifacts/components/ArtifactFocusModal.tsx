@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ParentCardResolution } from '@features/agent';
+import type { ParentCardResolution } from '../model/sessionPort';
 import { copyTextToClipboard } from '@shared/lib/clipboard';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import {

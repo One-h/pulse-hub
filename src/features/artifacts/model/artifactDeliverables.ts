@@ -17,7 +17,7 @@ import type {
 } from '@contracts';
 import { actionRequiresConfirm, resolveActionKind, resolvePackageHtml } from '@features/widgets';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
-import { resolveParentCardInfo, type ParentCardResolution } from '@features/agent';
+import { getArtifactSessionPort, type ParentCardResolution } from './sessionPort';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from '../graph/model/artifactGraph';
 
 export const ARTIFACT_SOURCE_BAR_HEIGHT = 26;
@@ -65,10 +65,11 @@ export function resolveArtifactSourceInfo(
   canvases: readonly CanvasInfo[],
   activeCanvasId: string,
   locale: ResolvedLocale = getCurrentLocale(),
+  sessionPort = getArtifactSessionPort(),
 ): ParentCardResolution | null {
   const sid = artifact?.sourceSessionId?.trim();
-  if (!sid) return null;
-  return resolveParentCardInfo(
+  if (!sid || !sessionPort) return null;
+  return sessionPort.resolveParentCardInfo(
     { parentSessionId: sid },
     allSessions,
     canvases,

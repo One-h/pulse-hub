@@ -6,8 +6,14 @@ import {
   extractSourceFilename,
   resolveArtifactExportFilename,
 } from '@features/artifacts';
-import { ArtifactFocusModal } from '@features/artifacts';
+import {
+  ARTIFACT_FRAME_EXTENSION_ID,
+  ArtifactFocusModal,
+} from '@features/artifacts';
 import { WidgetCardFrame } from '../src/features/widgets/frame/WidgetCardFrame';
+import { registerWorkspaceExtensions } from '../src/app/workspace/registerWorkspaceExtensions';
+
+registerWorkspaceExtensions();
 import type { CanvasLayoutItem, WidgetBundle } from '@contracts';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
@@ -165,9 +171,13 @@ describe('Issue #339: Artifact File-First Source Bar, Controls & Missing Degrada
           onRemoveFromCanvas: NOOP,
           onExportWidget: NOOP,
           onDeleteWidget: NOOP,
-          onReloadArtifactSource: NOOP,
-          onRevealArtifactSourceFile: NOOP,
-          onExportArtifactFile: NOOP,
+          extensionData: {
+            [ARTIFACT_FRAME_EXTENSION_ID]: {
+              onReloadArtifactSource: NOOP,
+              onRevealArtifactSourceFile: NOOP,
+              onExportArtifactFile: NOOP,
+            },
+          },
           developerMode: false,
         }),
       ),
@@ -223,10 +233,14 @@ describe('Issue #339: Artifact File-First Source Bar, Controls & Missing Degrada
             onRemoveFromCanvas: NOOP,
             onExportWidget: NOOP,
             onDeleteWidget: NOOP,
-            artifactSourceState: { status: 'missing', error: 'source file not found on disk' },
-            onReloadArtifactSource: NOOP,
-            onRevealArtifactSourceFile: NOOP,
-            onExportArtifactFile: NOOP,
+            extensionData: {
+              [ARTIFACT_FRAME_EXTENSION_ID]: {
+                sourceState: { status: 'missing', error: 'source file not found on disk' },
+                onReloadArtifactSource: NOOP,
+                onRevealArtifactSourceFile: NOOP,
+                onExportArtifactFile: NOOP,
+              },
+            },
             developerMode: false,
           }),
         ),

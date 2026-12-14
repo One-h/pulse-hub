@@ -1,12 +1,8 @@
-import type { DetectedAcpAgent, RendererKind, ResolvedLocale } from '@contracts';
+import type { DetectedAcpAgent, ResolvedLocale } from '@contracts';
+import type { TargetWidgetContext } from '@features/widgets';
 import type { AgentPreference } from '@shared/config/desktopSettings';
 
-export interface TargetWidgetContext {
-  widgetId: string;
-  name: string;
-  renderer: RendererKind;
-  topics?: string[];
-}
+export type { TargetWidgetContext };
 
 export interface AcpPromptContext {
   activeCanvasId: string;
