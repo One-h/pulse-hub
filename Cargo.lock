@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "agent-workspace"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "async-trait",
  "axum",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "core-bus"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -1853,7 +1853,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hub-app"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "async-trait",
  "core-bus",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "hub-contracts"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "schemars 0.8.22",
  "serde",
@@ -1881,7 +1881,7 @@ dependencies = [
 
 [[package]]
 name = "hub-store"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "chrono",
  "hub-contracts",
@@ -3286,7 +3286,7 @@ dependencies = [
 
 [[package]]
 name = "pulse-hub"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "agent-workspace",
  "axum",
@@ -3829,7 +3829,7 @@ dependencies = [
 
 [[package]]
 name = "schema-export"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "hub-contracts",
  "schemars 0.8.22",
@@ -5618,7 +5618,7 @@ dependencies = [
 
 [[package]]
 name = "widget-pkg"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "hub-contracts",
  "schemars 0.8.22",
