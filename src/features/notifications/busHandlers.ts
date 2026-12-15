@@ -1,12 +1,12 @@
-import type { BusEvent } from '@contracts';
+import { HUB_TOPICS, type HubBusEvent } from '@contracts';
 
 export interface NotificationsBusHandlerDeps {
   refreshNotificationData: () => Promise<void>;
 }
 
 export const notificationsBusHandlers = {
-  'hub.notification.rules.updated': async (
-    _event: BusEvent,
+  [HUB_TOPICS.notificationRulesUpdated]: async (
+    _event: HubBusEvent<typeof HUB_TOPICS.notificationRulesUpdated>,
     deps: NotificationsBusHandlerDeps,
   ): Promise<boolean> => {
     await deps.refreshNotificationData();

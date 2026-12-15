@@ -1,8 +1,9 @@
-import type {
-  ActionExecutionResult,
-  ActionSpec,
-  WidgetManifest,
-  WidgetPackage,
+import {
+  isHubTopic,
+  type ActionExecutionResult,
+  type ActionSpec,
+  type WidgetManifest,
+  type WidgetPackage,
 } from '@contracts';
 
 export type { ActionExecutionResult };
@@ -173,7 +174,7 @@ function validateTopicInline(rawTopic: unknown): { ok: true; topic: string } | {
   if (!topic) {
     return { ok: false, error: "topic must be a non-empty string" };
   }
-  if (topic.startsWith('hub.')) {
+  if (isHubTopic(topic)) {
     return { ok: false, error: `cannot target reserved system topic '${topic}'` };
   }
   if (topic.length > 128 || !/^[a-zA-Z0-9._-]+$/.test(topic)) {

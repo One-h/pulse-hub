@@ -5,7 +5,9 @@ use hub_contracts::artifact::{
     AffectedArtifactsSummary, ArtifactLiveStatus, CascadeArtifactsPolicy,
 };
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
-use serde_json::json;
+use hub_contracts::events::{
+    HubEvent, HubLayoutUpdatedPayload, HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
+};
 use std::collections::HashMap;
 use widget_pkg::{WidgetPackage, WidgetPermissions};
 
@@ -19,14 +21,18 @@ impl ArtifactService {
         let (pkg, hidden_layouts) =
             self.archive_artifact_widget_inner(widget_id, EventBus::now_ms())?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": pkg.manifest.artifact.as_ref().map(|a| a.artifact_id.as_str()),
-                "action": "archived",
-                "archived": true,
-                "archivedAt": pkg.manifest.artifact.as_ref().and_then(|a| a.archived_at),
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: pkg
+                    .manifest
+                    .artifact
+                    .as_ref()
+                    .map(|a| a.artifact_id.clone()),
+                action: Some("archived".to_string()),
+                archived: Some(true),
+                archived_at: pkg.manifest.artifact.as_ref().and_then(|a| a.archived_at),
+                ..Default::default()
             }),
             "ui:artifact.archive",
         );
@@ -129,22 +135,22 @@ impl ArtifactService {
         self.store.upsert_widget(&pkg, now_ms)?;
         self.store.upsert_layout(&layout)?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": artifact.artifact_id,
-                "canvasId": layout.canvas_id,
-                "action": "restored",
-                "archived": false,
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: Some(artifact.artifact_id),
+                canvas_id: Some(layout.canvas_id.clone()),
+                action: Some("restored".to_string()),
+                archived: Some(false),
+                ..Default::default()
             }),
             "ui:artifact.restore",
         );
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({
-                "canvasId": layout.canvas_id,
-                "items": [&layout],
+        self.bus.publish_hub(
+            HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                canvas_id: Some(layout.canvas_id.clone()),
+                items: Some(vec![layout.clone()]),
+                ..Default::default()
             }),
             "ui:artifact.restore",
         );
@@ -173,11 +179,11 @@ impl ArtifactService {
 
         if !deleted_ids.is_empty() {
             for wid in &deleted_ids {
-                self.bus.publish(
-                    "hub.widget.deleted",
-                    json!({
-                        "widgetId": wid,
-                        "action": "cleared_archive",
+                self.bus.publish_hub(
+                    HubEvent::WidgetDeleted(HubWidgetDeletedPayload {
+                        widget_id: Some(wid.clone()),
+                        action: Some("cleared_archive".to_string()),
+                        ..Default::default()
                     }),
                     "ui:artifact.clear_archived",
                 );
@@ -242,13 +248,13 @@ impl ArtifactService {
                 }
 
                 if !archived_ids.is_empty() {
-                    self.bus.publish(
-                        "hub.widget.updated",
-                        json!({
-                            "action": "cascade_archived",
-                            "sourceSessionId": session_id,
-                            "widgetIds": archived_ids,
-                            "count": archived_ids.len(),
+                    self.bus.publish_hub(
+                        HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                            action: Some("cascade_archived".to_string()),
+                            source_session_id: Some(session_id.to_string()),
+                            widget_ids: Some(archived_ids.clone()),
+                            count: Some(archived_ids.len()),
+                            ..Default::default()
                         }),
                         source,
                     );
@@ -289,23 +295,23 @@ impl ArtifactService {
 
                 if !deleted_ids.is_empty() {
                     for wid in &deleted_ids {
-                        self.bus.publish(
-                            "hub.widget.deleted",
-                            json!({
-                                "widgetId": wid,
-                                "sourceSessionId": session_id,
-                                "action": "cascade_deleted",
+                        self.bus.publish_hub(
+                            HubEvent::WidgetDeleted(HubWidgetDeletedPayload {
+                                widget_id: Some(wid.clone()),
+                                source_session_id: Some(session_id.to_string()),
+                                action: Some("cascade_deleted".to_string()),
+                                ..Default::default()
                             }),
                             source,
                         );
                     }
                     for (canvas_id, wid) in removed_canvases {
-                        self.bus.publish(
-                            "hub.layout.updated",
-                            json!({
-                                "canvasId": canvas_id,
-                                "widgetId": wid,
-                                "removed": true,
+                        self.bus.publish_hub(
+                            HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                                canvas_id: Some(canvas_id),
+                                widget_id: Some(wid),
+                                removed: Some(true),
+                                ..Default::default()
                             }),
                             source,
                         );
@@ -336,11 +342,11 @@ impl ArtifactService {
         canvas_ids.sort_unstable();
         for canvas_id in canvas_ids {
             if let Some(items) = by_canvas.get(canvas_id) {
-                self.bus.publish(
-                    "hub.layout.updated",
-                    json!({
-                        "canvasId": canvas_id,
-                        "items": items,
+                self.bus.publish_hub(
+                    HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                        canvas_id: Some(canvas_id.to_string()),
+                        items: Some(items.iter().map(|item| (*item).clone()).collect()),
+                        ..Default::default()
                     }),
                     source,
                 );

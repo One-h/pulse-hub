@@ -1,13 +1,11 @@
-use core_bus::{
-    EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy,
-    HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-};
+use core_bus::{EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy};
 use hub_app::{
     AppPaths, InstallOptions, Origin, Placement, SecretService, SettingsService,
     SharedResolverService, WidgetService,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::DesktopSettings;
+use hub_contracts::events::HUB_NOTIFICATION_RULES_UPDATED_TOPIC;
 use hub_contracts::notifications::{
     ConditionMatchMode, NotificationActions, NotificationRule, NotificationSettings,
 };

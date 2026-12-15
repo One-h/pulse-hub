@@ -21,7 +21,7 @@ impl NotificationRuleEngine {
         clock_ms: i64,
         local_minute_of_day: u16,
     ) -> (Vec<NotificationTriggerEvent>, Vec<AcpRouteDispatchEvent>) {
-        if event.topic.starts_with("hub.notification.") {
+        if hub_contracts::events::is_hub_notification_topic(&event.topic) {
             return (Vec::new(), Vec::new());
         }
 

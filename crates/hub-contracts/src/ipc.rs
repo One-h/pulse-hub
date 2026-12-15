@@ -7,7 +7,6 @@ use crate::artifact::CascadeArtifactsPolicy;
 use crate::bus::BusEvent;
 use crate::canvas::{CanvasLayoutItem, RenderedBox};
 use crate::desktop::{DesktopSettings, EdgeDirection};
-use crate::graph::GraphArtifactSnapshot;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -819,99 +818,7 @@ pub struct ArtifactRichStepReadArgs {
     pub up_to_seq: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct HubLayoutUpdatedPayload {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub canvas_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub widget_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub removed: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strategy: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub items: Option<Vec<CanvasLayoutItem>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acp_items: Option<Vec<CanvasLayoutItem>>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct HubWidgetUpdatedPayload {
-    pub widget_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub canvas_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_session_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step_seq: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub activated: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paused: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub promoted: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub patched: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<Value>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct HubWidgetDeletedPayload {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub widget_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct HubGraphPatchedPayload {
-    pub action: String,
-    pub widget_id: String,
-    pub artifact_id: String,
-    pub branch_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_seq: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_seq: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_steps: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changed_node_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changed_edge_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changed_group_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forked_from_branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forked_from_seq: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
-    pub snapshot: GraphArtifactSnapshot,
-    pub state: Value,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct HubAcpDispatchedPayload {
-    pub action: String,
-    #[serde(default)]
-    pub source_session_id: Option<String>,
-    pub target_session_id: String,
-    pub canvas_id: String,
-}
+pub use crate::events::{
+    HubAcpDispatchedPayload, HubGraphPatchedPayload, HubLayoutUpdatedPayload,
+    HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
+};

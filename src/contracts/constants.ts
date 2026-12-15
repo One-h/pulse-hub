@@ -18,6 +18,31 @@ export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
 export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
 export const EDGE_SIZE_PERCENT_MAX = 60;
 export const EDGE_SIZE_PERCENT_MIN = 20;
+export const HUB_NOTIFICATION_TOPIC_PREFIX = 'hub.notification.';
+export const HUB_SYNTHETIC_TOPICS = {
+  aiAction: 'hub.ai_action',
+  configUpdated: 'hub.config.updated',
+  localeChanged: 'hub.locale.changed',
+} as const;
+export const HUB_TOPICS = {
+  acpAutoResumed: 'hub.acp.auto_resumed',
+  acpDispatched: 'hub.acp.dispatched',
+  acpUpdated: 'hub.acp.updated',
+  analyticsSummary: 'hub.analytics.summary',
+  canvasUpdated: 'hub.canvas.updated',
+  graphPatched: 'hub.graph.patched',
+  hitlUpdated: 'hub.hitl.updated',
+  internal: 'hub.internal',
+  layoutUpdated: 'hub.layout.updated',
+  notificationRouted: 'hub.notification.routed',
+  notificationRulesUpdated: 'hub.notification.rules.updated',
+  sharedResolversUpdated: 'hub.shared_resolvers.updated',
+  widgetDeleted: 'hub.widget.deleted',
+  widgetUpdated: 'hub.widget.updated',
+  zonesUpdated: 'hub.zones.updated',
+} as const;
+export const HUB_TOPIC_PREFIX = 'hub.';
+export const HUB_TOPIC_WILDCARD = 'hub.*';
 export const MAX_RECENT_ACP_CWDS = 15;
 
 // Frontend naming aliases mapped 1:1 from Rust contract constants

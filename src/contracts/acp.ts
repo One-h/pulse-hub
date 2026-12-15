@@ -773,10 +773,3 @@ export interface DetectedAcpAgent {
   installed: boolean;
   label: string;
 }
-
-export interface HubAcpDispatchedPayload {
-  action: string;
-  canvasId: string;
-  sourceSessionId?: string | null;
-  targetSessionId: string;
-}

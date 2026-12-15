@@ -1,4 +1,5 @@
 import {
+  isHubTopic,
   type BusEvent,
   type RenderedBox,
 } from '@contracts';
@@ -248,7 +249,7 @@ export function derivePulseEdges(
     }
   }
 
-  if (event.topic.startsWith('hub.')) {
+  if (isHubTopic(event.topic)) {
     return [];
   }
 
@@ -404,7 +405,7 @@ export function enqueueBoundedPulses(
  */
 export function resolvePulseColor(topic: string, tokens: DesignTokens): string {
   const lower = topic.toLowerCase();
-  if (lower.startsWith('hub.')) {
+  if (isHubTopic(lower)) {
     return tokens.colors.accent;
   }
   if (lower.startsWith('alerts.') || lower.includes('.alert') || lower.includes('.error')) {

@@ -16,8 +16,8 @@ use hub_contracts::acp::{
 };
 use hub_contracts::artifact::{AffectedArtifactsSummary, CascadeArtifactsPolicy};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
 use hub_contracts::ipc::{AcpAutoResumeNotice, AcpEngineCapabilitiesProbe, AcpSpawnOutcome};
-use serde_json::json;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -316,13 +316,13 @@ impl AcpSessionService {
             &params.origin,
         )?;
 
-        self.bus.publish(
-            "hub.acp.updated",
-            json!({
-                "action": "archived",
-                "sessionId": archived.session_id,
-                "canvasId": archived.canvas_id,
-                "affectedArtifacts": affected_artifacts,
+        self.bus.publish_hub(
+            HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                action: Some("archived".to_string()),
+                session_id: Some(archived.session_id.clone()),
+                canvas_id: Some(archived.canvas_id.clone()),
+                affected_artifacts: Some(affected_artifacts.clone()),
+                ..Default::default()
             }),
             params.origin.clone(),
         );
@@ -464,13 +464,13 @@ impl AcpSessionService {
             if let Some(attachments_dir) = self.effective_attachments_dir() {
                 remove_managed_session_attachments(attachments_dir, session_id);
             }
-            self.bus.publish(
-                "hub.acp.updated",
-                json!({
-                    "action": "deleted",
-                    "sessionId": session_id,
-                    "canvasId": canvas_id,
-                    "affectedArtifacts": affected_artifacts,
+            self.bus.publish_hub(
+                HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                    action: Some("deleted".to_string()),
+                    session_id: Some(session_id.to_string()),
+                    canvas_id: Some(canvas_id.clone()),
+                    affected_artifacts: Some(affected_artifacts.clone()),
+                    ..Default::default()
                 }),
                 params.origin.clone(),
             );

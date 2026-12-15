@@ -5,6 +5,7 @@ use agent_workspace::{
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_app::{AppPaths, ArtifactSourceSync, Origin, UpsertArtifactWidgetInput, WidgetService};
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::events::HubWidgetUpdatedPayload;
 use hub_contracts::graph::{GraphOp, DEFAULT_GRAPH_BRANCH_ID};
 use hub_contracts::search::WorkspaceSearchQuery;
 use hub_store::{HubAnalyticsQuery, StateStore};
@@ -115,7 +116,10 @@ async fn artifact_graph_rich_search_analytics_and_ai_action_services_work_end_to
             layout: None,
             source_sync: ArtifactSourceSync::Unchanged,
             now_ms: None,
-            event_payload: json!({ "widgetId": "com.pulsehub.artifact.rich-svc-doc" }),
+            event_payload: HubWidgetUpdatedPayload {
+                widget_id: Some("com.pulsehub.artifact.rich-svc-doc".to_string()),
+                ..Default::default()
+            },
             origin: Origin::McpCanvasDeliver,
         })
         .expect("upsert rich");
@@ -200,7 +204,10 @@ async fn artifact_graph_rich_search_analytics_and_ai_action_services_work_end_to
             layout: None,
             source_sync: ArtifactSourceSync::Unchanged,
             now_ms: None,
-            event_payload: json!({ "widgetId": "com.pulsehub.artifact.graph-svc-doc" }),
+            event_payload: HubWidgetUpdatedPayload {
+                widget_id: Some("com.pulsehub.artifact.graph-svc-doc".to_string()),
+                ..Default::default()
+            },
             origin: Origin::McpCanvasDeliver,
         })
         .expect("upsert graph");

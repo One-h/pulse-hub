@@ -1,0 +1,2679 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubEvent",
+  "description": "Strongly typed `hub.*` system Event Bus event union. All internal system events emitted on the Event Bus MUST be constructed via this enum.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/AcpAutoResumeNotice"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.acp.auto_resumed"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubAcpDispatchedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.acp.dispatched"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubAcpUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.acp.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubAnalyticsSummary"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.analytics.summary"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubCanvasUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.canvas.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubGraphPatchedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.graph.patched"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HitlInboxSnapshot"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.hitl.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubInternalPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.internal"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubLayoutUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.layout.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubNotificationRoutedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.notification.routed"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubNotificationRulesUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.notification.rules.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubSharedResolversUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.shared_resolvers.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubWidgetDeletedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.widget.deleted"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubWidgetUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.widget.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/definitions/HubZonesUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.zones.updated"
+          ]
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "AcpAutoResumeNotice": {
+      "type": "object",
+      "required": [
+        "count",
+        "sessionIds"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "sessionIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AffectedArtifactsSummary": {
+      "type": "object",
+      "required": [
+        "action",
+        "count"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/CascadeArtifactsPolicy"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "widgetIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "CanvasInfo": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "sortOrder"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "CanvasLayoutItem": {
+      "type": "object",
+      "required": [
+        "h",
+        "w",
+        "widgetId",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "pinned": {
+          "default": false,
+          "type": "boolean"
+        },
+        "visible": {
+          "default": true,
+          "type": "boolean"
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "widgetId": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "CanvasZone": {
+      "type": "object",
+      "required": [
+        "h",
+        "id",
+        "title",
+        "w",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "collapsed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "color": {
+          "default": "blue",
+          "allOf": [
+            {
+              "$ref": "#/definitions/CanvasZoneColor"
+            }
+          ]
+        },
+        "h": {
+          "type": "number",
+          "format": "double"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "default": 0,
+          "type": "integer",
+          "format": "int64"
+        },
+        "w": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "CanvasZoneColor": {
+      "type": "string",
+      "enum": [
+        "blue",
+        "teal",
+        "green",
+        "orange",
+        "violet",
+        "gray"
+      ]
+    },
+    "CascadeArtifactsPolicy": {
+      "type": "string",
+      "enum": [
+        "keep",
+        "archive",
+        "delete"
+      ]
+    },
+    "GraphArtifactSnapshot": {
+      "type": "object",
+      "required": [
+        "activeBranchId",
+        "artifactId",
+        "projection"
+      ],
+      "properties": {
+        "activeBranchId": {
+          "type": "string"
+        },
+        "artifactId": {
+          "type": "string"
+        },
+        "branches": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphBranchMeta"
+          }
+        },
+        "opsByBranch": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/GraphOpRecord"
+            }
+          }
+        },
+        "projection": {
+          "$ref": "#/definitions/GraphProjection"
+        }
+      }
+    },
+    "GraphBranchMeta": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "createdAt",
+        "title"
+      ],
+      "properties": {
+        "branchId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "forkedFromBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forkedFromNodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forkedFromSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sourceSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "GraphEdge": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "from",
+        "id",
+        "kind",
+        "to"
+      ],
+      "properties": {
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "from": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/GraphEdgeKind"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "GraphEdgeKind": {
+      "type": "string",
+      "enum": [
+        "leads_to",
+        "supports",
+        "refutes",
+        "evolves_to",
+        "spawns"
+      ]
+    },
+    "GraphGroup": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "id",
+        "title",
+        "updatedSeq"
+      ],
+      "properties": {
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "GraphMilestone": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "seq",
+        "title",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "GraphNode": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "id",
+        "status",
+        "title",
+        "updatedSeq"
+      ],
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": true
+        },
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fileRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groupId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphNodeHistoryEntry"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/definitions/GraphNodeStatus"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GraphNodeHistoryEntry": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blocks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": true
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GraphNodeStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "GraphNodeStatus": {
+      "type": "string",
+      "enum": [
+        "exploring",
+        "active",
+        "verified",
+        "rejected",
+        "blocked",
+        "decided"
+      ]
+    },
+    "GraphOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "upsert_group"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "tone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "blocks": {
+              "type": "array",
+              "items": true
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_node"
+              ]
+            },
+            "sessionId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "default": "exploring",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "blocks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "update_node"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "from",
+            "kind",
+            "op",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/definitions/GraphEdgeKind"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_edge"
+              ]
+            },
+            "to": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "title"
+          ],
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "mark_milestone"
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "GraphOpRecord": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "op",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "$ref": "#/definitions/GraphOp"
+        },
+        "parentSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "GraphProjection": {
+      "type": "object",
+      "required": [
+        "artifactId",
+        "branchId",
+        "stepSeq",
+        "totalSteps"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "string"
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "changedEdgeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changedGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "edges": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphEdge"
+          }
+        },
+        "groups": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphGroup"
+          }
+        },
+        "lastStep": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GraphOpRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "milestones": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphMilestone"
+          }
+        },
+        "nodes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphNode"
+          }
+        },
+        "stepSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "totalSteps": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HitlAskCard": {
+      "type": "object",
+      "required": [
+        "body",
+        "createdAt",
+        "expiresAt",
+        "requestId",
+        "response",
+        "sourceAgent",
+        "timeoutSec",
+        "title",
+        "urgency"
+      ],
+      "properties": {
+        "body": true,
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "response": {
+          "$ref": "#/definitions/HitlResponseSpec"
+        },
+        "sourceAgent": {
+          "type": "string"
+        },
+        "timeoutSec": {
+          "type": "number",
+          "format": "double"
+        },
+        "title": {
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      }
+    },
+    "HitlFormField": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "defaultValue": true,
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlSelectOption"
+          }
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "default": false,
+          "type": "boolean"
+        },
+        "step": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "type": {
+          "default": "text",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlFormFieldKind"
+            }
+          ]
+        }
+      }
+    },
+    "HitlFormFieldKind": {
+      "type": "string",
+      "enum": [
+        "text",
+        "select",
+        "boolean",
+        "number"
+      ]
+    },
+    "HitlInboxSnapshot": {
+      "type": "object",
+      "required": [
+        "hasAttention",
+        "pendingAskCount",
+        "totalCount"
+      ],
+      "properties": {
+        "ephemeralCards": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlPresentCard"
+          }
+        },
+        "hasAttention": {
+          "type": "boolean"
+        },
+        "pendingAskCount": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "pendingAsks": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlAskCard"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HitlOption": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "default": "default",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlOptionTone"
+            }
+          ]
+        }
+      }
+    },
+    "HitlOptionTone": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "default",
+        "danger"
+      ]
+    },
+    "HitlPresentCard": {
+      "type": "object",
+      "required": [
+        "body",
+        "cardId",
+        "createdAt",
+        "dismissible",
+        "sourceAgent",
+        "status",
+        "title",
+        "updatedAt",
+        "urgency"
+      ],
+      "properties": {
+        "body": true,
+        "cardId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "dismissible": {
+          "type": "boolean"
+        },
+        "sourceAgent": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/HitlPresentStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "urgency": {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      }
+    },
+    "HitlPresentStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    "HitlResponseKind": {
+      "type": "string",
+      "enum": [
+        "confirm",
+        "choice",
+        "form"
+      ]
+    },
+    "HitlResponseSpec": {
+      "type": "object",
+      "properties": {
+        "allowComment": {
+          "default": false,
+          "type": "boolean"
+        },
+        "cancelLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlFormField"
+          }
+        },
+        "kind": {
+          "default": "confirm",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlResponseKind"
+            }
+          ]
+        },
+        "options": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlOption"
+          }
+        },
+        "submitLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HitlSelectOption": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "label",
+            "value"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "HitlUrgency": {
+      "type": "string",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ]
+    },
+    "HubAcpDispatchedPayload": {
+      "type": "object",
+      "required": [
+        "action",
+        "canvasId",
+        "targetSessionId"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "sourceSessionId": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetSessionId": {
+          "type": "string"
+        }
+      }
+    },
+    "HubAcpUpdatedPayload": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "affectedArtifacts": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AffectedArtifactsSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/CanvasLayoutItem"
+          }
+        },
+        "parentSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubAnalyticsArtifactsByKind": {
+      "type": "object",
+      "required": [
+        "graph",
+        "html",
+        "markdown",
+        "pr",
+        "rich"
+      ],
+      "properties": {
+        "graph": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "html": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "markdown": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pr": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "rich": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsEngineStats": {
+      "type": "object",
+      "required": [
+        "engine",
+        "errorSessions",
+        "sessions",
+        "toolCalls",
+        "toolFailures",
+        "turns"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "errorSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolFailures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsOverview": {
+      "type": "object",
+      "required": [
+        "activeSessions",
+        "artifactsByKind",
+        "artifactsTotal",
+        "assistantTurns",
+        "errorSessions",
+        "hitlAnswered",
+        "hitlCancelled",
+        "hitlDismissed",
+        "hitlMedianWaitMs",
+        "hitlPending",
+        "hitlResolvedRate",
+        "hitlTimeout",
+        "hitlTotal",
+        "hitlWaitSamples",
+        "routeSuccessRate",
+        "routesDedupSkipped",
+        "routesDelivered",
+        "routesFailed",
+        "routesTotal",
+        "toolCalls",
+        "toolErrorRate",
+        "toolFailures",
+        "totalTurns",
+        "userTurns"
+      ],
+      "properties": {
+        "activeSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "artifactsByKind": {
+          "$ref": "#/definitions/HubAnalyticsArtifactsByKind"
+        },
+        "artifactsTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "assistantTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "errorSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlAnswered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlCancelled": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlDismissed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlMedianWaitMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlPending": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlResolvedRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "hitlTimeout": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlWaitSamples": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routeSuccessRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "routesDedupSkipped": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesDelivered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesFailed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolErrorRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "toolFailures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "totalTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "userTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsRuleStats": {
+      "type": "object",
+      "required": [
+        "dedupSkipped",
+        "delivered",
+        "failed",
+        "lastRoutedAt",
+        "lastStatus",
+        "ruleId",
+        "ruleName",
+        "successRate",
+        "triggers"
+      ],
+      "properties": {
+        "dedupSkipped": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "delivered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "failed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "lastRoutedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "lastStatus": {
+          "type": "string"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "ruleName": {
+          "type": "string"
+        },
+        "successRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "triggers": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsSummary": {
+      "type": "object",
+      "required": [
+        "byEngine",
+        "dailyTrend",
+        "generatedAt",
+        "overview",
+        "topRules",
+        "topTools",
+        "window"
+      ],
+      "properties": {
+        "byEngine": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HubAnalyticsEngineStats"
+          }
+        },
+        "dailyTrend": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HubAnalyticsTrendBucket"
+          }
+        },
+        "generatedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "overview": {
+          "$ref": "#/definitions/HubAnalyticsOverview"
+        },
+        "topRules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HubAnalyticsRuleStats"
+          }
+        },
+        "topTools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HubAnalyticsToolStats"
+          }
+        },
+        "window": {
+          "$ref": "#/definitions/HubAnalyticsWindowMeta"
+        }
+      }
+    },
+    "HubAnalyticsToolStats": {
+      "type": "object",
+      "required": [
+        "calls",
+        "errorRate",
+        "failures",
+        "toolName"
+      ],
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "errorRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "failures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolName": {
+          "type": "string"
+        }
+      }
+    },
+    "HubAnalyticsTrendBucket": {
+      "type": "object",
+      "required": [
+        "artifacts",
+        "bucketStartMs",
+        "label",
+        "routes",
+        "toolCalls",
+        "turns"
+      ],
+      "properties": {
+        "artifacts": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "bucketStartMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "label": {
+          "type": "string"
+        },
+        "routes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsWindowMeta": {
+      "type": "object",
+      "required": [
+        "granularity",
+        "preset",
+        "sinceMs",
+        "untilMs",
+        "windowHours"
+      ],
+      "properties": {
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "granularity": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "sinceMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "untilMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "windowHours": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubCanvasUpdatedPayload": {
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CanvasInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deleted": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubGraphPatchedPayload": {
+      "type": "object",
+      "required": [
+        "action",
+        "artifactId",
+        "branchId",
+        "snapshot",
+        "state",
+        "widgetId"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "artifactId": {
+          "type": "string"
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "changedEdgeIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "changedGroupIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "changedNodeIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "endSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "forkedFromBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forkedFromSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot": {
+          "$ref": "#/definitions/GraphArtifactSnapshot"
+        },
+        "startSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "state": true,
+        "totalSteps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "widgetId": {
+          "type": "string"
+        }
+      }
+    },
+    "HubInternalPayload": {
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubLayoutUpdatedPayload": {
+      "type": "object",
+      "properties": {
+        "acpItems": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/CanvasLayoutItem"
+          }
+        },
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/CanvasLayoutItem"
+          }
+        },
+        "removed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "strategy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "widgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubNotificationRoutedPayload": {
+      "type": "object",
+      "required": [
+        "historyId",
+        "isTest",
+        "routedAt",
+        "ruleId",
+        "ruleName",
+        "targetSessionId",
+        "topic"
+      ],
+      "properties": {
+        "historyId": {
+          "type": "string"
+        },
+        "isTest": {
+          "type": "boolean"
+        },
+        "routedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "ruleName": {
+          "type": "string"
+        },
+        "sourceWidgetId": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetSessionId": {
+          "type": "string"
+        },
+        "targetSessionLabel": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": "string"
+        }
+      }
+    },
+    "HubNotificationRulesUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "created": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ruleId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ruleIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "targetSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "widgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubSharedResolversUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "action",
+        "resolverId"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "ok": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "resolverId": {
+          "type": "string"
+        },
+        "sourceWidgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubWidgetDeletedPayload": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "widgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HubWidgetUpdatedPayload": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "activated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allowAiRead": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "appliedOps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "archived": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "archivedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "artifactId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blockCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "feedbackEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "feedbackRuleCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "hasLiveProposal": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "liveStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "patched": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "paused": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "permissionReset": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "promoted": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "promotedSharedResolverId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reloadedFromSource": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sourceHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceManaged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sourceMtimeMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "sourcePath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": true,
+        "stepSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "widgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "widgetIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "HubZonesUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "canvasId"
+      ],
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "deletedId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CanvasZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

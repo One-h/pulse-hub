@@ -6,6 +6,7 @@ use hub_app::{
 };
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::events::HubWidgetUpdatedPayload;
 use hub_store::StateStore;
 use serde_json::json;
 use std::path::PathBuf;
@@ -199,10 +200,11 @@ async fn install_and_upsert_skip_disk_mirror_for_artifact_widgets() {
                 disable_feedback_rules: false,
             },
             now_ms: Some(12345),
-            event_payload: json!({
-                "widgetId": art_pkg.manifest.id,
-                "artifactId": "rich-brief",
-            }),
+            event_payload: HubWidgetUpdatedPayload {
+                widget_id: Some(art_pkg.manifest.id.clone()),
+                artifact_id: Some("rich-brief".into()),
+                ..Default::default()
+            },
             origin: Origin::McpCanvasDeliver,
         })
         .expect("upsert artifact");
@@ -280,7 +282,10 @@ async fn delete_cleans_mirror_and_owned_artifact_idempotently_without_touching_e
             layout: None,
             source_sync: ArtifactSourceSync::Unchanged,
             now_ms: Some(1000),
-            event_payload: json!({ "widgetId": managed_pkg.manifest.id }),
+            event_payload: HubWidgetUpdatedPayload {
+                widget_id: Some(managed_pkg.manifest.id.clone()),
+                ..Default::default()
+            },
             origin: Origin::McpCanvasDeliver,
         })
         .expect("upsert managed");

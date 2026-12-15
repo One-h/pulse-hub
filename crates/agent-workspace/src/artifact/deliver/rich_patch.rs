@@ -11,6 +11,7 @@ use hub_app::{
 };
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::events::HubWidgetUpdatedPayload;
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
 use serde_json::{json, Value};
@@ -227,19 +228,20 @@ pub(crate) fn apply_rich_patch(
         layout: None,
         source_sync: ArtifactSourceSync::Unchanged,
         now_ms: Some(now_ms),
-        event_payload: json!({
-            "widgetId": widget_id,
-            "artifactId": canonical_artifact_id,
-            "kind": WidgetArtifactKind::Rich.as_str(),
-            "title": title_for_reply,
-            "version": next_version,
-            "updatedAt": now_ms,
-            "updated": true,
-            "patched": true,
-            "appliedOps": applied_ops,
-            "blockCount": block_count,
-            "state": next_state_val,
-        }),
+        event_payload: HubWidgetUpdatedPayload {
+            widget_id: Some(widget_id.clone()),
+            artifact_id: Some(canonical_artifact_id.clone()),
+            kind: Some(WidgetArtifactKind::Rich.as_str().to_string()),
+            title: Some(title_for_reply.clone()),
+            version: Some(next_version),
+            updated_at: Some(now_ms),
+            updated: Some(true),
+            patched: Some(true),
+            applied_ops: Some(applied_ops),
+            block_count: Some(block_count),
+            state: Some(next_state_val.clone()),
+            ..Default::default()
+        },
         origin,
     })?;
     let step_seq = outcome.rich_step_seq.unwrap_or(1);

@@ -1,10 +1,11 @@
-import type {
-  BusEvent,
-  CanvasInfo,
-  CanvasLayoutItem,
-  RenderedBox,
-  WidgetBundle,
-  WidgetPackage,
+import {
+  HUB_TOPICS,
+  type BusEvent,
+  type CanvasInfo,
+  type CanvasLayoutItem,
+  type RenderedBox,
+  type WidgetBundle,
+  type WidgetPackage,
 } from '@contracts';
 import { widgetHelpers } from '@features/widgets';
 import { canvasGeometry, type ViewportState } from '@features/canvas';
@@ -72,7 +73,7 @@ function asRecord(raw: unknown): Record<string, unknown> | null {
 export function parseNewArtifactDeliveryEvent(
   event: BusEvent,
 ): ParsedNewArtifactDeliveryEvent | null {
-  if (event.topic !== 'hub.widget.updated') {
+  if (event.topic !== HUB_TOPICS.widgetUpdated) {
     return null;
   }
   if (typeof event.source === 'string' && event.source.startsWith('ui:artifact.')) {
@@ -135,7 +136,7 @@ export function parseNewArtifactDeliveryEvent(
  * Extract valid `CanvasLayoutItem` entries from a `hub.layout.updated` bus event.
  */
 export function extractLayoutItemsFromBusEvent(event: BusEvent): CanvasLayoutItem[] {
-  if (event.topic !== 'hub.layout.updated') {
+  if (event.topic !== HUB_TOPICS.layoutUpdated) {
     return [];
   }
   const payload = asRecord(event.payload);
@@ -188,7 +189,7 @@ export function extractLayoutItemsFromBusEvent(event: BusEvent): CanvasLayoutIte
  * Extract the deleted widgetId from a `hub.widget.deleted` bus event.
  */
 export function extractDeletedWidgetIdFromBusEvent(event: BusEvent): string | null {
-  if (event.topic !== 'hub.widget.deleted') {
+  if (event.topic !== HUB_TOPICS.widgetDeleted) {
     return null;
   }
   const payload = asRecord(event.payload);

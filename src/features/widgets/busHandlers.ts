@@ -1,5 +1,13 @@
 import { getRecentTopicEvents } from '@platform/api/widgets';
-import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import {
+  HUB_SYNTHETIC_TOPICS,
+  HUB_TOPICS,
+  isHubTopic,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type HubBusEvent,
+  type WidgetBundle,
+} from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { resolveWidgetConfig } from './catalog/configSchema';
@@ -51,19 +59,11 @@ export interface WidgetsTopicBusHandlerDeps {
 }
 
 export const widgetsBusHandlers = {
-  'hub.layout.updated': async (
-    event: BusEvent,
+  [HUB_TOPICS.layoutUpdated]: async (
+    event: HubBusEvent<typeof HUB_TOPICS.layoutUpdated>,
     deps: WidgetsSystemBusHandlerDeps,
   ): Promise<boolean> => {
-    const payload = event.payload as
-      | {
-          canvasId?: unknown;
-          widgetId?: unknown;
-          removed?: unknown;
-          items?: unknown;
-          acpItems?: unknown;
-        }
-      | undefined;
+    const payload = event.payload;
     const payloadCanvasId =
       typeof payload?.canvasId === 'string' && payload.canvasId.trim().length > 0
         ? payload.canvasId.trim()
@@ -109,11 +109,11 @@ export const widgetsBusHandlers = {
     }
     return true;
   },
-  'hub.widget.deleted': async (
-    event: BusEvent,
+  [HUB_TOPICS.widgetDeleted]: async (
+    event: HubBusEvent<typeof HUB_TOPICS.widgetDeleted>,
     deps: WidgetsSystemBusHandlerDeps,
   ): Promise<boolean> => {
-    const payload = event.payload as { widgetId?: unknown; id?: unknown } | undefined;
+    const payload = event.payload;
     const deletedId =
       typeof payload?.widgetId === 'string'
         ? payload.widgetId
@@ -126,23 +126,15 @@ export const widgetsBusHandlers = {
     await deps.loadWidgets();
     return true;
   },
-  'hub.widget.updated': async (
-    event: BusEvent,
+  [HUB_TOPICS.widgetUpdated]: async (
+    event: HubBusEvent<typeof HUB_TOPICS.widgetUpdated>,
     deps: WidgetsSystemBusHandlerDeps,
   ): Promise<boolean> => {
-    const payload = event.payload as
-      | {
-          widgetId?: unknown;
-          patched?: unknown;
-          version?: unknown;
-          updatedAt?: unknown;
-          state?: Record<string, unknown>;
-        }
-      | undefined;
+    const payload = event.payload;
     const wid = typeof payload?.widgetId === 'string' ? payload.widgetId : '';
     const nextState =
       payload?.state && typeof payload.state === 'object' && !Array.isArray(payload.state)
-        ? payload.state
+        ? (payload.state as Record<string, unknown>)
         : null;
     if (payload?.patched === true && wid && nextState !== null) {
       const version =
@@ -164,7 +156,7 @@ export const widgetsBusHandlers = {
     return true;
   },
   recordRecentNonHubTopic: (event: BusEvent, deps: WidgetsTopicBusHandlerDeps): boolean => {
-    if (!event.topic.startsWith('hub.')) {
+    if (!isHubTopic(event.topic)) {
       deps.setRecentTopicEvent?.(event.topic, event);
     }
     return false;
@@ -248,7 +240,7 @@ export async function refreshWidgetsForLocale(params: {
         : fallbackEvent
           ? { ...fallbackEvent, ts: now, source: 'ui:locale' }
           : {
-              topic: (b.package.manifest.topics ?? [])[0] ?? 'hub.locale.changed',
+              topic: (b.package.manifest.topics ?? [])[0] ?? HUB_SYNTHETIC_TOPICS.localeChanged,
               payload: prevState,
               ts: now,
               source: 'ui:locale',

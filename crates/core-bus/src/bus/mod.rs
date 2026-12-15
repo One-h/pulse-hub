@@ -5,7 +5,6 @@ mod local_command;
 mod secrets;
 mod sources;
 
-pub use acp_routing::{HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
 pub use sources::effective_poll_interval;
@@ -18,6 +17,7 @@ use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEng
 use crate::proxy::NetworkProxy;
 use crate::resolvers::ResolverEngine;
 use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
+use hub_contracts::events::{is_hub_topic, HubEvent};
 use hub_store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -242,11 +242,25 @@ impl EventBus {
         payload: Value,
         source: impl Into<String>,
     ) -> BusEvent {
+        let topic = topic.into();
+        debug_assert!(
+            !is_hub_topic(&topic),
+            "system hub.* topic '{topic}' must be published via EventBus::publish_hub"
+        );
+        self.publish_raw(topic, payload, source.into())
+    }
+
+    pub fn publish_hub(&self, event: HubEvent, source: impl Into<String>) -> BusEvent {
+        let (topic, payload) = event.into_topic_and_payload();
+        self.publish_raw(topic.to_string(), payload, source.into())
+    }
+
+    fn publish_raw(&self, topic: String, payload: Value, source: String) -> BusEvent {
         let event = BusEvent {
-            topic: topic.into(),
+            topic,
             payload,
             ts: Self::now_ms(),
-            source: source.into(),
+            source,
         };
 
         if event.topic == AGENT_PUSH_TOPIC {

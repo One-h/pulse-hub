@@ -5,6 +5,7 @@ export * from './bus';
 export * from './canvas';
 export * from './constants';
 export * from './desktop';
+export * from './events';
 export * from './graph';
 export * from './hitl';
 export * from './notifications';

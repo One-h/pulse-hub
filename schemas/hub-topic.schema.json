@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubTopic",
+  "description": "Exhaustive enumeration of all `hub.*` system Event Bus topics.",
+  "type": "string",
+  "enum": [
+    "hub.acp.auto_resumed",
+    "hub.acp.dispatched",
+    "hub.acp.updated",
+    "hub.analytics.summary",
+    "hub.canvas.updated",
+    "hub.graph.patched",
+    "hub.hitl.updated",
+    "hub.internal",
+    "hub.layout.updated",
+    "hub.notification.routed",
+    "hub.notification.rules.updated",
+    "hub.shared_resolvers.updated",
+    "hub.widget.deleted",
+    "hub.widget.updated",
+    "hub.zones.updated"
+  ]
+}

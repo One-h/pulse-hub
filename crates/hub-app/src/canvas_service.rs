@@ -17,8 +17,11 @@ use hub_contracts::canvas::{
     DEFAULT_CANVAS_ID,
 };
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
+use hub_contracts::events::{
+    HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent, HubLayoutUpdatedPayload,
+    HubWidgetDeletedPayload, HubZonesUpdatedPayload,
+};
 use hub_store::{CanvasDeleteOutcome, StateStore};
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -146,9 +149,11 @@ impl CanvasService {
             .map(ToString::to_string)
             .unwrap_or_else(|| format!("canvas-{}", &Uuid::new_v4().simple().to_string()[..8]));
         let created = self.store.create_canvas(&canvas_id, &input.name)?;
-        self.bus.publish(
-            "hub.canvas.updated",
-            json!({ "canvas": created }),
+        self.bus.publish_hub(
+            HubEvent::CanvasUpdated(HubCanvasUpdatedPayload {
+                canvas: Some(created.clone()),
+                ..Default::default()
+            }),
             input.origin.as_str(),
         );
         Ok(created)
@@ -157,9 +162,12 @@ impl CanvasService {
     pub fn rename(&self, input: RenameCanvasInput) -> Result<bool, AppError> {
         let updated = self.store.rename_canvas(&input.id, &input.name)?;
         if updated {
-            self.bus.publish(
-                "hub.canvas.updated",
-                json!({ "canvasId": input.id, "name": input.name }),
+            self.bus.publish_hub(
+                HubEvent::CanvasUpdated(HubCanvasUpdatedPayload {
+                    canvas_id: Some(input.id),
+                    name: Some(input.name),
+                    ..Default::default()
+                }),
                 input.origin.as_str(),
             );
         }
@@ -191,9 +199,11 @@ impl CanvasService {
 
         for widget_id in &outcome.deleted_artifact_widget_ids {
             remove_widget_from_disk(&self.paths.widgets_dir, widget_id);
-            self.bus.publish(
-                "hub.widget.deleted",
-                json!({ "widgetId": widget_id }),
+            self.bus.publish_hub(
+                HubEvent::WidgetDeleted(HubWidgetDeletedPayload {
+                    widget_id: Some(widget_id.clone()),
+                    ..Default::default()
+                }),
                 origin.as_str(),
             );
         }
@@ -226,9 +236,12 @@ impl CanvasService {
             .map(|s| s.active_canvas_id.clone())
             .unwrap_or(settings.active_canvas_id);
 
-        self.bus.publish(
-            "hub.canvas.updated",
-            json!({ "canvasId": id, "deleted": true }),
+        self.bus.publish_hub(
+            HubEvent::CanvasUpdated(HubCanvasUpdatedPayload {
+                canvas_id: Some(id.to_string()),
+                deleted: Some(true),
+                ..Default::default()
+            }),
             origin.as_str(),
         );
 
@@ -291,9 +304,11 @@ impl CanvasService {
         }
 
         let count = input.items.len();
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({ "items": input.items }),
+        self.bus.publish_hub(
+            HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                items: Some(input.items),
+                ..Default::default()
+            }),
             input.origin.as_str(),
         );
         Ok(SaveLayoutsOutcome {
@@ -310,9 +325,13 @@ impl CanvasService {
     ) -> Result<bool, AppError> {
         let removed = self.store.remove_layout_from_canvas(canvas_id, widget_id)?;
         if removed {
-            self.bus.publish(
-                "hub.layout.updated",
-                json!({ "canvasId": canvas_id, "widgetId": widget_id, "removed": true }),
+            self.bus.publish_hub(
+                HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                    canvas_id: Some(canvas_id.to_string()),
+                    widget_id: Some(widget_id.to_string()),
+                    removed: Some(true),
+                    ..Default::default()
+                }),
                 origin.as_str(),
             );
         }
@@ -383,23 +402,23 @@ impl CanvasService {
             });
         }
 
-        self.bus.publish(
-            "hub.layout.updated",
-            json!({
-                "canvasId": cid,
-                "strategy": input.strategy.as_str(),
-                "items": outcome.widgets,
-                "acpItems": outcome.acp_sessions,
+        self.bus.publish_hub(
+            HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                canvas_id: Some(cid.clone()),
+                strategy: Some(input.strategy.as_str().to_string()),
+                items: Some(outcome.widgets.clone()),
+                acp_items: Some(outcome.acp_sessions.clone()),
+                ..Default::default()
             }),
             input.origin.as_str(),
         );
         if !outcome.acp_sessions.is_empty() {
-            self.bus.publish(
-                "hub.acp.updated",
-                json!({
-                    "canvasId": cid,
-                    "action": "auto_layout",
-                    "items": outcome.acp_sessions,
+            self.bus.publish_hub(
+                HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                    canvas_id: Some(cid.clone()),
+                    action: Some("auto_layout".to_string()),
+                    items: Some(outcome.acp_sessions.clone()),
+                    ..Default::default()
                 }),
                 input.origin.as_str(),
             );
@@ -496,9 +515,12 @@ impl CanvasService {
 
     pub fn upsert_zone(&self, zone: &CanvasZone, origin: Origin) -> Result<CanvasZone, AppError> {
         let saved = self.store.upsert_canvas_zone(zone, EventBus::now_ms())?;
-        self.bus.publish(
-            "hub.zones.updated",
-            json!({ "canvasId": saved.canvas_id, "zone": saved }),
+        self.bus.publish_hub(
+            HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                canvas_id: saved.canvas_id.clone(),
+                zone: Some(saved.clone()),
+                deleted_id: None,
+            }),
             origin.as_str(),
         );
         Ok(saved)
@@ -508,13 +530,13 @@ impl CanvasService {
         let existing = self.store.get_canvas_zone(id)?;
         let deleted = self.store.delete_canvas_zone(id)?;
         if deleted {
-            self.bus.publish(
-                "hub.zones.updated",
-                json!({
-                    "canvasId": existing
+            self.bus.publish_hub(
+                HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                    canvas_id: existing
                         .map(|z| z.canvas_id)
                         .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string()),
-                    "deletedId": id,
+                    zone: None,
+                    deleted_id: Some(id.to_string()),
                 }),
                 origin.as_str(),
             );

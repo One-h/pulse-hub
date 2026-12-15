@@ -1,10 +1,11 @@
-import type {
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpPromptAttachment,
-  AcpSessionCardRecord,
-  BusEvent,
-  DetectedAcpAgent,
+import {
+  HUB_TOPICS,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpPromptAttachment,
+  type AcpSessionCardRecord,
+  type DetectedAcpAgent,
+  type HubBusEvent,
 } from '@contracts';
 import {
   isPreviewAcpObserverSessionId as isAcpObserverSessionId,
@@ -399,15 +400,15 @@ export function toDispatchedPulseEvent(
   canvasId: string,
   action: string,
   sourceSessionId?: string | null,
-): BusEvent {
-  const trimmedSource = sourceSessionId?.trim() || undefined;
+): HubBusEvent<typeof HUB_TOPICS.acpDispatched> {
+  const trimmedSource = sourceSessionId?.trim() || null;
   return {
-    topic: 'hub.acp.dispatched',
+    topic: HUB_TOPICS.acpDispatched,
     source: trimmedSource ? `acp:${trimmedSource}` : 'acp:hub',
     payload: {
       action,
       targetSessionId,
-      ...(trimmedSource ? { sourceSessionId: trimmedSource } : {}),
+      sourceSessionId: trimmedSource,
       canvasId,
     },
     ts: Date.now(),

@@ -1,21 +1,25 @@
-import type {
-  AcpRouteDispatchEvent,
-  AcpRoutingHistoryEntry,
-  ArtifactAcpFeedbackProposal,
-  ArtifactLiveProposal,
-  BusEvent,
-  NotificationCondition,
-  NotificationHistoryEntry,
-  NotificationRule,
-  NotificationSettings,
-  NotificationTriggerEvent,
-  OsNotificationPermissionInfo,
-  OsNotificationPermissionState,
-  OsNotificationTestResult,
-  RouteToAcpSessionAction,
-  TopicSummary,
-  WidgetBundle,
-  WidgetPackage,
+import {
+  HUB_TOPICS,
+  isHubNotificationTopic,
+  isHubTopic,
+  type AcpRouteDispatchEvent,
+  type AcpRoutingHistoryEntry,
+  type ArtifactAcpFeedbackProposal,
+  type ArtifactLiveProposal,
+  type BusEvent,
+  type HubBusEvent,
+  type NotificationCondition,
+  type NotificationHistoryEntry,
+  type NotificationRule,
+  type NotificationSettings,
+  type NotificationTriggerEvent,
+  type OsNotificationPermissionInfo,
+  type OsNotificationPermissionState,
+  type OsNotificationTestResult,
+  type RouteToAcpSessionAction,
+  type TopicSummary,
+  type WidgetBundle,
+  type WidgetPackage,
 } from '@contracts';
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
 import {
@@ -75,7 +79,7 @@ export function registerPreviewAcpRouteHandler(handler: PreviewAcpRouteHandler):
 }
 
 export function recordPreviewTopicEvent(event: BusEvent): void {
-  if (!event.topic || event.topic.startsWith('hub.')) return;
+  if (!event.topic || isHubTopic(event.topic)) return;
   const prev = recentTopics.get(event.topic);
   recentTopics.set(event.topic, {
     topic: event.topic,
@@ -336,8 +340,8 @@ function topicMatchesPattern(pattern: string, topic: string): boolean {
   const p = pattern.trim();
   const t = topic.trim();
   if (!p || !t) return false;
-  if (t.startsWith('hub.notification.')) return false;
-  if (t.startsWith('hub.') && !p.startsWith('hub.')) return false;
+  if (isHubNotificationTopic(t)) return false;
+  if (isHubTopic(t) && !isHubTopic(p)) return false;
   const escaped = p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
   return new RegExp(`^${escaped}$`).test(t);
 }
@@ -664,8 +668,8 @@ function dispatchPreviewRoutes(
 
     void acpRouteHandler(dispatch).then((res) => {
       if (res.ok) {
-        emitPreviewBusEvent({
-          topic: 'hub.notification.routed',
+        const routedEvent: HubBusEvent<typeof HUB_TOPICS.notificationRouted> = {
+          topic: HUB_TOPICS.notificationRouted,
           payload: {
             historyId: dispatch.historyId,
             ruleId: dispatch.ruleId,
@@ -674,12 +678,13 @@ function dispatchPreviewRoutes(
             sourceWidgetId: dispatch.sourceWidgetId ?? null,
             targetSessionId: dispatch.targetSessionId,
             targetSessionLabel: res.sessionLabel ?? null,
-            isTest: dispatch.isTest,
+            isTest: Boolean(dispatch.isTest),
             routedAt: dispatch.routedAt,
           },
           ts: dispatch.routedAt,
           source: `rule:${dispatch.ruleId}`,
-        });
+        };
+        emitPreviewBusEvent(routedEvent);
       }
       if (!entry) return;
       const updatedEntry: AcpRoutingHistoryEntry = res.ok
@@ -715,7 +720,7 @@ export function evaluatePreviewBusEventsAndEmit(events: readonly BusEvent[]): nu
 
   for (const event of events) {
     recordPreviewTopicEvent(event);
-    if (!event.topic || event.topic.startsWith('hub.notification.')) continue;
+    if (!event.topic || isHubNotificationTopic(event.topic)) continue;
     const nowMs = event.ts > 0 ? event.ts : Date.now();
     ruleRuntime.dedupExpiresAt = {
       ...loadDedupMap(nowMs),
@@ -850,17 +855,17 @@ export function evaluatePreviewBusEventsAndEmit(events: readonly BusEvent[]): nu
 export function previewListBusTopics(bundles: readonly WidgetBundle[]): TopicSummary[] {
   const map = new Map<string, TopicSummary>();
   for (const t of recentTopics.values()) {
-    if (!t.topic || t.topic.startsWith('hub.')) continue;
+    if (!t.topic || isHubTopic(t.topic)) continue;
     map.set(t.topic, { ...t });
   }
   for (const b of bundles) {
     for (const t of b.package.manifest.topics ?? []) {
-      if (t && !t.startsWith('hub.') && !map.has(t)) {
+      if (t && !isHubTopic(t) && !map.has(t)) {
         map.set(t, { topic: t, sampleCount: 0, lastTs: 0 });
       }
     }
     for (const s of b.package.manifest.sources ?? []) {
-      if (s.topic && !s.topic.startsWith('hub.') && !map.has(s.topic)) {
+      if (s.topic && !isHubTopic(s.topic) && !map.has(s.topic)) {
         map.set(s.topic, { topic: s.topic, sampleCount: 0, lastTs: 0 });
       }
     }

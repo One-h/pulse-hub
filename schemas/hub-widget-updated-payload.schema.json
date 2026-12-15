@@ -2,15 +2,45 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "HubWidgetUpdatedPayload",
   "type": "object",
-  "required": [
-    "widgetId"
-  ],
   "properties": {
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "activated": {
       "type": [
         "boolean",
         "null"
       ]
+    },
+    "allowAiRead": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "appliedOps": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "archived": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "archivedAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
     },
     "artifactId": {
       "type": [
@@ -18,7 +48,55 @@
         "null"
       ]
     },
+    "blockCount": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0.0
+    },
     "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "feedbackEnabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "feedbackRuleCount": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "hasLiveProposal": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "liveStatus": {
       "type": [
         "string",
         "null"
@@ -36,9 +114,52 @@
         "null"
       ]
     },
+    "permissionReset": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "promoted": {
       "type": [
         "boolean",
+        "null"
+      ]
+    },
+    "promotedSharedResolverId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reloadedFromSource": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sourceHash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceManaged": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sourceMtimeMs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "sourcePath": {
+      "type": [
+        "string",
         "null"
       ]
     },
@@ -85,7 +206,19 @@
       "minimum": 0.0
     },
     "widgetId": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgetIds": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
     }
   }
 }

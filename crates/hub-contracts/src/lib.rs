@@ -1,9 +1,11 @@
 pub mod acp;
+pub mod analytics;
 pub mod artifact;
 pub mod bus;
 pub mod canvas;
 pub mod desktop;
 pub mod error;
+pub mod events;
 pub mod flow;
 pub mod graph;
 pub mod hitl;

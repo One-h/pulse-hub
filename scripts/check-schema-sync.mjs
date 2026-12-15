@@ -16,6 +16,7 @@ const EXPECTED_CONTRACT_DOMAINS = [
   'canvas',
   'constants',
   'desktop',
+  'events',
   'graph',
   'hitl',
   'notifications',

@@ -32,6 +32,7 @@ use hub_contracts::acp::{
     AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem,
 };
 use hub_contracts::desktop::ResolvedLocale;
+use hub_contracts::events::{HubAcpDispatchedPayload, HubEvent};
 use hub_contracts::ipc::{AcpAutoResumeNotice, AcpEvent, AcpSessionEvent};
 use hub_store::StateStore;
 use std::collections::HashMap;
@@ -232,13 +233,12 @@ impl AcpSessionPool {
         let bus_source = clean_source
             .map(|sid| format!("acp:{sid}"))
             .unwrap_or_else(|| format!("mcp:{action}"));
-        self.bus.publish(
-            "hub.acp.dispatched",
-            serde_json::json!({
-                "action": action,
-                "sourceSessionId": clean_source,
-                "targetSessionId": target_session_id,
-                "canvasId": canvas_id,
+        self.bus.publish_hub(
+            HubEvent::AcpDispatched(HubAcpDispatchedPayload {
+                action: action.to_string(),
+                source_session_id: clean_source.map(ToString::to_string),
+                target_session_id: target_session_id.to_string(),
+                canvas_id: canvas_id.to_string(),
             }),
             bus_source,
         );

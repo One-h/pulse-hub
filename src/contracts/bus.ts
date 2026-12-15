@@ -30,28 +30,6 @@ export interface BusEvent {
   ts: number;
 }
 
-export interface HubWidgetDeletedPayload {
-  id?: string | null;
-  widgetId?: string | null;
-}
-
-export interface HubWidgetUpdatedPayload {
-  activated?: boolean | null;
-  artifactId?: string | null;
-  canvasId?: string | null;
-  patched?: boolean | null;
-  paused?: boolean | null;
-  promoted?: boolean | null;
-  sourceSessionId?: string | null;
-  state?: unknown;
-  stepSeq?: number | null;
-  title?: string | null;
-  updated?: boolean | null;
-  updatedAt?: number | null;
-  version?: number | null;
-  widgetId: string;
-}
-
 export interface SandboxContextRequest {
   config?: {
     [k: string]: unknown;

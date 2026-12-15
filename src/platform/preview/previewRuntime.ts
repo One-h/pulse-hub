@@ -1,4 +1,4 @@
-import type { BusEvent, ResolvedLocale } from '@contracts';
+import { HUB_TOPICS, type BusEvent, type ResolvedLocale } from '@contracts';
 import { getCurrentLocale } from '@shared/i18n';
 
 export function buildSampleEventsForWidget(
@@ -964,7 +964,7 @@ export function buildSampleEventsForWidget(
       const default7d = buildWindow('7d');
       return [
         {
-          topic: 'hub.analytics.summary',
+          topic: HUB_TOPICS.analyticsSummary,
           payload: {
             ...default7d,
             previewWindows: {
