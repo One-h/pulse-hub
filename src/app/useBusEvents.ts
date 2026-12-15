@@ -35,7 +35,7 @@ import {
 } from '@app/appCoordinator';
 import type { DesignTokens } from '@shared/theme/tokens';
 import type { ShowToastFn } from '@shared/hooks/useToast';
-import { simulateDemoBusPush, startAppBusLifecycle } from './busHandlers';
+import { sendTestBusPush, startAppBusLifecycle } from './busHandlers';
 
 export {
   CoalescedAsyncLoader,
@@ -252,13 +252,12 @@ export function useBusEvents(params: UseBusEventsParams) {
 
   const simulatePush = useCallback(
     () =>
-      simulateDemoBusPush({
+      sendTestBusPush({
         runtime,
         locale: resolvedLocaleRef.current,
-        coordinator,
         showToast,
       }),
-    [coordinator, runtime, showToast],
+    [runtime, showToast],
   );
 
   useEffect(() => {
