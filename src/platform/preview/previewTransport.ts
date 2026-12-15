@@ -101,6 +101,7 @@ import {
   previewListWidgetsWithState,
   previewOpenExternalUrl,
   previewPauseArtifactLive,
+  previewPlaceCard,
   previewPromoteArtifact,
   previewPromoteWidgetResolverToShared,
   previewRefreshArtifactLive,
@@ -230,6 +231,10 @@ async function dispatchPreviewCommand<C extends CommandName>(
       const a = args as CommandArgs<'save_layout'>;
       savePreviewLayout(a.item);
       return undefined as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.placeCard: {
+      const a = args as CommandArgs<'place_card'>;
+      return previewPlaceCard(a.args) as CommandResult<C>;
     }
     case TAURI_COMMANDS.autoLayoutCanvas: {
       const a = args as CommandArgs<'auto_layout_canvas'>;

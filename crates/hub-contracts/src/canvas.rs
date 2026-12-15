@@ -22,6 +22,8 @@ pub const CARD_HEADER_HEIGHT: f64 = 30.0;
 pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
 /// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
 pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
+/// Height of the source status bar rendered below deliverable artifact card headers.
+pub const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 /// Minimum semantic zone frame width in logical px.
 pub const CANVAS_ZONE_MIN_WIDTH: f64 = 280.0;
 /// Minimum semantic zone frame height in logical px.

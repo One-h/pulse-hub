@@ -472,6 +472,7 @@ impl CanvasService {
                 pinned: pkg.manifest.default_pinned,
                 extra_chrome_height: Some(extra_chrome),
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )?;
         let item = CanvasLayoutItem {

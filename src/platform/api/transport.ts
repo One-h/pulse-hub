@@ -68,6 +68,8 @@ import type {
   NotificationTriggerEvent,
   OsNotificationPermissionInfo,
   OsNotificationTestResult,
+  PlaceCardArgs,
+  PlaceCardResult,
   PromoteWidgetResolverResult,
   RichArtifactHistoryMeta,
   RichArtifactStepSnapshot,
@@ -211,6 +213,7 @@ export interface CommandSpecMap {
   delete_canvas_zone: { args: { id: string }; result: boolean };
   remove_widget_from_canvas: { args: { canvasId: string; widgetId: string }; result: boolean };
   save_layout: { args: { item: CanvasLayoutItem }; result: void };
+  place_card: { args: { args: PlaceCardArgs }; result: PlaceCardResult };
   auto_layout_canvas: {
     args: { strategy: string; columns?: number | null; canvasId?: string | null };
     result: AutoLayoutCanvasResult;

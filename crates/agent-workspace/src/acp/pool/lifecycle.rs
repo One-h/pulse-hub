@@ -991,6 +991,7 @@ impl AcpSessionPool {
                 pinned: false,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .map_err(|e| AcpError::Rpc(e.to_string()))?;

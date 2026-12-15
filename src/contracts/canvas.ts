@@ -61,6 +61,24 @@ export interface CardChromeMetrics {
   headerHeight: number;
 }
 
+/**
+ * Optional parent card anchor used to place child cards (e.g., delivered artifacts or spawned child ACP sessions) adjacent to their originating card on the same canvas.
+ */
+export type CardParentAnchor =
+  | {
+      kind: 'session';
+      sessionId: string;
+    }
+  | {
+      kind: 'widget';
+      widgetId: string;
+    };
+
+/**
+ * Kind of card being placed on a canvas via `place_card`.
+ */
+export type CardPlacementKind = 'widget' | 'artifact' | 'acpSession';
+
 export interface HubLayoutUpdatedPayload {
   acpItems?: CanvasLayoutItem[] | null;
   canvasId?: string | null;
@@ -68,6 +86,39 @@ export interface HubLayoutUpdatedPayload {
   removed?: boolean | null;
   strategy?: string | null;
   widgetId?: string | null;
+}
+
+export interface PlaceCardArgs {
+  canvasId?: string | null;
+  excludeWidgetId?: string | null;
+  extraChromeHeight?: number | null;
+  kind: CardPlacementKind;
+  parentAnchor?: CardParentAnchor | null;
+  pinned?: boolean;
+  size: PlaceCardSize;
+  viewportSize?: PlaceCardViewportSize | null;
+  viewportWorldRect?: RenderedBox | null;
+}
+
+export interface PlaceCardResult {
+  canvasId: string;
+  h: number;
+  pinned: boolean;
+  renderedBox: RenderedBox;
+  w: number;
+  x: number;
+  y: number;
+  zIndex: number;
+}
+
+export interface PlaceCardSize {
+  h: number;
+  w: number;
+}
+
+export interface PlaceCardViewportSize {
+  height: number;
+  width: number;
 }
 
 export interface RenderedBox {

@@ -15,7 +15,8 @@ import {
   type RenderedBox,
   type WidgetBundle,
 } from '@contracts';
-import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
+import { findViewportFirstSlot } from '../src/features/canvas/engine/viewportPlacement';
+import { placeCardInPreviewSnapshot } from '@platform/preview/previewPlacement';
 import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspaceCardKinds';
 
 registerWorkspaceCardKinds();
@@ -310,37 +311,53 @@ describe('ACP & Widget Viewport-First Placement (Issue #308)', () => {
     expect(slotDefault.y).toBe(CANVAS_SAFE_ORIGIN_Y);
   });
 
-  it('places manually added widgets inside the current viewport avoiding both widgets and ACP cards', () => {
+  it('places manually added widgets avoiding both widgets and ACP cards, and supports viewport-first slot search', () => {
     const remoteViewport: RenderedBox = { x: 2000, y: 1600, width: 1200, height: 680 };
     const existingBundle = makeWidgetBundle('w-origin', 60, 80, 360, 260);
     const localAcp = makeAcpCard('acp-local-center', 2400, 1740, { w: 380, h: 460 });
 
-    const placed = computeNextWidgetLayout(
-      [existingBundle],
-      'w-new',
-      { w: 340, h: 240 },
-      'default',
-      false,
-      false,
-      undefined,
+    const vpSlot = findViewportFirstSlot(
+      [
+        computeRenderedBox(existingBundle.layout!, existingBundle.package),
+        computeAcpCardRenderedBox(localAcp),
+      ],
+      342,
+      272,
       remoteViewport,
-      [localAcp],
+      20,
     );
 
-    expect(placed.x % CANVAS_GRID_SNAP).toBe(0);
-    expect(placed.y % CANVAS_GRID_SNAP).toBe(0);
-    expect(placed.x).toBeGreaterThanOrEqual(remoteViewport.x);
-    expect(placed.x + placed.w).toBeLessThanOrEqual(remoteViewport.x + remoteViewport.width);
-    expect(placed.y).toBeGreaterThanOrEqual(remoteViewport.y);
-    expect(placed.y + placed.h).toBeLessThanOrEqual(remoteViewport.y + remoteViewport.height);
+    expect(vpSlot.x % CANVAS_GRID_SNAP).toBe(0);
+    expect(vpSlot.y % CANVAS_GRID_SNAP).toBe(0);
+    expect(vpSlot.x).toBeGreaterThanOrEqual(remoteViewport.x);
+    expect(vpSlot.x + 340).toBeLessThanOrEqual(remoteViewport.x + remoteViewport.width);
+    expect(vpSlot.y).toBeGreaterThanOrEqual(remoteViewport.y);
+    expect(vpSlot.y + 240).toBeLessThanOrEqual(remoteViewport.y + remoteViewport.height);
+    expect(
+      boxesOverlapWithGap(
+        { x: vpSlot.x, y: vpSlot.y, width: 342, height: 272 },
+        computeAcpCardRenderedBox(localAcp),
+        20,
+      ),
+    ).toBe(false);
 
-    const placedBox = computeRenderedBox(placed);
-    expect(boxesOverlapWithGap(placedBox, computeAcpCardRenderedBox(localAcp), 20)).toBe(false);
-
-    // Without viewportWorldRect, preserves legacy origin fallback
-    const legacy = computeNextWidgetLayout([existingBundle], 'w-legacy', { w: 340, h: 240 }, 'default');
-    expect(legacy.x).toBe(540);
-    expect(legacy.y).toBe(CANVAS_SAFE_ORIGIN_Y);
+    // Authoritative place_card avoids both widgets and ACP cards from origin
+    const placed = placeCardInPreviewSnapshot({
+      args: {
+        canvasId: 'default',
+        kind: 'widget',
+        size: { w: 340, h: 240 },
+        pinned: false,
+      },
+      widgets: [existingBundle.package],
+      layouts: [existingBundle.layout!],
+      acpSessions: [localAcp],
+    });
+    expect(placed.x).toBe(460);
+    expect(placed.y).toBe(CANVAS_SAFE_ORIGIN_Y);
+    expect(boxesOverlapWithGap(placed.renderedBox, computeAcpCardRenderedBox(localAcp), 20)).toBe(
+      false,
+    );
   });
 
   it('flows consecutive ACP cards left-to-right and wraps cleanly to the next row at default viewport', () => {

@@ -1,0 +1,347 @@
+{
+  "widgetCases": [
+    {
+      "name": "plain_widget_without_actions",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "fixture.plain",
+        "x": 60,
+        "y": 80,
+        "w": 340,
+        "h": 200,
+        "visible": true,
+        "zIndex": 1,
+        "pinned": false
+      },
+      "package": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "fixture.plain",
+          "name": "Plain",
+          "version": "0.1.0",
+          "author": "test",
+          "renderer": "schema",
+          "defaultSize": { "w": 340, "h": 200 },
+          "topics": [],
+          "sources": [],
+          "permissions": { "network": [] },
+          "configSchema": {},
+          "actions": [],
+          "defaultPinned": false
+        },
+        "viewJs": "export function render() { return false; }"
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 60,
+        "y": 80,
+        "width": 342,
+        "height": 232
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 60,
+        "y": 80,
+        "width": 342,
+        "height": 232
+      }
+    },
+    {
+      "name": "widget_with_action_bar",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "fixture.actioned",
+        "x": 440,
+        "y": 80,
+        "w": 300,
+        "h": 180,
+        "visible": true,
+        "zIndex": 2,
+        "pinned": false
+      },
+      "package": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "fixture.actioned",
+          "name": "Actioned",
+          "version": "0.1.0",
+          "author": "test",
+          "renderer": "schema",
+          "defaultSize": { "w": 300, "h": 180 },
+          "topics": [],
+          "sources": [],
+          "permissions": { "network": ["127.0.0.1:4820"] },
+          "configSchema": {},
+          "actions": [
+            {
+              "id": "ping",
+              "label": "Ping",
+              "type": "http_webhook",
+              "url": "http://127.0.0.1:4820/api/v1/health",
+              "method": "GET",
+              "requiresConfirm": false
+            }
+          ],
+          "defaultPinned": false
+        },
+        "viewJs": "export function render() { return false; }"
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 40,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 440,
+        "y": 80,
+        "width": 302,
+        "height": 252
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 440,
+        "y": 80,
+        "width": 302,
+        "height": 252
+      }
+    },
+    {
+      "name": "html_sandbox_with_silent_bus_publish_action",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "fixture.html-silent",
+        "x": 60,
+        "y": 360,
+        "w": 360,
+        "h": 220,
+        "visible": true,
+        "zIndex": 3,
+        "pinned": false
+      },
+      "package": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "fixture.html-silent",
+          "name": "HTML Silent",
+          "version": "0.1.0",
+          "author": "test",
+          "renderer": "html-sandbox",
+          "defaultSize": { "w": 360, "h": 220 },
+          "topics": [],
+          "sources": [],
+          "permissions": { "network": [] },
+          "configSchema": {},
+          "actions": [
+            {
+              "id": "emit",
+              "label": "Emit",
+              "kind": "bus_publish",
+              "topic": "demo.topic",
+              "requiresConfirm": false
+            }
+          ],
+          "defaultPinned": false
+        },
+        "viewJs": "",
+        "viewHtml": "<div>ok</div>"
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 60,
+        "y": 360,
+        "width": 362,
+        "height": 252
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 60,
+        "y": 360,
+        "width": 362,
+        "height": 252
+      }
+    },
+    {
+      "name": "artifact_card_with_source_bar",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "com.pulsehub.artifact.demo",
+        "x": 460,
+        "y": 80,
+        "w": 420,
+        "h": 320,
+        "visible": true,
+        "zIndex": 4,
+        "pinned": false
+      },
+      "package": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "com.pulsehub.artifact.demo",
+          "name": "Artifact Demo",
+          "version": "0.1.0",
+          "author": "acp:canvas_deliver",
+          "renderer": "schema",
+          "defaultSize": { "w": 420, "h": 320 },
+          "topics": [],
+          "sources": [],
+          "permissions": { "network": [] },
+          "configSchema": {},
+          "actions": [],
+          "defaultPinned": false,
+          "artifact": {
+            "kind": "rich",
+            "artifactId": "demo",
+            "version": 1,
+            "liveStatus": "static"
+          }
+        },
+        "viewJs": "export function render() { return false; }"
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 460,
+        "y": 80,
+        "width": 422,
+        "height": 352
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 460,
+        "y": 80,
+        "width": 422,
+        "height": 378
+      }
+    },
+    {
+      "name": "artifact_card_missing_package_fallback",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "com.pulsehub.artifact.missing",
+        "x": 80,
+        "y": 100,
+        "w": 420,
+        "h": 320,
+        "visible": true,
+        "zIndex": 5,
+        "pinned": false
+      },
+      "package": null,
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 80,
+        "y": 100,
+        "width": 422,
+        "height": 352
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 80,
+        "y": 100,
+        "width": 422,
+        "height": 378
+      }
+    },
+    {
+      "name": "pinned_widget_box",
+      "layout": {
+        "canvasId": "default",
+        "widgetId": "fixture.pinned",
+        "x": 942,
+        "y": 72,
+        "w": 320,
+        "h": 180,
+        "visible": true,
+        "zIndex": 6,
+        "pinned": true
+      },
+      "package": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "fixture.pinned",
+          "name": "Pinned",
+          "version": "0.1.0",
+          "author": "test",
+          "renderer": "schema",
+          "defaultSize": { "w": 320, "h": 180 },
+          "topics": [],
+          "sources": [],
+          "permissions": { "network": [] },
+          "configSchema": {},
+          "actions": [],
+          "defaultPinned": true
+        },
+        "viewJs": "export function render() { return false; }"
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 942,
+        "y": 72,
+        "width": 322,
+        "height": 212
+      },
+      "expectedArtifactRenderedBox": {
+        "x": 942,
+        "y": 72,
+        "width": 322,
+        "height": 212
+      }
+    }
+  ],
+  "acpCases": [
+    {
+      "name": "acp_default_dimensions",
+      "card": {
+        "x": 460,
+        "y": 80,
+        "w": 360,
+        "h": 440
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 460,
+        "y": 80,
+        "width": 362,
+        "height": 472
+      }
+    },
+    {
+      "name": "acp_short_height_clamped_to_min_140",
+      "card": {
+        "x": 60,
+        "y": 80,
+        "w": 360,
+        "h": 80
+      },
+      "expectedChrome": {
+        "headerHeight": 30,
+        "actionBarHeight": 0,
+        "borderPx": 2
+      },
+      "expectedRenderedBox": {
+        "x": 60,
+        "y": 80,
+        "width": 362,
+        "height": 172
+      }
+    }
+  ]
+}

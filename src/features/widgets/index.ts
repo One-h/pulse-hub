@@ -54,7 +54,6 @@ import { actionRequiresConfirm, resolveActionKind } from './ai-actions/aiActionR
 import { clearStaleCanvasLayouts } from './model/widgetHelpers';
 import { computeRenderedBox, getVisibleBarActions } from './model/widgetGeometry';
 import {
-  computeNextWidgetLayout,
   getBuiltinWidgetCatalog,
   groupCatalogByCategory,
 } from './catalog/builtinCatalog';
@@ -139,7 +138,6 @@ export const widgetSchemaHelpers = {
 export const widgetHelpers = {
   actionRequiresConfirm,
   clearStaleCanvasLayouts,
-  computeNextWidgetLayout,
   computeRenderedBox,
   createWidgetCardKindDefinition,
   getBuiltinWidgetCatalog,

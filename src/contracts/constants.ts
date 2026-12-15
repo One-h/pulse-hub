@@ -4,6 +4,7 @@ export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;
 export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
 export const ACP_OBSERVER_SESSION_PREFIX = 'acp-observer-';
 export const ACP_TIMELINE_PAGE_LIMIT = 80;
+export const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT = 26;
 export const CANVAS_DEFAULT_ORIGIN_X = 60;
 export const CANVAS_DEFAULT_ORIGIN_Y = 80;
 export const CANVAS_GRID_SNAP = 20;
