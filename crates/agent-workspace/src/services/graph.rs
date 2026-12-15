@@ -1,14 +1,18 @@
 use crate::acp::{detect_available_agents, AcpSessionPool, AcpSpawnParams};
-use crate::artifact::content::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
+use crate::artifact::content::{
+    build_graph_widget_state, build_truncated_fork_context,
+    collect_sketch_layout_warnings_in_blocks, derive_graph_edge_id, project_graph_ops,
+    sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX, MAX_SKETCH_LAYOUT_WARNINGS,
+};
 use crate::artifact::error::ArtifactServiceError;
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_app::Origin;
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::events::{HubEvent, HubGraphPatchedPayload};
 use hub_contracts::graph::{
-    build_graph_widget_state, build_truncated_fork_context, validate_graph_branch_id,
-    validate_graph_identifier, GraphArtifactSnapshot, GraphBranchMeta, GraphForkResult, GraphOp,
-    GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
+    validate_graph_branch_id, validate_graph_identifier, GraphArtifactSnapshot, GraphBranchMeta,
+    GraphForkResult, GraphOp, GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID,
+    MAX_GRAPH_ID_LEN,
 };
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
@@ -102,16 +106,18 @@ impl GraphService {
             Some(raw) => Some(validate_graph_branch_id(raw)?),
             None => None,
         };
-        let mut snapshot = self
-            .store
-            .get_graph_snapshot(&canonical_id, validated_branch.as_deref())?;
+        let mut snapshot =
+            load_graph_snapshot_via_ops(&self.store, &canonical_id, validated_branch.as_deref())?;
         if let Some(up_to) = up_to_seq {
             let target_branch = validated_branch
                 .as_deref()
                 .unwrap_or(snapshot.active_branch_id.as_str());
-            let projection: GraphProjection =
-                self.store
-                    .project_graph_at_step(&canonical_id, target_branch, Some(up_to))?;
+            let projection: GraphProjection = project_graph_at_step_via_ops(
+                &self.store,
+                &canonical_id,
+                target_branch,
+                Some(up_to),
+            )?;
             snapshot.projection = projection;
         } else if snapshot.branches.is_empty() {
             snapshot.active_branch_id = DEFAULT_GRAPH_BRANCH_ID.to_string();
@@ -180,7 +186,8 @@ impl GraphService {
         let start_seq = appended.first().map_or(0, |r| r.seq);
         let end_seq = appended.last().map_or(0, |r| r.seq);
 
-        let snapshot = store.get_graph_snapshot(&canonical_artifact_id, Some(&input.branch_id))?;
+        let snapshot =
+            load_graph_snapshot_via_ops(store, &canonical_artifact_id, Some(&input.branch_id))?;
         let summary = read_existing_graph_summary(store, &widget_id);
         let source_path = pkg
             .manifest
@@ -213,9 +220,9 @@ impl GraphService {
                 GraphOp::AddEdge {
                     id, from, to, kind, ..
                 } => {
-                    let eid = id.clone().unwrap_or_else(|| {
-                        hub_contracts::graph::derive_graph_edge_id(from, to, *kind)
-                    });
+                    let eid = id
+                        .clone()
+                        .unwrap_or_else(|| derive_graph_edge_id(from, to, *kind));
                     if !changed_edge_ids.contains(&eid) {
                         changed_edge_ids.push(eid);
                     }
@@ -258,10 +265,8 @@ impl GraphService {
         let mut layout_warnings = Vec::new();
         for node in &snapshot.projection.nodes {
             if changed_node_ids.contains(&node.id) {
-                for w in
-                    hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&node.blocks)
-                {
-                    if layout_warnings.len() < hub_contracts::sketch::MAX_SKETCH_LAYOUT_WARNINGS {
+                for w in collect_sketch_layout_warnings_in_blocks(&node.blocks) {
+                    if layout_warnings.len() < MAX_SKETCH_LAYOUT_WARNINGS {
                         layout_warnings.push(w);
                     }
                 }
@@ -303,7 +308,7 @@ impl GraphService {
 
         let branches = store.list_graph_branches(&canonical_artifact_id)?;
         let projection =
-            store.project_graph_at_step(&canonical_artifact_id, branch_id, up_to_seq)?;
+            project_graph_at_step_via_ops(store, &canonical_artifact_id, branch_id, up_to_seq)?;
         let ops = if include_history {
             Some(store.resolve_branch_lineage_ops(&canonical_artifact_id, branch_id, up_to_seq)?)
         } else {
@@ -352,11 +357,12 @@ impl GraphService {
                 now_ms,
             )?;
         }
-        let snapshot = store.get_graph_snapshot(artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
+        let snapshot =
+            load_graph_snapshot_via_ops(store, artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
         let mut graph_warnings = Vec::new();
         for node in &snapshot.projection.nodes {
-            for w in hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
-                if graph_warnings.len() < hub_contracts::sketch::MAX_SKETCH_LAYOUT_WARNINGS {
+            for w in collect_sketch_layout_warnings_in_blocks(&node.blocks) {
+                if graph_warnings.len() < MAX_SKETCH_LAYOUT_WARNINGS {
                     graph_warnings.push(w);
                 }
             }
@@ -459,8 +465,12 @@ pub async fn fork_artifact_graph(
         })?;
 
     // Strict historical projection <= from_seq (zero > from_seq leakage).
-    let truncated_projection =
-        store.project_graph_at_step(&canonical_artifact_id, &from_branch, Some(params.from_seq))?;
+    let truncated_projection = project_graph_at_step_via_ops(
+        store,
+        &canonical_artifact_id,
+        &from_branch,
+        Some(params.from_seq),
+    )?;
     if params.from_seq > truncated_projection.total_steps {
         return Err(ArtifactServiceError::InvalidInput(format!(
             "fromSeq ({}) exceeds latest step ({}) on branch '{}'",
@@ -623,8 +633,11 @@ pub async fn fork_artifact_graph(
         .get_graph_branch(&canonical_artifact_id, &new_branch.branch_id)?
         .unwrap_or(new_branch);
 
-    let snapshot =
-        store.get_graph_snapshot(&canonical_artifact_id, Some(&updated_branch.branch_id))?;
+    let snapshot = load_graph_snapshot_via_ops(
+        store,
+        &canonical_artifact_id,
+        Some(&updated_branch.branch_id),
+    )?;
     let summary = read_existing_graph_summary(store, &widget_id);
     let source_path = pkg
         .manifest
@@ -680,5 +693,50 @@ pub async fn fork_artifact_graph(
         branch: updated_branch,
         session: session_record,
         truncated_context,
+    })
+}
+
+pub fn project_graph_at_step_via_ops(
+    store: &StateStore,
+    artifact_id: &str,
+    branch_id: &str,
+    up_to_seq: Option<u64>,
+) -> Result<GraphProjection, ArtifactServiceError> {
+    let full_ops = store.resolve_branch_lineage_ops(artifact_id, branch_id, None)?;
+    Ok(project_graph_ops(
+        artifact_id,
+        branch_id,
+        &full_ops,
+        up_to_seq,
+    ))
+}
+
+pub fn load_graph_snapshot_via_ops(
+    store: &StateStore,
+    artifact_id: &str,
+    active_branch_id: Option<&str>,
+) -> Result<GraphArtifactSnapshot, ArtifactServiceError> {
+    let (branches, ops_by_branch) = store.list_graph_ops_by_branch(artifact_id)?;
+    let resolved_active = active_branch_id
+        .filter(|bid| branches.iter().any(|b| b.branch_id == *bid))
+        .or_else(|| {
+            branches
+                .iter()
+                .find(|b| b.branch_id == DEFAULT_GRAPH_BRANCH_ID)
+                .map(|b| b.branch_id.as_str())
+        })
+        .or_else(|| branches.first().map(|b| b.branch_id.as_str()))
+        .unwrap_or(DEFAULT_GRAPH_BRANCH_ID)
+        .to_string();
+
+    let full_active_ops = store.resolve_branch_lineage_ops(artifact_id, &resolved_active, None)?;
+    let projection = project_graph_ops(artifact_id, &resolved_active, &full_active_ops, None);
+
+    Ok(GraphArtifactSnapshot {
+        artifact_id: artifact_id.to_string(),
+        active_branch_id: resolved_active,
+        branches,
+        ops_by_branch,
+        projection,
     })
 }

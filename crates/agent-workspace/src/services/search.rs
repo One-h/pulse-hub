@@ -1,3 +1,4 @@
+use crate::artifact::content::project_graph_ops;
 use core_bus::EventBus;
 use hub_app::AppError;
 use hub_contracts::search::{WorkspaceSearchHit, WorkspaceSearchQuery};
@@ -20,6 +21,10 @@ impl SearchService {
         query: &WorkspaceSearchQuery,
     ) -> Result<Vec<WorkspaceSearchHit>, AppError> {
         let secrets = self.bus.collect_all_secret_plaintexts();
-        Ok(self.store.search_workspace_content(query, &secrets)?)
+        Ok(self.store.search_workspace_content_with_graph_resolver(
+            query,
+            &secrets,
+            |artifact_id, branch_id, ops| project_graph_ops(artifact_id, branch_id, ops, None),
+        )?)
     }
 }

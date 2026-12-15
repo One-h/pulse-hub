@@ -2,11 +2,10 @@ use super::super::protocol::{
     apply_event_to_timeline, push_timeline_item, sanitize_acp_session_title,
 };
 use super::super::session::AcpSessionClient;
-use super::super::types::{AcpSessionSpec, AcpSessionStatusInfo};
+use super::super::types::{derive_default_acp_title, AcpSessionSpec, AcpSessionStatusInfo};
 use hub_contracts::acp::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpModelOption, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
-    AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
+    AcpDispatchSource, AcpModelOption, AcpPermissionMode, AcpPromptAttachment,
+    AcpPromptCapabilities, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
 };
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::ipc::{AcpEvent, AcpQueuedPromptItem};
@@ -196,9 +195,7 @@ impl ManagedAcpSession {
             args: StdMutex::new(spec.args),
             cwd: StdMutex::new(spec.cwd),
             system_prompt: StdMutex::new(clean_system_prompt),
-            interactive_permissions: StdMutex::new(acp_permission_mode_is_interactive(
-                initial_perm_mode,
-            )),
+            interactive_permissions: StdMutex::new(initial_perm_mode.is_interactive()),
             permission_mode: StdMutex::new(initial_perm_mode),
             auto_deliver_artifacts: AtomicBool::new(spec.auto_deliver_artifacts),
             observer_paused: AtomicBool::new(spec.observer_paused),
@@ -666,7 +663,7 @@ impl ManagedAcpSession {
                 *g = mode;
             }
             if let Ok(mut g) = self.interactive_permissions.lock() {
-                *g = acp_permission_mode_is_interactive(mode);
+                *g = mode.is_interactive();
             }
         }
         self.set_auto_deliver_artifacts(spec.auto_deliver_artifacts);

@@ -248,14 +248,26 @@ fn v1_fixture_with_legacy_rich_blocks_migrates_to_v2_cleanly_and_preserves_unkno
         json!("Body\nLine")
     );
 
-    // 5. Verify graph snapshot (projected from artifact_graph_ops) & widget_states graph snapshot.
-    let graph_snap = store
-        .get_graph_snapshot("legacy-graph", Some(DEFAULT_GRAPH_BRANCH_ID))
-        .expect("get graph snapshot");
-    assert_eq!(graph_snap.projection.nodes.len(), 1);
-    assert_eq!(graph_snap.projection.nodes[0].blocks.len(), 2);
-    let g_b0 = serde_json::to_value(&graph_snap.projection.nodes[0].blocks[0]).expect("callout");
-    let g_b1 = serde_json::to_value(&graph_snap.projection.nodes[0].blocks[1]).expect("sketch");
+    // 5. Verify graph ops (stored in artifact_graph_ops) & widget_states graph snapshot.
+    let (graph_branches, graph_ops_by_branch) = store
+        .list_graph_ops_by_branch("legacy-graph")
+        .expect("list migrated graph ops");
+    assert!(graph_branches
+        .iter()
+        .any(|b| b.branch_id == DEFAULT_GRAPH_BRANCH_ID));
+    let main_ops = graph_ops_by_branch
+        .get(DEFAULT_GRAPH_BRANCH_ID)
+        .expect("main branch ops");
+    assert_eq!(main_ops.len(), 1);
+    let hub_contracts::graph::GraphOp::AddNode {
+        blocks: op_blocks, ..
+    } = &main_ops[0].op
+    else {
+        panic!("expected AddNode op");
+    };
+    assert_eq!(op_blocks.len(), 2);
+    let g_b0 = serde_json::to_value(&op_blocks[0]).expect("callout");
+    let g_b1 = serde_json::to_value(&op_blocks[1]).expect("sketch");
     assert_eq!(g_b0["detail"], json!("Legacy body text"));
     assert_eq!(g_b0["tone"], json!("warning"));
     assert_eq!(g_b1["shapes"][0]["w"], json!(180.0));

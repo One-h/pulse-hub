@@ -1,16 +1,5 @@
 use hub_contracts::blocks::RichSketchBlock;
-use hub_contracts::sketch::normalize_sketch_layout;
 use serde_json::{json, Value};
-
-#[test]
-fn normalize_sketch_layout_defaults_to_free_and_accepts_stack() {
-    assert_eq!(normalize_sketch_layout(None), "free");
-    assert_eq!(normalize_sketch_layout(Some("")), "free");
-    assert_eq!(normalize_sketch_layout(Some("free")), "free");
-    assert_eq!(normalize_sketch_layout(Some("  STACK ")), "stack");
-    assert_eq!(normalize_sketch_layout(Some("grid")), "free");
-    assert_eq!(normalize_sketch_layout(Some("invalid-mode")), "free");
-}
 
 #[test]
 fn validate_and_normalize_sketch_block_supports_stack_without_coords_and_falls_back_invalid_layout()

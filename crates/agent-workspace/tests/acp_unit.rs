@@ -1,9 +1,9 @@
 use agent_workspace::{
     build_acp_initial_wire_prompt, build_auto_resume_prompt, build_default_acp_context_prompt,
     build_restored_context_prompt, infer_acp_engine, infer_turn_finished_status,
-    resolve_agent_command_for_engine,
+    resolve_agent_command_for_engine, strip_injected_acp_prompt_context,
 };
-use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpSessionStatus, AcpTimelineItem};
+use hub_contracts::acp::{AcpSessionStatus, AcpTimelineItem};
 use hub_contracts::desktop::ResolvedLocale;
 
 #[test]

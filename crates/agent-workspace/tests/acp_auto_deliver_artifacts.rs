@@ -3,13 +3,14 @@ mod common;
 use agent_workspace::{
     build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
     build_acp_initial_wire_prompt_with_options, build_default_acp_context_prompt,
-    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    strip_injected_acp_prompt_context, AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec,
+    AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 use common::{
     call_mcp_tool, create_temp_dir, in_memory_bus, spawned_session_id, structured_content,
     test_mcp_server_from_bus,
 };
-use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpPermissionMode, AcpSessionStatus};
+use hub_contracts::acp::{AcpPermissionMode, AcpSessionStatus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, LocalePreference};
 use hub_contracts::ipc::{AcpEvent, AcpTimelineItemRecord};

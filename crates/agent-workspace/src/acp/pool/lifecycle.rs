@@ -3,8 +3,8 @@ use super::super::live_state::AcpLiveStore;
 use super::super::protocol::infer_turn_finished_status;
 use super::super::session::AcpSessionClient;
 use super::super::types::{
-    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpSessionSpec, AcpSessionStatusInfo,
-    AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+    derive_default_acp_title, extract_cwd_basename, AcpClientOptions, AcpDrawerEnsureParams,
+    AcpError, AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use super::super::{AcpPermissionDelta, AcpToolCallDelta};
 use super::session::{ActiveClientHandle, ManagedAcpSession};
@@ -13,9 +13,9 @@ use core_bus::{normalize_engine_id, EventBus};
 use hub_app::canvas_geometry::compute_acp_card_rendered_box;
 use hub_app::{AppPaths, CanvasService, CardParentAnchor, CardPlacementKind, CardPlacementRequest};
 use hub_contracts::acp::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+    AcpDispatchSource, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
+    AcpTimelineItem, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
@@ -77,7 +77,7 @@ impl AcpSessionPool {
         let client = AcpSessionClient::attach(
             host,
             AcpClientOptions {
-                interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
+                interactive_permissions: perm_mode.is_interactive(),
                 permission_mode: Some(perm_mode),
                 observer_zero_write: false,
             },
@@ -901,7 +901,7 @@ impl AcpSessionPool {
             *g = desired_mode;
         }
         if let Ok(mut g) = session.interactive_permissions.lock() {
-            *g = acp_permission_mode_is_interactive(desired_mode);
+            *g = desired_mode.is_interactive();
         }
         self.acp_state
             .set_permission_mode(&info.session_id, desired_mode, EventBus::now_ms());
@@ -1073,7 +1073,7 @@ impl AcpSessionPool {
             .upsert_acp_session(&record)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
 
-        let interactive = acp_permission_mode_is_interactive(perm_mode);
+        let interactive = perm_mode.is_interactive();
         let session = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
             session_id: session_id.clone(),
             canvas_id: params.canvas_id.clone(),
@@ -1124,11 +1124,15 @@ impl AcpSessionPool {
                 Some(source),
                 Vec::new(),
             );
+            let fallback_title = derive_default_acp_title(&params.engine, &params.cwd);
+            let cwd_name = extract_cwd_basename(&params.cwd);
             self.bus.publish_acp_session_status(
                 &session_id,
                 &params.engine,
                 &params.cwd,
+                &cwd_name,
                 &params.title,
+                &fallback_title,
                 AcpSessionStatus::Running,
                 None,
             );

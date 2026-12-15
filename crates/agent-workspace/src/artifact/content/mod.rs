@@ -1,8 +1,11 @@
 pub mod blocks;
 pub mod flow;
 pub mod graph_init;
+pub mod graph_projection;
+pub mod rich_diff;
 pub mod rich_patch;
 pub mod sketch;
+pub mod sketch_audit;
 pub mod state;
 
 pub use blocks::{
@@ -13,9 +16,16 @@ pub use blocks::{
 };
 pub use flow::merge_flow_items;
 pub use graph_init::parse_initial_graph_ops;
+pub use graph_projection::{
+    build_graph_widget_state, build_truncated_fork_context, derive_graph_edge_id, project_graph_ops,
+};
 pub use hub_contracts::graph::RICH_BLOCK_TYPES;
+pub use rich_diff::{compute_rich_step_diff, RichStepDiff};
 pub use rich_patch::apply_single_rich_op;
 pub use sketch::merge_sketch_shapes;
+pub use sketch_audit::{
+    audit_sketch_block, collect_sketch_layout_warnings_in_blocks, MAX_SKETCH_LAYOUT_WARNINGS,
+};
 pub use state::{
     build_html_view_and_state, build_markdown_state, build_pr_state, build_rich_state,
     normalize_structured_content, validate_block_faded, validate_optional_trimmed_string,

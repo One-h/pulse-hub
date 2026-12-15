@@ -1,15 +1,15 @@
 mod common;
 
 use agent_workspace::{
-    build_default_acp_context_prompt, fork_artifact_graph, ArtifactGraphForkParams, JsonRpcRequest,
-    McpServer,
+    build_default_acp_context_prompt, fork_artifact_graph, load_graph_snapshot_via_ops,
+    ArtifactGraphForkParams, JsonRpcRequest, McpServer,
 };
 use common::test_mcp_server_from_bus;
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::graph::{
-    contains_raw_html, validate_and_normalize_graph_op, validate_graph_ops_batch, GraphEdgeKind,
+    validate_and_normalize_graph_op, validate_graph_ops_batch, validate_graph_text, GraphEdgeKind,
     GraphNodeStatus, GraphOp, MAX_GRAPH_PATCH_OPS,
 };
 use hub_store::StateStore;
@@ -96,11 +96,13 @@ fn seed_acp_session(store: &StateStore, session_id: &str, title: &str, cwd: &str
 
 #[test]
 fn graph_contract_validation_blocks_raw_html_unsafe_urls_and_oversized_batches() {
-    assert!(contains_raw_html("<script>alert(1)</script>"));
-    assert!(contains_raw_html("<img src=x onerror=alert(1)>"));
-    assert!(contains_raw_html("<a href=\"https://example.com\">x</a>"));
-    assert!(!contains_raw_html("P95 latency < 50ms and queue > 10"));
-    assert!(!contains_raw_html("Vec<String> buffer check"));
+    assert!(validate_graph_text("<script>alert(1)</script>", "title", 200, false).is_err());
+    assert!(validate_graph_text("<img src=x onerror=alert(1)>", "title", 200, false).is_err());
+    assert!(
+        validate_graph_text("<a href=\"https://example.com\">x</a>", "title", 200, false).is_err()
+    );
+    assert!(validate_graph_text("P95 latency < 50ms and queue > 10", "title", 200, false).is_ok());
+    assert!(validate_graph_text("Vec<String> buffer check", "title", 200, false).is_ok());
 
     // Raw HTML in node summary must fail
     let html_op = GraphOp::AddNode {
@@ -374,8 +376,7 @@ async fn mcp_living_graph_deliver_patch_read_replay_and_sqlite_restart_recovery(
     drop(mcp);
     drop(bus);
     let reopened = StateStore::open_file(&db_path).expect("reopen sqlite");
-    let snapshot = reopened
-        .get_graph_snapshot("checkout-latency-debug", Some("main"))
+    let snapshot = load_graph_snapshot_via_ops(&reopened, "checkout-latency-debug", Some("main"))
         .expect("recover graph snapshot");
     assert_eq!(snapshot.projection.total_steps, 12);
     assert_eq!(snapshot.projection.nodes.len(), 4);

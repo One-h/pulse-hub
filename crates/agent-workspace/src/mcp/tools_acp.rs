@@ -9,7 +9,7 @@ use crate::acp::{
 };
 use crate::services::resolve_target_canvas_for_caller;
 use core_bus::expand_tilde_path;
-use hub_contracts::acp::normalize_acp_permission_mode;
+use hub_contracts::acp::AcpPermissionMode;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -94,9 +94,11 @@ impl McpServer {
         let engine =
             AcpSessionService::resolve_spawn_engine(parsed.engine.as_ref().map(|e| e.0.as_str()))?;
         let permission_mode = match opt_trimmed_field(parsed.permission_mode.map(|p| p.0)) {
-            Some(raw_mode) => Some(normalize_acp_permission_mode(&raw_mode).ok_or_else(|| {
-                McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
-            })?),
+            Some(raw_mode) => {
+                Some(AcpPermissionMode::parse_flexible(&raw_mode).ok_or_else(|| {
+                    McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
+                })?)
+            }
             None => None,
         };
         let parent_session_id = opt_trimmed_field(parsed.parent_session_id)

@@ -11,9 +11,9 @@
 ### Rust Workspace（8 Crate 分层）
 
 1. **`hub-contracts`**（见 [docs/layering.md](./docs/layering.md)）
-   - 职责：只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体，第三轮 `#426`/`#430`/`#431` 迁移中）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`）。
+   - 职责：只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`）。
    - 允许依赖：无本仓 crate。
-   - **红线**：严禁依赖任何本仓 crate；严禁做 I/O；严禁放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（第三轮迁移中，由 `#432` 迁出至所属领域模块，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)）。
+   - **红线**：严禁依赖任何本仓 crate；严禁做 I/O；严禁放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（已由 `#432` 迁出至所属领域模块，并由 `pnpm contracts:purity-check` 强制校验，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)）。
 2. **`widget-pkg`**
    - 职责：卡片包规范（`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描），以及依赖 `WidgetPackage` 的几何工具函数与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`）。
    - 允许依赖：`hub-contracts`（严禁重导出其他领域 DTO 或新增其他领域 DTO）。
@@ -21,11 +21,11 @@
 3. **`hub-store`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：单一 SQLite 连接管理、`PRAGMA user_version` 版本化迁移、按域划分的 Repository。
    - 允许依赖：`hub-contracts`、`widget-pkg`。
-   - **红线**：严禁发布事件、调度或编排业务；严禁做领域计算（投影、diff、列表维护等，须由服务计算好后再交给存储；第三轮迁移中，由 `#432` 收口，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)）；`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 中，禁止在其他模块或后续迁移中新增探测式迁移。
+   - **红线**：严禁发布事件、调度或编排业务；严禁做领域计算（投影、diff、列表维护等，须由服务计算好后再交给存储；已由 `#432` 收口并由 `pnpm contracts:purity-check` 强制校验，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)）；`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 中，禁止在其他模块或后续迁移中新增探测式迁移。
 4. **`core-bus`**
    - 职责：`EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎。
    - 允许依赖：`hub-store`、`widget-pkg`、`hub-contracts`。
-   - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求；严禁出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑，对上层需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`）；所有 `hub.*` 系统事件只能通过 `bus.publish_hub(HubEvent::...)` 发送，禁止用字符串字面量加 `json!()` 发送 `hub.*` topic（用户/卡片自定义动态 topic 除外；第三轮迁移中，由 `#431` 落地，见 [docs/layering.md §11.3](./docs/layering.md#113-系统事件强类型)）。
+   - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求；严禁出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑，对上层需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`）；所有 `hub.*` 系统事件只能通过 `bus.publish_hub(HubEvent::...)` 发送，禁止用字符串字面量加 `json!()` 发送 `hub.*` topic（用户/卡片自定义动态 topic 除外；已由 `#431` 落地，见 [docs/layering.md §11.3](./docs/layering.md#113-系统事件强类型)）。
 5. **`hub-app`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位）、`SettingsService`、`SecretService` 等。
    - 允许依赖：`core-bus` 及以下。
@@ -33,7 +33,7 @@
 6. **`agent-workspace`**（见 [docs/layering.md](./docs/layering.md)）
    - 职责：ACP host / pool / observer、`AcpSessionService`、artifact（`live` / `source` / `archive` / `graph` / `rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（仅作为适配器）。
    - 允许依赖：`hub-app` 及以下。
-   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；严禁服务或领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 不得持有 `StateStore` 或自行 `Service::new`（见 [docs/layering.md §9.1、§9.4](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）；积木块业务代码禁止 `obj.get("type")` 等手工解析，兼容与归一化仅允许在反序列化与写入边界处理（第三轮迁移中，由 `#426` 落地，见 [docs/layering.md §11.1](./docs/layering.md#111-内容模型强类型)）；未发起对话前严禁预先常驻外部 Agent 进程。
+   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁 MCP tool 直接访问 store；严禁服务或领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 不得持有 `StateStore` 或自行 `Service::new`（见 [docs/layering.md §9.1、§9.4](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）；积木块业务代码禁止 `obj.get("type")` 等手工解析，兼容与归一化仅允许在反序列化与写入边界处理（已由 `#426`、`#429` 落地，见 [docs/layering.md §11.1](./docs/layering.md#111-内容模型强类型)）；未发起对话前严禁预先常驻外部 Agent 进程。
 7. **`src-tauri`**（`desktop-shell`）
    - 职责：Tauri IPC 适配、窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号、快捷键、更新器，以及唯一组合根（只在 `src-tauri/src/bootstrap.rs` 中完成 `Services` 装配与注入）。
    - 允许依赖：全部。
@@ -44,12 +44,10 @@
 
 ### 入口适配器规则与唯一组合根（摘要）
 
-> **过渡期说明（第三轮迁移中，见 [docs/layering.md §11–§12](./docs/layering.md#11-第三版增补epic-424)）**：在对应子 issue（`#426`–`#432`）合入前，存量代码允许保持原样，**但任何新增或修改的代码必须严格遵守以下第三轮规则**。
-
 适用于 Tauri command、MCP tool、HTTP handler（详见 [docs/layering.md §2](./docs/layering.md#2-入口适配器规则) 与 [§9.1](./docs/layering.md#91-入口适配器从字面纯度升级为语义纯度)）：
 - **语义纯度（只做三件事）**：解析和校验入参 → 调用**单个** `<Domain>Service` 方法 → 映射错误并序列化结果。不得在入口内做内容归一化、state 构造、落位计算或多步编排。
-- **MCP 契约单一来源（第三轮迁移中，由 `#430` 落地，见 [docs/layering.md §11.2](./docs/layering.md#112-mcp-契约单一来源)）**：每个 MCP tool 入参类型由 Rust 结构体定义并派生 `Deserialize` 与 `JsonSchema`，`inputSchema` 由 `schemars` 生成，**禁止手写 `json!()` schema**；参数解析统一为 `serde_json::from_value::<XxxArgs>(args)`。
-- **系统事件强类型（第三轮迁移中，由 `#431` 落地，见 [docs/layering.md §11.3](./docs/layering.md#113-系统事件强类型)）**：所有 `hub.*` 系统事件在 `hub-contracts` 定义为 `HubEvent` 枚举，发送方只能通过 `bus.publish_hub(HubEvent::...)` 发出，禁止用字符串字面量加 `json!()` 发送 `hub.*` topic（用户/卡片自定义动态 topic 除外）。
+- **MCP 契约单一来源（已由 `#430` 落地，见 [docs/layering.md §11.2](./docs/layering.md#112-mcp-契约单一来源)）**：每个 MCP tool 入参类型由 Rust 结构体定义并派生 `Deserialize` 与 `JsonSchema`，`inputSchema` 由 `schemars` 生成，**禁止手写 `json!()` schema**；参数解析统一为 `serde_json::from_value::<XxxArgs>(args)`。
+- **系统事件强类型（已由 `#431` 落地，见 [docs/layering.md §11.3](./docs/layering.md#113-系统事件强类型)）**：所有 `hub.*` 系统事件在 `hub-contracts` 定义为 `HubEvent` 枚举，发送方只能通过 `bus.publish_hub(HubEvent::...)` 发出，禁止用字符串字面量加 `json!()` 发送 `hub.*` topic（用户/卡片自定义动态 topic 除外）。
 - **单向依赖（服务不得反向依赖适配器）**：服务和领域模块严禁 import 适配器模块（`crate::mcp::*`、`src-tauri::commands::*`）；适配器与服务共用的函数或常量须放入领域模块。
 - **禁止**在入口直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、`StateStore`、`*Service::new`、业务事件 `publish` 或文件系统副作用。
 - **行数预算（不含测试）**：单个 `mcp/tools_*.rs` **≤ 400 行**；单个 `src-tauri/src/commands/*.rs` **≤ 600 行**；`crates/*/src` 下 `*service*.rs` 或 `services/` / `service/` 内单个文件 **≤ 1000 行**（超过须按子用例拆成目录；`acp/pool/**`、`observer.rs`、`host.rs` 列为运行时内部复杂度例外）。
@@ -106,7 +104,7 @@
 ## 4. 开发与校验规则
 
 - **Schema-First 与跨 IPC 契约闭环**：所有跨 Rust / TS / MCP / `Widget Package` 的数据结构，以及**所有作为 Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload 被前端使用的类型**，一律由 Rust `serde` + `schemars`（`hub-contracts` / `widget-pkg`）经 `crates/schema-export` 导出唯一 `schemas/*.json` 并自动生成 `src/contracts/**/*.ts`——修改任何契约类型后必须运行 `pnpm contracts:gen`（依次执行 `cargo run -p schema-export -- schemas` 与 `node scripts/generate-contracts.mjs`），严禁前端手写与后端对应的类型或双份定义，严禁手工编辑 `schemas/` / `src/contracts/` 自动生成产物，严禁 `src/` 中出现重名的 `export interface` / `export type`，并通过 `pnpm types:dup-check`、`pnpm schema:check` 与 CI 字段级防漂移门禁校验（见 [docs/layering.md §4](./docs/layering.md#4-契约与前端类型) 与 [§9.2](./docs/layering.md#92-契约所有跨-ipc-的类型都必须生成)）。
-  - **第三轮数据契约扩展（第三轮迁移中，见 [docs/layering.md §11.1–§11.3](./docs/layering.md#11-第三版增补epic-424)）**：积木块、MCP 入参、`hub.*` 事件也必须走生成链。**积木块类型必须来自 `@contracts`（`#426`、`#429` 迁移中）**：所有积木块（Rich / Schema blocks，含 `sketch`、`flow`）在 `hub-contracts` 中定义为强类型 `RichBlock`（`#[serde(tag = "type")]`），兼容旧数据与宽松输入仅允许在反序列化逻辑处理、归一化只在写入边界（`DeliverService` / rich patch / graph patch）做一次，前端积木块类型一律来自 `@contracts` 生成产物且渲染代码不再承担容错归一化；MCP tool 入参结构体派生 `Deserialize` 与 `JsonSchema` 生成 `inputSchema`（`#430` 迁移中）；`hub.*` 系统事件由 `HubEvent` 生成前端 topic 常量与按 topic 区分的联合类型，前端 `busHandlers` 按生成类型注册（`#431` 迁移中）。在对应子 issue 合入前，存量代码允许保持原样，**但任何新增或修改的代码必须严格遵守新规则**。
+  - **第三轮数据契约扩展（已由 `#426`–`#431` 全面落地，见 [docs/layering.md §11.1–§11.3](./docs/layering.md#11-第三版增补epic-424)）**：积木块、MCP 入参、`hub.*` 事件也必须走生成链。**积木块类型必须来自 `@contracts`**：所有积木块（Rich / Schema blocks，含 `sketch`、`flow`）在 `hub-contracts` 中定义为强类型 `RichBlock`（`#[serde(tag = "type")]`），兼容旧数据与宽松输入仅允许在反序列化逻辑处理、归一化只在写入边界（`DeliverService` / rich patch / graph patch）做一次，前端积木块类型一律来自 `@contracts` 生成产物且渲染代码不再承担容错归一化（`#426`、`#429`）；MCP tool 入参结构体派生 `Deserialize` 与 `JsonSchema` 生成 `inputSchema`（`#430`）；`hub.*` 系统事件由 `HubEvent` 生成前端 topic 常量与按 topic 区分的联合类型，前端 `busHandlers` 按生成类型注册（`#431`）。
 - **零警告静态检查**：
   - Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`；业务代码禁止随意 `.unwrap()` / `.expect()`。
   - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
@@ -118,7 +116,7 @@
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。
   - **本机快速门禁（Fast Local Gate）与云端 CI 全量兜底**：
     - **前端改动**：本机运行 `pnpm boundaries:check`、`pnpm deps:check`、`pnpm exports:check`、`pnpm types:dup-check`、`pnpm typecheck`、`pnpm lint`、`pnpm schema:check`（仅契约变更时）、`pnpm test`（全量 L1 快速单测）及 `pnpm build`。
-    - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`pnpm adapter:check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
+    - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`pnpm adapter:check`、`pnpm contracts:purity-check`、`pnpm hub-events:check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
     - **真实浏览器测试**（仅改动涉及前端/UI/画布/沙箱时运行）：本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**（如 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）并完成真实 UI 验收截图，无需在本机串行重跑全量 62+ 浏览器测试。
     - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
@@ -126,12 +124,12 @@
 - **模块化放置与分层规范（见 [docs/layering.md §6](./docs/layering.md#6-前端分层) 与 [§9.5](./docs/layering.md#95-前端feature-分层与依赖方向)）**：
   - **前端最终分层（`features/` 规范与 L0–L5 依赖方向）**：`src/` 顶层仅允许 `app/`（组合根）、`platform/`（宿主交互与 `@tauri-apps/api/*` 唯一出口）、`contracts/`（由 `pnpm contracts:gen` 自动生成协议类型）、`shared/`（`ui/`、`hooks/`、`lib/`、`i18n/`、`theme/`）、`features/<domain>/`、`main.tsx` 与 `vite-env.d.ts`，由 `pnpm boundaries:check`、`pnpm deps:check` 与 ESLint 边界规则在本地及 CI 强制校验；每个 feature 内按 `components/`（同名 `.css` 与组件就近存放并由组件自身 import）、`hooks/`、`model/`（纯 TS 无 React/platform 依赖）和对外唯一入口 `index.ts` 分层，禁止跨 feature 直接 import 内部文件，同步禁止向 `src/app/styles.css`、`src/app/App.tsx`、`HybridCanvas.tsx` 堆叠非编排代码。
     - **L0–L5 单向依赖与防循环**（见 [docs/layering.md §9.5](./docs/layering.md#95-前端feature-分层与依赖方向)）：`contracts` / `shared` / `platform` → `L0: canvas` → `L1: widgets` → `L2: artifacts` → `L3: agent` → `L4: notifications / search / hitl / desktop`（同层互不依赖）→ `L5: settings` → `app/`。只允许依赖更低层 feature，同层互不依赖，禁止 feature 级和文件级循环依赖（由 `pnpm deps:check` 与 ESLint 强制拦截）；`platform/` 可以 import `shared/lib`，但 `shared/lib` 中不得有领域逻辑；单 feature 的 `index.ts` 禁止 `export *` 且导出符号数 **≤ 40**（由 `pnpm exports:check` 强制校验）。
-    - **预览模式隔离**（见 [docs/layering.md §9.5](./docs/layering.md#95-前端feature-分层与依赖方向)）：预览模式仅存在于 `platform/`（`platform/api` 启动时选择 `tauriTransport` 或 `previewTransport` 模拟 `TAURI_COMMANDS`）。**严禁在 `features/` 和 `app/` 中写 `isTauriRuntime()` 分支或 import `platform/preview`**（由 `pnpm deps:check` 与 ESLint 强制拦截）；演示事件生成（`simulateDemoBusPush`）须归入 `platform/preview`，不得留在 `app/` 层（第三轮迁移中，由 `#427` 迁移）。
-    - **落位权威在后端**（第三轮迁移中，由 `#428` 落地，见 [docs/layering.md §11.4](./docs/layering.md#114-落位权威在后端)）：新卡片落位**只由后端** `CanvasService::place_card` 计算，前端通过命令请求落位结果，**前端不得实现落位算法**；前后端都需要的尺寸计算（rendered box / chrome）允许两端各有一份，但必须有由 Rust 生成样例数据（`fixtures/geometry/*.json`）、Rust 与 vitest 各自运行比对的一致性测试（在 `#428` 合入前存量代码允许暂留，新增或修改代码须严格遵守）。
+    - **预览模式隔离**（见 [docs/layering.md §9.5](./docs/layering.md#95-前端feature-分层与依赖方向)）：预览模式仅存在于 `platform/`（`platform/api` 启动时选择 `tauriTransport` 或 `previewTransport` 模拟 `TAURI_COMMANDS`）。**严禁在 `features/` 和 `app/` 中写 `isTauriRuntime()` 分支或 import `platform/preview`**（由 `pnpm deps:check` 与 ESLint 强制拦截）；演示事件生成（`simulateDemoBusPush`）须归入 `platform/preview`，不得留在 `app/` 层（已由 `#427` 迁移）。
+    - **落位权威在后端**（已由 `#428` 落地，见 [docs/layering.md §11.4](./docs/layering.md#114-落位权威在后端)）：新卡片落位**只由后端** `CanvasService::place_card` 计算，前端通过命令请求落位结果，**前端不得实现落位算法**；前后端都需要的尺寸计算（rendered box / chrome）允许两端各有一份，但必须有由 Rust 生成样例数据（`fixtures/geometry/*.json`）、Rust 与 vitest 各自运行比对的一致性测试。
   - **扩展点注册 / 自动发现**：
     - 内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由内置目录注册表自动发现；设置页签须在所属 `settings` 模块新增独立组件并在 `tabRegistry.tsx` 声明注册。
     - **注册式扩展与依赖倒置**（见 [docs/layering.md §9.5](./docs/layering.md#95-前端feature-分层与依赖方向)）：卡片类型通过 `canvas` 的 `registerCardKind` 注册表注册（`canvas` 只认识通用 `CardDescriptor`，由 `app/workspace/` 统一装配）；Bus 事件处理器通过各 feature 导出的 `busHandlers`（`topic → handler`）由 `src/app/busHandlers.ts` 汇总交给 `platform/events` 订阅；低层所需高层能力通过 port 接口与 `WidgetFrameExtension` 插槽依赖倒置并由 `app/` 注入。
-  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与显式 `pub use` 重导出根，仅保留卡片包规范与依赖 `WidgetPackage` 的几何工具函数（严禁 `pub use ...::*;` 拍平或重导出其他领域 DTO；纯画布几何计算与唯一 `CanvasService::place_card` 落位算法已收口至 `hub-app::canvas_geometry` 与 `CanvasService::place_card`，见 [docs/layering.md §9.3](./docs/layering.md#93-画布几何单一归属)）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），`hub-contracts` 只允许放数据类型、常量、线格式反序列化/序列化逻辑及单值纯校验（`validate_*`），领域行为归所属领域模块且 `hub-store` 不做领域计算（第三轮迁移中，由 `#432` 收口，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
+  - **Rust 契约与域分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与显式 `pub use` 重导出根，仅保留卡片包规范与依赖 `WidgetPackage` 的几何工具函数（严禁 `pub use ...::*;` 拍平或重导出其他领域 DTO；纯画布几何计算与唯一 `CanvasService::place_card` 落位算法已收口至 `hub-app::canvas_geometry` 与 `CanvasService::place_card`，见 [docs/layering.md §9.3](./docs/layering.md#93-画布几何单一归属)）；跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归入 `hub-contracts`（严禁向 `widget-pkg` 新增其他领域 DTO），`hub-contracts` 只允许放数据类型、常量、线格式反序列化/序列化逻辑及单值纯校验（`validate_*`），领域行为归所属领域模块且 `hub-store` 不做领域计算（已由 `#432` 收口并由 `pnpm contracts:purity-check` 门禁强制校验，见 [docs/layering.md §11.5](./docs/layering.md#115-hub-contracts-只放契约)），Schema 导出统一经由 `crates/schema-export`（`cargo run -p schema-export -- schemas`）。
   - **SQLite 表结构变更铁律**：以后所有 SQLite 表结构变更只能以在 `crates/hub-store/src/migrations.rs` 中新增 `PRAGMA user_version` 版本化迁移的形式提交，禁止再写按列探测式迁移（`PRAGMA table_info` / `ADD COLUMN` 仅允许保留在 `v1` baseline 迁移函数中）。
 
 ---

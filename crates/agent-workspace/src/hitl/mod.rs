@@ -2,13 +2,12 @@ pub mod router;
 
 pub use router::{build_hitl_router, HitlRouterState};
 
-use core_bus::BusError;
+use core_bus::{BusError, EventBus};
 use hub_contracts::bus::BusEvent;
 use hub_contracts::events::HubEvent;
 use hub_contracts::hitl::{
-    format_utc_timestamp_iso, now_epoch_ms, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskStatus, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, HitlPresentStatus, HitlUrgency,
+    HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskStatus, HitlAskSubmission, HitlClearResult,
+    HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest, HitlPresentStatus, HitlUrgency,
 };
 use hub_contracts::ContractError;
 use hub_store::{StateStore, StoreError};
@@ -81,6 +80,36 @@ impl Drop for PendingAskGuard {
             self.coordinator.cancel_ask_on_drop(&self.request_id);
         }
     }
+}
+
+fn now_epoch_ms() -> i64 {
+    EventBus::now_ms()
+}
+
+/// Format an epoch millisecond timestamp as RFC3339 / ISO-8601 UTC string (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+pub fn format_utc_timestamp_iso(epoch_ms: i64) -> String {
+    let clamped_ms = epoch_ms.max(0) as u64;
+    let total_secs = clamped_ms / 1000;
+    let millis = clamped_ms % 1000;
+    let days = (total_secs / 86_400) as i64;
+    let secs_of_day = total_secs % 86_400;
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
+
+    // Howard Hinnant civil-from-days algorithm (days since 1970-01-01)
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
 }
 
 fn urgency_rank(urgency: HitlUrgency) -> u8 {
@@ -329,7 +358,7 @@ impl HitlCoordinator {
                 return Err(HitlError::NotFound(submission.request_id));
             };
 
-            let result = submission.validate_against(&entry.card)?;
+            let result = submission.validate_against(&entry.card, format_utc_timestamp_iso(now))?;
             let status_str = match result.status {
                 HitlAskStatus::Answered => "answered",
                 HitlAskStatus::Dismissed => "dismissed",
@@ -459,5 +488,19 @@ impl HitlCoordinator {
             cleared_count,
             snapshot,
         })
+    }
+}
+
+#[cfg(test)]
+mod timestamp_tests {
+    use super::format_utc_timestamp_iso;
+
+    #[test]
+    fn formats_utc_epoch_ms_into_iso8601_cleanly() {
+        assert_eq!(format_utc_timestamp_iso(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(
+            format_utc_timestamp_iso(1_765_000_000_123),
+            "2025-12-06T05:46:40.123Z"
+        );
     }
 }

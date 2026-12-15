@@ -1,18 +1,19 @@
 use super::{
-    AcpArchiveOutcome, AcpArchiveSessionParams, AcpConnectSessionParams, AcpCreateSessionParams,
-    AcpDeleteOutcome, AcpDeleteSessionParams, AcpRestoreSessionParams, AcpSessionError,
-    AcpSessionService, AcpSessionStatusSnapshot, CardRecordSeed,
+    record_recent_cwd_in_store, AcpArchiveOutcome, AcpArchiveSessionParams,
+    AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams,
+    AcpRestoreSessionParams, AcpSessionError, AcpSessionService, AcpSessionStatusSnapshot,
+    CardRecordSeed,
 };
 use crate::acp::attachments::remove_managed_session_attachments;
 use crate::acp::protocol::{infer_acp_engine, resolve_agent_command_for_engine};
 use crate::acp::types::{
-    AcpDrawerEnsureParams, AcpSessionConfigPatch, AcpSessionSpec, AcpSpawnParams,
-    ACP_DRAWER_SESSION_ID,
+    derive_default_acp_title, AcpDrawerEnsureParams, AcpSessionConfigPatch, AcpSessionSpec,
+    AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_contracts::acp::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, is_acp_observer_session_id,
-    AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    is_acp_observer_session_id, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::artifact::{AffectedArtifactsSummary, CascadeArtifactsPolicy};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
@@ -191,7 +192,7 @@ impl AcpSessionService {
 
         record.validate()?;
         store.upsert_acp_session(&record)?;
-        let _ = store.record_acp_recent_cwd(&cwd, now);
+        let _ = record_recent_cwd_in_store(store, &cwd, now);
 
         self.acp_pool
             .register_session_in_canvas(
@@ -204,7 +205,7 @@ impl AcpSessionService {
                     args: record.args.clone(),
                     cwd,
                     system_prompt,
-                    interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
+                    interactive_permissions: perm_mode.is_interactive(),
                     permission_mode: perm_mode,
                     auto_deliver_artifacts,
                     model_id: record.model_id.clone(),
@@ -623,7 +624,7 @@ impl AcpSessionService {
                     command: Some(cmd),
                     args: resolved_args,
                     cwd,
-                    interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
+                    interactive_permissions: perm_mode.is_interactive(),
                     permission_mode: perm_mode,
                     ..AcpSessionSpec::default()
                 },

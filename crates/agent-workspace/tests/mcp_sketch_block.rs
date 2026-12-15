@@ -2,7 +2,7 @@ mod common;
 
 use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, build_mcp_observer_instructions,
-    build_observer_system_prompt,
+    build_observer_system_prompt, load_graph_snapshot_via_ops,
 };
 use common::{call_mcp_tool, in_memory_bus, test_mcp_server_from_bus};
 use hub_contracts::desktop::ResolvedLocale;
@@ -266,9 +266,8 @@ async fn canvas_graph_patch_embeds_and_normalizes_sketch_blocks_in_nodes() {
         patch_resp.error
     );
 
-    let snap = store
-        .get_graph_snapshot("sketch-graph-320", None)
-        .expect("graph snapshot");
+    let snap =
+        load_graph_snapshot_via_ops(&store, "sketch-graph-320", None).expect("graph snapshot");
     let detail = snap
         .projection
         .nodes

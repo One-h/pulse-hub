@@ -1,6 +1,8 @@
 mod common;
 
-use agent_workspace::{ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer};
+use agent_workspace::{
+    load_graph_snapshot_via_ops, ArtifactService, JsonRpcRequest, JsonRpcResponse, McpServer,
+};
 use axum::{routing::get, Json, Router};
 use common::test_mcp_server_with_store;
 use hub_app::canvas_geometry::compute_restore_artifact_layout;
@@ -550,9 +552,7 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
         .list_layouts_for_widget(&live_widget_id)
         .unwrap()
         .is_empty());
-    let snapshot = store
-        .get_graph_snapshot("delete-me-graph", Some("main"))
-        .unwrap();
+    let snapshot = load_graph_snapshot_via_ops(&store, "delete-me-graph", Some("main")).unwrap();
     assert!(snapshot.branches.is_empty());
     assert!(snapshot.projection.nodes.is_empty());
     assert!(store

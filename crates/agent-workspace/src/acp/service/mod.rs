@@ -6,6 +6,8 @@ mod recent_cwds;
 mod turns;
 
 pub use attachments::{default_acp_cwd, resolve_acp_cwd};
+pub(crate) use recent_cwds::record_recent_cwd_in_store;
+pub use recent_cwds::{normalize_cwd_for_history, record_recent_cwd_list, remove_recent_cwd_list};
 
 use super::pool::AcpSessionPool;
 use super::types::{AcpDrawerEnsureParams, AcpError, AcpSessionConfigPatch, ACP_DRAWER_SESSION_ID};

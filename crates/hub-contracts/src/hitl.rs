@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_HITL_TIMEOUT_SEC: f64 = 300.0;
 pub const MIN_HITL_TIMEOUT_SEC: f64 = 0.05;
@@ -491,7 +490,11 @@ fn normalize_comment(allow_comment: bool, comment: Option<&str>) -> Option<Strin
 }
 
 impl HitlAskSubmission {
-    pub fn validate_against(&self, card: &HitlAskCard) -> Result<HitlAskResult, ContractError> {
+    pub fn validate_against(
+        &self,
+        card: &HitlAskCard,
+        answered_at: String,
+    ) -> Result<HitlAskResult, ContractError> {
         if self.status == HitlAskStatus::Timeout {
             return Err(ContractError::InvalidHitl(
                 "client submission status cannot be 'timeout'".into(),
@@ -499,7 +502,6 @@ impl HitlAskSubmission {
         }
 
         let comment = normalize_comment(card.response.allow_comment, self.comment.as_deref());
-        let answered_at = format_utc_timestamp_iso(now_epoch_ms());
 
         if self.status == HitlAskStatus::Dismissed {
             return Ok(HitlAskResult {
@@ -698,39 +700,6 @@ impl HitlAskSubmission {
     }
 }
 
-pub fn now_epoch_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-/// Format an epoch millisecond timestamp as RFC3339 / ISO-8601 UTC string (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
-pub fn format_utc_timestamp_iso(epoch_ms: i64) -> String {
-    let clamped_ms = epoch_ms.max(0) as u64;
-    let total_secs = clamped_ms / 1000;
-    let millis = clamped_ms % 1000;
-    let days = (total_secs / 86_400) as i64;
-    let secs_of_day = total_secs % 86_400;
-    let hour = secs_of_day / 3600;
-    let minute = (secs_of_day % 3600) / 60;
-    let second = secs_of_day % 60;
-
-    // Howard Hinnant civil-from-days algorithm (days since 1970-01-01)
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
-
-    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -808,7 +777,7 @@ mod tests {
             comment: Some("ship it".into()),
         };
         assert!(matches!(
-            bad_sub.validate_against(&card),
+            bad_sub.validate_against(&card, "2025-12-06T05:46:40.000Z".into()),
             Err(ContractError::InvalidHitl(_))
         ));
 
@@ -823,21 +792,14 @@ mod tests {
             ]),
             comment: Some("  LGTM  ".into()),
         };
-        let res = ok_sub.validate_against(&card).expect("valid form");
+        let res = ok_sub
+            .validate_against(&card, "2025-12-06T05:46:40.000Z".into())
+            .expect("valid form");
         assert_eq!(res.status, HitlAskStatus::Answered);
         assert_eq!(res.values["env"], json!("prod"));
         assert_eq!(res.values["replicas"], json!(3.0));
         assert_eq!(res.values["dryRun"], json!(true));
         assert_eq!(res.comment.as_deref(), Some("LGTM"));
         assert!(res.answered_at.ends_with('Z'));
-    }
-
-    #[test]
-    fn formats_utc_epoch_ms_into_iso8601_cleanly() {
-        assert_eq!(format_utc_timestamp_iso(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(
-            format_utc_timestamp_iso(1_765_000_000_123),
-            "2025-12-06T05:46:40.123Z"
-        );
     }
 }

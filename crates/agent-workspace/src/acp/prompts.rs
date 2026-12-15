@@ -1,7 +1,7 @@
 use super::client::AcpClient;
 use super::pool::{canonical_observer_board_artifact_id, canonical_observer_graph_artifact_id};
 use super::types::{AcpAgentConfig, AcpError, AcpPromptRunOutput, AcpRunOutcome};
-use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpTimelineItem};
+use hub_contracts::acp::AcpTimelineItem;
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::ipc::AcpEvent;
@@ -1004,4 +1004,45 @@ pub async fn run_acp_prompt_once(
             Err(err)
         }
     }
+}
+
+/// Strip Pulse Hub injected prompt preamble when deriving clean user prompt previews.
+pub fn strip_injected_acp_prompt_context(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("[Pulse Hub ")
+        || trimmed.starts_with("[System Prompt]")
+        || trimmed.starts_with("[Resumed session context")
+    {
+        let markers = ["\n[Current user request]", "\nUser request:"];
+        let mut best: Option<(usize, usize)> = None;
+        for marker in markers {
+            if let Some(idx) = trimmed.rfind(marker) {
+                if best.is_none_or(|(best_idx, _)| idx > best_idx) {
+                    best = Some((idx, marker.len()));
+                }
+            }
+        }
+        if let Some((idx, len)) = best {
+            let clean = trimmed[idx + len..].trim();
+            if !clean.is_empty() {
+                return clean.to_string();
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
+/// Collapse whitespace and truncate cleanly at a UTF-8 character boundary for compact summaries.
+pub fn summarize_acp_preview(raw: &str, max_chars: usize) -> Option<String> {
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() || max_chars == 0 {
+        return None;
+    }
+    let count = collapsed.chars().count();
+    if count <= max_chars {
+        return Some(collapsed);
+    }
+    let take = max_chars.saturating_sub(1);
+    let prefix: String = collapsed.chars().take(take).collect();
+    Some(format!("{prefix}…"))
 }

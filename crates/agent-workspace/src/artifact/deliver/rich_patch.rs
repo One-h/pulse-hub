@@ -1,8 +1,9 @@
 use super::types::{RichPatchOutcome, RichPatchRequest};
 use crate::artifact::content::{
     apply_single_rich_op, build_canvas_rich_patch_reply_hint, collect_flow_block_summaries,
-    sanitize_artifact_slug, validate_optional_trimmed_string, validate_rich_ink_style_str,
-    validate_rich_surface_str, ARTIFACT_WIDGET_ID_PREFIX, MAX_RICH_PATCH_OPS,
+    collect_sketch_layout_warnings_in_blocks, compute_rich_step_diff, sanitize_artifact_slug,
+    validate_optional_trimmed_string, validate_rich_ink_style_str, validate_rich_surface_str,
+    ARTIFACT_WIDGET_ID_PREFIX, MAX_RICH_PATCH_OPS,
 };
 use crate::artifact::error::ArtifactServiceError;
 use core_bus::EventBus;
@@ -214,7 +215,7 @@ pub(crate) fn apply_rich_patch(
     }
 
     let block_count = blocks.len();
-    let layout_warnings = hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&blocks);
+    let layout_warnings = collect_sketch_layout_warnings_in_blocks(&blocks);
     let flow_blocks = collect_flow_block_summaries(&blocks);
     next_state.insert(
         "blocks".into(),
@@ -234,12 +235,17 @@ pub(crate) fn apply_rich_patch(
     let title_for_reply = pkg.manifest.name.clone();
     let applied_ops = req.ops.len();
 
+    let prev_rich_state = store.get_latest_rich_step_state(&canonical_artifact_id)?;
+    let diff = compute_rich_step_diff(prev_rich_state.as_ref(), &next_state_val);
+
     let outcome = widget_service.upsert_artifact_widget(UpsertArtifactWidgetInput {
         package: pkg,
         state: Some(next_state_val.clone()),
         rich_step: Some(RichStepInput {
             artifact_id: canonical_artifact_id.clone(),
             note,
+            added_block_ids: diff.added_block_ids,
+            added_shape_ids: diff.added_shape_ids,
         }),
         layout: None,
         source_sync: ArtifactSourceSync::Unchanged,

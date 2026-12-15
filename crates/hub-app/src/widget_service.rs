@@ -45,10 +45,12 @@ pub enum ArtifactSourceSync {
 }
 
 /// Optional rich-artifact history step recorded alongside an artifact widget upsert.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct RichStepInput {
     pub artifact_id: String,
     pub note: Option<String>,
+    pub added_block_ids: Vec<String>,
+    pub added_shape_ids: Vec<String>,
 }
 
 /// Typed input for [`WidgetService::upsert_artifact_widget`].
@@ -182,6 +184,8 @@ impl WidgetService {
                 let meta = self.store.append_rich_step(
                     &rich.artifact_id,
                     rich.note.as_deref(),
+                    &rich.added_block_ids,
+                    &rich.added_shape_ids,
                     state,
                     now_ms,
                 )?;

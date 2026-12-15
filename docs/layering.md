@@ -30,9 +30,9 @@ flowchart BT
 
 | Crate | 职责（只做这些） | 允许依赖的本仓 crate | 明确禁止 |
 |---|---|---|---|
-| `hub-contracts` | 只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体，第三轮 `#426`/`#430`/`#431` 迁移中）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`） | 无 | 依赖任何本仓 crate；做 I/O；放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（第三轮迁移中，由 `#432` 迁出至所属领域模块，见 [§11.5](#115-hub-contracts-只放契约)） |
+| `hub-contracts` | 只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`） | 无 | 依赖任何本仓 crate；做 I/O；放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（已由 `#432` 迁出至所属领域模块并纳入 `pnpm contracts:purity-check` 门禁，见 [§11.5](#115-hub-contracts-只放契约)） |
 | `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何工具函数与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出；纯画布几何与唯一落位算法由第二轮 `#400` 统一收口至 `hub-app`，见 [§9.3](#93-画布几何单一归属)） |
-| `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排；领域计算（投影、diff、列表维护等，须由服务计算好后再交给存储；第三轮迁移中，由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)） |
+| `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排；领域计算（投影、diff、列表维护等由服务计算好后再交给存储；已由 `#432` 收口并纳入 `pnpm contracts:purity-check` 门禁，见 [§11.5](#115-hub-contracts-只放契约)） |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
 | `hub-app` | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
 | `agent-workspace` | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（仅作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store；服务/领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 持有 `StateStore` 或自行构造服务（见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)、[§9.4](#94-组合根唯一)） |
@@ -49,7 +49,7 @@ flowchart BT
 
 适用于 **Tauri command**、**MCP tool**、**HTTP handler**。
 
-1. **只做三件事（语义纯度）**：解析和校验入参（MCP tool 参数须由 Rust 结构体派生 `Deserialize` + `JsonSchema` 生成 `inputSchema`，禁止手写 `json!()` schema，参数解析统一为 `serde_json::from_value::<XxxArgs>(args)`；第三轮迁移中，由 `#430` 落地，见 [§11.2](#112-mcp-契约单一来源)） → 调用**一个**服务方法 → 映射结果并序列化。不得包含内容归一化、state 构造、落位计算或多步编排（见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)）。
+1. **只做三件事（语义纯度）**：解析和校验入参（MCP tool 参数须由 Rust 结构体派生 `Deserialize` + `JsonSchema` 生成 `inputSchema`，禁止手写 `json!()` schema，参数解析统一为 `serde_json::from_value::<XxxArgs>(args)`；已由 `#430` 落地，见 [§11.2](#112-mcp-契约单一来源)） → 调用**一个**服务方法 → 映射结果并序列化。不得包含内容归一化、state 构造、落位计算或多步编排（见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)）。
 2. **禁止**直接调用 `bus.store()`、`schedule_widget_sources` / `stop_widget_sources`、`StateStore`、`*Service::new`、业务事件的 `publish`，以及文件系统副作用。这些全部属于服务。
 3. **服务与领域模块禁止反向依赖适配器**：服务和领域模块不得 import 适配器模块（`crate::mcp::*`、`src-tauri::commands::*`）；适配器与服务共用的函数或常量须下沉到领域模块（见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)）。
 4. **读操作也走服务**（例如 `WidgetService::list_with_state`），不得因为「只是查询」就开后门。
@@ -71,11 +71,10 @@ flowchart BT
 
 - **覆盖范围（第二轮、第三轮扩展）**：
   - **第二轮（已完成）**：**所有作为 Tauri command 入参或返回值、MCP 返回值、Bus 事件 payload 被前端使用的类型**，一律定义在 `hub-contracts` 中（新增 `ipc` 模块，或按域放入现有模块），派生 `JsonSchema`。
-  - **第三轮（第三轮迁移中，见 [§11.1–§11.3](#11-第三版增补epic-424)）**：**积木块、MCP 入参、`hub.*` 事件也必须走生成链**——所有积木块（Rich / Schema blocks，包括 `sketch`、`flow`）在 `hub-contracts` 定义强类型 `RichBlock` 并生成 `@contracts` 前端类型（`#426`、`#429`）；每个 MCP tool 入参结构体派生 `Deserialize` 与 `JsonSchema`，`inputSchema` 由 `schemars` 生成（禁止手写 `json!()` schema，`#430`）；所有 `hub.*` 系统事件在 `hub-contracts` 定义为 `HubEvent` 枚举并生成前端 topic 常量与按 topic 区分的联合类型（`#431`）。
+  - **第三轮（已全面落地，见 [§11.1–§11.3](#11-第三版增补epic-424)）**：**积木块、MCP 入参、`hub.*` 事件也必须走生成链**——所有积木块（Rich / Schema blocks，包括 `sketch`、`flow`）在 `hub-contracts` 定义强类型 `RichBlock` 并生成 `@contracts` 前端类型（`#426`、`#429`）；每个 MCP tool 入参结构体派生 `Deserialize` 与 `JsonSchema`，`inputSchema` 由 `schemars` 生成（禁止手写 `json!()` schema，`#430`）；所有 `hub.*` 系统事件在 `hub-contracts` 定义为 `HubEvent` 枚举并生成前端 topic 常量与按 topic 区分的联合类型（`#431`）。
 - **唯一真相链**：Rust 类型（`hub-contracts` / `widget-pkg`）→ `schemas/*.json` → **自动生成** `src/contracts/**/*.ts`（通过 `pnpm contracts:gen`）。
 - **禁止手改生成物**：`pnpm schema:check` 与 CI 重新生成后 `git diff --exit-code -- schemas src/contracts` 必须为空（字段级防漂移）。
 - **严格隔离手写类型，禁止手写后端对应类型与重名导出**：前端专用的手写类型不得放进 `src/contracts/`；前端**禁止**手写与后端对应的类型，`src/` 中不允许出现重名的 `export interface` / `export type`，由 `pnpm types:dup-check`（`scripts/check-duplicate-exports.mjs`）在本地与 CI 强制校验（已随 `#399` 全量闭环，详见 [§9.2](#92-契约所有跨-ipc-的类型都必须生成)）。
-- **第三轮过渡期规则（`#426`–`#431`）**：在对应子 issue 合入前，存量积木块手写类型/归一化、MCP 手写 schema 与 `hub.*` 字符串发送允许保持原样；**任何新增或修改的积木块、MCP tool 入参、`hub.*` 系统事件必须严格遵守第三轮规则**。
 
 ---
 
@@ -84,7 +83,7 @@ flowchart BT
 - **保持单库与按域 Repository**：`hub-store` 内按域划分 Repository：`widgets`、`canvases`（layouts / zones / viewports）、`notifications`、`secrets`、`acp_sessions`（含 timeline）、`artifacts`（graph / rich）、`analytics`、`search`。
 - **版本化迁移**：迁移使用 `PRAGMA user_version` 有序列表。第一个迁移是 **baseline**，必须能识别并接管现有用户库（不丢数据、不重建表）。之后**禁止**再写「按列探测」式迁移。
 - **连接模型不变**：本轮不更换连接或并发模型（仍是现有 `Mutex` 语义），只收口访问路径。
-- **不做领域计算（第三轮迁移中，由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)）**：`hub-store` 不做领域计算（投影、diff、列表维护等由服务计算好后再交给存储；`#432` 合入前存量代码允许暂留，新增或修改代码须严格遵守）。
+- **不做领域计算（已由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)）**：`hub-store` 不做领域计算（投影、diff、列表维护等由服务计算好后再交给存储，并由 `pnpm contracts:purity-check` 门禁强制校验）。
 
 ---
 
@@ -146,9 +145,9 @@ platform · shared · contracts
 - 各业务 feature（`widgets` / `artifacts` / `agent`）分别导出 `registerWidgetsCardKinds()`、`registerArtifactsCardKinds()`、`registerAgentCardKinds()`，声明各自卡片的识别（`matches`）、尺寸测量（`measure`）、分区边界（`zoneBox`）、minimap 元数据（`minimap`）、语义缩放摘要（`semantic`）、组件渲染（`render`）、脉冲路由及画布叠加层（如 `acp-lineage`），由 `src/app/workspace/registerWorkspaceCardKinds.ts` 在启动时统一注册。
 - 需要跨多个 feature 协调的工作区装配（`CanvasWorkspace`、`HybridCanvas`、`BottomDock`、`useCanvasState`、`useWidgetLayouts` 等）统一放置在 `src/app/workspace/`。
 
-**第三轮前端落位权威、积木块类型与演示事件隔离（第三轮迁移中，见 [§11.1](#111-内容模型强类型)、[§11.4](#114-落位权威在后端)）**：
-- 新卡片落位**只由后端** `CanvasService::place_card` 计算，前端通过命令请求落位结果，前端不得实现落位算法（`#428` 迁移中）；前后端共用的尺寸计算须有由 Rust 生成样例数据（`fixtures/geometry/*.json`）的一致性测试。
-- 前端积木块类型一律来自 `@contracts` 自动生成产物，渲染代码不再承担容错归一化（`#429` 迁移中）。
+**第三轮前端落位权威、积木块类型与演示事件隔离（已全面落地，见 [§11.1](#111-内容模型强类型)、[§11.4](#114-落位权威在后端)）**：
+- 新卡片落位**只由后端** `CanvasService::place_card` 计算，前端通过命令请求落位结果，前端不得实现落位算法（已由 `#428` 落地）；前后端共用的尺寸计算须有由 Rust 生成样例数据（`fixtures/geometry/*.json`）的一致性测试。
+- 前端积木块类型一律来自 `@contracts` 自动生成产物，渲染代码不再承担容错归一化（已由 `#429` 落地）。
 - 演示事件生成已归入 `platform/preview`，由 `previewTransport` 的事件通道发射，不得留在 `app/` 层（`#427` 已完成）。
 
 **端口与插槽（Ports & Frame Extensions）与注册式 Bus 事件处理器（`#407`）**：
@@ -320,11 +319,11 @@ flowchart LR
 
 > 第一轮规范（`#360`，见 §1–§8）与第二轮规范（`#397`，见 §9–§10）继续有效。针对前两轮合入后暴露出的核心数据契约缺乏强类型（积木块、MCP 入参、`hub.*` 系统事件）、卡片落位权威分散在前后端、`hub-contracts` 混入领域行为与 `hub-store` 承担领域计算等问题，第三轮整理（Epic `#424`）增补以下 5 条数据契约规范与全局约束。
 >
-> **过渡期处理原则（第三轮迁移中）**：本节 11.1–11.5 条规则处于**第三轮迁移中**。在各自对应的子 issue（`#426`–`#432`）合入前，存量代码允许保持原样，**但任何新增或修改的代码必须严格遵守以下新规则**，不得继续沿用旧写法。
+> **落地状态（第三轮已完成，Epic `#424` / `#425`–`#432`）**：本节 11.1–11.5 条规则已全部落地生效，所有新增与存量代码均须严格遵守。
 
 ### 11.1 内容模型强类型
 
-> 状态：**第三轮迁移中**（由 `#426`、`#429` 落地）。
+> 状态：**已完成**（由 `#426`、`#429` 落地）。
 
 - 所有积木块（Rich / Schema blocks，包括 `sketch`、`flow`）在 `hub-contracts` 中定义为**强类型**（`#[serde(tag = "type")]` 枚举 `RichBlock` 及各自结构体）。
 - **兼容旧数据和宽松输入的唯一位置**是反序列化逻辑（serde `alias` / 自定义 `Deserialize` / `TryFrom<Value>`），业务代码不得再出现 `obj.get("type")` 等手工解析。
@@ -333,7 +332,7 @@ flowchart LR
 
 ### 11.2 MCP 契约单一来源
 
-> 状态：**第三轮迁移中**（由 `#430` 落地）。
+> 状态：**已完成**（由 `#430` 落地）。
 
 - 每个 MCP tool 入参类型由 Rust 结构体定义并派生 `Deserialize` 与 `JsonSchema`，tool 的 `inputSchema` 由 `schemars` **生成**，禁止手写 `json!()` schema。
 - 参数解析统一为 `serde_json::from_value::<XxxArgs>(args)`。
@@ -355,11 +354,12 @@ flowchart LR
 
 ### 11.5 `hub-contracts` 只放契约
 
-> 状态：**第三轮迁移中**（由 `#432` 落地）。
+> 状态：**已完成**（由 `#432` 落地）。
 
 - `hub-contracts` 只允许放数据类型、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`）。
 - 投影、diff、状态构造、列表维护、文案或标题推导等**领域行为**归所属领域模块（`agent-workspace` 的 graph、rich、acp）。
-- **`hub-store` 不做领域计算**：投影、diff 等由服务计算好后再交给存储。
+- **`hub-store` 不做领域计算**：投影、diff、recent cwd 列表维护等由服务计算好后再交给存储。
+- **CI 门禁强制**：`pnpm contracts:purity-check`（`scripts/check-contracts-purity.mjs`）校验 `crates/hub-contracts/src` 仅保留 `validate_*`/`is_*`/`default_*` 前缀、`serde_helpers` 或显式白名单函数，并禁止 `crates/hub-store/src` 引入或调用 `project_*`、`compute_*`、`build_*`、`derive_*`、`summarize_*` 等领域计算函数。
 
 ### 11.6 全局约束（沿用 `#360` §7 与 `#397` §9.6）
 
@@ -393,4 +393,4 @@ flowchart LR
 | 事件 | `#427` | 演示事件生成（`simulateDemoBusPush`）从 `app` 层迁入 `preview transport` | `#425` | 已完成 |
 | 事件 | `#431` | `HubEvent` 强类型系统事件：发送方受约束，前端 topic 常量和联合类型由生成得到 | `#427` | 已完成 |
 | 落位 | `#428` | 落位权威收归后端：前端改为请求 `place_card`，删除前端落位算法，新增前后端几何一致性测试 | `#425` | 已完成 |
-| 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 待开始 |
+| 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 已完成 |

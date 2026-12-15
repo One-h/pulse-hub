@@ -7,8 +7,11 @@ pub mod logic_js;
 pub mod source;
 
 pub use content::{
-    build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, fnv1a_64_hex,
-    normalize_artifact_slug_lossy, sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX,
+    audit_sketch_block, build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint,
+    build_graph_widget_state, build_truncated_fork_context,
+    collect_sketch_layout_warnings_in_blocks, compute_rich_step_diff, derive_graph_edge_id,
+    fnv1a_64_hex, normalize_artifact_slug_lossy, project_graph_ops, sanitize_artifact_slug,
+    RichStepDiff, ARTIFACT_WIDGET_ID_PREFIX, MAX_SKETCH_LAYOUT_WARNINGS,
 };
 pub use deliver::{
     resolve_rich_artifact_widget, DeliverOutcome, DeliverRequest, DeliverService, RichPatchOutcome,
