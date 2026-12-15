@@ -15,7 +15,7 @@ import type {
   RuntimeInfo,
   WidgetBundle,
 } from '@contracts';
-import { isPreviewUnsupportedError } from '@platform/api';
+import { isPreviewUnsupportedError, previewEmitDemoPulse } from '@platform/api';
 import { detectAcpAgents } from '@platform/api/acp';
 import { listCanvasViewports } from '@platform/api/canvas';
 import { getRuntimeInfo } from '@platform/api/desktop';
@@ -35,7 +35,6 @@ import {
 type PersistWidgetStateFn = (widgetId: string, state: Record<string, unknown>) => void;
 import {
   dispatchRegisteredBusEvent,
-  publishLocalBusEvents,
   sortRegisteredBusHandlers,
   type RegisteredBusHandlerEntry,
 } from '@platform/events';
@@ -557,90 +556,27 @@ export async function registerAppHostListeners(deps: AppHostListenerDeps): Promi
   });
 }
 
-export async function simulateDemoBusPush(params: {
+export async function sendTestBusPush(params: {
   runtime: RuntimeInfo | null;
   locale: ResolvedLocale;
-  coordinator: AppCoordinator;
   showToast: ShowToastFn;
 }): Promise<void> {
-  const { runtime, locale, coordinator, showToast } = params;
-  const val = Math.floor(20 + Math.random() * 75);
-  const remainingSec = Math.floor(300 + Math.random() * 1100);
-
-  if (!runtime) {
-    const now = Date.now();
-    const events: BusEvent[] = [
-      {
-        topic: 'system.pulse',
-        payload: { value: val, cpuPercent: val, status: val >= 80 ? 'error' : 'ok' },
-        ts: now,
-        source: 'preview:push',
-      },
-      {
-        topic: 'system.metrics',
-        payload: {
-          service: 'Pulse Core',
-          status: val >= 80 ? 'degraded' : 'healthy',
-          latencyMs: Math.floor(4 + Math.random() * 25),
-        },
-        ts: now,
-        source: 'preview:push',
-      },
-      {
-        topic: 'focus.timer',
-        payload: {
-          mode: val >= 75 ? 'break' : 'focus',
-          label: val >= 75 ? 'Short Break' : 'Deep Work',
-          remainingSec,
-          totalSec: 25 * 60,
-          cycle: 3,
-        },
-        ts: now,
-        source: 'preview:push',
-      },
-      {
-        topic: 'alerts.webhook',
-        payload: {
-          title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
-          detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
-          severity: val >= 80 ? 'warning' : 'ok',
-        },
-        ts: now,
-        source: 'preview:push',
-      },
-      {
-        topic: 'ops.cockpit',
-        payload: {
-          cpuPercent: val,
-          memoryUsedMb: 10240 + Math.round(val * 40),
-          memoryTotalMb: 16384,
-          latencyMs: Math.floor(8 + Math.random() * 22),
-          rps: 400 + val * 6,
-        },
-        ts: now,
-        source: 'preview:push',
-      },
-      {
-        topic: 'agent.tasks.push',
-        payload: {
-          engine: val >= 60 ? 'opencode' : 'claude',
-          sessionId: 'preview-sim-1',
-          status: val >= 55 ? 'waiting' : 'running',
-          label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
-          updatedAt: now,
-        },
-        ts: now,
-        source: 'preview:push',
-      },
-    ];
-    for (const evt of events) {
-      coordinator.setRecentTopicEvent(evt.topic, evt);
-    }
-    publishLocalBusEvents(events);
+  const { runtime, locale, showToast } = params;
+  try {
+    await previewEmitDemoPulse();
     showToast(getDictionary(locale).toasts.sentTestPushPreview);
+    return;
+  } catch (err) {
+    if (!isPreviewUnsupportedError(err)) {
+      throw err;
+    }
+  }
+  if (!runtime) {
     return;
   }
 
+  const val = Math.floor(20 + Math.random() * 75);
+  const remainingSec = Math.floor(300 + Math.random() * 1100);
   const headers = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${runtime.token}`,

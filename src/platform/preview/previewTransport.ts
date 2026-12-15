@@ -1,3 +1,4 @@
+import type { BusEvent } from '@contracts';
 import {
   PreviewUnsupportedError,
   type CommandArgs,
@@ -7,6 +8,7 @@ import {
 } from '@platform/api/transport';
 import { TAURI_COMMANDS } from '@platform/api/commands';
 import { loadPreviewRecentCwds } from './acpPreviewRuntime';
+import { buildPreviewDemoBusEvents } from './previewRuntime';
 import {
   loadPreviewCanvases,
   loadPreviewSecretKeys,
@@ -594,6 +596,14 @@ async function dispatchPreviewCommand<C extends CommandName>(
   }
 }
 
+function emitLocalPreviewBusEvents(events: readonly BusEvent[]): void {
+  ensurePreviewWindowBridge();
+  for (const event of events) {
+    emitPreviewBusEvent(event);
+  }
+  evaluatePreviewBusEventsAndEmit(events);
+}
+
 export const previewTransport: Transport = {
   mode: 'preview',
 
@@ -630,10 +640,10 @@ export const previewTransport: Transport = {
   },
 
   publishLocalBusEvents(events) {
-    ensurePreviewWindowBridge();
-    for (const event of events) {
-      emitPreviewBusEvent(event);
-    }
-    evaluatePreviewBusEventsAndEmit(events);
+    emitLocalPreviewBusEvents(events);
+  },
+
+  async previewEmitDemoPulse(): Promise<void> {
+    emitLocalPreviewBusEvents(buildPreviewDemoBusEvents());
   },
 };
