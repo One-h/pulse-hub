@@ -1,0 +1,9 @@
+{
+  "properties": {
+    "canvasId": {
+      "default": null,
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

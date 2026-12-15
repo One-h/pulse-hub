@@ -264,7 +264,8 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
 
             expect(page.errors).toEqual([]);
           },
-          { viewport: { width: 1440, height: 900, deviceScaleFactor: 2 } },
+          // Keep fit-view scale above the 0.55 semantic-zoom detail threshold for all 8 stacked cards
+          { viewport: { width: 1440, height: 1150, deviceScaleFactor: 2 } },
         );
       });
     },

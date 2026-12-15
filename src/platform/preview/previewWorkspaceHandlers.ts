@@ -31,6 +31,8 @@ import {
   HitlInboxSnapshot,
   type HubBusEvent,
   NotificationRule,
+  PlaceCardArgs,
+  PlaceCardResult,
   PromoteWidgetResolverResult,
   RichArtifactHistoryMeta,
   RichArtifactStepSnapshot,
@@ -98,6 +100,7 @@ import {
   syncPreviewArtifactFeedbackRules,
 } from './previewNotificationHandlers';
 import { buildSampleEventsForWidget } from './previewRuntime';
+import { placeCardInPreviewSnapshot } from './previewPlacement';
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -564,6 +567,19 @@ export function previewRemoveWidgetFromCanvas(canvasId: string, widgetId: string
   if (next.length === cur.length) return false;
   savePreviewLayoutsByCanvas({ ...map, [canvasId]: next });
   return true;
+}
+
+export function previewPlaceCard(args: PlaceCardArgs): PlaceCardResult {
+  const cid = args.canvasId?.trim() || loadDesktopSettings().activeCanvasId || 'default';
+  const bundles = previewListWidgetsWithState(cid);
+  const sessions = loadPreviewSessions();
+  const layoutsByCanvas = loadPreviewLayoutsByCanvas();
+  return placeCardInPreviewSnapshot({
+    args: { ...args, canvasId: cid },
+    widgets: bundles.map((b) => b.package),
+    layouts: layoutsByCanvas[cid] ?? [],
+    acpSessions: sessions,
+  });
 }
 
 export function previewListWidgetsWithState(canvasId?: string | null): WidgetBundle[] {

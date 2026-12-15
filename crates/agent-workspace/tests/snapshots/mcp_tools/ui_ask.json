@@ -1,0 +1,172 @@
+{
+  "properties": {
+    "body": {
+      "additionalProperties": true,
+      "description": "SchemaCard payload ({ blocks, subtitle?, badge?, footer? })",
+      "type": "object"
+    },
+    "response": {
+      "default": {
+        "allowComment": false,
+        "fields": [],
+        "kind": "confirm",
+        "options": []
+      },
+      "properties": {
+        "allowComment": {
+          "default": false,
+          "type": "boolean"
+        },
+        "cancelLabel": {
+          "type": "string"
+        },
+        "fields": {
+          "default": [],
+          "items": {
+            "properties": {
+              "defaultValue": {},
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "default": "",
+                "type": "string"
+              },
+              "max": {
+                "format": "double",
+                "type": "number"
+              },
+              "min": {
+                "format": "double",
+                "type": "number"
+              },
+              "options": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "value"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "placeholder": {
+                "type": "string"
+              },
+              "required": {
+                "default": false,
+                "type": "boolean"
+              },
+              "step": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": {
+                "default": "text",
+                "enum": [
+                  "text",
+                  "select",
+                  "boolean",
+                  "number"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "default": "confirm",
+          "enum": [
+            "confirm",
+            "choice",
+            "form"
+          ],
+          "type": "string"
+        },
+        "options": {
+          "default": [],
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "tone": {
+                "default": "default",
+                "enum": [
+                  "primary",
+                  "default",
+                  "danger"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "submitLabel": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "sourceAgent": {
+      "default": "external-agent",
+      "description": "Originating agent (claude-code, codex, agy, opencode, dsh)",
+      "type": "string"
+    },
+    "timeoutSec": {
+      "default": 300.0,
+      "format": "double",
+      "maximum": 86400.0,
+      "minimum": 0.05,
+      "type": "number"
+    },
+    "title": {
+      "type": "string"
+    },
+    "urgency": {
+      "default": "normal",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "type": "object"
+}

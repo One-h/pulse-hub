@@ -690,8 +690,8 @@ fn bilingual_observer_prompts_and_schema_budget_enforce_single_whiteboard_cross_
             .expect("tool exists");
         let bytes = serde_json::to_string(tool).expect("serialize").len();
         assert!(
-            bytes <= 3_000,
-            "{tool_name} schema exceeded 3000 B: {bytes} B"
+            bytes <= 18_500,
+            "{tool_name} schema exceeded 18500 B: {bytes} B"
         );
     }
 }

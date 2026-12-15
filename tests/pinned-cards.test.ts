@@ -15,7 +15,6 @@ import {
   canvasToViewportPoint,
   clampPinnedPosition,
   clampPinnedSize,
-  computeNextPinnedViewportSlot,
   PINNED_SAFE_INSETS,
   toggleLayoutPinned,
   viewportToCanvasPoint,
@@ -30,7 +29,10 @@ import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspa
 import { HybridCanvas } from '../src/app/workspace/HybridCanvas';
 import { I18nProvider } from '@shared/i18n';
 import { THEMES } from '@shared/theme/tokens';
-import { computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
+import {
+  computePreviewNextPinnedViewportSlot,
+  placeCardInPreviewSnapshot,
+} from '@platform/preview/previewPlacement';
 import type { AcpSessionCardRecord, CanvasLayoutItem, WidgetBundle } from '@contracts';
 
 function makeBundle(
@@ -393,15 +395,20 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
       zIndex: 5,
     });
 
-    const pinnedSlot = computeNextWidgetLayout(
-      [existingStage, existingPinned],
-      'card.pinned.new',
-      { w: 320, h: 180 },
-      'default',
-      false,
-      true,
-      { width: 1280, height: 800 },
-    );
+    const pinnedSlot = placeCardInPreviewSnapshot({
+      args: {
+        canvasId: 'default',
+        kind: 'widget',
+        size: { w: 320, h: 180 },
+        pinned: true,
+        extraChromeHeight: 0,
+        excludeWidgetId: 'card.pinned.new',
+        viewportSize: { width: 1280, height: 800 },
+      },
+      widgets: [existingStage.package, existingPinned.package],
+      layouts: [existingStage.layout!, existingPinned.layout!],
+      acpSessions: [],
+    });
     expect(pinnedSlot.pinned).toBe(true);
     expect(pinnedSlot.y).toBeGreaterThanOrEqual(PINNED_SAFE_INSETS.top);
     expect(pinnedSlot.x + pinnedSlot.w + 2).toBeLessThanOrEqual(1280 - PINNED_SAFE_INSETS.right);
@@ -415,21 +422,30 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
       h: 180,
       pinned: true,
     });
-    const nextStage = computeNextWidgetLayout([pinnedAtOrigin], 'card.stage.next', { w: 320, h: 180 });
+    const nextStage = placeCardInPreviewSnapshot({
+      args: {
+        canvasId: 'default',
+        kind: 'widget',
+        size: { w: 320, h: 180 },
+        pinned: false,
+        excludeWidgetId: 'card.stage.next',
+      },
+      widgets: [pinnedAtOrigin.package],
+      layouts: [pinnedAtOrigin.layout!],
+      acpSessions: [],
+    });
     expect(nextStage.pinned).toBe(false);
     expect(nextStage.x).toBe(60);
     expect(nextStage.y).toBe(80);
 
     // Pinned viewport helper returns clamped non-overlapping slots
-    const extraSlot = computeNextPinnedViewportSlot(
-      [{ x: 942, y: 72, w: 320, h: 180, zIndex: 3 }],
-      320,
-      180,
-      { w: 2, h: 32 },
+    const extraSlot = computePreviewNextPinnedViewportSlot(
+      [{ x: 942, y: 72, width: 322, height: 212 }],
+      322,
+      212,
       { width: 1280, height: 800 },
     );
     expect(extraSlot.y).toBeGreaterThanOrEqual(PINNED_SAFE_INSETS.top);
-    expect(extraSlot.zIndex).toBe(4);
   });
 
   it('preserves pinned across group drag, RenderedLayoutEntry, and ACP card conversion', () => {

@@ -82,6 +82,78 @@ pub struct AutoLayoutCanvasResult {
     pub acp_sessions: Vec<CanvasLayoutItem>,
 }
 
+/// Kind of card being placed on a canvas via `place_card`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CardPlacementKind {
+    Widget,
+    Artifact,
+    AcpSession,
+}
+
+/// Optional parent card anchor used to place child cards (e.g., delivered artifacts or spawned
+/// child ACP sessions) adjacent to their originating card on the same canvas.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CardParentAnchor {
+    Session {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+    },
+    Widget {
+        #[serde(rename = "widgetId")]
+        widget_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceCardSize {
+    pub w: u32,
+    pub h: u32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceCardViewportSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceCardArgs {
+    #[serde(default)]
+    pub canvas_id: Option<String>,
+    pub kind: CardPlacementKind,
+    pub size: PlaceCardSize,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub parent_anchor: Option<CardParentAnchor>,
+    #[serde(default)]
+    pub extra_chrome_height: Option<f64>,
+    #[serde(default)]
+    pub exclude_widget_id: Option<String>,
+    #[serde(default)]
+    pub viewport_size: Option<PlaceCardViewportSize>,
+    #[serde(default)]
+    pub viewport_world_rect: Option<RenderedBox>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceCardResult {
+    pub canvas_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    pub z_index: i32,
+    pub pinned: bool,
+    pub rendered_box: RenderedBox,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionExecutionResult {

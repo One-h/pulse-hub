@@ -32,10 +32,12 @@ import { buildTargetedAgentPrompt } from '@features/agent/model/agentConfig';
 import { THEMES } from '@shared/theme/tokens';
 import {
   BUILTIN_WIDGET_CATALOG,
-  computeNextWidgetLayout,
   extractConfigDefaults,
 } from '../src/features/widgets/catalog/builtinCatalog';
+import { getVisibleBarActions } from '../src/features/widgets/model/widgetGeometry';
+import { placeCardInPreviewSnapshot } from '@platform/preview/previewPlacement';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
+import { WIDGET_ACTION_BAR_HEIGHT, type CanvasLayoutItem } from '@contracts';
 
 function runIsolatedWorker(code: string, timeoutMs: number): Promise<{ ok: boolean; value?: unknown; error?: string }> {
   return new Promise((resolve) => {
@@ -843,16 +845,36 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     const installed: Array<{
       package: (typeof BUILTIN_WIDGET_CATALOG)[number]['package'];
       state: null;
-      layout: ReturnType<typeof computeNextWidgetLayout>;
+      layout: CanvasLayoutItem;
       allowAiRead: boolean;
     }> = [];
 
     for (const entry of BUILTIN_WIDGET_CATALOG) {
-      const layout = computeNextWidgetLayout(
-        installed,
-        entry.id,
-        entry.package.manifest.defaultSize,
-      );
+      const hasActions = getVisibleBarActions(entry.package.manifest).length > 0;
+      const placed = placeCardInPreviewSnapshot({
+        args: {
+          canvasId: 'default',
+          kind: 'widget',
+          size: entry.package.manifest.defaultSize,
+          pinned: Boolean(entry.package.manifest.defaultPinned),
+          extraChromeHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
+          excludeWidgetId: entry.id,
+        },
+        widgets: installed.map((b) => b.package),
+        layouts: installed.map((b) => b.layout),
+        acpSessions: [],
+      });
+      const layout: CanvasLayoutItem = {
+        canvasId: placed.canvasId,
+        widgetId: entry.id,
+        x: placed.x,
+        y: placed.y,
+        w: placed.w,
+        h: placed.h,
+        visible: true,
+        zIndex: placed.zIndex,
+        pinned: placed.pinned,
+      };
       expect(layout.x % 20).toBe(0);
       expect(layout.y % 20).toBe(0);
       for (const existing of installed) {

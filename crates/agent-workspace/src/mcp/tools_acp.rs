@@ -1,6 +1,8 @@
-use super::{
-    opt_bool_strict, opt_trimmed_str, req_trimmed_str, McpError, McpServer, ResolvedCallerSession,
+use super::args::{
+    mcp_input_schema, opt_trimmed_field, parse_mcp_args, req_trimmed_field, AcpArchiveArgs,
+    AcpCancelArgs, AcpDeleteArgs, AcpListArgs, AcpReadArgs, AcpSendArgs, AcpSpawnArgs,
 };
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::acp::{
     AcpArchiveSessionParams, AcpDeleteSessionParams, AcpListForMcpParams, AcpReadForMcpParams,
     AcpSessionService, AcpSpawnParams,
@@ -8,7 +10,6 @@ use crate::acp::{
 use crate::services::resolve_target_canvas_for_caller;
 use core_bus::expand_tilde_path;
 use hub_contracts::acp::AcpPermissionMode;
-use hub_contracts::artifact::CascadeArtifactsPolicy;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -17,22 +18,7 @@ impl McpServer {
         json!({
             "name": "acp_spawn",
             "description": "Spawn a new ACP session card on target canvas (defaults to active canvas) with non-overlapping placement; returns { sessionId, canvasId, status, layout }.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["title", "cwd"],
-                "properties": {
-                    "canvasId": { "type": "string" },
-                    "title": { "type": "string" },
-                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode", "dsh"] },
-                    "cwd": { "type": "string", "description": "Existing local working directory" },
-                    "initialPrompt": { "type": "string" },
-                    "systemPrompt": { "type": "string" },
-                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"] },
-                    "autoDeliverArtifacts": { "type": "boolean" },
-                    "model": { "type": "string" },
-                    "parentSessionId": { "type": "string" }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpSpawnArgs>()
         })
     }
 
@@ -40,28 +26,7 @@ impl McpServer {
         json!({
             "name": "acp_send",
             "description": "Send a prompt to an ACP session (queues FIFO if running); returns { ok, sessionId, queued, status }.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["sessionId", "prompt"],
-                "properties": {
-                    "sessionId": { "type": "string" },
-                    "prompt": { "type": "string" },
-                    "source": {
-                        "description": "Optional dispatch source (sessionId string or { sessionId?, label?, kind? })",
-                        "oneOf": [
-                            { "type": "string" },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "sessionId": { "type": "string" },
-                                    "label": { "type": "string" },
-                                    "kind": { "type": "string" }
-                                }
-                            }
-                        ]
-                    }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpSendArgs>()
         })
     }
 
@@ -69,13 +34,7 @@ impl McpServer {
         json!({
             "name": "acp_cancel",
             "description": "Cancel the active turn for an ACP session without clearing its timeline.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["sessionId"],
-                "properties": {
-                    "sessionId": { "type": "string" }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpCancelArgs>()
         })
     }
 
@@ -83,15 +42,7 @@ impl McpServer {
         json!({
             "name": "acp_archive",
             "description": "Archive an ACP session card while preserving SQLite history (refuses running/waiting unless force=true).",
-            "inputSchema": {
-                "type": "object",
-                "required": ["sessionId"],
-                "properties": {
-                    "sessionId": { "type": "string" },
-                    "force": { "type": "boolean", "default": false },
-                    "cascadeArtifacts": { "type": "string", "enum": ["keep", "archive"], "default": "keep" }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpArchiveArgs>()
         })
     }
 
@@ -99,16 +50,7 @@ impl McpServer {
         json!({
             "name": "acp_delete",
             "description": "Permanently delete an ACP session card and its history (requires confirmed=true; refuses running/waiting unless force=true).",
-            "inputSchema": {
-                "type": "object",
-                "required": ["sessionId", "confirmed"],
-                "properties": {
-                    "sessionId": { "type": "string" },
-                    "confirmed": { "type": "boolean" },
-                    "force": { "type": "boolean", "default": false },
-                    "cascadeArtifacts": { "type": "string", "enum": ["keep", "archive", "delete"], "default": "keep" }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpDeleteArgs>()
         })
     }
 
@@ -116,14 +58,7 @@ impl McpServer {
         json!({
             "name": "acp_list",
             "description": "List ACP sessions across canvases (active canvas first, then updatedAt descending).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "canvasId": { "type": "string" },
-                    "includeArchived": { "type": "boolean", "default": false },
-                    "excludeSessionId": { "type": "string" }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpListArgs>()
         })
     }
 
@@ -131,15 +66,7 @@ impl McpServer {
         json!({
             "name": "acp_read",
             "description": "Read structured timeline, pending permissions, and metadata for an ACP session.",
-            "inputSchema": {
-                "type": "object",
-                "required": ["sessionId"],
-                "properties": {
-                    "sessionId": { "type": "string" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 30 },
-                    "includeToolCalls": { "type": "boolean", "default": false }
-                }
-            }
+            "inputSchema": mcp_input_schema::<AcpReadArgs>()
         })
     }
 
@@ -148,8 +75,9 @@ impl McpServer {
         args: Value,
         caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
-        let title = req_trimmed_str(&args, "title")?;
-        let raw_cwd = req_trimmed_str(&args, "cwd")?;
+        let parsed: AcpSpawnArgs = parse_mcp_args(args)?;
+        let title = req_trimmed_field(&parsed.title, "title")?;
+        let raw_cwd = req_trimmed_field(&parsed.cwd, "cwd")?;
         let cwd = expand_tilde_path(&raw_cwd);
         if !Path::new(&cwd).is_dir() {
             return Err(McpError::InvalidParams(format!(
@@ -159,13 +87,13 @@ impl McpServer {
 
         let canvas = resolve_target_canvas_for_caller(
             &self.services,
-            args.get("canvasId").and_then(Value::as_str),
+            parsed.canvas_id.as_deref(),
             caller.map(|c| c.session_id.as_str()),
             caller.map(|c| c.canvas_id.as_str()),
         )?;
         let engine =
-            AcpSessionService::resolve_spawn_engine(args.get("engine").and_then(Value::as_str))?;
-        let permission_mode = match opt_trimmed_str(&args, "permissionMode") {
+            AcpSessionService::resolve_spawn_engine(parsed.engine.as_ref().map(|e| e.0.as_str()))?;
+        let permission_mode = match opt_trimmed_field(parsed.permission_mode.map(|p| p.0)) {
             Some(raw_mode) => {
                 Some(AcpPermissionMode::parse_flexible(&raw_mode).ok_or_else(|| {
                     McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
@@ -173,8 +101,7 @@ impl McpServer {
             }
             None => None,
         };
-        let auto_deliver_artifacts = opt_bool_strict(&args, "autoDeliverArtifacts")?;
-        let parent_session_id = opt_trimmed_str(&args, "parentSessionId")
+        let parent_session_id = opt_trimmed_field(parsed.parent_session_id)
             .or_else(|| caller.map(|c| c.session_id.clone()));
 
         let outcome = self
@@ -185,11 +112,11 @@ impl McpServer {
                 title,
                 engine,
                 cwd,
-                initial_prompt: opt_trimmed_str(&args, "initialPrompt"),
-                system_prompt: opt_trimmed_str(&args, "systemPrompt"),
+                initial_prompt: opt_trimmed_field(parsed.initial_prompt),
+                system_prompt: opt_trimmed_field(parsed.system_prompt),
                 permission_mode,
-                auto_deliver_artifacts,
-                model: opt_trimmed_str(&args, "model"),
+                auto_deliver_artifacts: parsed.auto_deliver_artifacts,
+                model: opt_trimmed_field(parsed.model),
                 parent_session_id,
                 parent_label: None,
             })
@@ -199,12 +126,14 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_send(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = req_trimmed_str(&args, "sessionId")?;
-        let prompt = req_trimmed_str(&args, "prompt")?;
+        let parsed: AcpSendArgs = parse_mcp_args(args)?;
+        let session_id = req_trimmed_field(&parsed.session_id, "sessionId")?;
+        let prompt = req_trimmed_field(&parsed.prompt, "prompt")?;
+        let source_val = parsed.source.map(serde_json::to_value).transpose()?;
         let source = self
             .services
             .acp_session
-            .resolve_dispatch_source(args.get("source"), "acp_send")?;
+            .resolve_dispatch_source(source_val.as_ref(), "acp_send")?;
         let out = self
             .services
             .acp_session
@@ -220,7 +149,8 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_cancel(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = req_trimmed_str(&args, "sessionId")?;
+        let parsed: AcpCancelArgs = parse_mcp_args(args)?;
+        let session_id = req_trimmed_field(&parsed.session_id, "sessionId")?;
         let out = self
             .services
             .acp_session
@@ -230,9 +160,8 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_archive(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = req_trimmed_str(&args, "sessionId")?;
-        let force = opt_bool_strict(&args, "force")?.unwrap_or(false);
-        let cascade_artifacts = parse_cascade_policy(&args, "acp_archive", false)?;
+        let parsed: AcpArchiveArgs = parse_mcp_args(args)?;
+        let session_id = req_trimmed_field(&parsed.session_id, "sessionId")?;
 
         let outcome = self
             .services
@@ -240,8 +169,8 @@ impl McpServer {
             .archive(AcpArchiveSessionParams {
                 session_id,
                 timeline: None,
-                cascade_artifacts,
-                force,
+                cascade_artifacts: parsed.cascade_artifacts.into(),
+                force: parsed.force,
                 origin: "mcp:acp_archive".to_string(),
             })
             .await?;
@@ -257,19 +186,17 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_delete(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = req_trimmed_str(&args, "sessionId")?;
-        let confirmed = opt_bool_strict(&args, "confirmed")?.unwrap_or(false);
-        let force = opt_bool_strict(&args, "force")?.unwrap_or(false);
-        let cascade_artifacts = parse_cascade_policy(&args, "acp_delete", true)?;
+        let parsed: AcpDeleteArgs = parse_mcp_args(args)?;
+        let session_id = req_trimmed_field(&parsed.session_id, "sessionId")?;
 
         let outcome = self
             .services
             .acp_session
             .delete(AcpDeleteSessionParams {
                 session_id,
-                confirmed,
-                force,
-                cascade_artifacts,
+                confirmed: parsed.confirmed.unwrap_or(false),
+                force: parsed.force,
+                cascade_artifacts: parsed.cascade_artifacts,
                 origin: "mcp:acp_delete".to_string(),
             })
             .await?;
@@ -283,33 +210,23 @@ impl McpServer {
     }
 
     pub(super) async fn tool_acp_list(&self, args: Value) -> Result<Value, McpError> {
+        let parsed: AcpListArgs = parse_mcp_args(args)?;
         let result = self
             .services
             .acp_session
             .list_for_mcp(AcpListForMcpParams {
-                canvas_id: opt_trimmed_str(&args, "canvasId"),
-                include_archived: args
-                    .get("includeArchived")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                exclude_session_id: opt_trimmed_str(&args, "excludeSessionId"),
+                canvas_id: opt_trimmed_field(parsed.canvas_id),
+                include_archived: parsed.include_archived,
+                exclude_session_id: opt_trimmed_field(parsed.exclude_session_id),
             })
             .await?;
         Ok(serde_json::to_value(result)?)
     }
 
     pub(super) async fn tool_acp_read(&self, args: Value) -> Result<Value, McpError> {
-        let session_id = req_trimmed_str(&args, "sessionId")?;
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(30)
-            .clamp(1, 200) as usize;
-        let before_seq = args.get("beforeSeq").and_then(Value::as_u64);
-        let include_tool_calls = args
-            .get("includeToolCalls")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let parsed: AcpReadArgs = parse_mcp_args(args)?;
+        let session_id = req_trimmed_field(&parsed.session_id, "sessionId")?;
+        let limit = parsed.limit.clamp(1, 200);
 
         let result = self
             .services
@@ -317,33 +234,10 @@ impl McpServer {
             .read_for_mcp(AcpReadForMcpParams {
                 session_id,
                 limit,
-                before_seq,
-                include_tool_calls,
+                before_seq: parsed.before_seq,
+                include_tool_calls: parsed.include_tool_calls,
             })
             .await?;
         Ok(serde_json::to_value(result)?)
-    }
-}
-
-fn parse_cascade_policy(
-    args: &Value,
-    tool_name: &str,
-    allow_delete: bool,
-) -> Result<CascadeArtifactsPolicy, McpError> {
-    let expected = if allow_delete {
-        "'keep', 'archive', or 'delete'"
-    } else {
-        "'keep' or 'archive'"
-    };
-    match args.get("cascadeArtifacts") {
-        None | Some(Value::Null) => Ok(CascadeArtifactsPolicy::Keep),
-        Some(Value::String(raw)) => CascadeArtifactsPolicy::parse(raw).ok_or_else(|| {
-            McpError::InvalidParams(format!(
-                "unsupported cascadeArtifacts '{raw}' for {tool_name} (expected {expected})"
-            ))
-        }),
-        Some(_) => Err(McpError::InvalidParams(format!(
-            "'cascadeArtifacts' must be a string ({expected})"
-        ))),
     }
 }

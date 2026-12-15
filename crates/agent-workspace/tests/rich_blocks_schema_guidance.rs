@@ -164,7 +164,7 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
         content_desc.chars().count()
     );
 
-    // Verify structured JSON Schema enum on content.oneOf object branch matches all 17 Rich Blocks
+    // Verify structured JSON Schema enum on RichBlock matches all 18 Rich Blocks
     let object_branch = deliver
         .pointer("/inputSchema/properties/content/oneOf")
         .and_then(Value::as_array)
@@ -173,12 +173,27 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
         .find(|branch| branch.get("type").and_then(Value::as_str) == Some("object"))
         .expect("content.oneOf object branch");
 
-    let schema_block_enum: Vec<String> = object_branch
-        .pointer("/properties/blocks/items/properties/type/enum")
+    assert_eq!(
+        object_branch
+            .pointer("/properties/blocks/items/$ref")
+            .and_then(Value::as_str),
+        Some("#/definitions/RichBlock"),
+        "content.blocks.items must reference #/definitions/RichBlock"
+    );
+    let rich_block_variants = deliver
+        .pointer("/inputSchema/definitions/RichBlock/oneOf")
         .and_then(Value::as_array)
-        .expect("content.oneOf object branch must expose blocks.items.properties.type.enum")
+        .expect("definitions.RichBlock.oneOf must exist");
+
+    let schema_block_enum: Vec<String> = rich_block_variants
         .iter()
-        .map(|v| v.as_str().expect("string block enum entry").to_string())
+        .map(|variant| {
+            variant
+                .pointer("/properties/type/enum/0")
+                .and_then(Value::as_str)
+                .expect("RichBlock variant must expose properties.type.enum[0]")
+                .to_string()
+        })
         .collect();
 
     assert_eq!(

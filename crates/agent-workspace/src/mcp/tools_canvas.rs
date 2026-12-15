@@ -1,7 +1,11 @@
-use super::{opt_trimmed_str, req_trimmed_str, McpError, McpServer, ResolvedCallerSession};
+use super::args::{
+    mcp_input_schema, opt_trimmed_field, parse_mcp_args, req_trimmed_field, CanvasAutoLayoutArgs,
+    CanvasContextArgs, CanvasCreateArgs, CanvasLayoutArgs, CanvasListArgs,
+};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::services::{build_canvas_context_summary, build_widget_context_detail};
-use hub_app::{AutoLayoutInput, AutoLayoutStrategy, CreateCanvasInput, Origin, SaveLayoutsInput};
-use hub_contracts::canvas::CanvasLayoutItem;
+use hub_app::{AutoLayoutInput, CreateCanvasInput, Origin, SaveLayoutsInput};
+use hub_contracts::canvas::{default_canvas_id, CanvasLayoutItem};
 use serde_json::{json, Value};
 
 const DEFAULT_CONTEXT_EVENT_LIMIT: usize = 5;
@@ -10,38 +14,26 @@ const MAX_CONTEXT_EVENT_LIMIT: usize = 20;
 impl McpServer {
     pub(super) fn canvas_tool_definitions() -> Vec<Value> {
         vec![
-            json!({ "name": "canvas_list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } }),
-            json!({ "name": "canvas_create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
+            json!({
+                "name": "canvas_list",
+                "description": "List all user canvases",
+                "inputSchema": mcp_input_schema::<CanvasListArgs>()
+            }),
+            json!({
+                "name": "canvas_create",
+                "description": "Create a new customizable canvas",
+                "inputSchema": mcp_input_schema::<CanvasCreateArgs>()
+            }),
             json!({
                 "name": "canvas_layout",
                 "description": "Update widget coordinates, inner .widget-content size (w, h), visibility, and optional pinning; returns outer renderedBoxes. Overlapping placements are allowed.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["items"],
-                    "properties": {
-                        "canvasId": { "type": "string" },
-                        "items": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "required": ["widgetId", "x", "y", "w", "h"],
-                                "properties": {
-                                    "canvasId": { "type": "string" },
-                                    "widgetId": { "type": "string" },
-                                    "x": { "type": "number" },
-                                    "y": { "type": "number" },
-                                    "w": { "type": "integer" },
-                                    "h": { "type": "integer" },
-                                    "visible": { "type": "boolean" },
-                                    "zIndex": { "type": "integer" },
-                                    "pinned": { "type": "boolean" }
-                                }
-                            }
-                        }
-                    }
-                }
+                "inputSchema": mcp_input_schema::<CanvasLayoutArgs>()
             }),
-            json!({ "name": "canvas_auto_layout", "description": "Auto-layout visible unpinned widgets and active ACP cards (grid, masonry, or focus).", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            json!({
+                "name": "canvas_auto_layout",
+                "description": "Auto-layout visible unpinned widgets and active ACP cards (grid, masonry, or focus).",
+                "inputSchema": mcp_input_schema::<CanvasAutoLayoutArgs>()
+            }),
         ]
     }
 
@@ -49,26 +41,20 @@ impl McpServer {
         json!({
             "name": "canvas_context",
             "description": "Read canvas context and active appLocale. Omit widgetId for a summary of AI-shared widgets; pass widgetId for full sanitized detail and optional recent events.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "canvasId": { "type": "string" },
-                    "widgetId": { "type": "string" },
-                    "includeRecentEvents": { "type": "boolean" },
-                    "eventLimit": { "type": "integer", "minimum": 1, "maximum": 20 }
-                }
-            }
+            "inputSchema": mcp_input_schema::<CanvasContextArgs>()
         })
     }
 
-    pub(super) fn tool_canvas_list(&self) -> Result<Value, McpError> {
+    pub(super) fn tool_canvas_list(&self, args: Value) -> Result<Value, McpError> {
+        let _parsed: CanvasListArgs = parse_mcp_args(args)?;
         let canvases = self.services.canvas.list()?;
         Ok(json!({ "canvases": canvases }))
     }
 
     pub(super) fn tool_canvas_create(&self, args: Value) -> Result<Value, McpError> {
-        let name = req_trimmed_str(&args, "name")?;
-        let id = opt_trimmed_str(&args, "id");
+        let parsed: CanvasCreateArgs = parse_mcp_args(args)?;
+        let name = req_trimmed_field(&parsed.name, "name")?;
+        let id = opt_trimmed_field(parsed.id);
         let canvas = self.services.canvas.create(CreateCanvasInput {
             id,
             name,
@@ -78,23 +64,26 @@ impl McpServer {
     }
 
     pub(super) fn tool_canvas_layout(&self, args: Value) -> Result<Value, McpError> {
-        let fallback_canvas_id = opt_trimmed_str(&args, "canvasId");
-        let raw_items = args
-            .get("items")
-            .and_then(Value::as_array)
-            .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?;
-        let mut items = Vec::with_capacity(raw_items.len());
-        for raw in raw_items {
-            let has_explicit_canvas = raw.get("canvasId").and_then(Value::as_str).is_some();
-            let mut item: CanvasLayoutItem = serde_json::from_value(raw.clone())
-                .map_err(|e| McpError::InvalidParams(e.to_string()))?;
-            if !has_explicit_canvas {
-                if let Some(ref cid) = fallback_canvas_id {
-                    item.canvas_id = cid.clone();
-                }
-            }
-            items.push(item);
-        }
+        let parsed: CanvasLayoutArgs = parse_mcp_args(args)?;
+        let fallback_canvas_id = opt_trimmed_field(parsed.canvas_id);
+        let items = parsed
+            .items
+            .into_iter()
+            .map(|item| CanvasLayoutItem {
+                canvas_id: item
+                    .canvas_id
+                    .or_else(|| fallback_canvas_id.clone())
+                    .unwrap_or_else(default_canvas_id),
+                widget_id: item.widget_id,
+                x: item.x,
+                y: item.y,
+                w: item.w,
+                h: item.h,
+                visible: item.visible.unwrap_or(true),
+                z_index: item.z_index.unwrap_or(0),
+                pinned: item.pinned.unwrap_or(false),
+            })
+            .collect();
         let outcome = self.services.canvas.save_layouts(SaveLayoutsInput {
             items,
             origin: Origin::McpCanvasLayout,
@@ -107,18 +96,13 @@ impl McpServer {
     }
 
     pub(super) fn tool_canvas_auto_layout(&self, args: Value) -> Result<Value, McpError> {
-        let canvas_id = opt_trimmed_str(&args, "canvasId");
-        let strategy = AutoLayoutStrategy::parse(args.get("strategy").and_then(Value::as_str));
-        let columns = args
-            .get("columns")
-            .and_then(Value::as_u64)
-            .map(|v| v as usize);
-        let gap = args.get("gap").and_then(Value::as_f64);
+        let parsed: CanvasAutoLayoutArgs = parse_mcp_args(args)?;
+        let canvas_id = opt_trimmed_field(parsed.canvas_id);
         let outcome = self.services.canvas.auto_layout(AutoLayoutInput {
             canvas_id,
-            strategy,
-            columns,
-            gap,
+            strategy: parsed.strategy.into(),
+            columns: parsed.columns,
+            gap: parsed.gap,
             origin: Origin::McpCanvasAutoLayout,
         })?;
         let count = outcome.widgets.len() + outcome.acp_sessions.len();
@@ -138,20 +122,15 @@ impl McpServer {
         args: Value,
         caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
-        let requested_canvas_id = args.get("canvasId").and_then(Value::as_str);
-        let requested_widget_id = opt_trimmed_str(&args, "widgetId");
+        let parsed: CanvasContextArgs = parse_mcp_args(args)?;
+        let requested_canvas_id = parsed.canvas_id.as_deref();
+        let requested_widget_id = opt_trimmed_field(parsed.widget_id);
         let caller_sid = caller.map(|c| c.session_id.as_str());
         let caller_cid = caller.map(|c| c.canvas_id.as_str());
 
         if let Some(ref widget_id) = requested_widget_id {
-            let include_recent_events = args
-                .get("includeRecentEvents")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let event_limit = args
-                .get("eventLimit")
-                .and_then(Value::as_u64)
-                .map(|v| v as usize)
+            let event_limit = parsed
+                .event_limit
                 .unwrap_or(DEFAULT_CONTEXT_EVENT_LIMIT)
                 .clamp(1, MAX_CONTEXT_EVENT_LIMIT);
             return Ok(build_widget_context_detail(
@@ -160,7 +139,7 @@ impl McpServer {
                 &self.context_evaluator,
                 requested_canvas_id,
                 widget_id,
-                include_recent_events,
+                parsed.include_recent_events,
                 event_limit,
                 caller_sid,
                 caller_cid,

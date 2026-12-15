@@ -5,7 +5,8 @@ import {
   resolveCanvasFromShortcut,
 } from '../src/features/canvas/engine/canvasShortcuts';
 import type { CanvasInfo, WidgetBundle } from '@contracts';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
+import { placeCardInPreviewSnapshot } from '@platform/preview/previewPlacement';
 
 const SAMPLE_CANVASES: CanvasInfo[] = Array.from({ length: 10 }, (_, idx) => ({
   id: idx === 0 ? 'default' : `canvas-${idx + 1}`,
@@ -221,18 +222,24 @@ describe('L1: Canvas Switching Shortcuts & Input Guard', () => {
     );
 
     const target = BUILTIN_WIDGET_CATALOG[2];
-    const next = computeNextWidgetLayout(
-      bundlesWithUnplaced,
-      target.id,
-      target.package.manifest.defaultSize,
-      'canvas-2',
-    );
+    const next = placeCardInPreviewSnapshot({
+      args: {
+        canvasId: 'canvas-2',
+        kind: 'widget',
+        size: target.package.manifest.defaultSize,
+        pinned: false,
+        excludeWidgetId: target.id,
+      },
+      widgets: bundlesWithUnplaced.map((b) => b.package),
+      layouts: bundlesWithUnplaced.flatMap((b) => (b.layout ? [b.layout] : [])),
+      acpSessions: [],
+    });
     expect(next).toMatchObject({
       canvasId: 'canvas-2',
-      widgetId: target.id,
       x: 60,
       y: 80,
-      visible: true,
+      w: target.package.manifest.defaultSize.w,
+      h: target.package.manifest.defaultSize.h,
     });
   });
 });

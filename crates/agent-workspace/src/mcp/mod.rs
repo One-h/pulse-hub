@@ -1,3 +1,4 @@
+pub mod args;
 mod tools_acp;
 mod tools_canvas;
 pub(crate) mod tools_deliver;
@@ -155,33 +156,6 @@ fn extract_request_context(headers: &HeaderMap) -> McpRequestContext {
         session_id,
         role,
         observer_target_session_id,
-    }
-}
-
-pub(super) fn req_trimmed_str(args: &Value, key: &str) -> Result<String, McpError> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-        .ok_or_else(|| McpError::InvalidParams(format!("missing '{key}'")))
-}
-
-pub(super) fn opt_trimmed_str(args: &Value, key: &str) -> Option<String> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-}
-
-pub(super) fn opt_bool_strict(args: &Value, key: &str) -> Result<Option<bool>, McpError> {
-    match args.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(val) => val
-            .as_bool()
-            .map(Some)
-            .ok_or_else(|| McpError::InvalidParams(format!("'{key}' must be a boolean"))),
     }
 }
 
@@ -711,7 +685,7 @@ impl McpServer {
             return Err(McpError::ObserverToolForbidden(canonical));
         }
         match canonical.as_str() {
-            "topic_list" => self.tool_topic_list(),
+            "topic_list" => self.tool_topic_list(args),
             "topic_inspect" => self.tool_topic_inspect(args),
             "widget_list" => self.tool_widget_list(args),
             "widget_read" => self.tool_widget_read(args),
@@ -719,7 +693,7 @@ impl McpServer {
             "widget_write" => self.tool_widget_write(args),
             "widget_export" => self.tool_widget_export(args),
             "widget_delete" => self.tool_widget_delete(args),
-            "canvas_list" => self.tool_canvas_list(),
+            "canvas_list" => self.tool_canvas_list(args),
             "canvas_create" => self.tool_canvas_create(args),
             "canvas_layout" => self.tool_canvas_layout(args),
             "canvas_auto_layout" => self.tool_canvas_auto_layout(args),

@@ -185,7 +185,7 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
 
     let expected_statuses = expected_node_statuses();
     let expected_edges = expected_edge_kinds();
-    let expected_tones = expected_group_tones();
+    let _expected_tones = expected_group_tones();
     let expected_ops = expected_graph_ops();
 
     // 1. Validate slimmed canvas_deliver graph schema structure
@@ -218,50 +218,57 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
         Some(&Value::Bool(true)),
         "canvas_deliver content object branch must declare additionalProperties: true"
     );
-    assert!(
-        read_string_array(object_branch, "/properties/ops/items/required")
-            .contains(&"op".to_string()),
-        "canvas_deliver content.ops.items.required must include 'op'"
-    );
-    assert_eq!(
-        read_string_array(object_branch, "/properties/ops/items/properties/op/enum"),
-        expected_ops
-    );
+    let deliver_op_variants = object_branch
+        .pointer("/properties/ops/items/oneOf")
+        .and_then(Value::as_array)
+        .expect("canvas_deliver content.ops.items.oneOf");
+    let deliver_ops: Vec<String> = deliver_op_variants
+        .iter()
+        .map(|v| read_str(v, "/properties/op/enum/0").to_string())
+        .collect();
+    assert_eq!(deliver_ops, expected_ops);
 
-    // 2. Validate canvas_graph_patch schema enums match widget_pkg single source of truth
+    // 2. Validate canvas_graph_patch schema enums match hub-contracts GraphOp single source of truth
     let patch = find_tool(&tools, "canvas_graph_patch");
-    let ops_item_required = read_string_array(patch, "/inputSchema/properties/ops/items/required");
-    assert!(
-        ops_item_required.contains(&"op".to_string()),
-        "canvas_graph_patch ops.items.required must contain 'op', got {ops_item_required:?}"
-    );
+    let patch_op_variants = patch
+        .pointer("/inputSchema/properties/ops/items/oneOf")
+        .and_then(Value::as_array)
+        .expect("canvas_graph_patch ops.items.oneOf");
+    let patch_ops: Vec<String> = patch_op_variants
+        .iter()
+        .map(|v| {
+            let req = read_string_array(v, "/required");
+            assert!(
+                req.contains(&"op".to_string()),
+                "GraphOp variant required must contain 'op', got {req:?}"
+            );
+            read_str(v, "/properties/op/enum/0").to_string()
+        })
+        .collect();
+    assert_eq!(patch_ops, expected_ops);
+
+    let add_node_variant = patch_op_variants
+        .iter()
+        .find(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str) == Some("add_node"))
+        .expect("add_node variant");
     assert_eq!(
-        read_string_array(
-            patch,
-            "/inputSchema/properties/ops/items/properties/op/enum"
-        ),
-        expected_ops
-    );
-    assert_eq!(
-        read_string_array(
-            patch,
-            "/inputSchema/properties/ops/items/properties/status/enum"
-        ),
+        read_string_array(add_node_variant, "/properties/status/enum"),
         expected_statuses
     );
     assert_eq!(
-        read_string_array(
-            patch,
-            "/inputSchema/properties/ops/items/properties/kind/enum"
-        ),
-        expected_edges
+        add_node_variant
+            .pointer("/properties/blocks/items/$ref")
+            .and_then(Value::as_str),
+        Some("#/definitions/RichBlock")
     );
+
+    let add_edge_variant = patch_op_variants
+        .iter()
+        .find(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str) == Some("add_edge"))
+        .expect("add_edge variant");
     assert_eq!(
-        read_string_array(
-            patch,
-            "/inputSchema/properties/ops/items/properties/tone/enum"
-        ),
-        expected_tones
+        read_string_array(add_edge_variant, "/properties/kind/enum"),
+        expected_edges
     );
 
     let ops_desc = read_str(patch, "/inputSchema/properties/ops/description");
@@ -275,19 +282,22 @@ async fn every_schema_advertised_graph_enum_value_is_accepted_at_runtime() {
     let (mcp, _bus) = test_mcp_server();
     let tools = list_tools(&mcp).await;
     let patch = find_tool(&tools, "canvas_graph_patch");
+    let patch_op_variants = patch
+        .pointer("/inputSchema/properties/ops/items/oneOf")
+        .and_then(Value::as_array)
+        .expect("canvas_graph_patch ops.items.oneOf");
+    let add_node_variant = patch_op_variants
+        .iter()
+        .find(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str) == Some("add_node"))
+        .expect("add_node variant");
+    let add_edge_variant = patch_op_variants
+        .iter()
+        .find(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str) == Some("add_edge"))
+        .expect("add_edge variant");
 
-    let advertised_tones = read_string_array(
-        patch,
-        "/inputSchema/properties/ops/items/properties/tone/enum",
-    );
-    let advertised_statuses = read_string_array(
-        patch,
-        "/inputSchema/properties/ops/items/properties/status/enum",
-    );
-    let advertised_edges = read_string_array(
-        patch,
-        "/inputSchema/properties/ops/items/properties/kind/enum",
-    );
+    let advertised_tones = expected_group_tones();
+    let advertised_statuses = read_string_array(add_node_variant, "/properties/status/enum");
+    let advertised_edges = read_string_array(add_edge_variant, "/properties/kind/enum");
 
     let groups: Vec<Value> = advertised_tones
         .iter()

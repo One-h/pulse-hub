@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "cascadeArtifacts": {
+      "default": "keep",
+      "enum": [
+        "keep",
+        "archive"
+      ],
+      "type": "string"
+    },
+    "force": {
+      "default": false,
+      "type": "boolean"
+    },
+    "sessionId": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "sessionId"
+  ],
+  "type": "object"
+}

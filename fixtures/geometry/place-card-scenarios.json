@@ -1,0 +1,563 @@
+{
+  "scenarios": [
+    {
+      "name": "empty_canvas_places_widget_at_safe_origin",
+      "widgets": [],
+      "layouts": [],
+      "acpSessions": [],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 340, "h": 200 },
+        "pinned": false,
+        "extraChromeHeight": 0
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 60,
+        "y": 80,
+        "w": 340,
+        "h": 200,
+        "zIndex": 1,
+        "pinned": false,
+        "renderedBox": {
+          "x": 60,
+          "y": 80,
+          "width": 342,
+          "height": 232
+        }
+      }
+    },
+    {
+      "name": "crowded_canvas_with_tall_actioned_widget_artifact_and_acp",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.tall",
+            "name": "Tall",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 320, "h": 400 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": ["127.0.0.1:4820"] },
+            "configSchema": {},
+            "actions": [
+              {
+                "id": "ping",
+                "label": "Ping",
+                "type": "http_webhook",
+                "url": "http://127.0.0.1:4820/api/v1/health",
+                "method": "GET"
+              }
+            ]
+          },
+          "viewJs": "export function render() { return false; }"
+        },
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "com.pulsehub.artifact.mid",
+            "name": "Mid Artifact",
+            "version": "0.1.0",
+            "author": "acp:canvas_deliver",
+            "renderer": "schema",
+            "defaultSize": { "w": 420, "h": 220 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": [],
+            "artifact": {
+              "kind": "rich",
+              "artifactId": "mid",
+              "version": 1,
+              "liveStatus": "static"
+            }
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.tall",
+          "x": 60,
+          "y": 80,
+          "w": 320,
+          "h": 400,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": false
+        },
+        {
+          "canvasId": "default",
+          "widgetId": "com.pulsehub.artifact.mid",
+          "x": 460,
+          "y": 80,
+          "w": 420,
+          "h": 220,
+          "visible": true,
+          "zIndex": 2,
+          "pinned": false
+        }
+      ],
+      "acpSessions": [
+        {
+          "sessionId": "acp-col2",
+          "canvasId": "default",
+          "x": 860,
+          "y": 80,
+          "w": 360,
+          "h": 260,
+          "visible": true,
+          "zIndex": 3,
+          "pinned": false,
+          "archived": false
+        }
+      ],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 320, "h": 180 },
+        "pinned": false,
+        "extraChromeHeight": 40
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 460,
+        "y": 400,
+        "w": 320,
+        "h": 180,
+        "zIndex": 4,
+        "pinned": false,
+        "renderedBox": {
+          "x": 460,
+          "y": 400,
+          "width": 322,
+          "height": 252
+        }
+      }
+    },
+    {
+      "name": "child_anchor_to_acp_session_cascades_below_existing_sibling",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "com.pulsehub.artifact.sib1",
+            "name": "Sibling 1",
+            "version": "0.1.0",
+            "author": "acp:canvas_deliver",
+            "renderer": "schema",
+            "defaultSize": { "w": 420, "h": 320 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": [],
+            "artifact": {
+              "kind": "rich",
+              "sourceSessionId": "acp-parent",
+              "artifactId": "sib1",
+              "version": 1,
+              "liveStatus": "static"
+            }
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "com.pulsehub.artifact.sib1",
+          "x": 460,
+          "y": 80,
+          "w": 420,
+          "h": 320,
+          "visible": true,
+          "zIndex": 2,
+          "pinned": false
+        }
+      ],
+      "acpSessions": [
+        {
+          "sessionId": "acp-parent",
+          "canvasId": "default",
+          "x": 60,
+          "y": 80,
+          "w": 360,
+          "h": 440,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": false,
+          "archived": false
+        }
+      ],
+      "request": {
+        "canvasId": "default",
+        "kind": "artifact",
+        "size": { "w": 420, "h": 320 },
+        "pinned": false,
+        "parentAnchor": {
+          "kind": "session",
+          "sessionId": "acp-parent"
+        }
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 460,
+        "y": 500,
+        "w": 420,
+        "h": 320,
+        "zIndex": 3,
+        "pinned": false,
+        "renderedBox": {
+          "x": 460,
+          "y": 500,
+          "width": 422,
+          "height": 378
+        }
+      }
+    },
+    {
+      "name": "child_anchor_falls_back_below_parent_when_right_blocked_by_non_sibling",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.blocker",
+            "name": "Blocker",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 320, "h": 220 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.blocker",
+          "x": 460,
+          "y": 80,
+          "w": 320,
+          "h": 220,
+          "visible": true,
+          "zIndex": 2,
+          "pinned": false
+        }
+      ],
+      "acpSessions": [
+        {
+          "sessionId": "acp-parent",
+          "canvasId": "default",
+          "x": 60,
+          "y": 80,
+          "w": 360,
+          "h": 440,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": false,
+          "archived": false
+        }
+      ],
+      "request": {
+        "canvasId": "default",
+        "kind": "acpSession",
+        "size": { "w": 360, "h": 440 },
+        "pinned": false,
+        "parentAnchor": {
+          "kind": "session",
+          "sessionId": "acp-parent"
+        }
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 60,
+        "y": 580,
+        "w": 360,
+        "h": 440,
+        "zIndex": 3,
+        "pinned": false,
+        "renderedBox": {
+          "x": 60,
+          "y": 580,
+          "width": 362,
+          "height": 472
+        }
+      }
+    },
+    {
+      "name": "pinned_first_card_uses_top_right_viewport_safe_slot",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.stage",
+            "name": "Stage",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 340, "h": 200 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.stage",
+          "x": 60,
+          "y": 80,
+          "w": 340,
+          "h": 200,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": false
+        }
+      ],
+      "acpSessions": [],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 320, "h": 180 },
+        "pinned": true,
+        "extraChromeHeight": 0,
+        "viewportSize": { "width": 1280, "height": 800 }
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 942,
+        "y": 72,
+        "w": 320,
+        "h": 180,
+        "zIndex": 2,
+        "pinned": true,
+        "renderedBox": {
+          "x": 942,
+          "y": 72,
+          "width": 322,
+          "height": 212
+        }
+      }
+    },
+    {
+      "name": "pinned_second_card_avoids_first_pinned_and_picks_top_left_slot",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.pinned1",
+            "name": "Pinned 1",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 320, "h": 180 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.pinned1",
+          "x": 942,
+          "y": 72,
+          "w": 320,
+          "h": 180,
+          "visible": true,
+          "zIndex": 5,
+          "pinned": true
+        }
+      ],
+      "acpSessions": [],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 320, "h": 180 },
+        "pinned": true,
+        "extraChromeHeight": 40,
+        "viewportSize": { "width": 1280, "height": 800 }
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 16,
+        "y": 72,
+        "w": 320,
+        "h": 180,
+        "zIndex": 6,
+        "pinned": true,
+        "renderedBox": {
+          "x": 16,
+          "y": 72,
+          "width": 322,
+          "height": 252
+        }
+      }
+    },
+    {
+      "name": "pinned_third_card_uses_center_column_on_1024x768_viewport",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.p1",
+            "name": "P1",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 300, "h": 180 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        },
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.p2",
+            "name": "P2",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 300, "h": 180 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.p1",
+          "x": 706,
+          "y": 72,
+          "w": 300,
+          "h": 180,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": true
+        },
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.p2",
+          "x": 16,
+          "y": 72,
+          "w": 300,
+          "h": 180,
+          "visible": true,
+          "zIndex": 2,
+          "pinned": true
+        }
+      ],
+      "acpSessions": [],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 300, "h": 180 },
+        "pinned": true,
+        "extraChromeHeight": 0,
+        "viewportSize": { "width": 1024, "height": 768 }
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 361,
+        "y": 72,
+        "w": 300,
+        "h": 180,
+        "zIndex": 3,
+        "pinned": true,
+        "renderedBox": {
+          "x": 361,
+          "y": 72,
+          "width": 302,
+          "height": 212
+        }
+      }
+    },
+    {
+      "name": "stage_card_ignores_pinned_card_at_origin",
+      "widgets": [
+        {
+          "manifest": {
+            "schemaVersion": "1.0",
+            "id": "fixture.pinned_origin",
+            "name": "Pinned Origin",
+            "version": "0.1.0",
+            "author": "test",
+            "renderer": "schema",
+            "defaultSize": { "w": 320, "h": 180 },
+            "topics": [],
+            "sources": [],
+            "permissions": { "network": [] },
+            "configSchema": {},
+            "actions": []
+          },
+          "viewJs": "export function render() { return false; }"
+        }
+      ],
+      "layouts": [
+        {
+          "canvasId": "default",
+          "widgetId": "fixture.pinned_origin",
+          "x": 60,
+          "y": 80,
+          "w": 320,
+          "h": 180,
+          "visible": true,
+          "zIndex": 1,
+          "pinned": true
+        }
+      ],
+      "acpSessions": [],
+      "request": {
+        "canvasId": "default",
+        "kind": "widget",
+        "size": { "w": 320, "h": 180 },
+        "pinned": false,
+        "extraChromeHeight": 0
+      },
+      "expected": {
+        "canvasId": "default",
+        "x": 60,
+        "y": 80,
+        "w": 320,
+        "h": 180,
+        "zIndex": 2,
+        "pinned": false,
+        "renderedBox": {
+          "x": 60,
+          "y": 80,
+          "width": 322,
+          "height": 212
+        }
+      }
+    }
+  ]
+}

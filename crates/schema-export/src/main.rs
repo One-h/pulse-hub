@@ -20,9 +20,9 @@ use hub_contracts::bus::{
 };
 use hub_contracts::canvas::{
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor,
-    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X,
-    CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX,
-    CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
+    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
+    CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP,
+    CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
 };
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
@@ -61,8 +61,9 @@ use hub_contracts::ipc::{
     AiActionBackfillOutcome, ArtifactGraphForkArgs, ArtifactGraphReadArgs,
     ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
     DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
-    ExportedMediaFileResult, HotkeyRuntimeStatus, RuntimeInfo, StartWidgetAiActionArgs,
-    StartWidgetAiActionOutcome, WidgetAiActionStreamEvent, WidgetAiActionStreamEventKind,
+    ExportedMediaFileResult, HotkeyRuntimeStatus, PlaceCardArgs, PlaceCardResult, RuntimeInfo,
+    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
+    WidgetAiActionStreamEventKind,
 };
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -237,6 +238,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "rendered-layout-entry.schema.json",
             serde_json::to_string_pretty(&schema_for!(RenderedLayoutEntry))?,
+        ),
+        (
+            "place-card-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(PlaceCardArgs))?,
+        ),
+        (
+            "place-card-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(PlaceCardResult))?,
         ),
         (
             "widget-state-record.schema.json",
@@ -840,6 +849,7 @@ fn exported_constants() -> serde_json::Value {
         "ACP_DRAWER_SESSION_ID": ACP_DRAWER_SESSION_ID,
         "ACP_OBSERVER_SESSION_PREFIX": ACP_OBSERVER_SESSION_PREFIX,
         "ACP_TIMELINE_PAGE_LIMIT": DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+        "ARTIFACT_SOURCE_BAR_CHROME_HEIGHT": ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
         "CANVAS_DEFAULT_ORIGIN_X": CANVAS_DEFAULT_ORIGIN_X,
         "CANVAS_DEFAULT_ORIGIN_Y": CANVAS_DEFAULT_ORIGIN_Y,
         "CANVAS_GRID_SNAP": CANVAS_GRID_SNAP,
@@ -901,6 +911,10 @@ mod tests {
         );
         assert_eq!(map["DEFAULT_ACP_CARD_WIDTH"], DEFAULT_ACP_CARD_WIDTH);
         assert_eq!(map["DEFAULT_ACP_CARD_HEIGHT"], DEFAULT_ACP_CARD_HEIGHT);
+        assert_eq!(
+            map["ARTIFACT_SOURCE_BAR_CHROME_HEIGHT"],
+            ARTIFACT_SOURCE_BAR_CHROME_HEIGHT
+        );
         assert_eq!(map["CANVAS_DEFAULT_ORIGIN_X"], CANVAS_DEFAULT_ORIGIN_X);
         assert_eq!(map["CANVAS_DEFAULT_ORIGIN_Y"], CANVAS_DEFAULT_ORIGIN_Y);
         assert_eq!(map["CANVAS_GRID_SNAP"], CANVAS_GRID_SNAP);

@@ -1,17 +1,11 @@
-import { canvasGeometry, resolveCardDescriptors, type CardRenderProps } from '@features/canvas';
-import { computeRenderedBox, getVisibleBarActions } from '../model/widgetGeometry';
+import { placeCard } from '@platform/api/canvas';
+import { getVisibleBarActions } from '../model/widgetGeometry';
 import {
-  CANVAS_SAFE_ORIGIN_X,
-  CANVAS_SAFE_ORIGIN_Y,
   WIDGET_ACTION_BAR_HEIGHT,
-  WIDGET_FRAME_BORDER_PX,
-  WIDGET_HEADER_HEIGHT,
   type CanvasLayoutItem,
-  type RenderedBox,
   type WidgetBundle,
   type WidgetManifest,
   type WidgetPackage,
-  type WidgetSize,
 } from '@contracts';
 import {
   getCurrentLocale,
@@ -227,183 +221,55 @@ export function extractConfigDefaults(
   return defaults;
 }
 
-const SLOT_GAP_PX = 20;
-
-export function computeNextWidgetLayout(
-  existingBundles: WidgetBundle[],
-  widgetId: string,
-  defaultSize: WidgetSize,
-  canvasId = 'default',
-  hasActions = false,
-  defaultPinned = false,
-  viewportSize?: CardRenderProps['pinnedViewportBounds']['viewportSize'],
-  viewportWorldRect?: RenderedBox | null,
-  extraCards?: readonly unknown[],
-): CanvasLayoutItem {
-  const candidateChromeH = canvasGeometry.totalChromeHeight({
-    headerHeight: WIDGET_HEADER_HEIGHT,
-    actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
-    borderPx: WIDGET_FRAME_BORDER_PX,
-  });
-
-  if (defaultPinned) {
-    const existingPinned = existingBundles
-      .filter((b) => b.package.manifest.id !== widgetId)
-      .map((b) => b.layout)
-      .filter((l): l is CanvasLayoutItem => Boolean(l && l.visible && l.pinned));
-    const slot = canvasGeometry.computeNextPinnedViewportSlot(
-      existingPinned,
-      defaultSize.w,
-      defaultSize.h,
-      { w: WIDGET_FRAME_BORDER_PX, h: candidateChromeH },
-      viewportSize,
-    );
-    return {
-      canvasId,
-      widgetId,
-      x: slot.x,
-      y: slot.y,
-      w: defaultSize.w,
-      h: defaultSize.h,
-      visible: true,
-      zIndex: slot.zIndex,
-      pinned: true,
-    };
-  }
-
-  const occupied = existingBundles
-    .filter((b) => b.package.manifest.id !== widgetId)
-    .map((b) => {
-      const l = b.layout;
-      if (!l || !l.visible || l.pinned) {
-        return null;
-      }
-      const box = computeRenderedBox(l, b.package);
-      return {
-        x: box.x,
-        y: box.y,
-        w: box.width,
-        h: box.height,
-        visible: l.visible,
-        zIndex: l.zIndex,
-      };
-    })
-    .filter((box): box is NonNullable<typeof box> => box !== null);
-
-  let maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex ?? 0), 0);
-  const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
-  const candidateH = defaultSize.h + candidateChromeH;
-
-  if (canvasGeometry.isValidViewportWorldRect(viewportWorldRect)) {
-    const occupiedBoxes: RenderedBox[] = occupied.map((box) => ({
-      x: box.x,
-      y: box.y,
-      width: box.w,
-      height: box.h,
-    }));
-    if (extraCards && extraCards.length > 0) {
-      for (const desc of resolveCardDescriptors(extraCards, { canvasId })) {
-        if (desc.pinned) continue;
-        occupiedBoxes.push(desc.box);
-        maxZ = Math.max(maxZ, desc.layout.zIndex ?? 0);
-      }
-    }
-    const vpSlot = canvasGeometry.findViewportFirstSlot(
-      occupiedBoxes,
-      candidateW,
-      candidateH,
-      viewportWorldRect,
-      SLOT_GAP_PX,
-    );
-    return {
-      canvasId,
-      widgetId,
-      x: vpSlot.x,
-      y: vpSlot.y,
-      w: defaultSize.w,
-      h: defaultSize.h,
-      visible: true,
-      zIndex: maxZ + 1,
-      pinned: false,
-    };
-  }
-
-  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 540, 1020];
-
-  for (let row = 0; row < 40; row++) {
-    const y = canvasGeometry.snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 160);
-    for (const rawX of candidateCols) {
-      const x = canvasGeometry.snapToGrid(rawX);
-      const overlaps = occupied.some(
-        (box) =>
-          x < box.x + box.w + SLOT_GAP_PX &&
-          x + candidateW + SLOT_GAP_PX > box.x &&
-          y < box.y + box.h + SLOT_GAP_PX &&
-          y + candidateH + SLOT_GAP_PX > box.y,
-      );
-      if (!overlaps) {
-        return {
-          canvasId,
-          widgetId,
-          x,
-          y,
-          w: defaultSize.w,
-          h: defaultSize.h,
-          visible: true,
-          zIndex: maxZ + 1,
-          pinned: false,
-        };
-      }
-    }
-  }
-
-  return {
-    canvasId,
-    widgetId,
-    x: CANVAS_SAFE_ORIGIN_X,
-    y: canvasGeometry.snapToGrid(CANVAS_SAFE_ORIGIN_Y + existingBundles.length * 40),
-    w: defaultSize.w,
-    h: defaultSize.h,
-    visible: true,
-    zIndex: maxZ + 1,
-    pinned: false,
-  };
-}
-
-export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundle[] {
+export async function buildPreviewStarterBundles(canvasId = 'default'): Promise<WidgetBundle[]> {
   const starters = BUILTIN_WIDGET_CATALOG.filter((entry) => entry.starter);
   const bundles: WidgetBundle[] = [];
   for (const entry of starters) {
-    const layout =
-      entry.id === 'com.pulsehub.pulse-radar'
-        ? {
-            canvasId,
-            widgetId: entry.id,
-            x: 60,
-            y: 80,
-            w: entry.package.manifest.defaultSize.w,
-            h: entry.package.manifest.defaultSize.h,
-            visible: true,
-            zIndex: 1,
-          }
-        : entry.id === 'com.pulsehub.service-metrics'
-          ? {
-              canvasId,
-              widgetId: entry.id,
-              x: 440,
-              y: 80,
-              w: entry.package.manifest.defaultSize.w,
-              h: entry.package.manifest.defaultSize.h,
-              visible: true,
-              zIndex: 2,
-            }
-          : computeNextWidgetLayout(
-              bundles,
-              entry.id,
-              entry.package.manifest.defaultSize,
-              canvasId,
-              getVisibleBarActions(entry.package.manifest).length > 0,
-            );
+    let layout: CanvasLayoutItem;
+    if (entry.id === 'com.pulsehub.pulse-radar') {
+      layout = {
+        canvasId,
+        widgetId: entry.id,
+        x: 60,
+        y: 80,
+        w: entry.package.manifest.defaultSize.w,
+        h: entry.package.manifest.defaultSize.h,
+        visible: true,
+        zIndex: 1,
+      };
+    } else if (entry.id === 'com.pulsehub.service-metrics') {
+      layout = {
+        canvasId,
+        widgetId: entry.id,
+        x: 440,
+        y: 80,
+        w: entry.package.manifest.defaultSize.w,
+        h: entry.package.manifest.defaultSize.h,
+        visible: true,
+        zIndex: 2,
+      };
+    } else {
+      const hasActions = getVisibleBarActions(entry.package.manifest).length > 0;
+      const placed = await placeCard({
+        canvasId,
+        kind: 'widget',
+        size: entry.package.manifest.defaultSize,
+        pinned: Boolean(entry.package.manifest.defaultPinned),
+        extraChromeHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
+        excludeWidgetId: entry.id,
+      });
+      layout = {
+        canvasId: placed.canvasId,
+        widgetId: entry.id,
+        x: placed.x,
+        y: placed.y,
+        w: placed.w,
+        h: placed.h,
+        visible: true,
+        zIndex: placed.zIndex,
+        pinned: placed.pinned,
+      };
+    }
     bundles.push({
       package: entry.package,
       state: null,

@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "artifactId": {
+      "type": "string"
+    },
+    "branchId": {
+      "type": "string"
+    },
+    "includeHistory": {
+      "default": false,
+      "type": "boolean"
+    },
+    "upToSeq": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "artifactId"
+  ],
+  "type": "object"
+}

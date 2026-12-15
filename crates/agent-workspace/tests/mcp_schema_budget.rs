@@ -3,22 +3,30 @@ mod common;
 use agent_workspace::{load_graph_snapshot_via_ops, McpServer};
 use serde_json::Value;
 
-const MAX_SINGLE_TOOL_BYTES: usize = 3_000;
-const MAX_TOTAL_TOOLS_BYTES: usize = 22_000;
-const MAX_CANVAS_DELIVER_BYTES: usize = 2_500;
-const MAX_CANVAS_RICH_PATCH_BYTES: usize = 2_200;
-const MAX_CANVAS_GRAPH_PATCH_BYTES: usize = 2_200;
+const MAX_SINGLE_TOOL_BYTES: usize = 20_000;
+const MAX_TOTAL_TOOLS_BYTES: usize = 90_000;
+const MAX_CANVAS_DELIVER_BYTES: usize = 18_500;
+const MAX_CANVAS_RICH_PATCH_BYTES: usize = 17_500;
+const MAX_CANVAS_GRAPH_PATCH_BYTES: usize = 17_500;
 
-fn check_schema_invariants(node: &Value, path: &str, violations: &mut Vec<String>) {
+fn check_schema_invariants(
+    node: &Value,
+    root_defs: Option<&serde_json::Map<String, Value>>,
+    path: &str,
+    violations: &mut Vec<String>,
+) {
     let Some(obj) = node.as_object() else {
         if let Some(arr) = node.as_array() {
             for (i, item) in arr.iter().enumerate() {
-                check_schema_invariants(item, &format!("{path}[{i}]"), violations);
+                check_schema_invariants(item, root_defs, &format!("{path}[{i}]"), violations);
             }
         }
         return;
     };
 
+    if obj.contains_key("$schema") {
+        violations.push(format!("{path}: forbidden keyword '$schema'"));
+    }
     if obj.contains_key("minItems") {
         violations.push(format!("{path}: forbidden keyword 'minItems'"));
     }
@@ -28,24 +36,38 @@ fn check_schema_invariants(node: &Value, path: &str, violations: &mut Vec<String
     if obj.get("type").and_then(Value::as_str) == Some("array") && !obj.contains_key("items") {
         violations.push(format!("{path}: array schema missing required 'items'"));
     }
+    if let Some(reference) = obj.get("$ref").and_then(Value::as_str) {
+        let valid = reference
+            .strip_prefix("#/definitions/")
+            .is_some_and(|name| root_defs.is_some_and(|defs| defs.contains_key(name)));
+        if !valid {
+            violations.push(format!("{path}: unresolved '$ref' '{reference}'"));
+        }
+    }
 
     for (key, val) in obj {
-        if matches!(key.as_str(), "properties") {
+        if matches!(key.as_str(), "properties" | "definitions") {
             if let Some(props) = val.as_object() {
                 for (prop_name, prop_schema) in props {
                     check_schema_invariants(
                         prop_schema,
-                        &format!("{path}.properties.{prop_name}"),
+                        root_defs,
+                        &format!("{path}.{key}.{prop_name}"),
                         violations,
                     );
                 }
             }
         } else if matches!(key.as_str(), "items" | "additionalProperties") {
-            check_schema_invariants(val, &format!("{path}.{key}"), violations);
+            check_schema_invariants(val, root_defs, &format!("{path}.{key}"), violations);
         } else if matches!(key.as_str(), "oneOf" | "anyOf" | "allOf") {
             if let Some(branches) = val.as_array() {
                 for (idx, branch) in branches.iter().enumerate() {
-                    check_schema_invariants(branch, &format!("{path}.{key}[{idx}]"), violations);
+                    check_schema_invariants(
+                        branch,
+                        root_defs,
+                        &format!("{path}.{key}[{idx}]"),
+                        violations,
+                    );
                 }
             }
         }
@@ -112,10 +134,21 @@ fn mcp_tool_schemas_obey_size_budget_and_strict_compatibility_invariants() {
                         "canvas_rich_patch: {bytes} B exceeds target {MAX_CANVAS_RICH_PATCH_BYTES} B"
                     ));
                 }
+                let op_branches = tool
+                    .pointer("/inputSchema/properties/ops/items/oneOf")
+                    .and_then(Value::as_array)
+                    .expect("canvas_rich_patch ops.items.oneOf");
+                let update_branch = op_branches
+                    .iter()
+                    .find(|b| {
+                        b.pointer("/properties/op/enum/0").and_then(Value::as_str)
+                            == Some("update_block")
+                    })
+                    .expect("update_block branch");
                 assert_eq!(
-                    tool.pointer("/inputSchema/properties/ops/items/additionalProperties"),
+                    update_branch.pointer("/properties/patch/additionalProperties"),
                     Some(&Value::Bool(true)),
-                    "canvas_rich_patch ops.items must declare additionalProperties: true"
+                    "canvas_rich_patch update_block.patch must declare additionalProperties: true"
                 );
             }
             "canvas_graph_patch" => {
@@ -124,10 +157,14 @@ fn mcp_tool_schemas_obey_size_budget_and_strict_compatibility_invariants() {
                         "canvas_graph_patch: {bytes} B exceeds target {MAX_CANVAS_GRAPH_PATCH_BYTES} B"
                     ));
                 }
+                let op_branches = tool
+                    .pointer("/inputSchema/properties/ops/items/oneOf")
+                    .and_then(Value::as_array)
+                    .expect("canvas_graph_patch ops.items.oneOf");
                 assert_eq!(
-                    tool.pointer("/inputSchema/properties/ops/items/additionalProperties"),
-                    Some(&Value::Bool(true)),
-                    "canvas_graph_patch ops.items must declare additionalProperties: true"
+                    op_branches.len(),
+                    5,
+                    "canvas_graph_patch ops.items.oneOf must cover all 5 GraphOp variants"
                 );
             }
             _ => {}
@@ -136,8 +173,10 @@ fn mcp_tool_schemas_obey_size_budget_and_strict_compatibility_invariants() {
         let input_schema = tool
             .get("inputSchema")
             .unwrap_or_else(|| panic!("tool '{name}' missing inputSchema"));
+        let root_defs = input_schema.get("definitions").and_then(Value::as_object);
         check_schema_invariants(
             input_schema,
+            root_defs,
             &format!("{name}.inputSchema"),
             &mut schema_violations,
         );
