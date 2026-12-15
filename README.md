@@ -168,7 +168,7 @@ Every built-in, third-party, and AI-generated card uses the exact same [`Widget 
 
 ### Built-In Widget Catalog (18 Widgets)
 
-All 18 built-in widgets live under [`widgets/`](./widgets) and are auto-discovered by [`src/widgets/builtinCatalog.ts`](./src/widgets/builtinCatalog.ts). Install any of them from **+ Add Card** or **Settings → Widget Gallery**, or copy any directory as a starter template.
+All 18 built-in widgets live under [`widgets/`](./widgets) and are auto-discovered by [`src/features/widgets/catalog/builtinCatalog.ts`](./src/features/widgets/catalog/builtinCatalog.ts). Install any of them from **+ Add Card** or **Settings → Widget Gallery**, or copy any directory as a starter template.
 
 > On first launch, Pulse Hub automatically seeds two live starter cards — **CPU Pulse Radar** (`com.pulsehub.pulse-radar`) and **System & Latency** (`com.pulsehub.service-metrics`) — along with a secondary **Focus Radar** canvas.
 
@@ -306,7 +306,7 @@ Every widget on your canvas is a portable `.pulsewidget` ZIP package:
 
 ## Keyboard Shortcuts
 
-Verified directly against [`src/canvas-runtime/canvasShortcuts.ts`](./src/canvas-runtime/canvasShortcuts.ts), [`src/canvas-runtime/commandPalette.ts`](./src/canvas-runtime/commandPalette.ts), [`src/hooks/useAppKeyboardShortcuts.ts`](./src/hooks/useAppKeyboardShortcuts.ts), and [`src/hooks/canvas-gestures/viewportFocus.ts`](./src/hooks/canvas-gestures/viewportFocus.ts):
+Verified directly against [`src/features/canvas/engine/canvasShortcuts.ts`](./src/features/canvas/engine/canvasShortcuts.ts), [`src/features/search/model/commandPalette.ts`](./src/features/search/model/commandPalette.ts), [`src/app/useAppKeyboardShortcuts.ts`](./src/app/useAppKeyboardShortcuts.ts), and [`src/features/canvas/gestures/viewportFocus.ts`](./src/features/canvas/gestures/viewportFocus.ts):
 
 | Shortcut / Gesture | Action |
 | :--- | :--- |
@@ -414,7 +414,7 @@ Desktop packaging and release publication are handled by [`.github/workflows/rel
 Interested in the architecture, protocol contracts, or contributing?
 
 - [docs/architecture.md](./docs/architecture.md) — System architecture, dual mainlines (Widget Canvas & Agent Workspace) & `0 FPS` resource model
-- [docs/layering.md](./docs/layering.md) — Target crate & frontend layering specification, entry adapter rules & migration tracker
+- [docs/layering.md](./docs/layering.md) — Crate & frontend layering specification, entry adapter rules, contracts & CI gates ([history](./docs/layering-history.md))
 - [docs/protocol-spec.md](./docs/protocol-spec.md) — `Widget Package`, Push/Pull, MCP Tools & ACP protocol specs
 - [docs/ui-copy-guidelines.md](./docs/ui-copy-guidelines.md) — UI copywriting rules & Developer Mode disclosure tiers
 - [AGENTS.md](./AGENTS.md) — Engineering guardrails, security laws & performance budgets

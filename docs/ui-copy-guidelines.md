@@ -99,7 +99,7 @@
 1. **GitHub Issue / PR 协作语言统一中文**：
    - 遵循 `.github/ISSUE_TEMPLATE/*` 与 `.github/pull_request_template.md` 规定：所有 Issue 与 PR 标题（保留 `[feat]` / `[fix]` / `feat:` / `fix:` 等标准前缀）及正文统一使用**中文**。
 2. **集中收口文案，兼容多语言扩展（#77）**：
-   - 新增通用文案、权限翻译与错误格式化逻辑统一放入 `src/theme/uiCopy.ts`、`src/theme/errorFeedback.ts` 等集中模块，**避免把长段硬编码文本分散写死在业务逻辑与 TSX 深层分支中**，确保后续多语言体系（i18n）能够按 Key 平滑接管替换。
+   - 新增通用文案、权限翻译与错误格式化逻辑统一放入 `src/shared/i18n/uiCopy.ts`、`src/shared/lib/errorFeedback.ts` 等集中模块，**避免把长段硬编码文本分散写死在业务逻辑与 TSX 深层分支中**，确保后续多语言体系（i18n）能够按 Key 平滑接管替换。
 3. **内置卡片目录契约**：
    - 每张内置卡片在 `widgets/<id>/catalog.json` 中必须提供简短的面向用户的 `title`（≤ 8 字）、`description`（≤ 24 字）、可选 `permissionSummary` 与无黑话 `highlights`；技术字段 `sourceSummary` / `tokenNotes` 仅在开发者模式展示。
 

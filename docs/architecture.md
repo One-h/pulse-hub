@@ -117,7 +117,7 @@ flowchart LR
 
 ## 5. 仓库目录结构
 
-> 完整分层规则、L0–L5 依赖方向、注册式扩展与演进进度见 [docs/layering.md](./layering.md)（第一轮 Epic `#360` 与第二轮 Epic `#397` 已全量完成并纳入 CI 门禁）。
+> 完整分层规则、L0–L5 依赖方向、注册式扩展与 CI 门禁见 [docs/layering.md](./layering.md)（演进历史见 [layering-history.md](./layering-history.md)）。
 
 ```text
 pulse-hub/
@@ -125,7 +125,8 @@ pulse-hub/
 ├── CONTRIBUTING.md                  # 提交、测试与 PR 规范
 ├── docs/
 │   ├── architecture.md              # 本文档（总体架构与双主线模型）
-│   ├── layering.md                  # 分层架构规范、依赖矩阵与迁移进度
+│   ├── layering.md                  # 分层架构规范、依赖矩阵与 CI 门禁
+│   ├── layering-history.md          # 分层架构演进历史附录（Epic #360/#397/#424）
 │   ├── protocol-spec.md             # Widget Package / Push-Pull / MCP / ACP 契约
 │   └── ui-copy-guidelines.md        # UI 文案与信息分层规范
 ├── schemas/                         # 由 schema-export 生成的 JSON Schema（唯一真相源）
