@@ -1,13 +1,19 @@
 use crate::error::StoreError;
 use crate::{StateStore, SQLITE_BUSY_TIMEOUT_MS};
-use rusqlite::{Connection, Transaction};
+use hub_contracts::blocks::RichBlock;
+use hub_contracts::graph::GraphOp;
+use rusqlite::{params, Connection, Transaction};
+use serde_json::Value;
 use std::collections::HashSet;
 
-pub const LATEST_SCHEMA_VERSION: i32 = 1;
+pub const LATEST_SCHEMA_VERSION: i32 = 2;
 
 type MigrationFn = fn(&Transaction<'_>) -> Result<(), StoreError>;
 
-const MIGRATIONS: &[(i32, MigrationFn)] = &[(1, migrate_v1_baseline)];
+const MIGRATIONS: &[(i32, MigrationFn)] = &[
+    (1, migrate_v1_baseline),
+    (2, migrate_v2_normalize_rich_blocks),
+];
 
 const BASELINE_SCHEMA_SQL: &str = "
 CREATE TABLE IF NOT EXISTS widgets (
@@ -444,6 +450,156 @@ fn migrate_v1_baseline(tx: &Transaction<'_>) -> Result<(), StoreError> {
             tx.execute(
                 "ALTER TABLE canvas_layout ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
                 [],
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
+fn normalize_block_array(blocks: &mut [Value]) -> bool {
+    let mut changed = false;
+    for slot in blocks.iter_mut() {
+        let Ok(block) = serde_json::from_value::<RichBlock>(slot.clone()) else {
+            continue;
+        };
+        let Ok(normalized) = serde_json::to_value(&block) else {
+            continue;
+        };
+        if &normalized != slot {
+            *slot = normalized;
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn normalize_state_blocks_value(state: &mut Value) -> bool {
+    let Some(obj) = state.as_object_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    if let Some(blocks) = obj.get_mut("blocks").and_then(Value::as_array_mut) {
+        if normalize_block_array(blocks) {
+            changed = true;
+        }
+    }
+    if let Some(graph_nodes) = obj
+        .get_mut("graph")
+        .and_then(Value::as_object_mut)
+        .and_then(|g| g.get_mut("nodes"))
+        .and_then(Value::as_array_mut)
+    {
+        for node in graph_nodes {
+            if let Some(blocks) = node
+                .as_object_mut()
+                .and_then(|n| n.get_mut("blocks"))
+                .and_then(Value::as_array_mut)
+            {
+                if normalize_block_array(blocks) {
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn migrate_v2_normalize_rich_blocks(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    // 1. Normalize legacy blocks in widget_states (rich cards + graph node snapshots).
+    {
+        let mut updates: Vec<(String, String)> = Vec::new();
+        {
+            let mut stmt = tx.prepare("SELECT widget_id, state_json FROM widget_states")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (widget_id, raw_json) = row?;
+                let Ok(mut state_val) = serde_json::from_str::<Value>(&raw_json) else {
+                    continue;
+                };
+                if normalize_state_blocks_value(&mut state_val) {
+                    updates.push((widget_id, serde_json::to_string(&state_val)?));
+                }
+            }
+        }
+        for (widget_id, next_json) in updates {
+            tx.execute(
+                "UPDATE widget_states SET state_json = ?1 WHERE widget_id = ?2",
+                params![next_json, widget_id],
+            )?;
+        }
+    }
+
+    // 2. Normalize legacy blocks in artifact_rich_steps snapshots.
+    {
+        let mut updates: Vec<(String, i64, String)> = Vec::new();
+        {
+            let mut stmt =
+                tx.prepare("SELECT artifact_id, seq, state_json FROM artifact_rich_steps")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+            for row in rows {
+                let (artifact_id, seq, raw_json) = row?;
+                let Ok(mut state_val) = serde_json::from_str::<Value>(&raw_json) else {
+                    continue;
+                };
+                if normalize_state_blocks_value(&mut state_val) {
+                    updates.push((artifact_id, seq, serde_json::to_string(&state_val)?));
+                }
+            }
+        }
+        for (artifact_id, seq, next_json) in updates {
+            tx.execute(
+                "UPDATE artifact_rich_steps SET state_json = ?1 WHERE artifact_id = ?2 AND seq = ?3",
+                params![next_json, artifact_id, seq],
+            )?;
+        }
+    }
+
+    // 3. Normalize legacy blocks in artifact_graph_ops.
+    {
+        let mut updates: Vec<(String, String, i64, String)> = Vec::new();
+        {
+            let mut stmt =
+                tx.prepare("SELECT artifact_id, branch_id, seq, op_json FROM artifact_graph_ops")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })?;
+            for row in rows {
+                let (artifact_id, branch_id, seq, raw_json) = row?;
+                let Ok(raw_val) = serde_json::from_str::<Value>(&raw_json) else {
+                    continue;
+                };
+                let Ok(op) = serde_json::from_value::<GraphOp>(raw_val.clone()) else {
+                    continue;
+                };
+                let normalized_val = serde_json::to_value(&op)?;
+                if normalized_val != raw_val {
+                    updates.push((
+                        artifact_id,
+                        branch_id,
+                        seq,
+                        serde_json::to_string(&normalized_val)?,
+                    ));
+                }
+            }
+        }
+        for (artifact_id, branch_id, seq, next_json) in updates {
+            tx.execute(
+                "UPDATE artifact_graph_ops SET op_json = ?1 WHERE artifact_id = ?2 AND branch_id = ?3 AND seq = ?4",
+                params![next_json, artifact_id, branch_id, seq],
             )?;
         }
     }

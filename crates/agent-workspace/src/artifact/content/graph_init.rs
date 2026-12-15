@@ -1,4 +1,5 @@
 use crate::artifact::error::ArtifactServiceError;
+use hub_contracts::blocks::RichBlock;
 use hub_contracts::graph::{validate_graph_ops_batch, GraphEdgeKind, GraphNodeStatus, GraphOp};
 use serde_json::Value;
 
@@ -83,7 +84,7 @@ pub fn parse_initial_graph_ops(content: &Value) -> Result<Vec<GraphOp>, Artifact
                     ArtifactServiceError::InvalidInput(format!("invalid graph node tags: {e}"))
                 })?,
             };
-            let blocks: Vec<Value> = match rec.get("blocks") {
+            let blocks: Vec<RichBlock> = match rec.get("blocks") {
                 None | Some(Value::Null) => Vec::new(),
                 Some(val) => serde_json::from_value(val.clone()).map_err(|e| {
                     ArtifactServiceError::InvalidInput(format!("invalid graph node blocks: {e}"))

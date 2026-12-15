@@ -29,6 +29,352 @@ export interface RichArtifactStepSnapshot {
   widgetId: string;
 }
 
+export interface RichBarChartBlock {
+  faded?: boolean | null;
+  id?: string | null;
+  items?: RichBarChartItem[];
+  label?: string | null;
+  max?: number | null;
+  orientation?: RichBarChartOrientation | null;
+  showDelta?: boolean | null;
+  unit?: string | null;
+}
+
+export interface RichBarChartItem {
+  compareLabel?: string | null;
+  compareValue?: number | null;
+  hint?: string | null;
+  label: string;
+  tone?: RichTone | null;
+  value: number;
+  valueLabel?: string | null;
+}
+
+export type RichBarChartOrientation = 'horizontal' | 'vertical';
+
+export type RichBlock =
+  | ({
+      type: 'kpi';
+    } & RichKpiBlock)
+  | ({
+      type: 'progress';
+    } & RichProgressBlock)
+  | ({
+      type: 'sparkline';
+    } & RichSparklineBlock)
+  | ({
+      type: 'bar_chart';
+    } & RichBarChartBlock)
+  | ({
+      type: 'status_grid';
+    } & RichStatusGridBlock)
+  | ({
+      type: 'table';
+    } & RichTableBlock)
+  | ({
+      type: 'checklist';
+    } & RichChecklistBlock)
+  | ({
+      type: 'timeline';
+    } & RichTimelineBlock)
+  | ({
+      type: 'log';
+    } & RichLogBlock)
+  | ({
+      type: 'callout';
+    } & RichCalloutBlock)
+  | ({
+      type: 'flow';
+    } & RichFlowBlock)
+  | ({
+      type: 'sketch';
+    } & RichSketchBlock)
+  | ({
+      type: 'media_compare';
+    } & RichMediaCompareBlock)
+  | ({
+      type: 'image';
+    } & RichImageBlock)
+  | ({
+      type: 'markdown';
+    } & RichMarkdownBlock)
+  | ({
+      type: 'row';
+    } & RichRowBlock)
+  | ({
+      type: 'grid';
+    } & RichGridBlock)
+  | ({
+      type: 'tabs';
+    } & RichTabsBlock)
+  | {
+      type: string;
+      [k: string]: unknown;
+    };
+
+export interface RichCalloutBlock {
+  badge?: string | null;
+  detail?: string | null;
+  faded?: boolean | null;
+  id?: string | null;
+  title: string;
+  tone?: RichTone | null;
+}
+
+export interface RichChecklistBlock {
+  faded?: boolean | null;
+  id?: string | null;
+  items?: RichChecklistItem[];
+  label?: string | null;
+}
+
+export interface RichChecklistItem {
+  checked: boolean;
+  id?: string | null;
+  label: string;
+  meta?: string | null;
+  tone?: RichTone | null;
+}
+
+export interface RichFlowBlock {
+  direction?: RichFlowDirection;
+  edges?: RichFlowEdge[];
+  faded?: boolean | null;
+  groups?: RichFlowGroup[] | null;
+  id?: string | null;
+  label?: string | null;
+  nodes?: RichFlowNode[];
+  style?: RichSketchStyle | null;
+}
+
+export type RichFlowDirection = 'LR' | 'TB';
+
+export interface RichFlowEdge {
+  color?: RichSketchColor | null;
+  dashed?: boolean | null;
+  from: string;
+  id?: string | null;
+  label?: string | null;
+  to: string;
+  tone?: RichTone | null;
+}
+
+export interface RichFlowGroup {
+  color?: RichSketchColor | null;
+  id: string;
+  label?: string | null;
+}
+
+export interface RichFlowNode {
+  color?: RichSketchColor | null;
+  group?: string | null;
+  id: string;
+  label: string;
+  shape?: RichFlowNodeShape | null;
+  state?: RichFlowNodeState | null;
+  sublabel?: string | null;
+  targetTab?: string | null;
+  tone?: RichTone | null;
+}
+
+export type RichFlowNodeShape = 'rect' | 'ellipse' | 'diamond';
+
+export type RichFlowNodeState = 'todo' | 'doing' | 'done' | 'failed' | 'dim';
+
+export interface RichGridBlock {
+  children?: RichBlock[];
+  columns?: number | null;
+  faded?: boolean | null;
+  gap?: RichRowGap | null;
+  id?: string | null;
+}
+
+export interface RichImageBlock {
+  alt?: string | null;
+  caption?: string | null;
+  faded?: boolean | null;
+  fit?: RichImageFit | null;
+  height?: number | null;
+  id?: string | null;
+  src: string;
+}
+
+export type RichImageFit = 'contain' | 'cover';
+
+export interface RichKpiBlock {
+  columns?: number | null;
+  delta?: string | null;
+  deltaTone?: RichTone | null;
+  faded?: boolean | null;
+  hint?: string | null;
+  id?: string | null;
+  items?: RichKpiItem[] | null;
+  label?: string | null;
+  tone?: RichTone | null;
+  unit?: string | null;
+  value?: RichScalarValue | null;
+}
+
+export interface RichKpiItem {
+  delta?: string | null;
+  deltaTone?: RichTone | null;
+  hint?: string | null;
+  id?: string | null;
+  label: string;
+  tone?: RichTone | null;
+  unit?: string | null;
+  value: RichScalarValue;
+}
+
+export interface RichLogBlock {
+  autoScroll?: boolean | null;
+  entries?: RichLogEntry[];
+  faded?: boolean | null;
+  id?: string | null;
+  label?: string | null;
+  maxHeight?: number | null;
+}
+
+export type RichLogEntry = string | RichLogEntryObject;
+
+export interface RichLogEntryObject {
+  level?: string | null;
+  message: string;
+  time?: string | null;
+}
+
+export interface RichMarkdownBlock {
+  content: string;
+  faded?: boolean | null;
+  id?: string | null;
+}
+
+export interface RichMediaCompareBlock {
+  after?: RichMediaCompareEndpoint | null;
+  before?: RichMediaCompareEndpoint | null;
+  columns?: number | null;
+  faded?: boolean | null;
+  id?: string | null;
+  initialPosition?: number | null;
+  items?: RichMediaCompareGalleryItem[] | null;
+  label?: string | null;
+  mode?: RichMediaCompareMode | null;
+}
+
+export interface RichMediaCompareEndpoint {
+  label?: string | null;
+  src: string;
+}
+
+export interface RichMediaCompareGalleryItem {
+  caption?: string | null;
+  src: string;
+  tag?: string | null;
+}
+
+export type RichMediaCompareMode = 'slider' | 'gallery';
+
+export interface RichProgressBlock {
+  detail?: string | null;
+  faded?: boolean | null;
+  id?: string | null;
+  label: string;
+  max?: number | null;
+  showPercent?: boolean | null;
+  tone?: RichTone | null;
+  value: number;
+  valueLabel?: string | null;
+}
+
+export type RichRowAlign = 'start' | 'center' | 'stretch';
+
+export interface RichRowBlock {
+  align?: RichRowAlign | null;
+  children?: RichBlock[];
+  faded?: boolean | null;
+  gap?: RichRowGap | null;
+  id?: string | null;
+}
+
+export type RichRowGap = 'xs' | 'sm' | 'md';
+
+export type RichScalarValue = string | number;
+
+export type RichSketchAlign = 'left' | 'center' | 'right';
+
+export interface RichSketchBlock {
+  columns?: number | null;
+  faded?: boolean | null;
+  height?: number | null;
+  id?: string | null;
+  layout?: RichSketchLayout;
+  shapes: RichSketchShape[];
+  style?: RichSketchStyle;
+  subtitle?: string | null;
+  title?: string | null;
+  width?: number | null;
+}
+
+export type RichSketchColor =
+  'default' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink';
+
+export type RichSketchLayout = 'free' | 'stack';
+
+export interface RichSketchShape {
+  align?: RichSketchAlign | null;
+  color?: RichSketchColor;
+  columns?: number | null;
+  dashed?: boolean | null;
+  fill?: boolean | null;
+  from?: string | null;
+  group?: string | null;
+  h?: number | null;
+  id: string;
+  kind: RichSketchShapeKind;
+  label?: string | null;
+  points?: [number, number][] | null;
+  size?: number | null;
+  text?: string | null;
+  to?: string | null;
+  w?: number | null;
+  x?: number | null;
+  y?: number | null;
+}
+
+export type RichSketchShapeKind =
+  'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'polygon' | 'curve';
+
+export type RichSketchStyle = 'clean' | 'hand';
+
+export interface RichSparklineBlock {
+  faded?: boolean | null;
+  height?: number | null;
+  id?: string | null;
+  label?: string | null;
+  max?: number | null;
+  min?: number | null;
+  tone?: RichTone | null;
+  valueLabel?: string | null;
+  values?: number[];
+  variant?: RichSparklineVariant | null;
+}
+
+export type RichSparklineVariant = 'line' | 'area' | 'bar';
+
+export interface RichStatusGridBlock {
+  columns?: number | null;
+  faded?: boolean | null;
+  id?: string | null;
+  items?: RichStatusGridItem[];
+  label?: string | null;
+}
+
+export interface RichStatusGridItem {
+  detail?: string | null;
+  label: string;
+  status?: string | null;
+}
+
 export interface RichStepMeta {
   addedBlockIds?: string[];
   addedShapeIds?: string[];
@@ -36,3 +382,72 @@ export interface RichStepMeta {
   seq: number;
   ts: number;
 }
+
+export interface RichTabItem {
+  badge?: string | null;
+  blocks?: RichBlock[];
+  id: string;
+  label: string;
+}
+
+export type RichTableAlign = 'left' | 'center' | 'right';
+
+export interface RichTableBlock {
+  columns?: RichTableColumn[];
+  compact?: boolean | null;
+  faded?: boolean | null;
+  id?: string | null;
+  label?: string | null;
+  rows?: RichTableRow[];
+}
+
+export interface RichTableCellObject {
+  badge?: boolean | null;
+  text: RichScalarValue;
+  tone?: RichTone | null;
+}
+
+export type RichTableCellValue = boolean | number | string | RichTableCellObject;
+
+export interface RichTableColumn {
+  align?: RichTableAlign | null;
+  key: string;
+  label: string;
+  width?: string | null;
+}
+
+export type RichTableRow =
+  | (RichTableCellValue | null)[]
+  | {
+      [k: string]: RichTableCellValue | null;
+    };
+
+export interface RichTabsBlock {
+  activeTab?: string | null;
+  defaultTab?: string | null;
+  faded?: boolean | null;
+  id?: string | null;
+  tabs: RichTabItem[];
+}
+
+export interface RichTimelineBlock {
+  compact?: boolean | null;
+  faded?: boolean | null;
+  id?: string | null;
+  items?: RichTimelineItem[];
+  label?: string | null;
+}
+
+export interface RichTimelineItem {
+  badge?: string | null;
+  detail?: string | null;
+  id?: string | null;
+  status?: RichTimelineItemStatus | null;
+  time?: string | null;
+  title: string;
+  tone?: RichTone | null;
+}
+
+export type RichTimelineItemStatus = 'done' | 'active' | 'pending' | 'warning' | 'error';
+
+export type RichTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';

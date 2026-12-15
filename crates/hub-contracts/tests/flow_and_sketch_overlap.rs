@@ -1,12 +1,12 @@
-use hub_contracts::flow::normalize_rich_block_type_alias;
-use hub_contracts::graph::validate_and_normalize_graph_node_blocks;
+use hub_contracts::blocks::{RichBlock, RichBlockKind, RichSketchBlock};
+use hub_contracts::graph::validate_graph_node_blocks;
 use hub_contracts::rich::compute_rich_step_diff;
 use hub_contracts::sketch::audit_sketch_block;
 use serde_json::json;
 
 #[test]
 fn normalizes_diagram_alias_direction_shapes_colors_states_sub_and_groups() {
-    let blocks = vec![json!({
+    let raw_blocks = vec![json!({
         "id": "diag-1",
         "type": "diagram",
         "direction": "down",
@@ -44,9 +44,13 @@ fn normalizes_diagram_alias_direction_shapes_colors_states_sub_and_groups() {
         ]
     })];
 
-    let normalized = validate_and_normalize_graph_node_blocks(&blocks, "test")
-        .expect("valid diagram->flow block");
-    let flow = &normalized[0];
+    let parsed: Vec<RichBlock> = raw_blocks
+        .into_iter()
+        .map(|v| serde_json::from_value(v).expect("deserialize diagram->flow"))
+        .collect();
+    let normalized =
+        validate_graph_node_blocks(&parsed, "test").expect("valid diagram->flow block");
+    let flow = serde_json::to_value(&normalized[0]).expect("serialize flow");
     assert_eq!(flow["type"], json!("flow"));
     assert_eq!(flow["direction"], json!("TB"));
     assert_eq!(flow["groups"][0]["color"], json!("blue"));
@@ -65,8 +69,14 @@ fn normalizes_diagram_alias_direction_shapes_colors_states_sub_and_groups() {
     assert!(nodes[2].get("shape").is_none() || nodes[2]["shape"] == json!("rect"));
     assert_eq!(nodes[2]["state"], json!("failed"));
 
-    assert_eq!(normalize_rich_block_type_alias("diagram"), "flow");
-    assert_eq!(normalize_rich_block_type_alias("flow"), "flow");
+    assert_eq!(
+        RichBlockKind::parse_alias("diagram"),
+        Some(RichBlockKind::Flow)
+    );
+    assert_eq!(
+        RichBlockKind::parse_alias("flow"),
+        Some(RichBlockKind::Flow)
+    );
 }
 
 #[test]
@@ -116,7 +126,7 @@ fn rich_step_diff_tracks_added_and_updated_flow_node_ids() {
 
 #[test]
 fn audit_sketch_block_detects_observer_acp_32a462b9_severe_overlap_and_suggests_coordinates() {
-    let dirty_block = json!({
+    let dirty_block: RichSketchBlock = serde_json::from_value(json!({
         "id": "observer-acp-32a462b9-board",
         "type": "sketch",
         "layout": "free",
@@ -128,7 +138,8 @@ fn audit_sketch_block_detects_observer_acp_32a462b9_severe_overlap_and_suggests_
             { "id": "cliQuery", "kind": "rect", "x": 270, "y": 136, "w": 220, "h": 88, "label": "cliQuery", "text": "CLI 查询" },
             { "id": "v2Gap", "kind": "rect", "x": 270, "y": 148, "w": 220, "h": 88, "label": "v2Gap", "text": "V2 缺口" }
         ]
-    });
+    }))
+    .expect("deserialize dirty sketch");
 
     let warnings = audit_sketch_block(&dirty_block);
     assert!(
@@ -156,7 +167,7 @@ fn audit_sketch_block_detects_observer_acp_32a462b9_severe_overlap_and_suggests_
 
 #[test]
 fn audit_sketch_block_does_not_flag_valid_nested_parent_containment() {
-    let nested_ok = json!({
+    let nested_ok: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "layout": "free",
         "width": 560,
@@ -166,7 +177,8 @@ fn audit_sketch_block_does_not_flag_valid_nested_parent_containment() {
             { "id": "card-a", "kind": "rect", "x": 40, "y": 60, "w": 180, "h": 90, "text": "Child A", "group": "frame" },
             { "id": "card-b", "kind": "rect", "x": 250, "y": 60, "w": 180, "h": 90, "text": "Child B", "group": "frame" }
         ]
-    });
+    }))
+    .expect("deserialize nested sketch");
 
     let warnings = audit_sketch_block(&nested_ok);
     assert!(

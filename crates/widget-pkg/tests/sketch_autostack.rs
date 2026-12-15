@@ -1,4 +1,5 @@
-use hub_contracts::sketch::{normalize_sketch_layout, validate_and_normalize_sketch_block};
+use hub_contracts::blocks::RichSketchBlock;
+use hub_contracts::sketch::normalize_sketch_layout;
 use serde_json::{json, Value};
 
 #[test]
@@ -14,7 +15,7 @@ fn normalize_sketch_layout_defaults_to_free_and_accepts_stack() {
 #[test]
 fn validate_and_normalize_sketch_block_supports_stack_without_coords_and_falls_back_invalid_layout()
 {
-    let mut stack_block = json!({
+    let parsed_stack: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "id": "stack-board",
         "title": "竖向方案演进",
@@ -54,10 +55,9 @@ fn validate_and_normalize_sketch_block_supports_stack_without_coords_and_falls_b
                 "color": "orange"
             }
         ]
-    });
-
-    validate_and_normalize_sketch_block(&mut stack_block, "test.stack")
-        .expect("stack sketch without x/y/h should validate cleanly");
+    }))
+    .expect("stack sketch without x/y/h should deserialize cleanly");
+    let stack_block = serde_json::to_value(&parsed_stack).expect("serialize stack sketch");
     assert_eq!(stack_block["layout"], "stack");
     assert_eq!(stack_block["columns"], json!(2));
     assert!(stack_block.get("height").is_none());
@@ -71,29 +71,29 @@ fn validate_and_normalize_sketch_block_supports_stack_without_coords_and_falls_b
     assert!(shapes[1].get("h").is_none());
 
     // Tall explicit height in stack mode is allowed up to 4000
-    let mut tall_stack = json!({
+    let parsed_tall: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "layout": "stack",
         "height": 2400,
         "shapes": [
             { "id": "a", "kind": "rect", "text": "Stage A" }
         ]
-    });
-    validate_and_normalize_sketch_block(&mut tall_stack, "test.tall_stack")
-        .expect("tall stack should validate");
+    }))
+    .expect("tall stack should deserialize");
+    let tall_stack = serde_json::to_value(&parsed_tall).expect("serialize tall stack");
     assert_eq!(tall_stack["height"], json!(2400.0));
 
     // Invalid layout silently falls back to "free"
-    let mut invalid_layout = json!({
+    let parsed_invalid: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "layout": "masonry-unknown",
         "columns": 99,
         "shapes": [
             { "id": "a", "kind": "rect", "x": 10, "y": 10, "w": 120, "h": 60, "text": "Fallback" }
         ]
-    });
-    validate_and_normalize_sketch_block(&mut invalid_layout, "test.fallback")
-        .expect("invalid layout should safely fall back to free");
+    }))
+    .expect("invalid layout should safely fall back to free");
+    let invalid_layout = serde_json::to_value(&parsed_invalid).expect("serialize fallback");
     assert_eq!(invalid_layout["layout"], "free");
     assert_eq!(invalid_layout["columns"], json!(2));
     assert_eq!(

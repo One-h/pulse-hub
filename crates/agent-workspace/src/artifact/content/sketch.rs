@@ -1,27 +1,25 @@
 use crate::artifact::error::ArtifactServiceError;
+use hub_contracts::blocks::{RichSketchBlock, RichSketchShape};
+use hub_contracts::sketch::MAX_SKETCH_SHAPES;
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
 pub fn merge_sketch_shapes(
-    existing_shapes: &mut Vec<Value>,
+    block: &mut RichSketchBlock,
     incoming: &[Value],
     op_label: &str,
 ) -> Result<(), ArtifactServiceError> {
-    let mut used_ids: HashSet<String> = existing_shapes
+    let mut used_ids: HashSet<String> = block
+        .shapes
         .iter()
         .filter_map(|shape| {
-            shape
-                .as_object()
-                .and_then(|o| o.get("id"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
+            let trimmed = shape.id.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
         })
         .collect();
     let mut removed_ids: HashSet<String> = HashSet::new();
-    let mut next_auto_idx = existing_shapes.len();
+    let mut next_auto_idx = block.shapes.len();
 
     for (item_idx, entry) in incoming.iter().enumerate() {
         let entry_obj = entry.as_object().ok_or_else(|| {
@@ -67,14 +65,7 @@ pub fn merge_sketch_shapes(
                     "{op_label}: shape[{item_idx}] with remove=true requires a non-empty 'id'"
                 ))
             })?;
-            existing_shapes.retain(|shape| {
-                shape
-                    .as_object()
-                    .and_then(|o| o.get("id"))
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    != Some(target_id.as_str())
-            });
+            block.shapes.retain(|shape| shape.id.trim() != target_id);
             used_ids.remove(&target_id);
             removed_ids.insert(target_id);
             continue;
@@ -93,27 +84,36 @@ pub fn merge_sketch_shapes(
         removed_ids.remove(&shape_id);
         used_ids.insert(shape_id.clone());
 
-        if let Some(existing_val) = existing_shapes.iter_mut().find(|shape| {
-            shape
-                .as_object()
-                .and_then(|o| o.get("id"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                == Some(shape_id.as_str())
-        }) {
-            if let Some(existing_obj) = existing_val.as_object_mut() {
-                for (k, v) in entry_obj {
-                    if k == "remove" {
-                        continue;
-                    }
-                    if v.is_null() {
-                        existing_obj.remove(k);
-                    } else {
-                        existing_obj.insert(k.clone(), v.clone());
-                    }
+        if let Some(existing_shape) = block
+            .shapes
+            .iter_mut()
+            .find(|shape| shape.id.trim() == shape_id)
+        {
+            let mut existing_obj = match serde_json::to_value(&*existing_shape) {
+                Ok(Value::Object(map)) => map,
+                _ => Map::new(),
+            };
+            for (k, v) in entry_obj {
+                if k == "remove" {
+                    continue;
                 }
-                existing_obj.insert("id".into(), Value::String(shape_id));
+                if k == "content" && !entry_obj.contains_key("text") {
+                    existing_obj.remove("text");
+                }
+                if v.is_null() {
+                    existing_obj.remove(k);
+                } else {
+                    existing_obj.insert(k.clone(), v.clone());
+                }
             }
+            existing_obj.insert("id".into(), Value::String(shape_id));
+            let updated: RichSketchShape = serde_json::from_value(Value::Object(existing_obj))
+                .map_err(|err| {
+                    ArtifactServiceError::InvalidInput(format!(
+                        "{op_label}: shape[{item_idx}] invalid sketch shape: {err}"
+                    ))
+                })?;
+            *existing_shape = updated;
         } else {
             let mut new_obj = Map::new();
             for (k, v) in entry_obj {
@@ -123,32 +123,36 @@ pub fn merge_sketch_shapes(
                 new_obj.insert(k.clone(), v.clone());
             }
             new_obj.insert("id".into(), Value::String(shape_id));
-            existing_shapes.push(Value::Object(new_obj));
+            let created: RichSketchShape =
+                serde_json::from_value(Value::Object(new_obj)).map_err(|err| {
+                    ArtifactServiceError::InvalidInput(format!(
+                        "{op_label}: shape[{item_idx}] invalid sketch shape: {err}"
+                    ))
+                })?;
+            block.shapes.push(created);
         }
     }
 
     if !removed_ids.is_empty() {
-        existing_shapes.retain(|shape| {
-            let Some(obj) = shape.as_object() else {
-                return true;
-            };
-            let has_explicit_points = obj
-                .get("points")
-                .and_then(Value::as_array)
-                .is_some_and(|pts| !pts.is_empty());
+        block.shapes.retain(|shape| {
+            let has_explicit_points = shape.points.as_ref().is_some_and(|pts| !pts.is_empty());
             if has_explicit_points {
                 return true;
             }
-            let dangling_from = obj
-                .get("from")
-                .and_then(Value::as_str)
+            let dangling_from = shape
+                .from
+                .as_deref()
                 .is_some_and(|id| removed_ids.contains(id.trim()));
-            let dangling_to = obj
-                .get("to")
-                .and_then(Value::as_str)
+            let dangling_to = shape
+                .to
+                .as_deref()
                 .is_some_and(|id| removed_ids.contains(id.trim()));
             !(dangling_from || dangling_to)
         });
+    }
+
+    if block.shapes.len() > MAX_SKETCH_SHAPES {
+        block.shapes.truncate(MAX_SKETCH_SHAPES);
     }
 
     Ok(())

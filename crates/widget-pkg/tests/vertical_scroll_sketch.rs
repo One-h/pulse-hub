@@ -1,6 +1,6 @@
+use hub_contracts::blocks::RichSketchBlock;
 use hub_contracts::sketch::{
-    validate_and_normalize_sketch_block, MAX_SKETCH_COORD, MAX_SKETCH_DIM, MAX_SKETCH_HEIGHT,
-    MAX_SKETCH_SHAPES,
+    MAX_SKETCH_COORD, MAX_SKETCH_DIM, MAX_SKETCH_HEIGHT, MAX_SKETCH_SHAPES,
 };
 use serde_json::{json, Value};
 
@@ -28,7 +28,7 @@ fn vertical_scroll_sketch_allows_height_up_to_6000_and_300_shapes() {
         })
         .collect();
 
-    let mut block = json!({
+    let parsed: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "id": "vertical-scroll-pkg-test",
         "title": "Vertical Scroll Spec",
@@ -36,10 +36,9 @@ fn vertical_scroll_sketch_allows_height_up_to_6000_and_300_shapes() {
         "height": 3600,
         "style": "clean",
         "shapes": shapes
-    });
-
-    validate_and_normalize_sketch_block(&mut block, "test.blocks[0]")
-        .expect("620x3600 sketch with 220 shapes must pass validation");
+    }))
+    .expect("620x3600 sketch with 220 shapes must pass deserialization");
+    let block = serde_json::to_value(&parsed).expect("serialize sketch");
 
     assert_eq!(block["width"], json!(620.0));
     assert_eq!(block["height"], json!(3600.0));

@@ -10,6 +10,7 @@ use hub_app::{
     ArtifactSourceSync, Origin, RichStepInput, UpsertArtifactWidgetInput, WidgetService,
 };
 use hub_contracts::artifact::WidgetArtifactKind;
+use hub_contracts::blocks::RichBlock;
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
@@ -178,8 +179,19 @@ pub(crate) fn apply_rich_patch(
         next_state.insert("inkStyle".into(), json!(ink));
     }
 
-    let mut blocks = match next_state.get("blocks") {
-        Some(Value::Array(arr)) => arr.clone(),
+    let mut blocks: Vec<RichBlock> = match next_state.get("blocks") {
+        Some(Value::Array(arr)) => {
+            let mut parsed = Vec::with_capacity(arr.len());
+            for (idx, item) in arr.iter().enumerate() {
+                let block: RichBlock = serde_json::from_value(item.clone()).map_err(|err| {
+                    ArtifactServiceError::InvalidInput(format!(
+                        "stored state.blocks[{idx}] for rich artifact '{canonical_artifact_id}' is invalid: {err}"
+                    ))
+                })?;
+                parsed.push(block);
+            }
+            parsed
+        }
         None | Some(Value::Null) => Vec::new(),
         Some(_) => {
             return Err(ArtifactServiceError::InvalidInput(format!(
@@ -203,7 +215,11 @@ pub(crate) fn apply_rich_patch(
     let block_count = blocks.len();
     let layout_warnings = hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&blocks);
     let flow_blocks = collect_flow_block_summaries(&blocks);
-    next_state.insert("blocks".into(), Value::Array(blocks));
+    next_state.insert(
+        "blocks".into(),
+        serde_json::to_value(&blocks)
+            .map_err(|err| ArtifactServiceError::InvalidInput(err.to_string()))?,
+    );
     let next_state_val = Value::Object(next_state);
 
     let now_ms = EventBus::now_ms();

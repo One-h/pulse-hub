@@ -66,8 +66,8 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
     let db_path = temp.path().join("fresh.sqlite");
 
     let store = StateStore::open_file(&db_path).expect("open fresh store");
-    assert_eq!(LATEST_SCHEMA_VERSION, 1);
-    assert_eq!(read_user_version(&db_path), 1);
+    assert_eq!(LATEST_SCHEMA_VERSION, 2);
+    assert_eq!(read_user_version(&db_path), 2);
 
     let canvases = store.list_canvases().expect("list default canvases");
     assert_eq!(canvases.len(), 1);
@@ -128,9 +128,9 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
     .collect();
     assert_eq!(indexes, expected_indexes);
 
-    // Reopening an already-v1 DB is strictly idempotent
-    let reopened = StateStore::open_file(&db_path).expect("reopen v1 store");
-    assert_eq!(read_user_version(&db_path), 1);
+    // Reopening an already-migrated DB is strictly idempotent
+    let reopened = StateStore::open_file(&db_path).expect("reopen v2 store");
+    assert_eq!(read_user_version(&db_path), 2);
     assert_eq!(reopened.list_canvases().expect("list").len(), 1);
 }
 
@@ -161,7 +161,7 @@ fn legacy_main_44ce0ae_fixture_migrates_losslessly_and_sets_user_version_1() {
     );
 
     let store = StateStore::open_file(&db_path).expect("migrate legacy main@44ce0ae fixture");
-    assert_eq!(read_user_version(&db_path), 1);
+    assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
 
     // Canvases, layouts, zones, viewports, desktop settings
     let canvases = store.list_canvases().expect("list canvases");

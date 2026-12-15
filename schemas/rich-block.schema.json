@@ -1,0 +1,2606 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RichBlock",
+  "oneOf": [
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "kpi"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichKpiBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "progress"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichProgressBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "sparkline"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichSparklineBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "bar_chart"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichBarChartBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "status_grid"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichStatusGridBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "table"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichTableBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "checklist"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichChecklistBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "timeline"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichTimelineBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "log"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichLogBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "callout"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichCalloutBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "flow"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichFlowBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "sketch"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichSketchBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "media_compare"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichMediaCompareBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "image"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichImageBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "markdown"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichMarkdownBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "row"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichRowBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "grid"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichGridBlock"
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "tabs"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/RichTabsBlock"
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  ],
+  "definitions": {
+    "RichBarChartBlock": {
+      "type": "object",
+      "properties": {
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichBarChartItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "orientation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichBarChartOrientation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showDelta": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichBarChartItem": {
+      "type": "object",
+      "required": [
+        "label",
+        "value"
+      ],
+      "properties": {
+        "compareLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "compareValue": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        },
+        "valueLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichBarChartOrientation": {
+      "type": "string",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "RichBlock": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "kpi"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichKpiBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "progress"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichProgressBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "sparkline"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichSparklineBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "bar_chart"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichBarChartBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "status_grid"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichStatusGridBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "table"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichTableBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "checklist"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichChecklistBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "timeline"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichTimelineBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "log"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichLogBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "callout"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichCalloutBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "flow"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichFlowBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "sketch"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichSketchBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "media_compare"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichMediaCompareBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "image"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichImageBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "markdown"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichMarkdownBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "row"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichRowBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "grid"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichGridBlock"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "tabs"
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/RichTabsBlock"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "RichCalloutBlock": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "badge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichChecklistBlock": {
+      "type": "object",
+      "properties": {
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichChecklistItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichChecklistItem": {
+      "type": "object",
+      "required": [
+        "checked",
+        "label"
+      ],
+      "properties": {
+        "checked": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "meta": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichFlowBlock": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "default": "LR",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RichFlowDirection"
+            }
+          ]
+        },
+        "edges": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichFlowEdge"
+          }
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "groups": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/RichFlowGroup"
+          }
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichFlowNode"
+          }
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSketchStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichFlowDirection": {
+      "type": "string",
+      "enum": [
+        "LR",
+        "TB"
+      ]
+    },
+    "RichFlowEdge": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSketchColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dashed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "from": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichFlowGroup": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSketchColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichFlowNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSketchColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichFlowNodeShape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichFlowNodeState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sublabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetTab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichFlowNodeShape": {
+      "type": "string",
+      "enum": [
+        "rect",
+        "ellipse",
+        "diamond"
+      ]
+    },
+    "RichFlowNodeState": {
+      "type": "string",
+      "enum": [
+        "todo",
+        "doing",
+        "done",
+        "failed",
+        "dim"
+      ]
+    },
+    "RichGridBlock": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichBlock"
+          }
+        },
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichRowGap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichImageBlock": {
+      "type": "object",
+      "required": [
+        "src"
+      ],
+      "properties": {
+        "alt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichImageFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        }
+      }
+    },
+    "RichImageFit": {
+      "type": "string",
+      "enum": [
+        "contain",
+        "cover"
+      ]
+    },
+    "RichKpiBlock": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "delta": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deltaTone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/RichKpiItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichScalarValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichKpiItem": {
+      "type": "object",
+      "required": [
+        "label",
+        "value"
+      ],
+      "properties": {
+        "delta": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deltaTone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "$ref": "#/definitions/RichScalarValue"
+        }
+      }
+    },
+    "RichLogBlock": {
+      "type": "object",
+      "properties": {
+        "autoScroll": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "entries": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichLogEntry"
+          }
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxHeight": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "RichLogEntry": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/RichLogEntryObject"
+        }
+      ]
+    },
+    "RichLogEntryObject": {
+      "type": "object",
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "level": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "time": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichMarkdownBlock": {
+      "type": "object",
+      "required": [
+        "content"
+      ],
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichMediaCompareBlock": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichMediaCompareEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichMediaCompareEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "initialPosition": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/RichMediaCompareGalleryItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichMediaCompareMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichMediaCompareEndpoint": {
+      "type": "object",
+      "required": [
+        "src"
+      ],
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        }
+      }
+    },
+    "RichMediaCompareGalleryItem": {
+      "type": "object",
+      "required": [
+        "src"
+      ],
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "src": {
+          "type": "string"
+        },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichMediaCompareMode": {
+      "type": "string",
+      "enum": [
+        "slider",
+        "gallery"
+      ]
+    },
+    "RichProgressBlock": {
+      "type": "object",
+      "required": [
+        "label",
+        "value"
+      ],
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "showPercent": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        },
+        "valueLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichRowAlign": {
+      "type": "string",
+      "enum": [
+        "start",
+        "center",
+        "stretch"
+      ]
+    },
+    "RichRowBlock": {
+      "type": "object",
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichRowAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichBlock"
+          }
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichRowGap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichRowGap": {
+      "type": "string",
+      "enum": [
+        "xs",
+        "sm",
+        "md"
+      ]
+    },
+    "RichScalarValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
+    "RichSketchAlign": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "RichSketchBlock": {
+      "type": "object",
+      "required": [
+        "shapes"
+      ],
+      "properties": {
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "layout": {
+          "default": "free",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RichSketchLayout"
+            }
+          ]
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichSketchShape"
+          }
+        },
+        "style": {
+          "default": "clean",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RichSketchStyle"
+            }
+          ]
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "RichSketchColor": {
+      "type": "string",
+      "enum": [
+        "default",
+        "gray",
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "teal",
+        "blue",
+        "violet",
+        "pink"
+      ]
+    },
+    "RichSketchLayout": {
+      "type": "string",
+      "enum": [
+        "free",
+        "stack"
+      ]
+    },
+    "RichSketchShape": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSketchAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "default": "default",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RichSketchColor"
+            }
+          ]
+        },
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "dashed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fill": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "h": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/RichSketchShapeKind"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          }
+        },
+        "size": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "w": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "x": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "y": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "RichSketchShapeKind": {
+      "type": "string",
+      "enum": [
+        "rect",
+        "ellipse",
+        "line",
+        "arrow",
+        "text",
+        "polygon",
+        "curve"
+      ]
+    },
+    "RichSketchStyle": {
+      "type": "string",
+      "enum": [
+        "clean",
+        "hand"
+      ]
+    },
+    "RichSparklineBlock": {
+      "type": "object",
+      "properties": {
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "valueLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichSparklineVariant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichSparklineVariant": {
+      "type": "string",
+      "enum": [
+        "line",
+        "area",
+        "bar"
+      ]
+    },
+    "RichStatusGridBlock": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichStatusGridItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichStatusGridItem": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichTabItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "badge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blocks": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichBlock"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "RichTableAlign": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "RichTableBlock": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichTableColumn"
+          }
+        },
+        "compact": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichTableRow"
+          }
+        }
+      }
+    },
+    "RichTableCellObject": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "badge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "text": {
+          "$ref": "#/definitions/RichScalarValue"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichTableCellValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/RichTableCellObject"
+        }
+      ]
+    },
+    "RichTableColumn": {
+      "type": "object",
+      "required": [
+        "key",
+        "label"
+      ],
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTableAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "width": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichTableRow": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/RichTableCellValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/RichTableCellValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "RichTabsBlock": {
+      "type": "object",
+      "required": [
+        "tabs"
+      ],
+      "properties": {
+        "activeTab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "defaultTab": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichTabItem"
+          }
+        }
+      }
+    },
+    "RichTimelineBlock": {
+      "type": "object",
+      "properties": {
+        "compact": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "faded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RichTimelineItem"
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RichTimelineItem": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "badge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTimelineItemStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RichTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RichTimelineItemStatus": {
+      "type": "string",
+      "enum": [
+        "done",
+        "active",
+        "pending",
+        "warning",
+        "error"
+      ]
+    },
+    "RichTone": {
+      "type": "string",
+      "enum": [
+        "success",
+        "warning",
+        "danger",
+        "accent",
+        "muted"
+      ]
+    }
+  }
+}

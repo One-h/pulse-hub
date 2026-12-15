@@ -4,10 +4,11 @@ use agent_workspace::{
     build_auto_deliver_artifacts_guidance_for_locale, JsonRpcRequest, McpServer,
 };
 use common::test_mcp_server_with_store;
+use hub_contracts::blocks::RichBlock;
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::graph::{
-    build_truncated_fork_context, validate_and_normalize_graph_node_blocks, GraphNodeStatus,
-    GraphOp, MAX_GRAPH_NODE_BLOCKS, MAX_GRAPH_NODE_BLOCKS_BYTES, MAX_GRAPH_NODE_BLOCK_DEPTH,
+    build_truncated_fork_context, validate_graph_node_blocks, GraphNodeStatus, GraphOp,
+    MAX_GRAPH_NODE_BLOCKS, MAX_GRAPH_NODE_BLOCKS_BYTES, MAX_GRAPH_NODE_BLOCK_DEPTH,
     MAX_GRAPH_NODE_TOTAL_BLOCKS,
 };
 use serde_json::{json, Value};
@@ -298,8 +299,10 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
         .expect("project fork branch");
     assert_eq!(fork_proj.nodes.len(), 1);
     assert_eq!(fork_proj.nodes[0].blocks.len(), 2);
+    let fork_block_0 =
+        serde_json::to_value(&fork_proj.nodes[0].blocks[0]).expect("serialize fork block 0");
     assert_eq!(
-        fork_proj.nodes[0].blocks[0]
+        fork_block_0
             .pointer("/rows")
             .and_then(Value::as_array)
             .map(Vec::len),
@@ -339,11 +342,12 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
                 file_ref: None,
                 url: None,
                 reason: Some("Flat fee chosen on fork".into()),
-                blocks: Some(vec![json!({
+                blocks: Some(vec![serde_json::from_value::<RichBlock>(json!({
                     "type": "kpi",
                     "label": "Flat Rate",
                     "value": "15%"
-                })]),
+                }))
+                .expect("kpi block")]),
             }],
             1_700_000_001_000,
         )
@@ -353,27 +357,25 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
         .project_graph_at_step("tap-commission-graph", &fork_branch.branch_id, None)
         .expect("project fork after append");
     assert_eq!(fork_after.nodes[0].blocks.len(), 1);
-    assert_eq!(
-        fork_after.nodes[0].blocks[0].get("type"),
-        Some(&json!("kpi"))
-    );
+    assert_eq!(fork_after.nodes[0].blocks[0].block_type(), "kpi");
 
     // Main branch remains untouched
     let main_after = store
         .project_graph_at_step("tap-commission-graph", "main", None)
         .expect("project main after fork append");
     assert_eq!(main_after.nodes.len(), 2);
-    assert_eq!(
-        main_after.nodes[0].blocks[0].get("type"),
-        Some(&json!("table"))
-    );
+    assert_eq!(main_after.nodes[0].blocks[0].block_type(), "table");
 }
 
 #[test]
 fn graph_rich_nodes_reject_invalid_block_types_unsafe_media_and_limits() {
     // 1. Unsupported block type
-    let bad_type = vec![json!({ "type": "script_eval", "code": "alert(1)" })];
-    assert!(validate_and_normalize_graph_node_blocks(&bad_type, "test").is_err());
+    let bad_type: Vec<RichBlock> =
+        vec![
+            serde_json::from_value(json!({ "type": "script_eval", "code": "alert(1)" }))
+                .expect("unknown block"),
+        ];
+    assert!(validate_graph_node_blocks(&bad_type, "test").is_err());
 
     // 2. Unsafe media URLs in image and media_compare
     for bad_src in [
@@ -386,47 +388,58 @@ fn graph_rich_nodes_reject_invalid_block_types_unsafe_media_and_limits() {
         "/assets/../../etc/passwd.png",
         "asset://localhost/../../secret.png",
     ] {
-        let img_block = vec![json!({ "type": "image", "src": bad_src })];
+        let img_block: Vec<RichBlock> =
+            vec![serde_json::from_value(json!({ "type": "image", "src": bad_src })).expect("img")];
         assert!(
-            validate_and_normalize_graph_node_blocks(&img_block, "img").is_err(),
+            validate_graph_node_blocks(&img_block, "img").is_err(),
             "expected unsafe image src '{bad_src}' to be rejected"
         );
-        let cmp_block = vec![json!({
+        let cmp_block: Vec<RichBlock> = vec![serde_json::from_value(json!({
             "type": "media_compare",
             "before": { "src": TINY_PNG_DATA_URL },
             "after": { "src": bad_src }
-        })];
+        }))
+        .expect("cmp")];
         assert!(
-            validate_and_normalize_graph_node_blocks(&cmp_block, "cmp").is_err(),
+            validate_graph_node_blocks(&cmp_block, "cmp").is_err(),
             "expected unsafe media_compare src '{bad_src}' to be rejected"
         );
     }
 
     // 3. Exceeding top-level block limit
-    let too_many: Vec<Value> = (0..=MAX_GRAPH_NODE_BLOCKS)
-        .map(|i| json!({ "type": "kpi", "label": format!("K{i}"), "value": i }))
+    let too_many: Vec<RichBlock> = (0..=MAX_GRAPH_NODE_BLOCKS)
+        .map(|i| {
+            serde_json::from_value(json!({ "type": "kpi", "label": format!("K{i}"), "value": i }))
+                .expect("kpi")
+        })
         .collect();
-    assert!(validate_and_normalize_graph_node_blocks(&too_many, "too-many").is_err());
+    assert!(validate_graph_node_blocks(&too_many, "too-many").is_err());
 
     // 4. Exceeding total nested block count
     let nested_children: Vec<Value> = (0..MAX_GRAPH_NODE_TOTAL_BLOCKS)
         .map(|i| json!({ "type": "kpi", "label": format!("N{i}"), "value": i }))
         .collect();
-    let too_many_nested =
-        vec![json!({ "type": "grid", "columns": 2, "children": nested_children })];
-    assert!(validate_and_normalize_graph_node_blocks(&too_many_nested, "too-many-nested").is_err());
+    let too_many_nested: Vec<RichBlock> = vec![serde_json::from_value(
+        json!({ "type": "grid", "columns": 2, "children": nested_children }),
+    )
+    .expect("grid")];
+    assert!(validate_graph_node_blocks(&too_many_nested, "too-many-nested").is_err());
 
     // 5. Exceeding nesting depth
     let mut deep = json!({ "type": "kpi", "label": "Leaf", "value": "1" });
     for _ in 0..=MAX_GRAPH_NODE_BLOCK_DEPTH {
         deep = json!({ "type": "row", "children": [deep] });
     }
-    assert!(validate_and_normalize_graph_node_blocks(&[deep], "too-deep").is_err());
+    let deep_blocks: Vec<RichBlock> = vec![serde_json::from_value(deep).expect("nested row")];
+    assert!(validate_graph_node_blocks(&deep_blocks, "too-deep").is_err());
 
     // 6. Exceeding payload byte size limit
     let huge_md = "x".repeat(MAX_GRAPH_NODE_BLOCKS_BYTES + 128);
-    let oversized = vec![json!({ "type": "markdown", "content": huge_md })];
-    assert!(validate_and_normalize_graph_node_blocks(&oversized, "oversized").is_err());
+    let oversized: Vec<RichBlock> =
+        vec![
+            serde_json::from_value(json!({ "type": "markdown", "content": huge_md })).expect("md"),
+        ];
+    assert!(validate_graph_node_blocks(&oversized, "oversized").is_err());
 }
 
 #[test]
