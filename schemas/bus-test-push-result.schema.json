@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BusTestPushResult",
+  "type": "object",
+  "required": [
+    "events",
+    "sentCount"
+  ],
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/BusEvent"
+      }
+    },
+    "sentCount": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "BusEvent": {
+      "type": "object",
+      "required": [
+        "payload",
+        "source",
+        "topic",
+        "ts"
+      ],
+      "properties": {
+        "payload": true,
+        "source": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

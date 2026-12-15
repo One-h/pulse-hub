@@ -1,9 +1,10 @@
-import { getTransport } from '../runtime';
+import { invokeTransport } from '../runtime';
+import { TAURI_COMMANDS } from './commands';
 
 /**
- * Emits a batch of synthesized demo bus events on preview transport.
- * Rejects with `PreviewUnsupportedError` when running on desktop Tauri transport.
+ * Emits a batch of test bus events through the active transport.
+ * Preview transport publishes local demo events; Tauri transport invokes `bus_send_test_push`.
  */
-export function previewEmitDemoPulse(): Promise<void> {
-  return getTransport().previewEmitDemoPulse();
+export async function sendTestPush(): Promise<void> {
+  await invokeTransport(TAURI_COMMANDS.busSendTestPush);
 }

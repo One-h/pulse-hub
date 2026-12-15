@@ -83,6 +83,57 @@ const NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX = {
   message: 'features/ and app/ must not dynamically import platform/preview.',
 };
 
+const NO_DIRECT_NETWORK_SYNTAX = [
+  {
+    selector: 'CallExpression[callee.name="fetch"]',
+    message: 'Direct fetch() calls are forbidden in app/ and features/; route through @platform/api.',
+  },
+  {
+    selector:
+      'CallExpression[callee.type="MemberExpression"][callee.property.name="fetch"][callee.object.name=/^(?:window|globalThis|self)$/]',
+    message: 'Direct fetch() calls are forbidden in app/ and features/; route through @platform/api.',
+  },
+  {
+    selector: 'NewExpression[callee.name="WebSocket"]',
+    message:
+      'Direct new WebSocket() calls are forbidden in app/ and features/; route through @platform/events or @platform/api.',
+  },
+  {
+    selector:
+      'NewExpression[callee.type="MemberExpression"][callee.property.name="WebSocket"][callee.object.name=/^(?:window|globalThis|self)$/]',
+    message:
+      'Direct new WebSocket() calls are forbidden in app/ and features/; route through @platform/events or @platform/api.',
+  },
+  {
+    selector: 'NewExpression[callee.name="XMLHttpRequest"]',
+    message:
+      'Direct XMLHttpRequest usage is forbidden in app/ and features/; route through @platform/api.',
+  },
+  {
+    selector:
+      'NewExpression[callee.type="MemberExpression"][callee.property.name="XMLHttpRequest"][callee.object.name=/^(?:window|globalThis|self)$/]',
+    message:
+      'Direct XMLHttpRequest usage is forbidden in app/ and features/; route through @platform/api.',
+  },
+];
+
+const NO_DIRECT_NETWORK_GLOBALS = [
+  {
+    name: 'fetch',
+    message: 'Direct network access (fetch) is forbidden in app/ and features/; route through @platform/api.',
+  },
+  {
+    name: 'WebSocket',
+    message:
+      'Direct network access (WebSocket) is forbidden in app/ and features/; route through @platform/events or @platform/api.',
+  },
+  {
+    name: 'XMLHttpRequest',
+    message:
+      'Direct network access (XMLHttpRequest) is forbidden in app/ and features/; route through @platform/api.',
+  },
+];
+
 function createFeatureDependencyPatterns(currentFeature) {
   const currentLevel = FEATURE_LAYERS[currentFeature];
   const patterns = [];
@@ -231,7 +282,9 @@ export default tseslint.config(
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
         NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
+        ...NO_DIRECT_NETWORK_SYNTAX,
       ],
+      'no-restricted-globals': ['error', ...NO_DIRECT_NETWORK_GLOBALS],
     },
   },
   // Boundary rule: strict L0-L5 unidirectional feature layering + barrel-only cross-feature imports
@@ -254,8 +307,10 @@ export default tseslint.config(
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
         NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
+        ...NO_DIRECT_NETWORK_SYNTAX,
         ...createDynamicFeatureRules(feature),
       ],
+      'no-restricted-globals': ['error', ...NO_DIRECT_NETWORK_GLOBALS],
     },
   })),
   // Boundary rule: app/ cannot import @platform/preview, branch on isTauriRuntime, or bypass feature barrels
@@ -277,7 +332,9 @@ export default tseslint.config(
         NO_DYNAMIC_TAURI_IMPORT_SYNTAX,
         NO_DYNAMIC_PREVIEW_IMPORT_SYNTAX,
         NO_TAURI_RUNTIME_SYNTAX,
+        ...NO_DIRECT_NETWORK_SYNTAX,
       ],
+      'no-restricted-globals': ['error', ...NO_DIRECT_NETWORK_GLOBALS],
     },
   },
   // Boundary rule: nothing outside src/main.tsx and src/app/** may import app/

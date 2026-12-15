@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use crate::origin::Origin;
 use core_bus::EventBus;
-use hub_contracts::bus::BusEvent;
+use hub_contracts::bus::{BusEvent, BusTestPushResult};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
 use hub_contracts::events::{HubEvent, HubNotificationRulesUpdatedPayload};
@@ -118,6 +118,14 @@ impl SettingsService {
 
     pub fn list_bus_topics(&self) -> Vec<TopicSummary> {
         self.bus.list_topics()
+    }
+
+    pub fn send_test_push(&self) -> BusTestPushResult {
+        let events = self.bus.publish_test_push();
+        BusTestPushResult {
+            sent_count: events.len(),
+            events,
+        }
     }
 
     pub fn latest_matching_topic_sample(&self, topic_pattern: &str) -> Option<BusEvent> {

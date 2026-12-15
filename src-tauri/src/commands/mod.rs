@@ -1,4 +1,5 @@
 pub mod acp;
+pub mod bus;
 pub mod desktop;
 pub mod graph;
 pub mod hitl;
@@ -11,6 +12,7 @@ pub mod widgets;
 pub mod zones;
 
 pub use acp::*;
+pub use bus::*;
 pub use desktop::*;
 pub use graph::*;
 pub use hitl::*;

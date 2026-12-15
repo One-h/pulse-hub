@@ -4,10 +4,12 @@ mod brokers;
 mod local_command;
 mod secrets;
 mod sources;
+mod test_push;
 
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
 pub use sources::effective_poll_interval;
+pub use test_push::{build_test_push_payloads, TestPushSampleValues, TEST_PUSH_SOURCE};
 
 use crate::agent_monitor::{AgentMonitorRegistry, ProbeRoots, AGENT_PUSH_TOPIC};
 use crate::command_path::LocalCommandEnv;

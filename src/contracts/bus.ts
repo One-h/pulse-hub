@@ -30,6 +30,11 @@ export interface BusEvent {
   ts: number;
 }
 
+export interface BusTestPushResult {
+  events: BusEvent[];
+  sentCount: number;
+}
+
 export interface SandboxContextRequest {
   config?: {
     [k: string]: unknown;

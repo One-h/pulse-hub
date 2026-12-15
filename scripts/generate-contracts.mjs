@@ -83,6 +83,7 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'adopt-widget-ai-action-args.schema.json': 'bus',
   'ai-action-backfill-outcome.schema.json': 'bus',
   'bus-event.schema.json': 'bus',
+  'bus-test-push-result.schema.json': 'bus',
   'sandbox-context-request.schema.json': 'bus',
   'sandbox-context-result.schema.json': 'bus',
   'start-widget-ai-action-args.schema.json': 'bus',

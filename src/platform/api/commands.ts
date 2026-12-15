@@ -125,6 +125,7 @@ export const TAURI_COMMANDS = {
 
   // Notifications
   listBusTopics: 'list_bus_topics',
+  busSendTestPush: 'bus_send_test_push',
   listNotificationRules: 'list_notification_rules',
   saveNotificationRule: 'save_notification_rule',
   setNotificationRuleEnabled: 'set_notification_rule_enabled',
