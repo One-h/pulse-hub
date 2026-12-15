@@ -2,8 +2,9 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen, once } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { BusEvent } from '@contracts';
-import type {
-  BusSocketConnection,
+import {
+  PreviewUnsupportedError,
+  type BusSocketConnection,
   BusSocketHandlers,
   BusSocketInboundMessage,
   CommandArgs,
@@ -123,5 +124,9 @@ export const tauriTransport: Transport = {
 
   publishLocalBusEvents(): void {
     // Tauri mode delivers bus events via Rust Core Bus HTTP/WS server.
+  },
+
+  async previewEmitDemoPulse(): Promise<void> {
+    throw new PreviewUnsupportedError('preview_emit_demo_pulse');
   },
 };
