@@ -61,85 +61,96 @@ fn find_tool<'a>(tools: &'a [Value], name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("tool '{name}' missing from tools/list"))
 }
 
-fn parse_frontend_schema_block_types() -> BTreeSet<String> {
-    let schema_blocks_dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/features/widgets/renderers");
-    let schema_blocks_path = schema_blocks_dir.join("schemaBlocks.ts");
-    let source = std::fs::read_to_string(&schema_blocks_path).unwrap_or_else(|err| {
+fn parse_generated_contract_rich_block_types() -> BTreeSet<String> {
+    let contracts_rich_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/contracts/rich.ts");
+    let source = std::fs::read_to_string(&contracts_rich_path).unwrap_or_else(|err| {
         panic!(
-            "failed to read frontend schemaBlocks.ts at {}: {err}",
-            schema_blocks_path.display()
+            "failed to read generated contracts rich.ts at {}: {err}",
+            contracts_rich_path.display()
         )
     });
-    let sketch_types_path = schema_blocks_dir.join("schema-blocks/sketchTypes.ts");
-    let sketch_types_source = std::fs::read_to_string(&sketch_types_path).unwrap_or_else(|err| {
-        panic!(
-            "failed to read frontend sketchTypes.ts at {}: {err}",
-            sketch_types_path.display()
-        )
-    });
-    let combined_sources = format!("{source}\n{sketch_types_source}");
 
-    // Extract every interface named in `export type SchemaBlock = ...;`
     let union_start = source
-        .find("export type SchemaBlock =")
-        .expect("SchemaBlock union must exist in src/features/widgets/renderers/schemaBlocks.ts");
+        .find("export type RichBlock =")
+        .expect("RichBlock union must exist in src/contracts/rich.ts");
     let union_tail = &source[union_start..];
     let union_end = union_tail
-        .find(';')
-        .expect("SchemaBlock union must terminate with ';'");
+        .find("export interface ")
+        .expect("RichBlock union must precede block interfaces in src/contracts/rich.ts");
     let union_block = &union_tail[..union_end];
 
-    let interface_names: Vec<&str> = union_block
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let trimmed = line.trim().trim_start_matches('|').trim();
-            (!trimmed.is_empty()).then_some(trimmed)
-        })
-        .collect();
-
-    assert_eq!(
-        interface_names.len(),
-        EXPECTED_RICH_BLOCKS.len(),
-        "SchemaBlock union count drifted in schemaBlocks.ts: {interface_names:?}"
+    assert!(
+        union_block.contains("type: string;"),
+        "RichBlock union in src/contracts/rich.ts should preserve forward-compatible fallback"
     );
 
     let mut block_types = BTreeSet::new();
-    for iface in interface_names {
-        let header = format!("export interface {iface} {{");
-        let start = combined_sources.find(&header).unwrap_or_else(|| {
-            panic!(
-                "interface '{iface}' not found in schemaBlocks.ts or schema-blocks/sketchTypes.ts"
-            )
-        });
-        let body = &combined_sources[start..];
-        let type_line = body
-            .lines()
-            .skip(1)
-            .take(5)
-            .find(|line| line.trim().starts_with("type:"))
-            .unwrap_or_else(|| panic!("interface '{iface}' missing 'type:' discriminator"));
-        let literal = type_line
-            .split('\'')
-            .nth(1)
-            .unwrap_or_else(|| panic!("failed to parse string literal in '{type_line}'"));
-        block_types.insert(literal.to_string());
+    for line in union_block.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("type: '") {
+            if let Some(literal) = rest.strip_suffix("';") {
+                block_types.insert(literal.to_string());
+            }
+        }
     }
+
+    assert_eq!(
+        block_types.len(),
+        EXPECTED_RICH_BLOCKS.len(),
+        "RichBlock union variant count drifted in src/contracts/rich.ts: {block_types:?}"
+    );
 
     block_types
 }
 
+fn parse_frontend_rendered_rich_block_types() -> BTreeSet<String> {
+    let block_list_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../src/features/widgets/renderers/SchemaBlockList.tsx");
+    let source = std::fs::read_to_string(&block_list_path).unwrap_or_else(|err| {
+        panic!(
+            "failed to read frontend SchemaBlockList.tsx at {}: {err}",
+            block_list_path.display()
+        )
+    });
+
+    let switch_start = source
+        .find("switch (block.type) {")
+        .expect("switch (block.type) must exist in SchemaBlockList.tsx");
+    let switch_tail = &source[switch_start..];
+    let switch_end = switch_tail
+        .find("default:")
+        .expect("switch (block.type) in SchemaBlockList.tsx must have a default fallback");
+    let switch_body = &switch_tail[..switch_end];
+
+    let mut rendered_types = BTreeSet::new();
+    for line in switch_body.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("case '") {
+            if let Some((literal, _)) = rest.split_once("':") {
+                rendered_types.insert(literal.to_string());
+            }
+        }
+    }
+
+    rendered_types
+}
+
 #[tokio::test]
 async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend() {
-    let frontend_types = parse_frontend_schema_block_types();
+    let contract_types = parse_generated_contract_rich_block_types();
+    let frontend_types = parse_frontend_rendered_rich_block_types();
     let expected_set: BTreeSet<String> = EXPECTED_RICH_BLOCKS
         .iter()
         .map(|s| (*s).to_string())
         .collect();
     assert_eq!(
+        contract_types, expected_set,
+        "generated src/contracts/rich.ts RichBlock types diverged from expected 18 Rich Blocks"
+    );
+    assert_eq!(
         frontend_types, expected_set,
-        "frontend src/features/widgets/renderers/schemaBlocks.ts block types diverged from expected 17 Rich Blocks"
+        "frontend src/features/widgets/renderers/SchemaBlockList.tsx switch cases diverged from expected 18 Rich Blocks"
     );
 
     let (mcp, _bus) = test_mcp_server();
@@ -203,8 +214,12 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
     );
     let schema_set: BTreeSet<String> = schema_block_enum.into_iter().collect();
     assert_eq!(
+        schema_set, contract_types,
+        "canvas_deliver structured blocks[].type enum must match src/contracts/rich.ts 100%"
+    );
+    assert_eq!(
         schema_set, frontend_types,
-        "canvas_deliver structured blocks[].type enum must match src/features/widgets/renderers/schemaBlocks.ts 100%"
+        "canvas_deliver structured blocks[].type enum must match src/features/widgets/renderers/SchemaBlockList.tsx 100%"
     );
 
     // End-to-end smoke check: canvas_deliver(kind: "rich") accepts new Rich Blocks (#231, #258)
