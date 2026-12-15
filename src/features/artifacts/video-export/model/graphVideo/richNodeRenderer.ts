@@ -1,10 +1,13 @@
-import {
-  widgetSchemaHelpers,
-  type SchemaBlock,
-  type SchemaTone,
-  type ShapeBox,
-  type SketchColor,
-} from '@features/widgets';
+import type {
+  RichBarChartBlock,
+  RichBlock,
+  RichKpiItem,
+  RichSketchBlock,
+  RichSketchColor,
+  RichTableColumn,
+  RichTone,
+} from '@contracts';
+import { widgetSchemaHelpers, type ShapeBox } from '@features/widgets';
 import type { GraphVideoThemePalette } from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,7 +51,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxW: number)
   return `${text.slice(0, lo).trimEnd()}${ellipsis}`;
 }
 
-function toneColor(tone: SchemaTone, palette: GraphVideoThemePalette): string {
+function toneColor(tone: RichTone, palette: GraphVideoThemePalette): string {
   switch (tone) {
     case 'success':
       return palette.success;
@@ -64,9 +67,12 @@ function toneColor(tone: SchemaTone, palette: GraphVideoThemePalette): string {
   }
 }
 
-function readTableCellText(cell: unknown): { text: string; tone: SchemaTone | null } {
+function readTableCellText(cell: unknown): { text: string; tone: RichTone | null } {
   if (isRecord(cell) && 'text' in cell) {
-    const tone = typeof cell.tone === 'string' ? widgetSchemaHelpers.normalizeTone(cell.tone, 'accent') : null;
+    const tone =
+      typeof cell.tone === 'string'
+        ? widgetSchemaHelpers.resolveSemanticTone(cell.tone, 'accent')
+        : null;
     return { text: String(cell.text ?? '—'), tone };
   }
   if (cell === null || cell === undefined) return { text: '—', tone: null };
@@ -74,7 +80,7 @@ function readTableCellText(cell: unknown): { text: string; tone: SchemaTone | nu
 }
 
 function sketchColorPair(
-  color: SketchColor,
+  color: RichSketchColor,
   palette: GraphVideoThemePalette,
 ): { ink: string; fill: string } {
   const isLight = palette.mode === 'light';
@@ -125,7 +131,7 @@ function sketchColorPair(
 
 function drawSingleBlockPreview(
   ctx: CanvasRenderingContext2D,
-  rawBlock: SchemaBlock | unknown,
+  rawBlock: RichBlock | unknown,
   x: number,
   y: number,
   w: number,
@@ -142,13 +148,10 @@ function drawSingleBlockPreview(
 
   switch (rawBlock.type) {
     case 'kpi': {
-      const normalizedKpi = widgetSchemaHelpers.normalizeKpiBlock(rawBlock);
-      const primaryItem =
-        normalizedKpi?.kind === 'group'
-          ? normalizedKpi.items[0]
-          : normalizedKpi?.kind === 'single'
-            ? normalizedKpi.item
-            : null;
+      const kpiItems = Array.isArray(rawBlock.items)
+        ? (rawBlock.items.filter(isRecord) as unknown as RichKpiItem[])
+        : [];
+      const primaryItem = kpiItems[0] ?? null;
       const boxH = Math.min(availH, 42);
       drawRoundedRectPath(ctx, x, y, w, boxH, 6);
       ctx.fillStyle = surfaceFill;
@@ -162,11 +165,8 @@ function drawSingleBlockPreview(
         ? `${String(primaryItem.value ?? '')}${primaryItem.unit ?? ''}`
         : `${String(rawBlock.value ?? '')}${typeof rawBlock.unit === 'string' ? rawBlock.unit : ''}`;
       const delta = primaryItem?.delta ?? (typeof rawBlock.delta === 'string' ? rawBlock.delta : '');
-      const t = primaryItem?.tone
-        ? widgetSchemaHelpers.normalizeTone(primaryItem.tone, 'accent')
-        : rawBlock.tone
-          ? widgetSchemaHelpers.normalizeTone(rawBlock.tone, 'accent')
-          : null;
+      const rawTone = primaryItem?.tone ?? rawBlock.tone;
+      const t = rawTone ? widgetSchemaHelpers.resolveSemanticTone(rawTone, 'accent') : null;
 
       ctx.font = `600 8.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textMuted;
@@ -177,7 +177,7 @@ function drawSingleBlockPreview(
       if (delta) {
         const rawDeltaTone = primaryItem?.deltaTone ?? rawBlock.deltaTone;
         const dTone = rawDeltaTone
-          ? widgetSchemaHelpers.normalizeTone(rawDeltaTone, 'accent')
+          ? widgetSchemaHelpers.resolveSemanticTone(rawDeltaTone, 'accent')
           : delta.startsWith('-')
             ? 'danger'
             : delta.startsWith('+')
@@ -205,7 +205,7 @@ function drawSingleBlockPreview(
       const val = typeof rawBlock.value === 'number' && Number.isFinite(rawBlock.value) ? rawBlock.value : 0;
       const pct = Math.max(0, Math.min(1, val / maxVal));
       const t = rawBlock.tone
-        ? widgetSchemaHelpers.normalizeTone(rawBlock.tone, 'accent')
+        ? widgetSchemaHelpers.resolveSemanticTone(rawBlock.tone, 'accent')
         : pct >= 0.9
           ? 'danger'
           : pct >= 0.75
@@ -247,7 +247,7 @@ function drawSingleBlockPreview(
       ctx.strokeStyle = borderColor;
       ctx.stroke();
 
-      const t = widgetSchemaHelpers.normalizeTone(rawBlock.tone ?? 'accent', 'accent');
+      const t = widgetSchemaHelpers.resolveSemanticTone(rawBlock.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
       ctx.font = `600 8.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textSecondary;
@@ -289,7 +289,9 @@ function drawSingleBlockPreview(
     }
 
     case 'bar_chart': {
-      const normalized = widgetSchemaHelpers.normalizeBarChartBlock(rawBlock);
+      const normalized = widgetSchemaHelpers.computeBarChartMetrics(
+        rawBlock as unknown as RichBarChartBlock,
+      );
       const visibleItems = normalized.items.slice(0, 4);
       const headerH = normalized.label ? 13 : 0;
       const rowH = 19;
@@ -344,7 +346,9 @@ function drawSingleBlockPreview(
     }
 
     case 'table': {
-      const cols = widgetSchemaHelpers.normalizeTableColumns(rawBlock.columns);
+      const cols = Array.isArray(rawBlock.columns)
+        ? (rawBlock.columns as RichTableColumn[])
+        : [];
       const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
       if (cols.length === 0) return 0;
 
@@ -409,11 +413,10 @@ function drawSingleBlockPreview(
     }
 
     case 'callout': {
-      const normalizedCallout = widgetSchemaHelpers.normalizeCalloutBlock(rawBlock);
-      const t = normalizedCallout?.tone ?? widgetSchemaHelpers.normalizeTone(rawBlock.tone ?? 'accent', 'accent');
+      const t = widgetSchemaHelpers.resolveSemanticTone(rawBlock.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
-      const title = normalizedCallout?.title ?? (typeof rawBlock.title === 'string' ? rawBlock.title : '');
-      const detail = normalizedCallout?.detail ?? '';
+      const title = typeof rawBlock.title === 'string' ? rawBlock.title.trim() : '';
+      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail.trim() : '';
       const boxH = Math.min(availH, detail ? 34 : 22);
 
       drawRoundedRectPath(ctx, x, y, w, boxH, 5);
@@ -441,7 +444,9 @@ function drawSingleBlockPreview(
     }
 
     case 'checklist': {
-      const items = widgetSchemaHelpers.normalizeChecklistItems(rawBlock.items);
+      const items = Array.isArray(rawBlock.items)
+        ? rawBlock.items.filter((i): i is Record<string, unknown> => isRecord(i) && typeof i.label === 'string')
+        : [];
       const visible = items.slice(0, 4);
       const rowH = 15;
       const boxH = Math.min(availH, 16 + Math.max(1, visible.length) * rowH);
@@ -505,7 +510,7 @@ function drawSingleBlockPreview(
         ctx.strokeStyle = borderColor;
         ctx.stroke();
 
-        const t = widgetSchemaHelpers.normalizeTone(item.status ?? 'muted', 'muted');
+        const t = widgetSchemaHelpers.resolveSemanticTone(item.status ?? 'muted', 'muted');
         ctx.fillStyle = toneColor(t, palette);
         ctx.beginPath();
         ctx.arc(cx + 8, cy + cellH / 2, 2.8, 0, Math.PI * 2);
@@ -537,7 +542,7 @@ function drawSingleBlockPreview(
       let cy = y + 7;
       visible.forEach((item, idx) => {
         if (cy + 10 > y + boxH) return;
-        const t = widgetSchemaHelpers.normalizeTone(item.tone ?? item.status ?? 'accent', 'accent');
+        const t = widgetSchemaHelpers.resolveSemanticTone(item.tone ?? item.status ?? 'accent', 'accent');
         ctx.fillStyle = toneColor(t, palette);
         ctx.beginPath();
         ctx.arc(x + 10, cy + 4, 2.8, 0, Math.PI * 2);
@@ -602,7 +607,7 @@ function drawSingleBlockPreview(
     }
 
     case 'sketch': {
-      const sketch = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
+      const sketch = widgetSchemaHelpers.layoutSketchBlock(rawBlock as unknown as RichSketchBlock);
       const headerH = sketch.title ? 15 : 4;
       const targetAspectH = Math.round(((w - 8) * sketch.height) / Math.max(120, sketch.width));
       const boxH = Math.min(availH, Math.max(54, headerH + targetAspectH + 6));
@@ -914,7 +919,7 @@ function drawSingleBlockPreview(
  */
 export function drawRichNodeBlocksPreview(
   ctx: CanvasRenderingContext2D,
-  blocks: readonly SchemaBlock[],
+  blocks: readonly RichBlock[],
   x: number,
   y: number,
   w: number,

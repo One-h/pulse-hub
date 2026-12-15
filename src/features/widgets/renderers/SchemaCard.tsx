@@ -1,27 +1,39 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { WidgetPermissions } from '@contracts';
+import type {
+  RichFlowBlock,
+  RichSketchBlock,
+  RichSketchStyle,
+  WidgetPermissions,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { MarkdownBlockView, SchemaBlockList } from './SchemaBlockList';
 import {
-  normalizeTone,
+  coerceRichBlocks,
   resolveRichInkStyle,
   resolveRichSurfaceMode,
+  resolveSemanticTone,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   type BlockPath,
-  type FeedItem,
-  type FlowBlock,
-  type MetricRow,
   type RichReplayMotionSignal,
-  type SchemaBlock,
-  type SketchBlock,
-  type SketchStyle,
 } from './schemaBlocks';
 import './schema-card.css';
 import './schema-whiteboard.css';
 
-export type { SchemaTone, SchemaBlock } from './schemaBlocks';
 export { MarkdownBlockView, SchemaBlockList };
+
+interface LegacyMetricRow {
+  label: string;
+  value: string;
+  tone?: string;
+}
+
+interface LegacyFeedItem {
+  title: string;
+  detail?: string;
+  level?: string;
+  time?: string;
+}
 
 interface SchemaCardProps {
   title: string;
@@ -29,10 +41,10 @@ interface SchemaCardProps {
   permissions?: WidgetPermissions;
   hideDefaultBadge?: boolean;
   replayMotion?: RichReplayMotionSignal | null;
-  inkStyle?: SketchStyle;
-  onInkStyleChange?: (style: SketchStyle) => void;
-  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
-  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  inkStyle?: RichSketchStyle;
+  onInkStyleChange?: (style: RichSketchStyle) => void;
+  onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
+  onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
@@ -64,7 +76,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   const effectiveState = onStateChange ? state : uncontrolledState;
   const surfaceMode = useMemo(() => resolveRichSurfaceMode(effectiveState), [effectiveState]);
   const derivedInkStyle = useMemo(() => resolveRichInkStyle(effectiveState), [effectiveState]);
-  const [localInkStyle, setLocalInkStyle] = useState<SketchStyle>(derivedInkStyle);
+  const [localInkStyle, setLocalInkStyle] = useState<RichSketchStyle>(derivedInkStyle);
 
   useEffect(() => {
     setLocalInkStyle(derivedInkStyle);
@@ -73,7 +85,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   const activeInkStyle = controlledInkStyle ?? localInkStyle;
 
   const handleChangeInkStyle = useCallback(
-    (nextStyle: SketchStyle) => {
+    (nextStyle: RichSketchStyle) => {
       setLocalInkStyle(nextStyle);
       onInkStyleChange?.(nextStyle);
       if (onStateChange) {
@@ -106,33 +118,33 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
     : hideDefaultBadge
       ? null
       : 'ready';
-  const badgeTone = normalizeTone(
+  const badgeTone = resolveSemanticTone(
     effectiveState.badgeTone ?? (hasExplicitBadge && badge ? badge : 'muted'),
     'muted',
   );
   const footer = typeof effectiveState.footer === 'string' ? effectiveState.footer : null;
 
   const rawBlocks = useMemo(
-    () => (Array.isArray(effectiveState.blocks) ? (effectiveState.blocks as SchemaBlock[]) : []),
+    () => coerceRichBlocks(effectiveState.blocks),
     [effectiveState.blocks],
   );
 
   const rawMetrics = Array.isArray(effectiveState.metrics)
     ? effectiveState.metrics.filter(
-        (m): m is MetricRow =>
+        (m): m is LegacyMetricRow =>
           Boolean(m) &&
           typeof m === 'object' &&
-          typeof (m as MetricRow).label === 'string' &&
-          typeof (m as MetricRow).value === 'string',
+          typeof (m as LegacyMetricRow).label === 'string' &&
+          typeof (m as LegacyMetricRow).value === 'string',
       )
     : [];
 
   const rawItems = Array.isArray(effectiveState.items)
     ? effectiveState.items.filter(
-        (item): item is FeedItem =>
+        (item): item is LegacyFeedItem =>
           Boolean(item) &&
           typeof item === 'object' &&
-          typeof (item as FeedItem).title === 'string',
+          typeof (item as LegacyFeedItem).title === 'string',
       )
     : [];
 
@@ -222,7 +234,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
             )}
 
             {rawMetrics.map((m, idx) => {
-              const valTone = m.tone ? normalizeTone(m.tone, 'accent') : null;
+              const valTone = m.tone ? resolveSemanticTone(m.tone, 'accent') : null;
               return (
                 <div key={`${m.label}-${idx}`} className="schema-metric-row">
                   <span className="schema-metric-label">{m.label}</span>
@@ -238,7 +250,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
             {rawItems.length > 0 && (
               <div className="schema-feed-list">
                 {rawItems.map((item, idx) => {
-                  const level = normalizeTone(item.level ?? 'accent', 'accent');
+                  const level = resolveSemanticTone(item.level ?? 'accent', 'accent');
                   return (
                     <div key={`${item.title}-${idx}`} className="schema-feed-item">
                       <span className={`schema-feed-dot schema-dot-${level}`} />

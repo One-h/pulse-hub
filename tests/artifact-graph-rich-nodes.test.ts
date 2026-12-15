@@ -10,7 +10,6 @@ import {
 import { planGraphVideoKeyframes } from '@features/artifacts/video-export/model/graphVideo/planner';
 import { renderGraphVideoFrame } from '@features/artifacts/video-export/model/graphVideo/renderer';
 import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
-import type { SchemaBlock } from '../src/features/widgets/renderers/schemaBlocks';
 import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord, RichBlock } from '@contracts';
 
 const SAMPLE_PNG =
@@ -46,7 +45,7 @@ function assertNodesEnclosedByGroups(layout: GraphSceneLayout): void {
 }
 
 function buildMixedRichGraphSnapshot(): GraphArtifactSnapshot {
-  const rateTableBlock: SchemaBlock = {
+  const rateTableBlock: RichBlock = {
     id: 'tbl-commission',
     type: 'table',
     label: 'Commission Matrix',
@@ -64,7 +63,7 @@ function buildMixedRichGraphSnapshot(): GraphArtifactSnapshot {
     ],
   };
 
-  const chartAndKpiBlocks: SchemaBlock[] = [
+  const chartAndKpiBlocks: RichBlock[] = [
     {
       type: 'row',
       children: [

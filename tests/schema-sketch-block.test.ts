@@ -6,18 +6,18 @@ import { describe, expect, it } from 'vitest';
 import { estimateGraphNodeSize } from '@features/artifacts/graph/model/artifactGraph';
 import { drawRichNodeBlocksPreview } from '@features/artifacts/video-export/model/graphVideo/richNodeRenderer';
 import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
+import type { RichSketchBlock } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
+  coerceRichBlocks,
   hashSketchSeed,
+  layoutSketchBlock,
   MAX_SKETCH_COORD,
   MAX_SKETCH_DIM,
   MAX_SKETCH_SHAPES,
-  normalizeSketchBlock,
-  normalizeSketchColor,
   SKETCH_COLORS,
   wrapSketchText,
-  type SketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import {
   resolveConnectorPoints,
@@ -44,7 +44,7 @@ function renderLocalizedCard(
 
 describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
   it('supports all 7 primitives and auto-snaps arrow from/to onto rect and ellipse boundaries', () => {
-    const block: SketchBlock = {
+    const block: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       id: 'board-1',
       title: '今日工作看板',
@@ -130,7 +130,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       ],
     };
 
-    const normalized = normalizeSketchBlock(block);
+    const normalized = layoutSketchBlock(block);
     expect(normalized.shapes).toHaveLength(7);
 
     const boxById = new Map<string, ShapeBox>();
@@ -168,7 +168,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
   });
 
   it('produces deterministic hand-drawn paths from shape.id seed without jitter and differs from clean style', () => {
-    const block: SketchBlock = {
+    const block: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       title: 'Style Compare',
       shapes: [
@@ -177,7 +177,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       ],
     };
 
-    const norm = normalizeSketchBlock(block);
+    const norm = layoutSketchBlock(block);
     const clean1 = buildSketchRenderScene(norm, 'clean');
     const hand1 = buildSketchRenderScene(norm, 'hand');
     const hand2 = buildSketchRenderScene(norm, 'hand');
@@ -201,15 +201,21 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       'violet',
       'pink',
     ]);
+    const coerceColor = (rawColor: unknown) => {
+      const [coerced] = coerceRichBlocks([
+        { type: 'sketch', shapes: [{ id: 'c', kind: 'rect', color: rawColor }] },
+      ]);
+      return (coerced as RichSketchBlock).shapes[0].color;
+    };
     for (const c of SKETCH_COLORS) {
-      expect(normalizeSketchColor(c)).toBe(c);
+      expect(coerceColor(c)).toBe(c);
     }
-    expect(normalizeSketchColor('  BLUE ')).toBe('blue');
-    expect(normalizeSketchColor('#ff0000')).toBe('red');
-    expect(normalizeSketchColor('rgb(255, 0, 0)')).toBe('default');
-    expect(normalizeSketchColor('var(--ph-danger)')).toBe('default');
-    expect(normalizeSketchColor('magenta')).toBe('pink');
-    expect(normalizeSketchColor(null)).toBe('default');
+    expect(coerceColor('  BLUE ')).toBe('blue');
+    expect(coerceColor('#ff0000')).toBe('red');
+    expect(coerceColor('rgb(255, 0, 0)')).toBe('default');
+    expect(coerceColor('var(--ph-danger)')).toBe('default');
+    expect(coerceColor('magenta')).toBe('pink');
+    expect(coerceColor(null)).toBe('default');
   });
 
   it('truncates shapes to MAX_SKETCH_SHAPES (300), drops unknown kinds, and clamps extreme coordinates/sizes', () => {
@@ -221,17 +227,20 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       w: 12000,
       h: 40,
       size: 200,
-      color: (idx % 2 === 0 ? 'teal' : '#123456') as unknown as SketchBlock['shapes'][number]['color'],
+      color: idx % 2 === 0 ? 'teal' : '#123456',
     }));
-    const norm = normalizeSketchBlock({
-      type: 'sketch',
-      width: 9999,
-      height: 10,
-      shapes: [
-        { id: 'bad-kind', kind: 'star' as unknown as 'rect', x: 0, y: 0, w: 40, h: 40 },
-        ...shapes,
-      ],
-    });
+    const [coerced] = coerceRichBlocks([
+      {
+        type: 'sketch',
+        width: 9999,
+        height: 10,
+        shapes: [
+          { id: 'bad-kind', kind: 'star', x: 0, y: 0, w: 40, h: 40 },
+          ...shapes,
+        ],
+      },
+    ]);
+    const norm = layoutSketchBlock(coerced as RichSketchBlock);
 
     // bad-kind dropped from first 300, total capped at <= 300
     expect(norm.width).toBe(2000);
@@ -299,7 +308,7 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
   });
 
   it('supports Living Graph sizing and offline graphVideo Canvas2D fallback rendering', () => {
-    const sketchBlock: SketchBlock = {
+    const sketchBlock: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       title: '架构对照',
       width: 480,

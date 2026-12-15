@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { estimateGraphNodeSize } from '@features/artifacts/graph/model/artifactGraph';
 import { drawRichNodeBlocksPreview } from '@features/artifacts/video-export/model/graphVideo/richNodeRenderer';
 import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
+import type { RichSketchBlock } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
-  normalizeSketchBlock,
-  normalizeSketchLayout,
+  coerceRichBlocks,
+  layoutSketchBlock,
   SKETCH_LAYOUTS,
   type NormalizedSketchShape,
-  type SketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider } from '@shared/i18n';
 
@@ -21,25 +21,27 @@ function shapesOverlap(a: NormalizedSketchShape, b: NormalizedSketchShape): bool
 
 describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
   it('normalizes layout mode cleanly and falls back illegal values to free', () => {
+    const coerceLayout = (layoutVal: unknown) => {
+      const [coerced] = coerceRichBlocks([
+        { type: 'sketch', layout: layoutVal, shapes: [{ id: 'a', kind: 'rect', x: 32, y: 48, w: 120, h: 64, text: 'Free mode' }] },
+      ]);
+      return layoutSketchBlock(coerced as RichSketchBlock);
+    };
     expect(SKETCH_LAYOUTS).toEqual(['free', 'stack']);
-    expect(normalizeSketchLayout(undefined)).toBe('free');
-    expect(normalizeSketchLayout('free')).toBe('free');
-    expect(normalizeSketchLayout('  STACK ')).toBe('stack');
-    expect(normalizeSketchLayout('masonry')).toBe('free');
-    expect(normalizeSketchLayout(123)).toBe('free');
+    expect(coerceLayout(undefined).layout).toBe('free');
+    expect(coerceLayout('free').layout).toBe('free');
+    expect(coerceLayout('  STACK ').layout).toBe('stack');
+    expect(coerceLayout('masonry').layout).toBe('free');
+    expect(coerceLayout(123).layout).toBe('free');
 
-    const fallbackNorm = normalizeSketchBlock({
-      type: 'sketch',
-      layout: 'unknown-mode' as unknown as 'free',
-      shapes: [{ id: 'a', kind: 'rect', x: 32, y: 48, w: 120, h: 64, text: 'Free mode' }],
-    });
+    const fallbackNorm = coerceLayout('unknown-mode');
     expect(fallbackNorm.layout).toBe('free');
     expect(fallbackNorm.shapes[0].x).toBe(32);
     expect(fallbackNorm.shapes[0].y).toBe(48);
   });
 
   it('auto-computes dynamic heights for long mixed CJK/English text and prevents vertical overlap', () => {
-    const shortBlock: SketchBlock = {
+    const shortBlock: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       layout: 'stack',
       title: '短文本测试',
@@ -49,7 +51,7 @@ describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
       ],
     };
 
-    const longBlock: SketchBlock = {
+    const longBlock: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       layout: 'stack',
       title: '长文本折行与防重叠测试',
@@ -87,8 +89,8 @@ describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
       ],
     };
 
-    const shortScene = buildSketchRenderScene(normalizeSketchBlock(shortBlock));
-    const longScene = buildSketchRenderScene(normalizeSketchBlock(longBlock));
+    const shortScene = buildSketchRenderScene(layoutSketchBlock(shortBlock));
+    const longScene = buildSketchRenderScene(layoutSketchBlock(longBlock));
 
     expect(longScene.layout).toBe('stack');
     expect(longScene.height).toBeGreaterThan(shortScene.height + 80);
@@ -124,7 +126,7 @@ describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
   });
 
   it('wraps grouped children inside explicit and implicit group frames and supports 2-column comparison', () => {
-    const block: SketchBlock = {
+    const block: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       layout: 'stack',
       title: '分组与双列对比',
@@ -187,7 +189,7 @@ describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
       ],
     };
 
-    const norm = normalizeSketchBlock(block);
+    const norm = layoutSketchBlock(block);
     const scene = buildSketchRenderScene(norm);
 
     const grp = norm.shapes.find((s) => s.id === 'grp-compare')!;
@@ -239,7 +241,7 @@ describe('L1: SchemaCard sketch Auto-Stack layout engine (#328)', () => {
   });
 
   it('remains compatible with Living Graph sizing and offline graphVideo Canvas2D rendering', () => {
-    const stackBlock: SketchBlock = {
+    const stackBlock: { type: 'sketch' } & RichSketchBlock = {
       type: 'sketch',
       title: '节点内嵌竖向白板',
       layout: 'stack',

@@ -2,9 +2,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '@shared/i18n';
-import { SchemaCard, type FlowBlock } from '@features/widgets';
+import type { RichFlowBlock } from '@contracts';
+import { SchemaCard } from '@features/widgets';
 import {
-  normalizeFlowBlock,
+  coerceRichBlocks,
   resolveRichInkStyle,
   resolveRichSurfaceMode,
 } from '@features/widgets/renderers/schemaBlocks';
@@ -62,7 +63,9 @@ describe('L1: Issue #417 Drawcast Automatic Topology Flow & Diagram Alias', () =
       ],
     };
 
-    const norm = normalizeFlowBlock(raw);
+    const [coerced] = coerceRichBlocks([raw]);
+    expect(coerced?.type).toBe('flow');
+    const norm = computeFlowLayout(coerced as RichFlowBlock);
     expect(norm.direction).toBe('TB');
     expect(norm.groups).toHaveLength(1);
     expect(norm.groups[0].color).toBe('blue');
@@ -95,7 +98,7 @@ describe('L1: Issue #417 Drawcast Automatic Topology Flow & Diagram Alias', () =
   });
 
   it('computes ellipse/diamond perimeter ports, group bounding boxes, and cached rough.js paths', () => {
-    const flow: FlowBlock = {
+    const flow: { type: 'flow' } & RichFlowBlock = {
       type: 'flow',
       id: 'topo-417',
       label: 'Pipeline',
@@ -178,7 +181,8 @@ describe('L1: Issue #417 Drawcast Automatic Topology Flow & Diagram Alias', () =
     expect(html).toContain('flow-export-svg-btn');
     expect(html).toContain('flow-export-png-btn');
 
-    const snaps = synthesizeFlowVideoSnapshots(diagramBlock as unknown as FlowBlock);
+    const [coercedDiagram] = coerceRichBlocks([diagramBlock]);
+    const snaps = synthesizeFlowVideoSnapshots(coercedDiagram as RichFlowBlock);
     expect(snaps.length).toBeGreaterThanOrEqual(2);
     const plan = planRichVideoKeyframes(snaps, { artifactId: 'flow-video-417', title: 'Flow Video' });
     expect(plan.keyframes.length).toBe(snaps.length);
@@ -209,7 +213,7 @@ describe('L1: Issue #417 Drawcast Automatic Topology Flow & Diagram Alias', () =
       measureText: () => ({ width: 32 }),
     } as unknown as CanvasRenderingContext2D;
 
-    drawFlowBlockForVideo(ctx, diagramBlock, {
+    drawFlowBlockForVideo(ctx, coercedDiagram as RichFlowBlock, {
       x: 16,
       y: 16,
       w: 580,

@@ -3,12 +3,13 @@ import type {
   NotificationPreset,
   NotificationRule,
   RendererKind,
+  RichSketchBlock,
+  RichSketchStyle,
   SharedResolverSummary,
   WidgetPackage,
 } from '@contracts';
 import type { AgentPreference } from '@shared/config/desktopSettings';
 import type { ResolvedLocale } from '@shared/i18n';
-import type { SketchBlock, SketchStyle } from '../renderers/schemaBlocks';
 
 export interface TargetWidgetContext {
   widgetId: string;
@@ -116,9 +117,9 @@ export function getPackageApprovalDescriber(): PackageApprovalDescriber | null {
 }
 
 export interface StandaloneSketchVideoExportInput {
-  block: SketchBlock;
+  block: RichSketchBlock;
   title: string;
-  style: SketchStyle;
+  style: RichSketchStyle;
   locale: ResolvedLocale;
   rootElement: HTMLElement | null;
 }

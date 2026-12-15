@@ -5,12 +5,12 @@ import { estimateGraphNodeSize } from '@features/artifacts/graph/model/artifactG
 import { drawRichNodeBlocksPreview } from '@features/artifacts/video-export/model/graphVideo/richNodeRenderer';
 import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
 import { layoutRichDocument } from '@features/artifacts/video-export/model/richVideo/planner';
+import type { RichSketchBlock } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
   computeRequiredClosedShapeHeight,
-  normalizeSketchBlock,
-  type SketchBlock,
+  layoutSketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import {
   resolveConnectorPoints,
@@ -19,7 +19,7 @@ import {
 } from '../src/features/widgets/renderers/schema-blocks/sketchLayout';
 import { I18nProvider } from '@shared/i18n';
 
-function makeReproSketch(overrides?: Partial<SketchBlock>): SketchBlock {
+function makeReproSketch(overrides?: Partial<RichSketchBlock>): { type: 'sketch' } & RichSketchBlock {
   return {
     type: 'sketch',
     id: 'sec-overview',
@@ -72,7 +72,7 @@ function makeReproSketch(overrides?: Partial<SketchBlock>): SketchBlock {
 describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Height Clamping', () => {
   it('expands under-sized free-layout leaf boxes to fit label + wrapped text and tightly hugs contentMaxY when height is omitted', () => {
     const repro = makeReproSketch();
-    const normalized = normalizeSketchBlock(repro);
+    const normalized = layoutSketchBlock(repro);
     const scene = buildSketchRenderScene(normalized);
 
     expect(normalized.layout).toBe('free');
@@ -200,8 +200,8 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
   });
 
   it('contracts oversized explicit height (> contentMaxY + 60) and expands undersized explicit height to prevent bottom clipping', () => {
-    const oversized = normalizeSketchBlock(makeReproSketch({ height: 380 }));
-    const undersized = normalizeSketchBlock(makeReproSketch({ height: 110 }));
+    const oversized = layoutSketchBlock(makeReproSketch({ height: 380 }));
+    const undersized = layoutSketchBlock(makeReproSketch({ height: 110 }));
     const contentMaxY = Math.max(...oversized.shapes.map((s) => s.y + s.h));
 
     // Oversized explicit height (> contentMaxY + 60) shrinks to contentMaxY + 24
@@ -213,13 +213,12 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
 
     // Compliant explicit height within [contentMaxY + 20, contentMaxY + 60] is preserved
     const compliantTargetH = Math.ceil(contentMaxY + 42);
-    const compliant = normalizeSketchBlock(makeReproSketch({ height: compliantTargetH }));
+    const compliant = layoutSketchBlock(makeReproSketch({ height: compliantTargetH }));
     expect(compliant.height).toBe(compliantTargetH);
   });
 
   it('shifts colliding lower shapes smoothly, expands enclosing parent frames, and snaps from->to arrows onto updated borders', () => {
-    const block: SketchBlock = {
-      type: 'sketch',
+    const block: RichSketchBlock = {
       id: 'collision-and-frame-test',
       width: 560,
       layout: 'free',
@@ -299,7 +298,7 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
       ],
     };
 
-    const norm = normalizeSketchBlock(block);
+    const norm = layoutSketchBlock(block);
     const scene = buildSketchRenderScene(norm);
 
     const frame = norm.shapes.find((s) => s.id === 'outer-frame')!;
@@ -348,8 +347,7 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
   });
 
   it('preserves compliant layout: "free" coordinates/height and layout: "stack" behavior without regression', () => {
-    const compliantFree: SketchBlock = {
-      type: 'sketch',
+    const compliantFree: RichSketchBlock = {
       id: 'compliant-free',
       width: 520,
       height: 220,
@@ -361,14 +359,13 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
       ],
     };
 
-    const normFree = normalizeSketchBlock(compliantFree);
+    const normFree = layoutSketchBlock(compliantFree);
     expect(normFree.height).toBe(220);
     expect(normFree.shapes[0]).toMatchObject({ x: 20, y: 20, w: 200, h: 80 });
     expect(normFree.shapes[1]).toMatchObject({ x: 280, y: 20, w: 200, h: 80 });
     expect(normFree.shapes[2]).toMatchObject({ x: 20, y: 120, w: 460, h: 64 });
 
-    const stackBlock: SketchBlock = {
-      type: 'sketch',
+    const stackBlock: RichSketchBlock = {
       id: 'stack-regression',
       layout: 'stack',
       shapes: [
@@ -377,7 +374,7 @@ describe('L1: Issue #355 Sketch Free-Layout Autofit, Collision Shift & Tight Hei
         { id: 'e1', kind: 'arrow', from: 's1', to: 's2', color: 'teal' },
       ],
     };
-    const normStack = normalizeSketchBlock(stackBlock);
+    const normStack = layoutSketchBlock(stackBlock);
     expect(normStack.layout).toBe('stack');
     expect(normStack.shapes[1].y).toBeGreaterThan(normStack.shapes[0].y + normStack.shapes[0].h);
   });

@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { WidgetPermissions } from '@contracts';
+import type { RichMediaCompareBlock, WidgetPermissions } from '@contracts';
 import { useI18n } from '@shared/i18n';
 import {
-  normalizeMediaCompareBlock,
-  type MediaCompareBlock,
-  type NormalizedMediaCompareEndpoint,
-  type NormalizedMediaCompareGalleryItem,
+  resolveMediaCompareView,
+  type ResolvedMediaCompareEndpoint,
+  type ResolvedMediaCompareGalleryItem,
 } from '../schemaBlocks';
 import '../schema-rich-blocks-viz.css';
 
@@ -146,8 +145,8 @@ const MediaLightbox: React.FC<{
 
 const MediaCompareSlider: React.FC<{
   label?: string;
-  before: NormalizedMediaCompareEndpoint;
-  after: NormalizedMediaCompareEndpoint;
+  before: ResolvedMediaCompareEndpoint;
+  after: ResolvedMediaCompareEndpoint;
   initialPosition: number;
 }> = ({ label, before, after, initialPosition }) => {
   const { t } = useI18n();
@@ -350,7 +349,7 @@ const MediaCompareSlider: React.FC<{
 
 const MediaCompareGallery: React.FC<{
   label?: string;
-  items: NormalizedMediaCompareGalleryItem[];
+  items: ResolvedMediaCompareGalleryItem[];
   columns: 2 | 3;
 }> = ({ label, items, columns }) => {
   const { t } = useI18n();
@@ -444,12 +443,12 @@ const MediaCompareGallery: React.FC<{
 };
 
 export const MediaCompareBlockView: React.FC<{
-  block: MediaCompareBlock;
+  block: RichMediaCompareBlock;
   permissions: WidgetPermissions;
 }> = ({ block, permissions }) => {
   const { t } = useI18n();
   const normalized = useMemo(
-    () => normalizeMediaCompareBlock(block, permissions),
+    () => resolveMediaCompareView(block, permissions),
     [block, permissions],
   );
 

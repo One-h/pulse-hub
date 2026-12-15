@@ -1,13 +1,10 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { RichTableBlock } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
-  normalizeCalloutBlock,
-  normalizeChecklistItems,
-  normalizeKpiBlock,
-  normalizeTableColumns,
-  normalizeTimelineBlock,
+  coerceRichBlocks,
   resolveTableCellValue,
   toggleChecklistItemInState,
   unescapeDoubleEscapedNewlines,
@@ -96,22 +93,36 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
   });
 
   it('normalizes table columns (string[], missing-key objects, title fallback) and renders localized empty state', () => {
-    expect(
-      normalizeTableColumns([
-        '需求',
-        '  ',
-        { label: '当前阶段', align: 'center' },
-        { title: '待处理任务', width: '120px' },
-        { key: 'status', label: '状态' },
-      ]),
-    ).toEqual([
-      { key: '0', label: '需求' },
-      { key: '2', label: '当前阶段', align: 'center' },
-      { key: '3', label: '待处理任务', width: '120px' },
+    const coerced = coerceRichBlocks([
+      {
+        type: 'table',
+        columns: [
+          '需求',
+          '  ',
+          { label: '当前阶段', align: 'center' },
+          { title: '待处理任务', width: '120px' },
+          { key: 'status', label: '状态' },
+        ],
+        rows: [],
+      },
+    ])[0] as RichTableBlock;
+
+    expect(coerced.columns).toEqual([
+      { key: '需求', label: '需求' },
+      { key: '当前阶段', label: '当前阶段', align: 'center' },
+      { key: '待处理任务', label: '待处理任务', width: '120px' },
       { key: 'status', label: '状态' },
     ]);
 
-    const cols = normalizeTableColumns(['需求', { title: '状态' }, { key: 'owner', label: '负责人' }]);
+    const cols = (
+      coerceRichBlocks([
+        {
+          type: 'table',
+          columns: ['需求', { title: '状态' }, { key: 'owner', label: '负责人' }],
+          rows: [],
+        },
+      ])[0] as RichTableBlock
+    ).columns!;
     const objRow = { 需求: 'REQ-36', 状态: 'pending', owner: 'alice' };
     expect(resolveTableCellValue(objRow, cols[0], 0)).toBe('REQ-36');
     expect(resolveTableCellValue(objRow, cols[1], 1)).toBe('pending');
@@ -130,14 +141,18 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
   });
 
   it('normalizes checklist label/text/title and checked/done aliases and toggles done-only items', () => {
-    expect(
-      normalizeChecklistItems([
-        { label: '主标签', text: '备选', checked: true, done: false },
-        { text: '文本别名', done: true },
-        { title: '标题别名\\n第二行', done: 'false' },
-        { text: '   ' },
-      ]),
-    ).toEqual([
+    const coercedChecklist = coerceRichBlocks([
+      {
+        type: 'checklist',
+        items: [
+          { label: '主标签', text: '备选', checked: true, done: false },
+          { text: '文本别名', done: true },
+          { title: '标题别名\\n第二行', done: 'false' },
+          { text: '   ' },
+        ],
+      },
+    ])[0] as { items: Array<{ label: string; checked: boolean }> };
+    expect(coercedChecklist.items).toEqual([
       { label: '主标签', checked: true },
       { label: '文本别名', checked: true },
       { label: '标题别名\n第二行', checked: false },
@@ -189,38 +204,39 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
   });
 
   it('supports grouped kpi.items with columns clamping, group title, tone aliases, and single-KPI compat', () => {
-    const grouped = normalizeKpiBlock({
-      type: 'kpi',
-      title: '核心指标',
-      columns: 8,
-      items: [
-        { label: 'A', value: '1', tone: 'info' },
-        { label: 'B', value: 2, tone: 'ok' },
-      ],
-    });
+    const grouped = coerceRichBlocks([
+      {
+        type: 'kpi',
+        title: '核心指标',
+        columns: 8,
+        items: [
+          { label: 'A', value: '1', tone: 'info' },
+          { label: 'B', value: 2, tone: 'ok' },
+        ],
+      },
+    ])[0];
     expect(grouped).toEqual({
-      kind: 'group',
+      type: 'kpi',
       label: '核心指标',
       columns: 4,
       items: [
-        { id: undefined, label: 'A', value: '1', unit: undefined, delta: undefined, deltaTone: undefined, tone: 'accent', hint: undefined },
-        { id: undefined, label: 'B', value: 2, unit: undefined, delta: undefined, deltaTone: undefined, tone: 'success', hint: undefined },
+        { label: 'A', value: '1', tone: 'accent' },
+        { label: 'B', value: 2, tone: 'success' },
       ],
     });
 
-    const single = normalizeKpiBlock({
-      type: 'kpi',
-      label: 'Throughput',
-      value: 608,
-      unit: 'req/s',
-      delta: '+12%',
-      tone: 'ok',
-    });
-    expect(single?.kind).toBe('single');
-    if (single?.kind === 'single') {
-      expect(single.item.tone).toBe('success');
-      expect(single.item.value).toBe(608);
-    }
+    const single = coerceRichBlocks([
+      {
+        type: 'kpi',
+        label: 'Throughput',
+        value: 608,
+        unit: 'req/s',
+        delta: '+12%',
+        tone: 'ok',
+      },
+    ])[0] as { tone?: string; value?: unknown };
+    expect(single.tone).toBe('success');
+    expect(single.value).toBe(608);
 
     const html = renderLocalizedCard({
       blocks: [
@@ -271,17 +287,21 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
     );
 
     // Callout, timeline, and table cell integration
-    const callout = normalizeCalloutBlock({
-      type: 'callout',
-      title: '约束',
-      text: '1. 前置检查\\n2. `\\n` 与 C:\\new\\file 保持原样',
-    });
+    const callout = coerceRichBlocks([
+      {
+        type: 'callout',
+        title: '约束',
+        text: '1. 前置检查\\n2. `\\n` 与 C:\\new\\file 保持原样',
+      },
+    ])[0] as { detail?: string };
     expect(callout?.detail).toBe('1. 前置检查\n2. `\\n` 与 C:\\new\\file 保持原样');
 
-    const timeline = normalizeTimelineBlock({
-      type: 'timeline',
-      items: [{ title: '步骤 1', detail: '完成构建。\\n进入验证阶段' }],
-    });
+    const timeline = coerceRichBlocks([
+      {
+        type: 'timeline',
+        items: [{ title: '步骤 1', detail: '完成构建。\\n进入验证阶段' }],
+      },
+    ])[0] as { items: Array<{ detail?: string }> };
     expect(timeline.items[0].detail).toBe('完成构建。\n进入验证阶段');
 
     const tableHtml = renderLocalizedCard({

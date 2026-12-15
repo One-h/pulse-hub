@@ -1,18 +1,17 @@
 import rough from 'roughjs';
 import type { Options as RoughOptions } from 'roughjs/bin/core';
-import {
-  normalizeFlowBlock,
-  type FlowBlock,
-  type FlowDirection,
-  type FlowNodeShape,
-  type FlowNodeState,
-  type NormalizedFlow,
-  type NormalizedFlowEdge,
-  type NormalizedFlowNode,
-  type SchemaTone,
-  type SketchColor,
-  type SketchStyle,
-} from '../schemaBlocks';
+import type {
+  RichFlowBlock,
+  RichFlowDirection,
+  RichFlowEdge,
+  RichFlowGroup,
+  RichFlowNode,
+  RichFlowNodeShape,
+  RichFlowNodeState,
+  RichSketchColor,
+  RichSketchStyle,
+  RichTone,
+} from '@contracts';
 import { hashSketchSeed, roundedRectSvgPath } from './sketchLayout';
 
 export type FlowEdgeRouteKind = 'forward' | 'forward-skip' | 'back' | 'self';
@@ -22,26 +21,26 @@ export interface FlowLayoutPoint {
   y: number;
 }
 
-export interface FlowLayoutGroup {
-  id: string;
+export type FlowLayoutGroup = Omit<RichFlowGroup, 'color' | 'label'> & {
   label?: string;
-  color: SketchColor;
+  color: RichSketchColor;
   x: number;
   y: number;
   width: number;
   height: number;
   labelLines: string[];
-}
+};
 
-export interface FlowLayoutNode {
-  id: string;
-  label: string;
+export type FlowLayoutNode = Omit<
+  RichFlowNode,
+  'sublabel' | 'shape' | 'color' | 'state' | 'tone' | 'group' | 'targetTab'
+> & {
   sublabel?: string;
-  shape: FlowNodeShape;
-  color: SketchColor;
+  shape: RichFlowNodeShape;
+  color: RichSketchColor;
   hasExplicitColor: boolean;
-  state?: FlowNodeState;
-  tone: SchemaTone;
+  state?: RichFlowNodeState;
+  tone: RichTone;
   hasExplicitTone: boolean;
   group?: string;
   targetTab?: string;
@@ -55,27 +54,31 @@ export interface FlowLayoutNode {
   cy: number;
   labelLines: string[];
   sublabelLines: string[];
-}
+};
 
-export interface FlowLayoutEdge {
+export type FlowLayoutEdge = Omit<
+  RichFlowEdge,
+  'id' | 'label' | 'dashed' | 'tone' | 'color'
+> & {
   id: string;
-  from: string;
-  to: string;
   label?: string;
   dashed: boolean;
-  tone?: SchemaTone;
-  color?: SketchColor;
+  tone?: RichTone;
+  color?: RichSketchColor;
   kind: FlowEdgeRouteKind;
   path: string;
   points: FlowLayoutPoint[];
   labelPos?: FlowLayoutPoint;
   labelWidth?: number;
   outerTrack?: number;
-}
+};
 
-export interface FlowLayoutResult {
-  direction: FlowDirection;
-  style?: SketchStyle;
+export type FlowLayoutResult = Omit<
+  RichFlowBlock,
+  'faded' | 'id' | 'direction' | 'style' | 'label' | 'groups' | 'nodes' | 'edges'
+> & {
+  direction: RichFlowDirection;
+  style?: RichSketchStyle;
   label?: string;
   width: number;
   height: number;
@@ -88,6 +91,36 @@ export interface FlowLayoutResult {
     maxX: number;
     maxY: number;
   };
+};
+
+interface ResolvedFlowGroup {
+  id: string;
+  label?: string;
+  color: RichSketchColor;
+}
+
+interface ResolvedFlowNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  shape: RichFlowNodeShape;
+  color: RichSketchColor;
+  hasExplicitColor: boolean;
+  state?: RichFlowNodeState;
+  tone: RichTone;
+  hasExplicitTone: boolean;
+  group?: string;
+  targetTab?: string;
+}
+
+interface ResolvedFlowEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  tone?: RichTone;
+  color?: RichSketchColor;
 }
 
 export interface RenderedFlowGroup {
@@ -110,7 +143,7 @@ export interface RenderedFlowEdge {
 }
 
 export interface FlowRenderScene {
-  style: SketchStyle;
+  style: RichSketchStyle;
   groups: RenderedFlowGroup[];
   nodes: RenderedFlowNode[];
   edges: RenderedFlowEdge[];
@@ -261,8 +294,8 @@ function truncateFlowLine(text: string, maxWidthPx: number, fontSize: number): s
 }
 
 function measureNodeBox(
-  node: NormalizedFlowNode,
-  direction: FlowDirection,
+  node: ResolvedFlowNode,
+  direction: RichFlowDirection,
 ): {
   width: number;
   height: number;
@@ -376,11 +409,11 @@ export function resolveFlowNodePort(
  * and original input order, then assign longest-path ranks on the resulting DAG.
  */
 function assignRanks(
-  nodes: NormalizedFlowNode[],
-  edges: NormalizedFlowEdge[],
+  nodes: ResolvedFlowNode[],
+  edges: ResolvedFlowEdge[],
 ): Map<string, number> {
   const orderMap = new Map<string, number>();
-  const outgoing = new Map<string, NormalizedFlowEdge[]>();
+  const outgoing = new Map<string, ResolvedFlowEdge[]>();
   const inDegree = new Map<string, number>();
 
   nodes.forEach((node, idx) => {
@@ -564,25 +597,179 @@ function segmentIntersectsRect(
  * - Forward skip edges blocked by intermediate nodes route along the opposite outer corridor
  * - Self-loops render cleanly on the node edge without clipping
  */
-export function computeFlowLayout(
-  input: NormalizedFlow | Partial<FlowBlock> | unknown,
-): FlowLayoutResult {
-  const normalized: NormalizedFlow =
-    input &&
-    typeof input === 'object' &&
-    'nodes' in input &&
-    'edges' in input &&
-    'direction' in input &&
-    Array.isArray((input as NormalizedFlow).nodes) &&
-    Array.isArray((input as NormalizedFlow).edges) &&
-    ((input as NormalizedFlow).direction === 'LR' || (input as NormalizedFlow).direction === 'TB') &&
-    (input as NormalizedFlow).nodes.every(
-      (n) => typeof n.hasExplicitTone === 'boolean',
-    )
-      ? (input as NormalizedFlow)
-      : normalizeFlowBlock(input);
+function toneToSketchColor(tone: RichTone): RichSketchColor {
+  switch (tone) {
+    case 'success':
+      return 'green';
+    case 'warning':
+      return 'orange';
+    case 'danger':
+      return 'red';
+    case 'accent':
+      return 'blue';
+    case 'muted':
+      return 'gray';
+  }
+}
 
-  const { direction, style, label, groups, nodes, edges } = normalized;
+function stateToToneAndColor(state: RichFlowNodeState): { tone: RichTone; color: RichSketchColor } {
+  switch (state) {
+    case 'done':
+      return { tone: 'success', color: 'green' };
+    case 'doing':
+      return { tone: 'accent', color: 'blue' };
+    case 'failed':
+      return { tone: 'danger', color: 'red' };
+    case 'dim':
+      return { tone: 'muted', color: 'gray' };
+    case 'todo':
+    default:
+      return { tone: 'muted', color: 'default' };
+  }
+}
+
+function sketchColorToTone(color: RichSketchColor): RichTone | null {
+  switch (color) {
+    case 'green':
+    case 'teal':
+      return 'success';
+    case 'orange':
+    case 'yellow':
+      return 'warning';
+    case 'red':
+    case 'pink':
+      return 'danger';
+    case 'blue':
+    case 'violet':
+      return 'accent';
+    case 'gray':
+      return 'muted';
+    case 'default':
+    default:
+      return null;
+  }
+}
+
+function trimOpt(raw: string | null | undefined): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function resolveFlowInputs(block: RichFlowBlock): {
+  direction: RichFlowDirection;
+  style?: RichSketchStyle;
+  label?: string;
+  groups: ResolvedFlowGroup[];
+  nodes: ResolvedFlowNode[];
+  edges: ResolvedFlowEdge[];
+} {
+  const label = trimOpt(block.label);
+  const style: RichSketchStyle | undefined =
+    block.style === 'hand' || block.style === 'clean' ? block.style : undefined;
+  const direction: RichFlowDirection = block.direction === 'TB' ? 'TB' : 'LR';
+
+  const seenGroupIds = new Set<string>();
+  const groups: ResolvedFlowGroup[] = [];
+  for (const entry of block.groups ?? []) {
+    if (!entry || typeof entry.id !== 'string') continue;
+    const gid = entry.id.trim();
+    if (!gid || seenGroupIds.has(gid)) continue;
+    seenGroupIds.add(gid);
+    groups.push({
+      id: gid,
+      label: trimOpt(entry.label),
+      color: entry.color ?? 'default',
+    });
+  }
+
+  const seenNodeIds = new Set<string>();
+  const nodes: ResolvedFlowNode[] = [];
+  for (const entry of block.nodes ?? []) {
+    if (!entry || typeof entry.id !== 'string' || typeof entry.label !== 'string') continue;
+    const nid = entry.id.trim();
+    const nodeLabel = entry.label.trim();
+    if (!nid || !nodeLabel || seenNodeIds.has(nid)) continue;
+    seenNodeIds.add(nid);
+
+    const shape: RichFlowNodeShape = entry.shape ?? 'rect';
+    const state = entry.state ?? undefined;
+    const explicitColor = entry.color ?? undefined;
+    const explicitTone = entry.tone ?? undefined;
+
+    let tone: RichTone = 'muted';
+    let hasExplicitTone = false;
+    let color: RichSketchColor = 'default';
+
+    if (explicitTone) {
+      tone = explicitTone;
+      hasExplicitTone = true;
+      color = explicitColor ?? toneToSketchColor(tone);
+    } else if (explicitColor) {
+      color = explicitColor;
+      const mappedTone = sketchColorToTone(color);
+      if (mappedTone) {
+        tone = mappedTone;
+        hasExplicitTone = true;
+      } else if (state) {
+        const fromState = stateToToneAndColor(state);
+        tone = fromState.tone;
+        hasExplicitTone = state !== 'todo';
+      }
+    } else if (state) {
+      const fromState = stateToToneAndColor(state);
+      tone = fromState.tone;
+      color = fromState.color;
+      hasExplicitTone = state !== 'todo';
+    }
+
+    const group = trimOpt(entry.group);
+    if (group && !seenGroupIds.has(group)) {
+      seenGroupIds.add(group);
+      groups.push({ id: group, label: group, color: 'gray' });
+    }
+
+    nodes.push({
+      id: nid,
+      label: nodeLabel,
+      sublabel: trimOpt(entry.sublabel),
+      shape,
+      color,
+      hasExplicitColor: Boolean(explicitColor) || Boolean(state && color !== 'default') || hasExplicitTone,
+      state,
+      tone,
+      hasExplicitTone,
+      group,
+      targetTab: trimOpt(entry.targetTab),
+    });
+  }
+
+  const edges: ResolvedFlowEdge[] = [];
+  const rawEdges = block.edges ?? [];
+  for (let idx = 0; idx < rawEdges.length; idx += 1) {
+    const entry = rawEdges[idx];
+    if (!entry) continue;
+    const from = typeof entry.from === 'string' ? entry.from.trim() : '';
+    const to = typeof entry.to === 'string' ? entry.to.trim() : '';
+    if (!from || !to || !seenNodeIds.has(from) || !seenNodeIds.has(to)) continue;
+    const tone = entry.tone ?? undefined;
+    const color = entry.color ?? (tone ? toneToSketchColor(tone) : undefined);
+    edges.push({
+      id: trimOpt(entry.id) ?? `edge-${idx}`,
+      from,
+      to,
+      label: trimOpt(entry.label),
+      dashed: entry.dashed === true,
+      tone,
+      color,
+    });
+  }
+
+  return { direction, style, label, groups, nodes, edges };
+}
+
+export function computeFlowLayout(block: RichFlowBlock): FlowLayoutResult {
+  const { direction, style, label, groups, nodes, edges } = resolveFlowInputs(block);
 
   if (nodes.length === 0) {
     return {
@@ -610,7 +797,7 @@ export function computeFlowLayout(
   for (const r of rankMap.values()) {
     if (r > maxRank) maxRank = r;
   }
-  const rankGroups: NormalizedFlowNode[][] = Array.from({ length: maxRank + 1 }, () => []);
+  const rankGroups: ResolvedFlowNode[][] = Array.from({ length: maxRank + 1 }, () => []);
   for (const node of nodes) {
     rankGroups[rankMap.get(node.id) ?? 0].push(node);
   }
@@ -655,7 +842,7 @@ export function computeFlowLayout(
     group.forEach((node, lane) => laneIndexMap.set(node.id, lane));
   }
 
-  const laneGapBetween = (a: NormalizedFlowNode, b: NormalizedFlowNode): number => {
+  const laneGapBetween = (a: ResolvedFlowNode, b: ResolvedFlowNode): number => {
     const baseGap = direction === 'LR' ? LR_LANE_GAP : TB_LANE_GAP;
     if (a.group !== b.group && (a.group || b.group)) {
       return baseGap + 28;
@@ -841,10 +1028,10 @@ export function computeFlowLayout(
     layoutNodes.some((n) => n.id !== target.id && n.rank === target.rank && n.x < target.x);
 
   // Separate edges into self, back, forward-skip, forward
-  const selfEdges: NormalizedFlowEdge[] = [];
-  const backEdges: NormalizedFlowEdge[] = [];
-  const forwardSkipEdges: NormalizedFlowEdge[] = [];
-  const forwardDirectEdges: NormalizedFlowEdge[] = [];
+  const selfEdges: ResolvedFlowEdge[] = [];
+  const backEdges: ResolvedFlowEdge[] = [];
+  const forwardSkipEdges: ResolvedFlowEdge[] = [];
+  const forwardDirectEdges: ResolvedFlowEdge[] = [];
 
   for (const edge of edges) {
     const fromNode = nodeMap.get(edge.from);
@@ -1338,9 +1525,9 @@ export function computeFlowLayout(
  */
 export function buildFlowRoughScene(
   layout: FlowLayoutResult,
-  styleOverride?: SketchStyle,
+  styleOverride?: RichSketchStyle,
 ): FlowRenderScene {
-  const effectiveStyle: SketchStyle = styleOverride ?? layout.style ?? 'clean';
+  const effectiveStyle: RichSketchStyle = styleOverride ?? layout.style ?? 'clean';
   const isHand = effectiveStyle === 'hand';
   const gen = rough.generator();
 

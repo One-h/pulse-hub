@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { WidgetPermissions } from '@contracts';
+import type {
+  RichFlowBlock,
+  RichSketchBlock,
+  RichSketchStyle,
+  WidgetPermissions,
+} from '@contracts';
 import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../../video-export/hooks/useRichVideoExport';
 import { RichReplayBar } from './RichReplayBar';
-import {
-  SchemaCard,
-  widgetSchemaHelpers,
-  type FlowBlock,
-  type SketchBlock,
-  type SketchStyle,
-} from '@features/widgets';
+import { SchemaCard, widgetSchemaHelpers } from '@features/widgets';
 import './rich-replay.css';
 
 export interface RichArtifactViewProps {
@@ -56,7 +55,7 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
     () => widgetSchemaHelpers.resolveRichInkStyle(replay.displayedState),
     [replay.displayedState],
   );
-  const [inkStyle, setInkStyle] = useState<SketchStyle>(derivedInkStyle);
+  const [inkStyle, setInkStyle] = useState<RichSketchStyle>(derivedInkStyle);
 
   useEffect(() => {
     setInkStyle(derivedInkStyle);
@@ -120,14 +119,14 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
   });
 
   const handleExportSketchVideo = useCallback(
-    (sketchBlock: SketchBlock, style: SketchStyle) => {
+    (sketchBlock: RichSketchBlock, style: RichSketchStyle) => {
       void startExport({ sketchBlock, sketchStyle: style });
     },
     [startExport],
   );
 
   const handleExportFlowVideo = useCallback(
-    (flowBlock: FlowBlock, style: SketchStyle) => {
+    (flowBlock: RichFlowBlock, style: RichSketchStyle) => {
       void startExport({ flowBlock, sketchStyle: style });
     },
     [startExport],

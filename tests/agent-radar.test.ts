@@ -6,8 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { transformLogicSource } from '../src/features/widgets/sandbox/logicCompiler';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
-import type { SchemaBlock, TabsBlock } from '../src/features/widgets/renderers/schemaBlocks';
-import type { BusEvent, WidgetManifest } from '@contracts';
+import type { BusEvent, RichBlock, RichTabsBlock, WidgetManifest } from '@contracts';
 import { THEME_LIST } from '@shared/theme/tokens';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/features/widgets/catalog/builtinCatalog';
 import { buildSampleEventsForWidget } from '@platform/preview/previewRuntime';
@@ -88,9 +87,9 @@ describe('L1/L2: com.pulsehub.agent-radar Widget Package, Logic Reduction & Rich
     expect(state.activeEngines).toBe(4);
     expect(state.history).toEqual([0, 2, 4, 3, 4, 4, 5]);
 
-    const blocks = state.blocks as SchemaBlock[];
+    const blocks = state.blocks as RichBlock[];
     expect(blocks[0]?.type).toBe('row');
-    const tabs = blocks[1] as TabsBlock;
+    const tabs = blocks[1] as { type: 'tabs' } & RichTabsBlock;
     expect(tabs.type).toBe('tabs');
     expect(tabs.tabs.map((t) => t.id)).toEqual(['overview', 'waiting', 'hooks']);
 
@@ -198,8 +197,8 @@ describe('L1/L2: com.pulsehub.agent-radar Widget Package, Logic Reduction & Rich
     expect(enHtml).toContain('Hooks');
 
     // Verify Waiting tab & Hooks tab render cleanly when selected as defaultTab
-    const clonedEn = structuredClone(enState) as { blocks: SchemaBlock[] };
-    const enTabsBlock = clonedEn.blocks[1] as TabsBlock;
+    const clonedEn = structuredClone(enState) as { blocks: RichBlock[] };
+    const enTabsBlock = clonedEn.blocks[1] as { type: 'tabs' } & RichTabsBlock;
     enTabsBlock.defaultTab = 'waiting';
     const waitingEnHtml = renderToStaticMarkup(
       React.createElement(SchemaCard, {
@@ -211,8 +210,8 @@ describe('L1/L2: com.pulsehub.agent-radar Widget Package, Logic Reduction & Rich
     expect(waitingEnHtml).toContain('Approve Bash test run');
     expect(waitingEnHtml).toContain('Review patch diff');
 
-    const cloned = structuredClone(zhState) as { blocks: SchemaBlock[] };
-    const tabsBlock = cloned.blocks[1] as TabsBlock;
+    const cloned = structuredClone(zhState) as { blocks: RichBlock[] };
+    const tabsBlock = cloned.blocks[1] as { type: 'tabs' } & RichTabsBlock;
     tabsBlock.defaultTab = 'waiting';
     const waitingHtml = renderToStaticMarkup(
       React.createElement(SchemaCard, {

@@ -1,5 +1,4 @@
-import type { GraphEdgeKind, GraphMilestone, GraphNodeStatus } from '@contracts';
-import type { SchemaBlock } from '@features/widgets';
+import type { GraphEdgeKind, GraphMilestone, GraphNodeStatus, RichBlock } from '@contracts';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { formatCompactFileRef } from '../../../graph/model/artifactGraph';
 import {
@@ -571,7 +570,7 @@ function drawNodeCard(
     if (blocksMaxH >= 20) {
       drawRichNodeBlocksPreview(
         ctx,
-        nodeBlocks as SchemaBlock[],
+        nodeBlocks as RichBlock[],
         x + padL,
         nextContentY,
         contentW,

@@ -8,9 +8,7 @@ export {
   buildSketchRenderScene,
   computeRequiredClosedShapeHeight,
   hashSketchSeed,
-  normalizeSketchBlock,
-  normalizeSketchColor,
-  normalizeSketchLayout,
+  layoutSketchBlock,
   wrapSketchText,
 } from './sketchLayout';
 export type {
