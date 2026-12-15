@@ -1,3 +1,21 @@
+/**
+ * Frontend ingestion boundary for `state.blocks` (`RichBlock[]`).
+ *
+ * Why this module must remain alongside Rust `RichBlock` serde normalization (`crates/hub-contracts/src/blocks/`):
+ * Several runtime data paths produce or forward `state.blocks` without passing through Rust `DeliverService`
+ * or `RichBlock` serde deserialization:
+ * 1. Widget `logic.js` Web Worker sandbox (`widgetsBusHandlers['*']` / `refreshWidgetsForLocale` -> `runLogicInSandbox`
+ *    -> `widgetRuntimeStore`), including built-in widgets (e.g. `com.pulsehub.gh-actions`, `git-status` `aiBlocks`)
+ *    and live artifact `buildLiveLogicJs` wrappers that copy external HTTP/WS Push (`POST /api/v1/push/{topic}`)
+ *    `payload.blocks` directly into `state.blocks` (`saveWidgetState` persists untyped JSON `Value` in SQLite).
+ * 2. AI action backfill (`crates/core-bus/src/bus/actions.rs::backfill_ai_action_result`), which writes structured
+ *    action JSON into `widget_states` without depending on `hub-contracts::blocks::RichBlock`.
+ * 3. Browser preview mode (`src/platform/preview/previewWorkspaceHandlers.ts`), which simulates workspace state in TS.
+ * 4. Legacy `widget_states` rows persisted before `#426`/`#429` schema normalization.
+ *
+ * Conformance with Rust `RichBlock` serde is enforced by shared fixtures in `fixtures/rich-blocks/`
+ * (`crates/hub-contracts/tests/rich_blocks_conformance.rs` & `tests/rich-blocks-conformance.test.ts`).
+ */
 import type {
   RichBarChartBlock,
   RichBarChartItem,
@@ -34,9 +52,35 @@ import type {
   RichTimelineItemStatus,
   RichTone,
 } from '@contracts';
-import { resolveSemanticTone, unescapeDoubleEscapedNewlines } from './richTextUtils';
+import {
+  DEFAULT_SKETCH_HEIGHT,
+  DEFAULT_SKETCH_WIDTH,
+  MAX_SKETCH_COORD,
+  MAX_SKETCH_DIM,
+  MAX_SKETCH_FONT_SIZE,
+  MAX_SKETCH_HEIGHT,
+  MAX_SKETCH_POINTS_PER_SHAPE,
+  MAX_SKETCH_SHAPES,
+  MAX_SKETCH_WIDTH,
+  MIN_SKETCH_COORD,
+  MIN_SKETCH_FONT_SIZE,
+  MIN_SKETCH_HEIGHT,
+  MIN_SKETCH_WIDTH,
+} from './schema-blocks/sketchLayout';
+import { parseSemanticTone, unescapeDoubleEscapedNewlines } from './richTextUtils';
 
 const MAX_COERCE_DEPTH = 8;
+const MAX_FLOW_NODES = 120;
+const MAX_FLOW_EDGES = 300;
+const MAX_FLOW_GROUPS = 40;
+const MAX_FLOW_ID_LEN = 128;
+const MAX_FLOW_LABEL_LEN = 200;
+const MAX_FLOW_SUBLABEL_LEN = 400;
+const MAX_SKETCH_ID_LEN = 128;
+const MAX_SKETCH_TITLE_LEN = 200;
+const MAX_SKETCH_SUBTITLE_LEN = 400;
+const MAX_SKETCH_LABEL_LEN = 200;
+const MAX_SKETCH_TEXT_LEN = 2000;
 
 const SKETCH_COLORS_SET = new Set<RichSketchColor>([
   'default',
@@ -120,9 +164,49 @@ function coerceBoolean(raw: unknown): boolean | undefined {
   return undefined;
 }
 
+function sanitizeSingleLine(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let cleaned = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 0x0a || code === 0x0d || code === 0x09) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += raw[i];
+    }
+  }
+  const trimmed = cleaned.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
+
+function sanitizeMultilineText(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const norm = raw.replace(/\r\n?/g, '\n');
+  let cleaned = '';
+  for (let i = 0; i < norm.length; i += 1) {
+    const code = norm.charCodeAt(i);
+    if (code === 0x0a || (code >= 0x20 && code !== 0x7f)) {
+      cleaned += norm[i];
+    }
+  }
+  const trimmed = cleaned.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+}
+
+function clampFiniteNumber(raw: unknown, min: number, max: number): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.min(max, Math.max(min, raw));
+}
+
+function clampIntRange(raw: unknown, min: number, max: number): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.round(Math.min(max, Math.max(min, raw)));
+}
+
 function coerceOptionalTone(raw: unknown): RichTone | undefined {
-  const s = trimOptionalString(raw);
-  return s ? resolveSemanticTone(s, 'accent') : undefined;
+  return typeof raw === 'string' ? parseSemanticTone(raw) : undefined;
 }
 
 function parseHexRgb(lower: string): [number, number, number] | null {
@@ -456,7 +540,7 @@ function coerceTimelineBlock(rec: Record<string, unknown>): RichTimelineBlock & 
       items.push({
         id: trimOptionalString(entry.id),
         title,
-        status: coerceTimelineStatus(entry.status),
+        status: typeof entry.status === 'string' ? coerceTimelineStatus(entry.status) : undefined,
         time: trimOptionalString(entry.time),
         detail: rawDetail ? unescapeDoubleEscapedNewlines(rawDetail) : undefined,
         badge: trimOptionalString(entry.badge),
@@ -514,57 +598,78 @@ function coerceFlowBlock(rec: Record<string, unknown>): RichFlowBlock & { type: 
   const rawDir = typeof rec.direction === 'string' ? rec.direction.trim().toUpperCase() : '';
   const direction: RichFlowDirection = rawDir === 'TB' || rawDir === 'DOWN' ? 'TB' : 'LR';
 
-  const groups: RichFlowGroup[] | undefined = Array.isArray(rec.groups)
-    ? rec.groups
-        .filter(isPlainRecord)
-        .map((g): RichFlowGroup | null => {
-          const gid = trimOptionalString(g.id);
-          if (!gid) return null;
-          return {
-            id: gid,
-            label: trimOptionalString(g.label) ?? trimOptionalString(g.title),
-            color: typeof g.color === 'string' && g.color.trim() ? coerceSketchColor(g.color) : undefined,
-          };
-        })
-        .filter((g): g is RichFlowGroup => g !== null)
-    : undefined;
+  let groups: RichFlowGroup[] | undefined;
+  if (Array.isArray(rec.groups)) {
+    const seenGroupIds = new Set<string>();
+    groups = [];
+    for (const g of rec.groups.slice(0, MAX_FLOW_GROUPS)) {
+      if (!isPlainRecord(g)) continue;
+      const gid = trimOptionalString(g.id);
+      if (!gid || gid.length > MAX_FLOW_ID_LEN || seenGroupIds.has(gid)) continue;
+      seenGroupIds.add(gid);
+      groups.push({
+        id: gid,
+        label:
+          sanitizeSingleLine(g.label, MAX_FLOW_LABEL_LEN) ??
+          sanitizeSingleLine(g.title, MAX_FLOW_LABEL_LEN),
+        color: typeof g.color === 'string' ? coerceSketchColor(g.color) : undefined,
+      });
+    }
+  }
 
   const nodes: RichFlowNode[] = [];
   if (Array.isArray(rec.nodes)) {
-    for (let idx = 0; idx < rec.nodes.length; idx += 1) {
-      const n = rec.nodes[idx];
+    const seenNodeIds = new Set<string>();
+    const rawNodes = rec.nodes.slice(0, MAX_FLOW_NODES);
+    for (let idx = 0; idx < rawNodes.length; idx += 1) {
+      const n = rawNodes[idx];
       if (!isPlainRecord(n)) continue;
-      const nid = trimOptionalString(n.id) ?? `node-${idx}`;
-      const label = trimOptionalString(n.label) ?? trimOptionalString(n.text) ?? nid;
+      let nid: string;
+      if (typeof n.id === 'string') {
+        const trimmed = n.id.trim();
+        if (!trimmed) continue;
+        nid = trimmed.slice(0, MAX_FLOW_ID_LEN);
+      } else {
+        nid = `node-${idx}`;
+      }
+      if (seenNodeIds.has(nid)) continue;
+      seenNodeIds.add(nid);
+      const label =
+        sanitizeSingleLine(n.label, MAX_FLOW_LABEL_LEN) ??
+        sanitizeSingleLine(n.text, MAX_FLOW_LABEL_LEN) ??
+        sanitizeSingleLine(n.title, MAX_FLOW_LABEL_LEN) ??
+        nid;
       nodes.push({
         id: nid,
         label,
-        sublabel: trimOptionalString(n.sublabel) ?? trimOptionalString(n.sub),
-        shape: n.shape !== undefined ? coerceFlowShape(n.shape) : undefined,
-        color: typeof n.color === 'string' && n.color.trim() ? coerceSketchColor(n.color) : undefined,
+        sublabel:
+          sanitizeSingleLine(n.sublabel, MAX_FLOW_SUBLABEL_LEN) ??
+          sanitizeSingleLine(n.sub, MAX_FLOW_SUBLABEL_LEN),
+        shape: typeof n.shape === 'string' ? coerceFlowShape(n.shape) : undefined,
+        color: typeof n.color === 'string' ? coerceSketchColor(n.color) : undefined,
         state: coerceFlowState(n.state),
         tone: coerceOptionalTone(n.tone),
-        group: trimOptionalString(n.group),
-        targetTab: trimOptionalString(n.targetTab),
+        group: sanitizeSingleLine(n.group, MAX_FLOW_ID_LEN),
+        targetTab: sanitizeSingleLine(n.targetTab, MAX_FLOW_ID_LEN),
       });
     }
   }
 
   const edges: RichFlowEdge[] = [];
   if (Array.isArray(rec.edges)) {
-    for (const e of rec.edges) {
+    for (const e of rec.edges.slice(0, MAX_FLOW_EDGES)) {
       if (!isPlainRecord(e)) continue;
-      const from = trimOptionalString(e.from);
-      const to = trimOptionalString(e.to);
+      const from = sanitizeSingleLine(e.from, MAX_FLOW_ID_LEN);
+      const to = sanitizeSingleLine(e.to, MAX_FLOW_ID_LEN);
       if (!from || !to) continue;
       edges.push({
-        id: trimOptionalString(e.id),
+        id: sanitizeSingleLine(e.id, MAX_FLOW_ID_LEN),
         from,
         to,
-        label: trimOptionalString(e.label),
-        dashed: typeof e.dashed === 'boolean' ? e.dashed : undefined,
+        label: sanitizeSingleLine(e.label, MAX_FLOW_LABEL_LEN),
+        dashed: e.dashed === true ? true : undefined,
         tone: coerceOptionalTone(e.tone),
-        color: typeof e.color === 'string' && e.color.trim() ? coerceSketchColor(e.color) : undefined,
+        color: typeof e.color === 'string' ? coerceSketchColor(e.color) : undefined,
       });
     }
   }
@@ -573,8 +678,10 @@ function coerceFlowBlock(rec: Record<string, unknown>): RichFlowBlock & { type: 
     type: 'flow',
     id: trimOptionalString(rec.id),
     faded: typeof rec.faded === 'boolean' ? rec.faded : undefined,
-    label: trimOptionalString(rec.label) ?? trimOptionalString(rec.title),
-    style: typeof rec.style === 'string' && rec.style.trim() ? coerceSketchStyle(rec.style) : undefined,
+    label:
+      sanitizeSingleLine(rec.label, MAX_FLOW_LABEL_LEN) ??
+      sanitizeSingleLine(rec.title, MAX_FLOW_LABEL_LEN),
+    style: typeof rec.style === 'string' ? coerceSketchStyle(rec.style) : undefined,
     direction,
     groups,
     nodes,
@@ -584,15 +691,17 @@ function coerceFlowBlock(rec: Record<string, unknown>): RichFlowBlock & { type: 
 
 function coercePoint(raw: unknown): [number, number] | null {
   if (Array.isArray(raw) && raw.length >= 2) {
-    const [x, y] = raw;
-    if (typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)) {
+    const x = clampFiniteNumber(raw[0], MIN_SKETCH_COORD, MAX_SKETCH_COORD);
+    const y = clampFiniteNumber(raw[1], MIN_SKETCH_COORD, MAX_SKETCH_COORD);
+    if (x !== undefined && y !== undefined) {
       return [x, y];
     }
     return null;
   }
   if (isPlainRecord(raw)) {
-    const { x, y } = raw;
-    if (typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)) {
+    const x = clampFiniteNumber(raw.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD);
+    const y = clampFiniteNumber(raw.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD);
+    if (x !== undefined && y !== undefined) {
       return [x, y];
     }
   }
@@ -600,53 +709,66 @@ function coercePoint(raw: unknown): [number, number] | null {
 }
 
 function coerceSketchBlock(rec: Record<string, unknown>): RichSketchBlock & { type: 'sketch' } {
+  const layout = coerceSketchLayout(rec.layout);
+  const maxH = layout === 'stack' ? MAX_SKETCH_DIM : MAX_SKETCH_HEIGHT;
+  const width =
+    rec.width === undefined || rec.width === null
+      ? undefined
+      : (clampFiniteNumber(rec.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH) ?? DEFAULT_SKETCH_WIDTH);
+  const height =
+    rec.height === undefined || rec.height === null
+      ? undefined
+      : (clampFiniteNumber(rec.height, MIN_SKETCH_HEIGHT, maxH) ??
+        (layout === 'free' ? DEFAULT_SKETCH_HEIGHT : undefined));
+
   const shapes: RichSketchShape[] = [];
   if (Array.isArray(rec.shapes)) {
-    for (let idx = 0; idx < rec.shapes.length; idx += 1) {
-      const s = rec.shapes[idx];
+    const rawShapes = rec.shapes.slice(0, MAX_SKETCH_SHAPES);
+    for (let idx = 0; idx < rawShapes.length; idx += 1) {
+      const s = rawShapes[idx];
       if (!isPlainRecord(s)) continue;
       const rawKind = typeof s.kind === 'string' ? s.kind.trim().toLowerCase() : '';
       if (!SKETCH_KINDS_SET.has(rawKind as RichSketchShapeKind)) continue;
       const kind = rawKind as RichSketchShapeKind;
-      const text = trimOptionalString(s.text) ?? trimOptionalString(s.content);
-      const label = trimOptionalString(s.label);
+      const text =
+        sanitizeMultilineText(s.text, MAX_SKETCH_TEXT_LEN) ??
+        sanitizeMultilineText(s.content, MAX_SKETCH_TEXT_LEN);
+      const label = sanitizeMultilineText(s.label, MAX_SKETCH_LABEL_LEN);
       const defaultAlign: RichSketchAlign =
         kind === 'text' || (kind === 'rect' && Boolean(label && text)) ? 'left' : 'center';
-      const points = Array.isArray(s.points)
-        ? s.points.map(coercePoint).filter((p): p is [number, number] => p !== null)
-        : undefined;
+      const coercedPoints = Array.isArray(s.points)
+        ? s.points
+            .slice(0, MAX_SKETCH_POINTS_PER_SHAPE)
+            .map(coercePoint)
+            .filter((p): p is [number, number] => p !== null)
+        : [];
+      const points = coercedPoints.length > 0 ? coercedPoints : undefined;
       const w =
-        typeof s.w === 'number' && Number.isFinite(s.w)
-          ? s.w
-          : typeof s.width === 'number' && Number.isFinite(s.width)
-            ? s.width
-            : undefined;
+        clampFiniteNumber(s.w, 0, MAX_SKETCH_DIM) ??
+        clampFiniteNumber(s.width, 0, MAX_SKETCH_DIM);
       const h =
-        typeof s.h === 'number' && Number.isFinite(s.h)
-          ? s.h
-          : typeof s.height === 'number' && Number.isFinite(s.height)
-            ? s.height
-            : undefined;
+        clampFiniteNumber(s.h, 0, MAX_SKETCH_DIM) ??
+        clampFiniteNumber(s.height, 0, MAX_SKETCH_DIM);
 
       shapes.push({
-        id: trimOptionalString(s.id) ?? `shape-${idx}`,
+        id: trimOptionalString(s.id)?.slice(0, MAX_SKETCH_ID_LEN) ?? `shape-${idx}`,
         kind,
-        x: typeof s.x === 'number' && Number.isFinite(s.x) ? s.x : undefined,
-        y: typeof s.y === 'number' && Number.isFinite(s.y) ? s.y : undefined,
+        x: clampFiniteNumber(s.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD),
+        y: clampFiniteNumber(s.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD),
         w,
         h,
         points,
-        from: trimOptionalString(s.from),
-        to: trimOptionalString(s.to),
-        group: trimOptionalString(s.group),
-        columns: typeof s.columns === 'number' && Number.isFinite(s.columns) ? s.columns : undefined,
+        from: sanitizeSingleLine(s.from, MAX_SKETCH_ID_LEN),
+        to: sanitizeSingleLine(s.to, MAX_SKETCH_ID_LEN),
+        group: sanitizeSingleLine(s.group, MAX_SKETCH_ID_LEN),
+        columns: clampIntRange(s.columns, 1, 2),
         text,
         label,
-        size: typeof s.size === 'number' && Number.isFinite(s.size) ? s.size : undefined,
-        align: s.align !== undefined ? coerceSketchAlign(s.align, defaultAlign) : undefined,
+        size: clampFiniteNumber(s.size, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE),
+        align: typeof s.align === 'string' ? coerceSketchAlign(s.align, defaultAlign) : undefined,
         color: coerceSketchColor(s.color),
-        fill: typeof s.fill === 'boolean' ? s.fill : undefined,
-        dashed: typeof s.dashed === 'boolean' ? s.dashed : undefined,
+        fill: s.fill === true ? true : undefined,
+        dashed: s.dashed === true ? true : undefined,
       });
     }
   }
@@ -655,13 +777,13 @@ function coerceSketchBlock(rec: Record<string, unknown>): RichSketchBlock & { ty
     type: 'sketch',
     id: trimOptionalString(rec.id),
     faded: typeof rec.faded === 'boolean' ? rec.faded : undefined,
-    title: trimOptionalString(rec.title),
-    subtitle: trimOptionalString(rec.subtitle),
-    width: typeof rec.width === 'number' && Number.isFinite(rec.width) ? rec.width : undefined,
-    height: typeof rec.height === 'number' && Number.isFinite(rec.height) ? rec.height : undefined,
+    title: sanitizeSingleLine(rec.title, MAX_SKETCH_TITLE_LEN),
+    subtitle: sanitizeSingleLine(rec.subtitle, MAX_SKETCH_SUBTITLE_LEN),
+    width,
+    height,
     style: coerceSketchStyle(rec.style),
-    layout: coerceSketchLayout(rec.layout),
-    columns: typeof rec.columns === 'number' && Number.isFinite(rec.columns) ? rec.columns : undefined,
+    layout,
+    columns: clampIntRange(rec.columns, 1, 2),
     shapes,
   };
 }
@@ -685,7 +807,6 @@ function coerceSingleRichBlock(raw: unknown, depth: number): RichBlock | null {
     case 'bar_chart':
       return coerceBarChartBlock(raw);
     case 'flow':
-    case 'diagram':
       return coerceFlowBlock(raw);
     case 'sketch':
       return coerceSketchBlock(raw);
@@ -699,6 +820,9 @@ function coerceSingleRichBlock(raw: unknown, depth: number): RichBlock | null {
       return {
         ...(raw as unknown as RichBlock & { type: 'sparkline' }),
         type: 'sparkline',
+        values: Array.isArray(raw.values)
+          ? raw.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+          : [],
         tone: coerceOptionalTone(raw.tone),
       };
     case 'row': {
@@ -765,6 +889,9 @@ function coerceSingleRichBlock(raw: unknown, depth: number): RichBlock | null {
     case 'media_compare':
       return raw as unknown as RichBlock;
     default:
+      if (rawType.toLowerCase() === 'diagram') {
+        return coerceFlowBlock(raw);
+      }
       return { ...raw, type: rawType };
   }
 }

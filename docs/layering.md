@@ -329,6 +329,7 @@ flowchart LR
 - **兼容旧数据和宽松输入的唯一位置**是反序列化逻辑（serde `alias` / 自定义 `Deserialize` / `TryFrom<Value>`），业务代码不得再出现 `obj.get("type")` 等手工解析。
 - **归一化只在写入边界做一次**（`DeliverService` / rich patch / graph patch）。之后存储、投影、前端渲染拿到的都是规范化后的强类型数据。
 - 前端积木块类型一律**生成**（`@contracts`），渲染代码不再承担容错归一化。
+- **前端摄入边界容错保留理由与双端一致性约束（`#441`）**：`src/features/widgets/renderers/coerceRichBlocks.ts` 保留在渲染前的统一摄入边界，原因是部分数据源不经过 Rust `DeliverService` / `RichBlock` serde 写入路径——包括前端 `logic.js` Web Worker 沙箱输出（`widgetsBusHandlers['*']` / `refreshWidgetsForLocale` 直接写入 `widgetRuntimeStore` 并经 `saveWidgetState` 以非强类型 JSON 落库）、活体卡片 `buildLiveLogicJs` 透传外部 HTTP/WS Push（`POST /api/v1/push/{topic}`）的 `payload.blocks`、`crates/core-bus/src/bus/actions.rs::backfill_ai_action_result` 的非契约 JSON 回填、浏览器预览态（`previewWorkspaceHandlers.ts`）以及 `#426`/`#429` 之前的历史 `widget_states` 存量数据。前端 `coerceRichBlocks` 与 Rust `RichBlock` 反序列化由共用样例目录 `fixtures/rich-blocks/` 联合约束（`crates/hub-contracts/tests/rich_blocks_conformance.rs` 与 `tests/rich-blocks-conformance.test.ts`），规则如有冲突一律以 Rust 为准。
 
 ### 11.2 MCP 契约单一来源
 

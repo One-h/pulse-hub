@@ -119,11 +119,12 @@ export function unescapeDoubleEscapedNewlines(raw: string): string {
 }
 
 /**
- * Map free-form status/level/badge strings (e.g. `status_grid.status`, `log.level`, card `badgeTone`)
- * to a canonical `RichTone`.
+ * Parse a free-form status/level/badge string into a canonical `RichTone`, returning `undefined`
+ * when the value does not match any canonical tone or known alias (matching Rust `RichTone::parse_alias`).
  */
-export function resolveSemanticTone(raw: unknown, fallback: RichTone = 'success'): RichTone {
+export function parseSemanticTone(raw: unknown): RichTone | undefined {
   const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!s) return undefined;
   if (
     s === 'danger' ||
     s === 'error' ||
@@ -177,5 +178,13 @@ export function resolveSemanticTone(raw: unknown, fallback: RichTone = 'success'
   ) {
     return 'success';
   }
-  return fallback;
+  return undefined;
+}
+
+/**
+ * Map free-form status/level/badge strings (e.g. `status_grid.status`, `log.level`, card `badgeTone`)
+ * to a canonical `RichTone` with a fallback when unrecognized.
+ */
+export function resolveSemanticTone(raw: unknown, fallback: RichTone = 'success'): RichTone {
+  return parseSemanticTone(raw) ?? fallback;
 }

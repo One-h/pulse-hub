@@ -1,0 +1,494 @@
+{
+  "description": "Canonical conformance fixtures covering all 18 RichBlock variants plus Unknown fallback.",
+  "cases": [
+    {
+      "name": "canonical_kpi",
+      "input": {
+        "type": "kpi",
+        "id": "kpi-1",
+        "faded": false,
+        "label": "Build Time",
+        "value": "12.4",
+        "unit": "s",
+        "delta": "-8%",
+        "deltaTone": "success",
+        "tone": "success",
+        "hint": "P95 across CI runs"
+      },
+      "expected": {
+        "type": "kpi",
+        "id": "kpi-1",
+        "faded": false,
+        "label": "Build Time",
+        "value": "12.4",
+        "unit": "s",
+        "delta": "-8%",
+        "deltaTone": "success",
+        "tone": "success",
+        "hint": "P95 across CI runs"
+      }
+    },
+    {
+      "name": "canonical_progress",
+      "input": {
+        "type": "progress",
+        "id": "prog-1",
+        "label": "Test Coverage",
+        "value": 86,
+        "max": 100,
+        "detail": "Unit + Integration",
+        "valueLabel": "86%",
+        "tone": "accent",
+        "showPercent": true
+      },
+      "expected": {
+        "type": "progress",
+        "id": "prog-1",
+        "label": "Test Coverage",
+        "value": 86,
+        "max": 100,
+        "detail": "Unit + Integration",
+        "valueLabel": "86%",
+        "tone": "accent",
+        "showPercent": true
+      }
+    },
+    {
+      "name": "canonical_sparkline",
+      "input": {
+        "type": "sparkline",
+        "id": "spark-1",
+        "label": "Throughput",
+        "values": [12, 18, 16, 24, 29],
+        "variant": "area",
+        "tone": "accent",
+        "valueLabel": "29 req/s",
+        "min": 0,
+        "max": 40,
+        "height": 42
+      },
+      "expected": {
+        "type": "sparkline",
+        "id": "spark-1",
+        "label": "Throughput",
+        "values": [12, 18, 16, 24, 29],
+        "variant": "area",
+        "tone": "accent",
+        "valueLabel": "29 req/s",
+        "min": 0,
+        "max": 40,
+        "height": 42
+      }
+    },
+    {
+      "name": "canonical_bar_chart",
+      "input": {
+        "type": "bar_chart",
+        "id": "bar-1",
+        "label": "Latency By Stage",
+        "unit": "ms",
+        "orientation": "horizontal",
+        "items": [
+          { "label": "Parse", "value": 18, "compareValue": 24, "compareLabel": "Baseline", "tone": "success" },
+          { "label": "Render", "value": 42, "compareValue": 38, "valueLabel": "42ms", "tone": "warning", "hint": "Includes layout" }
+        ],
+        "max": 60,
+        "showDelta": true
+      },
+      "expected": {
+        "type": "bar_chart",
+        "id": "bar-1",
+        "label": "Latency By Stage",
+        "unit": "ms",
+        "orientation": "horizontal",
+        "items": [
+          { "label": "Parse", "value": 18, "compareValue": 24, "compareLabel": "Baseline", "tone": "success" },
+          { "label": "Render", "value": 42, "compareValue": 38, "valueLabel": "42ms", "tone": "warning", "hint": "Includes layout" }
+        ],
+        "max": 60,
+        "showDelta": true
+      }
+    },
+    {
+      "name": "canonical_status_grid",
+      "input": {
+        "type": "status_grid",
+        "id": "sg-1",
+        "label": "Services",
+        "columns": 2,
+        "items": [
+          { "label": "Bus", "status": "healthy", "detail": "12ms" },
+          { "label": "ACP", "status": "running", "detail": "2 sessions" }
+        ]
+      },
+      "expected": {
+        "type": "status_grid",
+        "id": "sg-1",
+        "label": "Services",
+        "columns": 2,
+        "items": [
+          { "label": "Bus", "status": "healthy", "detail": "12ms" },
+          { "label": "ACP", "status": "running", "detail": "2 sessions" }
+        ]
+      }
+    },
+    {
+      "name": "canonical_table",
+      "input": {
+        "type": "table",
+        "id": "tbl-1",
+        "label": "Builds",
+        "columns": [
+          { "key": "target", "label": "Target", "align": "left", "width": "120px" },
+          { "key": "status", "label": "Status", "align": "center" }
+        ],
+        "rows": [
+          [{ "text": "macOS", "tone": "success" }, { "text": "passed", "tone": "success", "badge": true }]
+        ],
+        "compact": true
+      },
+      "expected": {
+        "type": "table",
+        "id": "tbl-1",
+        "label": "Builds",
+        "columns": [
+          { "key": "target", "label": "Target", "align": "left", "width": "120px" },
+          { "key": "status", "label": "Status", "align": "center" }
+        ],
+        "rows": [
+          [{ "text": "macOS", "tone": "success" }, { "text": "passed", "tone": "success", "badge": true }]
+        ],
+        "compact": true
+      }
+    },
+    {
+      "name": "canonical_checklist",
+      "input": {
+        "type": "checklist",
+        "id": "chk-1",
+        "label": "Release Gate",
+        "items": [
+          { "id": "c1", "label": "Typecheck clean", "checked": true, "tone": "success" },
+          { "id": "c2", "label": "Visual smoke verified", "checked": false, "meta": "Pending screenshot" }
+        ]
+      },
+      "expected": {
+        "type": "checklist",
+        "id": "chk-1",
+        "label": "Release Gate",
+        "items": [
+          { "id": "c1", "label": "Typecheck clean", "checked": true, "tone": "success" },
+          { "id": "c2", "label": "Visual smoke verified", "checked": false, "meta": "Pending screenshot" }
+        ]
+      }
+    },
+    {
+      "name": "canonical_timeline",
+      "input": {
+        "type": "timeline",
+        "id": "tl-1",
+        "label": "Pipeline",
+        "compact": true,
+        "items": [
+          { "id": "s1", "title": "Schema Export", "status": "done", "time": "12:00", "badge": "1.2s", "tone": "success" },
+          { "id": "s2", "title": "Browser Smoke", "status": "active", "time": "12:03", "detail": "Running shard 1/4" }
+        ]
+      },
+      "expected": {
+        "type": "timeline",
+        "id": "tl-1",
+        "label": "Pipeline",
+        "compact": true,
+        "items": [
+          { "id": "s1", "title": "Schema Export", "status": "done", "time": "12:00", "badge": "1.2s", "tone": "success" },
+          { "id": "s2", "title": "Browser Smoke", "status": "active", "time": "12:03", "detail": "Running shard 1/4" }
+        ]
+      }
+    },
+    {
+      "name": "canonical_log",
+      "input": {
+        "type": "log",
+        "id": "log-1",
+        "label": "Runner Output",
+        "entries": [
+          "raw string line",
+          { "time": "12:01", "level": "info", "message": "All 18 blocks validated" }
+        ],
+        "maxHeight": 180,
+        "autoScroll": true
+      },
+      "expected": {
+        "type": "log",
+        "id": "log-1",
+        "label": "Runner Output",
+        "entries": [
+          "raw string line",
+          { "time": "12:01", "level": "info", "message": "All 18 blocks validated" }
+        ],
+        "maxHeight": 180,
+        "autoScroll": true
+      }
+    },
+    {
+      "name": "canonical_callout",
+      "input": {
+        "type": "callout",
+        "id": "call-1",
+        "title": "Schema-First Active",
+        "detail": "All rendering reads strongly typed generated contracts directly.",
+        "badge": "V3",
+        "tone": "accent"
+      },
+      "expected": {
+        "type": "callout",
+        "id": "call-1",
+        "title": "Schema-First Active",
+        "detail": "All rendering reads strongly typed generated contracts directly.",
+        "badge": "V3",
+        "tone": "accent"
+      }
+    },
+    {
+      "name": "canonical_flow",
+      "input": {
+        "type": "flow",
+        "id": "flow-1",
+        "label": "Contract Flow",
+        "style": "clean",
+        "direction": "LR",
+        "groups": [{ "id": "g1", "label": "Pipeline", "color": "blue" }],
+        "nodes": [
+          { "id": "rust", "label": "Rust hub-contracts", "shape": "rect", "state": "done", "group": "g1" },
+          { "id": "ts", "label": "@contracts TS", "shape": "ellipse", "state": "doing", "targetTab": "t1" }
+        ],
+        "edges": [{ "id": "e1", "from": "rust", "to": "ts", "label": "schema-export", "tone": "accent" }]
+      },
+      "expected": {
+        "type": "flow",
+        "id": "flow-1",
+        "label": "Contract Flow",
+        "style": "clean",
+        "direction": "LR",
+        "groups": [{ "id": "g1", "label": "Pipeline", "color": "blue" }],
+        "nodes": [
+          { "id": "rust", "label": "Rust hub-contracts", "shape": "rect", "state": "done", "group": "g1" },
+          { "id": "ts", "label": "@contracts TS", "shape": "ellipse", "state": "doing", "targetTab": "t1" }
+        ],
+        "edges": [{ "id": "e1", "from": "rust", "to": "ts", "label": "schema-export", "tone": "accent" }]
+      }
+    },
+    {
+      "name": "canonical_sketch",
+      "input": {
+        "type": "sketch",
+        "id": "sketch-1",
+        "title": "Wireframe Board",
+        "subtitle": "Architecture",
+        "width": 520,
+        "height": 300,
+        "style": "hand",
+        "layout": "stack",
+        "columns": 2,
+        "shapes": [
+          {
+            "id": "s1",
+            "kind": "rect",
+            "x": 20,
+            "y": 20,
+            "w": 220,
+            "h": 80,
+            "label": "Contracts",
+            "text": "Single Source of Truth",
+            "size": 14,
+            "align": "left",
+            "color": "blue",
+            "fill": true
+          }
+        ]
+      },
+      "expected": {
+        "type": "sketch",
+        "id": "sketch-1",
+        "title": "Wireframe Board",
+        "subtitle": "Architecture",
+        "width": 520,
+        "height": 300,
+        "style": "hand",
+        "layout": "stack",
+        "columns": 2,
+        "shapes": [
+          {
+            "id": "s1",
+            "kind": "rect",
+            "x": 20,
+            "y": 20,
+            "w": 220,
+            "h": 80,
+            "label": "Contracts",
+            "text": "Single Source of Truth",
+            "size": 14,
+            "align": "left",
+            "color": "blue",
+            "fill": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "canonical_media_compare",
+      "input": {
+        "type": "media_compare",
+        "id": "mc-1",
+        "label": "Visual Diff",
+        "mode": "slider",
+        "before": { "src": "data:image/png;base64,AAAA", "label": "Before" },
+        "after": { "src": "data:image/png;base64,BBBB", "label": "After" },
+        "initialPosition": 50
+      },
+      "expected": {
+        "type": "media_compare",
+        "id": "mc-1",
+        "label": "Visual Diff",
+        "mode": "slider",
+        "before": { "src": "data:image/png;base64,AAAA", "label": "Before" },
+        "after": { "src": "data:image/png;base64,BBBB", "label": "After" },
+        "initialPosition": 50
+      }
+    },
+    {
+      "name": "canonical_image",
+      "input": {
+        "type": "image",
+        "id": "img-1",
+        "src": "data:image/png;base64,AAAA",
+        "alt": "Tiny pixel",
+        "caption": "Raster asset verified",
+        "height": 180,
+        "fit": "contain"
+      },
+      "expected": {
+        "type": "image",
+        "id": "img-1",
+        "src": "data:image/png;base64,AAAA",
+        "alt": "Tiny pixel",
+        "caption": "Raster asset verified",
+        "height": 180,
+        "fit": "contain"
+      }
+    },
+    {
+      "name": "canonical_markdown",
+      "input": {
+        "type": "markdown",
+        "id": "md-1",
+        "content": "### Notes\nAll **18 variants** work identically."
+      },
+      "expected": {
+        "type": "markdown",
+        "id": "md-1",
+        "content": "### Notes\nAll **18 variants** work identically."
+      }
+    },
+    {
+      "name": "canonical_row",
+      "input": {
+        "type": "row",
+        "id": "row-1",
+        "gap": "sm",
+        "align": "stretch",
+        "children": [
+          { "type": "kpi", "label": "Errors", "value": 0, "tone": "success" },
+          { "type": "kpi", "label": "Warnings", "value": 0, "tone": "success" }
+        ]
+      },
+      "expected": {
+        "type": "row",
+        "id": "row-1",
+        "gap": "sm",
+        "align": "stretch",
+        "children": [
+          { "type": "kpi", "label": "Errors", "value": 0, "tone": "success" },
+          { "type": "kpi", "label": "Warnings", "value": 0, "tone": "success" }
+        ]
+      }
+    },
+    {
+      "name": "canonical_grid",
+      "input": {
+        "type": "grid",
+        "id": "grid-1",
+        "columns": 2,
+        "gap": "md",
+        "children": [
+          { "type": "markdown", "content": "Grid Cell A" },
+          { "type": "markdown", "content": "Grid Cell B" }
+        ]
+      },
+      "expected": {
+        "type": "grid",
+        "id": "grid-1",
+        "columns": 2,
+        "gap": "md",
+        "children": [
+          { "type": "markdown", "content": "Grid Cell A" },
+          { "type": "markdown", "content": "Grid Cell B" }
+        ]
+      }
+    },
+    {
+      "name": "canonical_tabs",
+      "input": {
+        "type": "tabs",
+        "id": "tabs-1",
+        "defaultTab": "t1",
+        "activeTab": "t1",
+        "tabs": [
+          {
+            "id": "t1",
+            "label": "Summary",
+            "badge": "2",
+            "blocks": [{ "type": "markdown", "content": "Inside Tab 1" }]
+          }
+        ]
+      },
+      "expected": {
+        "type": "tabs",
+        "id": "tabs-1",
+        "defaultTab": "t1",
+        "activeTab": "t1",
+        "tabs": [
+          {
+            "id": "t1",
+            "label": "Summary",
+            "badge": "2",
+            "blocks": [{ "type": "markdown", "content": "Inside Tab 1" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown_future_block_preserved_verbatim",
+      "input": {
+        "type": "custom_plugin_widget_v9",
+        "id": "u-1",
+        "faded": true,
+        "customPayload": {
+          "nestedArray": [1, "two", { "three": 3 }],
+          "flag": false
+        },
+        "extraTag": "keep-me"
+      },
+      "expected": {
+        "type": "custom_plugin_widget_v9",
+        "id": "u-1",
+        "faded": true,
+        "customPayload": {
+          "nestedArray": [1, "two", { "three": 3 }],
+          "flag": false
+        },
+        "extraTag": "keep-me"
+      }
+    }
+  ]
+}

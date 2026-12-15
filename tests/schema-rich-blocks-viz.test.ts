@@ -319,25 +319,10 @@ describe('L1/L2: SchemaCard media_compare Normalization, Image URL Security & Re
   });
 });
 
-describe('L1: SchemaCard timeline Normalization, 5 Statuses & Nesting Compatibility', () => {
-  it('normalizes all 5 canonical statuses plus aliases and renders timeline rails & badges', () => {
+describe('L1: SchemaCard timeline 5 Statuses & Nesting Compatibility', () => {
+  it('filters blank-title timeline items and renders timeline rails & badges for all 5 statuses', () => {
     const coerceTimeline = (items: unknown[]) =>
       coerceRichBlocks([{ type: 'timeline', label: '发版流水线', compact: true, items }])[0] as RichTimelineBlock;
-
-    const statusAliases = ['done', 'completed', 'active', 'in_progress', 'warning', 'warn', 'error', 'failed', 'pending', 'unknown'];
-    const coercedStatuses = coerceTimeline(statusAliases.map((status, idx) => ({ title: `S${idx}`, status })));
-    expect(coercedStatuses.items?.map((i) => i.status)).toEqual([
-      'done',
-      'done',
-      'active',
-      'active',
-      'warning',
-      'warning',
-      'error',
-      'error',
-      'pending',
-      'pending',
-    ]);
 
     const coerced = coerceTimeline([
       { id: 's1', title: '构建镜像', status: 'done', time: '14:01', badge: '2m10s' },
