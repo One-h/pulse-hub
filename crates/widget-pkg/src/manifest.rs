@@ -638,7 +638,7 @@ fn validate_live_proposal_topic(raw: &str, context: &str) -> Result<(), WidgetPk
             "{context} contains empty or malformed topic '{raw}'"
         )));
     }
-    if topic.starts_with("hub.") {
+    if hub_contracts::events::is_hub_topic(topic) {
         return Err(WidgetPkgError::InvalidManifest(format!(
             "{context} cannot target reserved system topic '{topic}'"
         )));
@@ -767,7 +767,7 @@ fn validate_acp_feedback_topic(raw: &str, context: &str) -> Result<String, Widge
             "{context} contains empty or malformed topic '{raw}'"
         )));
     }
-    if topic.starts_with("hub.") {
+    if hub_contracts::events::is_hub_topic(topic) {
         return Err(WidgetPkgError::InvalidManifest(format!(
             "{context} cannot target reserved system topic '{topic}'"
         )));
@@ -1360,7 +1360,7 @@ pub fn validate_bus_publish_topic<'a>(
                 "bus_publish action '{action_id}' must specify a non-empty 'topic'"
             ))
         })?;
-    if topic.starts_with("hub.") {
+    if hub_contracts::events::is_hub_topic(topic) {
         return Err(WidgetPkgError::InvalidManifest(format!(
             "bus_publish action '{action_id}' cannot target reserved system topic '{topic}'"
         )));
@@ -1838,7 +1838,11 @@ mod tests {
         ));
 
         let mut reserved_topic = m;
-        reserved_topic.actions[0].topic = Some("hub.widget.updated".into());
+        reserved_topic.actions[0].topic = Some(
+            hub_contracts::events::HubTopic::WidgetUpdated
+                .as_str()
+                .into(),
+        );
         assert!(matches!(
             reserved_topic.validate(),
             Err(WidgetPkgError::InvalidManifest(_))
@@ -2114,7 +2118,8 @@ mod tests {
         assert!(leak_secret_cfg.validate().is_err());
 
         let mut bad_topic = m.clone();
-        bad_topic.actions[0].result_topic = Some("hub.internal".into());
+        bad_topic.actions[0].result_topic =
+            Some(hub_contracts::events::HubTopic::Internal.as_str().into());
         assert!(bad_topic.validate().is_err());
 
         let mut bad_target = m.clone();

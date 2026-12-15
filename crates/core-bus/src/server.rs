@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
+use hub_contracts::events::is_hub_topic;
 use hub_contracts::notifications::TopicSummary;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -69,6 +70,12 @@ async fn push_topic(
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({ "error": "unauthorized" })),
+        );
+    }
+    if is_hub_topic(&topic) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "cannot publish to reserved system hub.* topic" })),
         );
     }
 
@@ -226,7 +233,9 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus, initial_events: Vec<
                     val.get("topic").and_then(Value::as_str),
                     val.get("payload").cloned(),
                 ) {
-                    bus.publish(topic.to_string(), payload, "push:ws");
+                    if !is_hub_topic(topic) {
+                        bus.publish(topic.to_string(), payload, "push:ws");
+                    }
                 }
             }
         }

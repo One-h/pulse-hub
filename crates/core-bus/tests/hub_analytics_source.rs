@@ -6,6 +6,7 @@ use hub_contracts::acp::{
 use hub_contracts::artifact::ArtifactLiveStatus;
 use hub_contracts::artifact::WidgetArtifactKind;
 use hub_contracts::canvas::CanvasLayoutItem;
+use hub_contracts::events::HUB_ANALYTICS_DEFAULT_TOPIC;
 use hub_contracts::hitl::{
     HitlAskCard, HitlAskResult, HitlAskStatus, HitlResponseSpec, HitlUrgency,
 };
@@ -16,7 +17,7 @@ use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use widget_pkg::{
     DataSourceSpec, IntervalSpec, RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize, WindowSpec, HUB_ANALYTICS_DEFAULT_TOPIC,
+    WidgetPermissions, WidgetSize, WindowSpec,
 };
 
 const HOUR_MS: i64 = 3_600_000;

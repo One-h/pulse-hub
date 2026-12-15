@@ -1,0 +1,434 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubAnalyticsSummary",
+  "type": "object",
+  "required": [
+    "byEngine",
+    "dailyTrend",
+    "generatedAt",
+    "overview",
+    "topRules",
+    "topTools",
+    "window"
+  ],
+  "properties": {
+    "byEngine": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HubAnalyticsEngineStats"
+      }
+    },
+    "dailyTrend": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HubAnalyticsTrendBucket"
+      }
+    },
+    "generatedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "overview": {
+      "$ref": "#/definitions/HubAnalyticsOverview"
+    },
+    "topRules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HubAnalyticsRuleStats"
+      }
+    },
+    "topTools": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HubAnalyticsToolStats"
+      }
+    },
+    "window": {
+      "$ref": "#/definitions/HubAnalyticsWindowMeta"
+    }
+  },
+  "definitions": {
+    "HubAnalyticsArtifactsByKind": {
+      "type": "object",
+      "required": [
+        "graph",
+        "html",
+        "markdown",
+        "pr",
+        "rich"
+      ],
+      "properties": {
+        "graph": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "html": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "markdown": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pr": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "rich": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsEngineStats": {
+      "type": "object",
+      "required": [
+        "engine",
+        "errorSessions",
+        "sessions",
+        "toolCalls",
+        "toolFailures",
+        "turns"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "errorSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolFailures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsOverview": {
+      "type": "object",
+      "required": [
+        "activeSessions",
+        "artifactsByKind",
+        "artifactsTotal",
+        "assistantTurns",
+        "errorSessions",
+        "hitlAnswered",
+        "hitlCancelled",
+        "hitlDismissed",
+        "hitlMedianWaitMs",
+        "hitlPending",
+        "hitlResolvedRate",
+        "hitlTimeout",
+        "hitlTotal",
+        "hitlWaitSamples",
+        "routeSuccessRate",
+        "routesDedupSkipped",
+        "routesDelivered",
+        "routesFailed",
+        "routesTotal",
+        "toolCalls",
+        "toolErrorRate",
+        "toolFailures",
+        "totalTurns",
+        "userTurns"
+      ],
+      "properties": {
+        "activeSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "artifactsByKind": {
+          "$ref": "#/definitions/HubAnalyticsArtifactsByKind"
+        },
+        "artifactsTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "assistantTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "errorSessions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlAnswered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlCancelled": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlDismissed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlMedianWaitMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlPending": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlResolvedRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "hitlTimeout": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "hitlWaitSamples": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routeSuccessRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "routesDedupSkipped": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesDelivered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesFailed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "routesTotal": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolErrorRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "toolFailures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "totalTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "userTurns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsRuleStats": {
+      "type": "object",
+      "required": [
+        "dedupSkipped",
+        "delivered",
+        "failed",
+        "lastRoutedAt",
+        "lastStatus",
+        "ruleId",
+        "ruleName",
+        "successRate",
+        "triggers"
+      ],
+      "properties": {
+        "dedupSkipped": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "delivered": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "failed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "lastRoutedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "lastStatus": {
+          "type": "string"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "ruleName": {
+          "type": "string"
+        },
+        "successRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "triggers": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsToolStats": {
+      "type": "object",
+      "required": [
+        "calls",
+        "errorRate",
+        "failures",
+        "toolName"
+      ],
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "errorRate": {
+          "type": "number",
+          "format": "double"
+        },
+        "failures": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolName": {
+          "type": "string"
+        }
+      }
+    },
+    "HubAnalyticsTrendBucket": {
+      "type": "object",
+      "required": [
+        "artifacts",
+        "bucketStartMs",
+        "label",
+        "routes",
+        "toolCalls",
+        "turns"
+      ],
+      "properties": {
+        "artifacts": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "bucketStartMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "label": {
+          "type": "string"
+        },
+        "routes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HubAnalyticsWindowMeta": {
+      "type": "object",
+      "required": [
+        "granularity",
+        "preset",
+        "sinceMs",
+        "untilMs",
+        "windowHours"
+      ],
+      "properties": {
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "granularity": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "sinceMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "untilMs": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "windowHours": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    }
+  }
+}

@@ -61,15 +61,6 @@ export interface CardChromeMetrics {
   headerHeight: number;
 }
 
-export interface HubLayoutUpdatedPayload {
-  acpItems?: CanvasLayoutItem[] | null;
-  canvasId?: string | null;
-  items?: CanvasLayoutItem[] | null;
-  removed?: boolean | null;
-  strategy?: string | null;
-  widgetId?: string | null;
-}
-
 export interface RenderedBox {
   height: number;
   width: number;

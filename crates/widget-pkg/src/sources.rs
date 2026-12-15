@@ -26,8 +26,6 @@ pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
 pub const DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 15;
 /// Maximum allowed execution timeout (seconds) for `local_command` sources.
 pub const MAX_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 60;
-/// Default Event Bus topic for declarative `hub_analytics` read-only aggregation sources.
-pub const HUB_ANALYTICS_DEFAULT_TOPIC: &str = "hub.analytics.summary";
 /// Default polling interval (seconds) for `hub_analytics` sources.
 pub const DEFAULT_HUB_ANALYTICS_INTERVAL_SEC: u64 = 30;
 /// Minimum allowed polling interval (seconds) for `hub_analytics` sources.
@@ -1061,6 +1059,7 @@ mod tests {
             collect_source_config_keys, resolve_hub_analytics_canvas_id,
             resolve_hub_analytics_window_hours,
         };
+        use hub_contracts::events::HUB_ANALYTICS_DEFAULT_TOPIC;
 
         let mut m = sample_manifest();
         m.permissions.network.clear();

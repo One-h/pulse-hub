@@ -1,18 +1,20 @@
-import type {
-  AcpRouteDispatchEvent,
-  AcpRoutingHistoryEntry,
-  BusEvent,
-  ConditionMatchMode,
-  ConditionOperator,
-  NotificationCondition,
-  NotificationHistoryEntry,
-  NotificationPreset,
-  NotificationRule,
-  NotificationSettings,
-  NotificationTriggerEvent,
-  RouteToAcpSessionAction,
-  TopicSummary,
-  WidgetBundle,
+import {
+  isHubNotificationTopic,
+  isHubTopic,
+  type AcpRouteDispatchEvent,
+  type AcpRoutingHistoryEntry,
+  type BusEvent,
+  type ConditionMatchMode,
+  type ConditionOperator,
+  type NotificationCondition,
+  type NotificationHistoryEntry,
+  type NotificationPreset,
+  type NotificationRule,
+  type NotificationSettings,
+  type NotificationTriggerEvent,
+  type RouteToAcpSessionAction,
+  type TopicSummary,
+  type WidgetBundle,
 } from '@contracts';
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '@shared/i18n';
 
@@ -108,8 +110,8 @@ export function topicMatchesPattern(pattern: string, topic: string): boolean {
   const p = pattern.trim();
   const t = topic.trim();
   if (!p || !t) return false;
-  if (t.startsWith('hub.notification.')) return false;
-  if (t.startsWith('hub.') && !p.startsWith('hub.')) return false;
+  if (isHubNotificationTopic(t)) return false;
+  if (isHubTopic(t) && !isHubTopic(p)) return false;
 
   const escaped = p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
   return new RegExp(`^${escaped}$`).test(t);
@@ -181,17 +183,17 @@ export function collectDiscoveredTopics(
 ): TopicSummary[] {
   const map = new Map<string, TopicSummary>();
   for (const t of liveTopics) {
-    if (!t.topic || t.topic.startsWith('hub.')) continue;
+    if (!t.topic || isHubTopic(t.topic)) continue;
     map.set(t.topic, { ...t });
   }
   for (const b of bundles) {
     for (const t of b.package.manifest.topics ?? []) {
-      if (t && !t.startsWith('hub.') && !map.has(t)) {
+      if (t && !isHubTopic(t) && !map.has(t)) {
         map.set(t, { topic: t, sampleCount: 0, lastTs: 0 });
       }
     }
     for (const s of b.package.manifest.sources ?? []) {
-      if (s.topic && !s.topic.startsWith('hub.') && !map.has(s.topic)) {
+      if (s.topic && !isHubTopic(s.topic) && !map.has(s.topic)) {
         map.set(s.topic, { topic: s.topic, sampleCount: 0, lastTs: 0 });
       }
     }
@@ -509,7 +511,7 @@ export function evaluatePreviewEventAgainstRules(
   const pendingRoutingEntries: AcpRoutingHistoryEntry[] = [];
   const skippedRoutingEntries: AcpRoutingHistoryEntry[] = [];
 
-  if (!event.topic || event.topic.startsWith('hub.notification.')) {
+  if (!event.topic || isHubNotificationTopic(event.topic)) {
     return {
       triggers,
       historyEntries,

@@ -1,6 +1,6 @@
 use crate::bus::EventBus;
 use crate::error::BusError;
-use serde_json::json;
+use hub_contracts::events::{HubEvent, HubSharedResolversUpdatedPayload, HubWidgetUpdatedPayload};
 use std::collections::HashSet;
 use widget_pkg::{
     collect_template_resolver_ids, collect_value_resolver_ids, extract_host_authority,
@@ -9,8 +9,6 @@ use widget_pkg::{
     SharedResolverSpec, SharedResolverSummary, SharedResolverTestResult, WidgetPackage,
     WidgetPermissions,
 };
-
-pub const HUB_SHARED_RESOLVERS_UPDATED_TOPIC: &str = "hub.shared_resolvers.updated";
 
 fn widget_references_shared_resolver(pkg: &WidgetPackage, shared_id: &str) -> bool {
     if pkg
@@ -233,11 +231,12 @@ impl EventBus {
             }
         }
 
-        self.publish(
-            HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
-            json!({
-                "action": "saved",
-                "resolverId": saved.id,
+        self.publish_hub(
+            HubEvent::SharedResolversUpdated(HubSharedResolversUpdatedPayload {
+                action: "saved".to_string(),
+                resolver_id: saved.id.clone(),
+                ok: None,
+                source_widget_id: None,
             }),
             "ui:shared_resolvers.save",
         );
@@ -250,11 +249,12 @@ impl EventBus {
         let deleted = self.store().delete_shared_resolver(id)?;
         self.resolvers().remove_shared(id);
         if deleted {
-            self.publish(
-                HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
-                json!({
-                    "action": "deleted",
-                    "resolverId": id,
+            self.publish_hub(
+                HubEvent::SharedResolversUpdated(HubSharedResolversUpdatedPayload {
+                    action: "deleted".to_string(),
+                    resolver_id: id.to_string(),
+                    ok: None,
+                    source_widget_id: None,
                 }),
                 "ui:shared_resolvers.delete",
             );
@@ -286,11 +286,12 @@ impl EventBus {
             }
         }
 
-        self.publish(
-            HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
-            json!({
-                "action": "reset",
-                "resolverId": id,
+        self.publish_hub(
+            HubEvent::SharedResolversUpdated(HubSharedResolversUpdatedPayload {
+                action: "reset".to_string(),
+                resolver_id: id.to_string(),
+                ok: None,
+                source_widget_id: None,
             }),
             "ui:shared_resolvers.reset",
         );
@@ -331,12 +332,12 @@ impl EventBus {
             .await;
 
         if result.ok && update_saved_cache {
-            self.publish(
-                HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
-                json!({
-                    "action": "tested",
-                    "resolverId": spec.id,
-                    "ok": true,
+            self.publish_hub(
+                HubEvent::SharedResolversUpdated(HubSharedResolversUpdatedPayload {
+                    action: "tested".to_string(),
+                    resolver_id: spec.id,
+                    ok: Some(true),
+                    source_widget_id: None,
                 }),
                 "ui:shared_resolvers.test",
             );
@@ -526,20 +527,20 @@ impl EventBus {
             let _ = self.schedule_widget_sources(&pkg);
         }
 
-        self.publish(
-            HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
-            json!({
-                "action": "promoted",
-                "resolverId": saved_shared.id,
-                "sourceWidgetId": widget_id,
+        self.publish_hub(
+            HubEvent::SharedResolversUpdated(HubSharedResolversUpdatedPayload {
+                action: "promoted".to_string(),
+                resolver_id: saved_shared.id.clone(),
+                ok: None,
+                source_widget_id: Some(widget_id.to_string()),
             }),
             "ui:shared_resolvers.promote",
         );
-        self.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "promotedSharedResolverId": saved_shared.id,
+        self.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                promoted_shared_resolver_id: Some(saved_shared.id.clone()),
+                ..Default::default()
             }),
             "ui:shared_resolvers.promote",
         );

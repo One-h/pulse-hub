@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubCanvasUpdatedPayload",
+  "type": "object",
+  "properties": {
+    "canvas": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/CanvasInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deleted": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "CanvasInfo": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "sortOrder"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    }
+  }
+}

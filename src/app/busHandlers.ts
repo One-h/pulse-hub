@@ -1,19 +1,24 @@
-import type {
-  AcpRoutingHistoryEntry,
-  BusEvent,
-  CanvasLayoutItem,
-  CanvasViewport,
-  DesktopSettings,
-  DesktopStateDto,
-  DetectedAcpAgent,
-  EdgeDirection,
-  EdgeHotkeysStatus,
-  HitlInboxSnapshot,
-  NotificationSettings,
-  NotificationTriggerEvent,
-  ResolvedLocale,
-  RuntimeInfo,
-  WidgetBundle,
+import {
+  HUB_TOPICS,
+  HUB_TOPIC_WILDCARD,
+  type AcpRoutingHistoryEntry,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type CanvasViewport,
+  type DesktopSettings,
+  type DesktopStateDto,
+  type DetectedAcpAgent,
+  type EdgeDirection,
+  type EdgeHotkeysStatus,
+  type HitlInboxSnapshot,
+  type HubBusEvent,
+  type HubBusEventHandler,
+  type HubTopic,
+  type NotificationSettings,
+  type NotificationTriggerEvent,
+  type ResolvedLocale,
+  type RuntimeInfo,
+  type WidgetBundle,
 } from '@contracts';
 import { isPreviewUnsupportedError, previewEmitDemoPulse } from '@platform/api';
 import { detectAcpAgents } from '@platform/api/acp';
@@ -188,75 +193,102 @@ export interface HubSystemEventHandlers {
   refreshNotificationData: () => Promise<void>;
 }
 
+function wrapHubHandler<T extends HubTopic, TDeps>(
+  _topic: T,
+  handler: HubBusEventHandler<T, TDeps>,
+): (event: BusEvent, deps: TDeps) => boolean | void | Promise<boolean | void> {
+  return (event, deps) => handler(event as HubBusEvent<T>, deps);
+}
+
 /**
  * Aggregated `hub.*` system event handlers collected from individual features
  * in deterministic domain order.
  */
 export const SYSTEM_HUB_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<HubSystemEventHandlers>[] =
-  sortRegisteredBusHandlers([
+  sortRegisteredBusHandlers<HubSystemEventHandlers>([
     {
-      id: 'hitl:hub.hitl.updated',
+      id: `hitl:${HUB_TOPICS.hitlUpdated}`,
       feature: 'hitl',
-      pattern: 'hub.hitl.updated',
+      pattern: HUB_TOPICS.hitlUpdated,
       order: 10,
-      handle: (event, deps) => hitlBusHandlers['hub.hitl.updated'](event, deps),
+      handle: wrapHubHandler(HUB_TOPICS.hitlUpdated, hitlBusHandlers[HUB_TOPICS.hitlUpdated]),
     },
     {
-      id: 'canvas:hub.canvas.updated',
+      id: `canvas:${HUB_TOPICS.canvasUpdated}`,
       feature: 'canvas',
-      pattern: 'hub.canvas.updated',
+      pattern: HUB_TOPICS.canvasUpdated,
       order: 20,
-      handle: (event, deps) => canvasBusHandlers['hub.canvas.updated'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.canvasUpdated,
+        canvasBusHandlers[HUB_TOPICS.canvasUpdated],
+      ),
     },
     {
-      id: 'agent:hub.acp.auto_resumed',
+      id: `agent:${HUB_TOPICS.acpAutoResumed}`,
       feature: 'agent',
-      pattern: 'hub.acp.auto_resumed',
+      pattern: HUB_TOPICS.acpAutoResumed,
       order: 30,
-      handle: (event, deps) => agentBusHandlers['hub.acp.auto_resumed'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.acpAutoResumed,
+        agentBusHandlers[HUB_TOPICS.acpAutoResumed],
+      ),
     },
     {
-      id: 'agent:hub.acp.updated',
+      id: `agent:${HUB_TOPICS.acpUpdated}`,
       feature: 'agent',
-      pattern: 'hub.acp.updated',
+      pattern: HUB_TOPICS.acpUpdated,
       order: 31,
-      handle: (event, deps) => agentBusHandlers['hub.acp.updated'](event, deps),
+      handle: wrapHubHandler(HUB_TOPICS.acpUpdated, agentBusHandlers[HUB_TOPICS.acpUpdated]),
     },
     {
-      id: 'notifications:hub.notification.rules.updated',
+      id: `notifications:${HUB_TOPICS.notificationRulesUpdated}`,
       feature: 'notifications',
-      pattern: 'hub.notification.rules.updated',
+      pattern: HUB_TOPICS.notificationRulesUpdated,
       order: 40,
-      handle: (event, deps) =>
-        notificationsBusHandlers['hub.notification.rules.updated'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.notificationRulesUpdated,
+        notificationsBusHandlers[HUB_TOPICS.notificationRulesUpdated],
+      ),
     },
     {
-      id: 'artifacts:hub.graph.patched',
+      id: `artifacts:${HUB_TOPICS.graphPatched}`,
       feature: 'artifacts',
-      pattern: 'hub.graph.patched',
+      pattern: HUB_TOPICS.graphPatched,
       order: 50,
-      handle: (event, deps) => artifactsBusHandlers['hub.graph.patched'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.graphPatched,
+        artifactsBusHandlers[HUB_TOPICS.graphPatched],
+      ),
     },
     {
-      id: 'widgets:hub.layout.updated',
+      id: `widgets:${HUB_TOPICS.layoutUpdated}`,
       feature: 'widgets',
-      pattern: 'hub.layout.updated',
+      pattern: HUB_TOPICS.layoutUpdated,
       order: 60,
-      handle: (event, deps) => widgetsBusHandlers['hub.layout.updated'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.layoutUpdated,
+        widgetsBusHandlers[HUB_TOPICS.layoutUpdated],
+      ),
     },
     {
-      id: 'widgets:hub.widget.deleted',
+      id: `widgets:${HUB_TOPICS.widgetDeleted}`,
       feature: 'widgets',
-      pattern: 'hub.widget.deleted',
+      pattern: HUB_TOPICS.widgetDeleted,
       order: 61,
-      handle: (event, deps) => widgetsBusHandlers['hub.widget.deleted'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.widgetDeleted,
+        widgetsBusHandlers[HUB_TOPICS.widgetDeleted],
+      ),
     },
     {
-      id: 'widgets:hub.widget.updated',
+      id: `widgets:${HUB_TOPICS.widgetUpdated}`,
       feature: 'widgets',
-      pattern: 'hub.widget.updated',
+      pattern: HUB_TOPICS.widgetUpdated,
       order: 62,
-      handle: (event, deps) => widgetsBusHandlers['hub.widget.updated'](event, deps),
+      handle: wrapHubHandler(
+        HUB_TOPICS.widgetUpdated,
+        widgetsBusHandlers[HUB_TOPICS.widgetUpdated],
+      ),
     },
   ]);
 
@@ -306,9 +338,9 @@ export function createHubSystemEventDispatcher(
   return {
     dispatch: (event: BusEvent) => {
       if (
-        event.topic === 'hub.acp.updated' ||
-        event.topic === 'hub.widget.updated' ||
-        event.topic === 'hub.layout.updated'
+        event.topic === HUB_TOPICS.acpUpdated ||
+        event.topic === HUB_TOPICS.widgetUpdated ||
+        event.topic === HUB_TOPICS.layoutUpdated
       ) {
         return dispatchHubSystemEvent(event, coalescedHandlers);
       }
@@ -376,7 +408,7 @@ export const APP_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<AppBusEventDep
     {
       id: 'artifacts:signal-widget-updated',
       feature: 'artifacts',
-      pattern: 'hub.widget.updated',
+      pattern: HUB_TOPICS.widgetUpdated,
       order: 20,
       handle: (event, deps) =>
         artifactsBusHandlers.onWidgetUpdatedSignal(event, {
@@ -387,7 +419,7 @@ export const APP_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<AppBusEventDep
     {
       id: 'artifacts:signal-layout-updated',
       feature: 'artifacts',
-      pattern: 'hub.layout.updated',
+      pattern: HUB_TOPICS.layoutUpdated,
       order: 20,
       handle: (event, deps) =>
         artifactsBusHandlers.onLayoutUpdatedSignal(event, {
@@ -398,7 +430,7 @@ export const APP_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<AppBusEventDep
     {
       id: 'artifacts:signal-widget-deleted',
       feature: 'artifacts',
-      pattern: 'hub.widget.deleted',
+      pattern: HUB_TOPICS.widgetDeleted,
       order: 20,
       handle: (event, deps) =>
         artifactsBusHandlers.onWidgetDeletedSignal(event, {
@@ -409,7 +441,7 @@ export const APP_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<AppBusEventDep
     {
       id: 'hub:system-dispatcher',
       feature: 'app',
-      pattern: 'hub.*',
+      pattern: HUB_TOPIC_WILDCARD,
       order: 30,
       handle: (event, deps) => deps.hubDispatcher.dispatch(event),
     },

@@ -9,9 +9,9 @@ use hub_contracts::acp::{
     AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
     AcpTimelineItem,
 };
+use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
 use hub_contracts::ipc::{AcpEvent, AcpModelSetResult};
 use hub_store::CanvasDeleteOutcome;
-use serde_json::json;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -656,13 +656,13 @@ impl AcpSessionPool {
             self.notify_observer_session_removed(session_id).await;
         }
         if updated.title != existing.title {
-            self.bus.publish(
-                "hub.acp.updated",
-                json!({
-                    "action": "titleUpdated",
-                    "sessionId": session_id,
-                    "canvasId": updated.canvas_id,
-                    "title": updated.title,
+            self.bus.publish_hub(
+                HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                    action: Some("titleUpdated".to_string()),
+                    session_id: Some(session_id.to_string()),
+                    canvas_id: Some(updated.canvas_id.clone()),
+                    title: Some(updated.title.clone()),
+                    ..Default::default()
                 }),
                 "acp:config_update",
             );

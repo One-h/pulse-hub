@@ -1,4 +1,4 @@
-import type { BusEvent } from '@contracts';
+import { HUB_TOPICS, type HubBusEvent } from '@contracts';
 
 export interface AgentBusHandlerDeps {
   loadAcpSessions?: (canvasId?: string) => Promise<void>;
@@ -6,13 +6,12 @@ export interface AgentBusHandlerDeps {
 }
 
 export const agentBusHandlers = {
-  'hub.acp.auto_resumed': async (
-    event: BusEvent,
+  [HUB_TOPICS.acpAutoResumed]: async (
+    event: HubBusEvent<typeof HUB_TOPICS.acpAutoResumed>,
     deps: AgentBusHandlerDeps,
   ): Promise<boolean> => {
-    const payload = event.payload as { sessionIds?: unknown[] } | undefined;
-    const ids = Array.isArray(payload?.sessionIds)
-      ? payload.sessionIds.filter((id): id is string => typeof id === 'string')
+    const ids = Array.isArray(event.payload?.sessionIds)
+      ? event.payload.sessionIds.filter((id): id is string => typeof id === 'string')
       : [];
     if (ids.length > 0) {
       deps.onAcpAutoResumed?.(ids);
@@ -20,8 +19,8 @@ export const agentBusHandlers = {
     await deps.loadAcpSessions?.();
     return true;
   },
-  'hub.acp.updated': async (
-    _event: BusEvent,
+  [HUB_TOPICS.acpUpdated]: async (
+    _event: HubBusEvent<typeof HUB_TOPICS.acpUpdated>,
     deps: AgentBusHandlerDeps,
   ): Promise<boolean> => {
     await deps.loadAcpSessions?.();

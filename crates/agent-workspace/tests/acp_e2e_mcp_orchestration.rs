@@ -6,10 +6,10 @@ use common::{
     make_node_session_spec, pool_with_node_mock, spawn_mcp_http_server, spawned_session_id,
     structured_content, test_mcp_server_with_pool, wait_for_assistant_reply_containing, wait_until,
 };
-use core_bus::HUB_NOTIFICATION_ROUTED_TOPIC;
 use hub_contracts::acp::{AcpSessionCardRecord, AcpSessionStatus};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::DesktopSettings;
+use hub_contracts::events::HUB_NOTIFICATION_ROUTED_TOPIC;
 use hub_contracts::ipc::{AcpEvent, AcpTimelineItemRecord};
 use hub_contracts::notifications::{
     AcpRouteStatus, ConditionMatchMode, ConditionOperator, NotificationActions,

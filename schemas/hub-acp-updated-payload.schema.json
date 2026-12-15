@@ -1,0 +1,149 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubAcpUpdatedPayload",
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "affectedArtifacts": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AffectedArtifactsSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "canvasId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "items": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/CanvasLayoutItem"
+      }
+    },
+    "parentSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionIds": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "AffectedArtifactsSummary": {
+      "type": "object",
+      "required": [
+        "action",
+        "count"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/CascadeArtifactsPolicy"
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "widgetIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "CanvasLayoutItem": {
+      "type": "object",
+      "required": [
+        "h",
+        "w",
+        "widgetId",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "pinned": {
+          "default": false,
+          "type": "boolean"
+        },
+        "visible": {
+          "default": true,
+          "type": "boolean"
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "widgetId": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "CascadeArtifactsPolicy": {
+      "type": "string",
+      "enum": [
+        "keep",
+        "archive",
+        "delete"
+      ]
+    }
+  }
+}

@@ -187,21 +187,3 @@ export interface GraphProjection {
   stepSeq: number;
   totalSteps: number;
 }
-
-export interface HubGraphPatchedPayload {
-  action: string;
-  artifactId: string;
-  branchId: string;
-  changedEdgeIds?: string[] | null;
-  changedGroupIds?: string[] | null;
-  changedNodeIds?: string[] | null;
-  endSeq?: number | null;
-  forkedFromBranch?: string | null;
-  forkedFromSeq?: number | null;
-  sessionId?: string | null;
-  snapshot: GraphArtifactSnapshot;
-  startSeq?: number | null;
-  state: unknown;
-  totalSteps?: number | null;
-  widgetId: string;
-}

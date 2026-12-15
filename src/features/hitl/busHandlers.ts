@@ -1,12 +1,15 @@
-import type { BusEvent, HitlInboxSnapshot } from '@contracts';
+import { HUB_TOPICS, type HitlInboxSnapshot, type HubBusEvent } from '@contracts';
 
 export interface HitlBusHandlerDeps {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
 }
 
 export const hitlBusHandlers = {
-  'hub.hitl.updated': (event: BusEvent, deps: HitlBusHandlerDeps): boolean => {
-    deps.applyHitlSnapshot(event.payload as HitlInboxSnapshot);
+  [HUB_TOPICS.hitlUpdated]: (
+    event: HubBusEvent<typeof HUB_TOPICS.hitlUpdated>,
+    deps: HitlBusHandlerDeps,
+  ): boolean => {
+    deps.applyHitlSnapshot(event.payload);
     return true;
   },
 } as const;

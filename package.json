@@ -14,6 +14,7 @@
     "exports:check": "node scripts/check-feature-exports.mjs",
     "types:dup-check": "node scripts/check-duplicate-exports.mjs",
     "adapter:check": "node scripts/check-adapter-purity.mjs",
+    "hub-events:check": "node scripts/check-hub-events.mjs",
     "schema:gen": "cargo run -p schema-export -- schemas",
     "contracts:gen": "cargo run -p schema-export -- schemas && node scripts/generate-contracts.mjs",
     "schema:check": "node scripts/check-schema-sync.mjs",

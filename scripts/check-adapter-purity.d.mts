@@ -40,6 +40,9 @@ export interface CheckAdapterPurityOptions {
 }
 
 export declare function stripRustCommentsAndStrings(source: string): string;
+export declare function extractCfgTestSpans(
+  strippedSource: string,
+): Array<{ start: number; end: number }>;
 export declare function maskCfgTestBlocks(strippedSource: string): string;
 export declare function countRustProductionLines(source: string): number;
 export declare function isRuntimeComplexityException(relPosixPath: string): boolean;

@@ -5,10 +5,11 @@ use async_trait::async_trait;
 use common::{test_mcp_server, test_mcp_server_from_bus};
 use core_bus::{
     bind_local_listener, build_bus_router, AcpRouteDeliverer, AcpRouteDeliveryOutcome, BusError,
-    BusServerState, EventBus, HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+    BusServerState, EventBus,
 };
 use futures_util::StreamExt;
 use hub_contracts::desktop::EdgeDirection;
+use hub_contracts::events::{HUB_NOTIFICATION_ROUTED_TOPIC, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
 use hub_contracts::notifications::{AcpRouteDispatchEvent, AcpRouteStatus, NotificationSettings};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};

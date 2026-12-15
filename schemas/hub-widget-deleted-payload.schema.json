@@ -3,7 +3,19 @@
   "title": "HubWidgetDeletedPayload",
   "type": "object",
   "properties": {
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceSessionId": {
       "type": [
         "string",
         "null"

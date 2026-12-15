@@ -5,10 +5,13 @@ use crate::paths::AppPaths;
 use core_bus::{BusError, EventBus};
 use hub_contracts::bus::{BusEvent, WidgetConfigRecord, WidgetStateRecord};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::events::{
+    HubEvent, HubLayoutUpdatedPayload, HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
+};
 use hub_contracts::ipc::ActionExecutionResult;
 use hub_contracts::notifications::TopicSummary;
 use hub_store::StateStore;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -57,7 +60,7 @@ pub struct UpsertArtifactWidgetInput {
     pub layout: Option<CanvasLayoutItem>,
     pub source_sync: ArtifactSourceSync,
     pub now_ms: Option<i64>,
-    pub event_payload: Value,
+    pub event_payload: HubWidgetUpdatedPayload,
     pub origin: Origin,
 }
 
@@ -144,9 +147,11 @@ impl WidgetService {
         }
 
         self.bus.schedule_widget_sources(&pkg)?;
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({ "widgetId": pkg.manifest.id }),
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(pkg.manifest.id.clone()),
+                ..Default::default()
+            }),
             options.origin.as_str(),
         );
         Ok(pkg)
@@ -215,19 +220,21 @@ impl WidgetService {
         }
 
         let mut event_payload = input.event_payload;
-        if let (Some(obj), Some(seq)) = (event_payload.as_object_mut(), rich_step_seq) {
-            obj.insert("stepSeq".into(), json!(seq));
+        if let Some(seq) = rich_step_seq {
+            event_payload.step_seq = Some(seq);
         }
 
-        self.bus
-            .publish("hub.widget.updated", event_payload, input.origin.as_str());
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(event_payload),
+            input.origin.as_str(),
+        );
 
         if let Some(ref layout_item) = input.layout {
-            self.bus.publish(
-                "hub.layout.updated",
-                json!({
-                    "canvasId": layout_item.canvas_id,
-                    "items": [layout_item],
+            self.bus.publish_hub(
+                HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                    canvas_id: Some(layout_item.canvas_id.clone()),
+                    items: Some(vec![layout_item.clone()]),
+                    ..Default::default()
                 }),
                 input.origin.as_str(),
             );
@@ -251,9 +258,11 @@ impl WidgetService {
         }
         remove_widget_from_disk(&self.paths.widgets_dir, widget_id);
         let deleted = self.store.delete_widget(widget_id)?;
-        self.bus.publish(
-            "hub.widget.deleted",
-            json!({ "widgetId": widget_id }),
+        self.bus.publish_hub(
+            HubEvent::WidgetDeleted(HubWidgetDeletedPayload {
+                widget_id: Some(widget_id.to_string()),
+                ..Default::default()
+            }),
             origin.as_str(),
         );
         Ok(deleted)
@@ -346,9 +355,12 @@ impl WidgetService {
         origin: Origin,
     ) -> Result<bool, AppError> {
         let updated = self.bus.set_widget_ai_readable(widget_id, allow_ai_read)?;
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({ "widgetId": widget_id, "allowAiRead": updated }),
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                allow_ai_read: Some(updated),
+                ..Default::default()
+            }),
             origin.as_str(),
         );
         Ok(updated)

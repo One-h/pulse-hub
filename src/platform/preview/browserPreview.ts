@@ -5,19 +5,20 @@ import metricsManifest from '../../../widgets/com.pulsehub.service-metrics/manif
 import metricsLogicJs from '../../../widgets/com.pulsehub.service-metrics/logic.js?raw';
 import metricsViewJs from '../../../widgets/com.pulsehub.service-metrics/view.js?raw';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from './previewData';
-import type {
-  ActionExecutionResult,
-  BusEvent,
-  CanvasInfo,
-  CanvasLayoutItem,
-  HitlInboxSnapshot,
-  RichArtifactHistoryMeta,
-  RichArtifactStepSnapshot,
-  RichStepMeta,
-  WidgetBundle,
-  WidgetManifest,
-  WidgetPackage,
-  WidgetPermissions,
+import {
+  isHubTopic,
+  type ActionExecutionResult,
+  type BusEvent,
+  type CanvasInfo,
+  type CanvasLayoutItem,
+  type HitlInboxSnapshot,
+  type RichArtifactHistoryMeta,
+  type RichArtifactStepSnapshot,
+  type RichStepMeta,
+  type WidgetBundle,
+  type WidgetManifest,
+  type WidgetPackage,
+  type WidgetPermissions,
 } from '@contracts';
 import {
   previewActionRequiresConfirm as actionRequiresConfirm,
@@ -551,7 +552,7 @@ export function validateBusPublishTopic(
   if (!topic) {
     return { ok: false, error: "bus_publish action must specify a non-empty 'topic'" };
   }
-  if (topic.startsWith('hub.')) {
+  if (isHubTopic(topic)) {
     return { ok: false, error: `bus_publish action cannot target reserved system topic '${topic}'` };
   }
   if (topic.length > 128 || !/^[a-zA-Z0-9._-]+$/.test(topic)) {

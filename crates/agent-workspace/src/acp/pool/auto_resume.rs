@@ -2,8 +2,8 @@ use super::super::prompts::build_auto_resume_prompt;
 use super::super::types::{AcpAutoResumeCandidate, ACP_DRAWER_SESSION_ID};
 use super::AcpSessionPool;
 use hub_contracts::acp::{AcpDispatchSource, AcpSessionStatus};
+use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
 use hub_contracts::ipc::AcpAutoResumeNotice;
-use serde_json::json;
 use std::cmp::Reverse;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -42,19 +42,18 @@ impl AcpSessionPool {
             }
             notice.count = notice.session_ids.len();
         }
-        self.bus.publish(
-            "hub.acp.auto_resumed",
-            json!({
-                "count": batch.len(),
-                "sessionIds": batch,
+        self.bus.publish_hub(
+            HubEvent::AcpAutoResumed(AcpAutoResumeNotice {
+                count: batch.len(),
+                session_ids: batch.to_vec(),
             }),
             "acp:auto_resume",
         );
-        self.bus.publish(
-            "hub.acp.updated",
-            json!({
-                "action": "auto_resumed",
-                "sessionIds": batch,
+        self.bus.publish_hub(
+            HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                action: Some("auto_resumed".to_string()),
+                session_ids: Some(batch.to_vec()),
+                ..Default::default()
             }),
             "acp:auto_resume",
         );
