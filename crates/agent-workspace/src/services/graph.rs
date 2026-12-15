@@ -4,6 +4,7 @@ use crate::artifact::error::ArtifactServiceError;
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_app::Origin;
 use hub_contracts::artifact::WidgetArtifactKind;
+use hub_contracts::events::{HubEvent, HubGraphPatchedPayload};
 use hub_contracts::graph::{
     build_graph_widget_state, build_truncated_fork_context, validate_graph_branch_id,
     validate_graph_identifier, GraphArtifactSnapshot, GraphBranchMeta, GraphForkResult, GraphOp,
@@ -11,7 +12,7 @@ use hub_contracts::graph::{
 };
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 use widget_pkg::WidgetPackage;
@@ -223,21 +224,23 @@ impl GraphService {
             }
         }
 
-        self.bus.publish(
-            "hub.graph.patched",
-            json!({
-                "action": "patched",
-                "widgetId": widget_id,
-                "artifactId": canonical_artifact_id,
-                "branchId": input.branch_id,
-                "startSeq": start_seq,
-                "endSeq": end_seq,
-                "totalSteps": snapshot.projection.total_steps,
-                "changedNodeIds": changed_node_ids,
-                "changedEdgeIds": changed_edge_ids,
-                "changedGroupIds": changed_group_ids,
-                "snapshot": snapshot,
-                "state": next_state,
+        self.bus.publish_hub(
+            HubEvent::GraphPatched(HubGraphPatchedPayload {
+                action: "patched".to_string(),
+                widget_id: widget_id.clone(),
+                artifact_id: canonical_artifact_id.clone(),
+                branch_id: input.branch_id.clone(),
+                start_seq: Some(start_seq),
+                end_seq: Some(end_seq),
+                total_steps: Some(snapshot.projection.total_steps),
+                changed_node_ids: Some(changed_node_ids.clone()),
+                changed_edge_ids: Some(changed_edge_ids.clone()),
+                changed_group_ids: Some(changed_group_ids.clone()),
+                forked_from_branch: None,
+                forked_from_seq: None,
+                session_id: None,
+                snapshot: snapshot.clone(),
+                state: next_state.clone(),
             }),
             input.origin.as_str(),
         );
@@ -636,18 +639,23 @@ pub async fn fork_artifact_graph(
     );
     store.save_widget_state(&widget_id, &next_state, EventBus::now_ms())?;
 
-    bus.publish(
-        "hub.graph.patched",
-        json!({
-            "action": "forked",
-            "widgetId": widget_id,
-            "artifactId": canonical_artifact_id,
-            "branchId": updated_branch.branch_id,
-            "forkedFromBranch": updated_branch.forked_from_branch,
-            "forkedFromSeq": updated_branch.forked_from_seq,
-            "sessionId": spawned.session_id,
-            "snapshot": snapshot,
-            "state": next_state,
+    bus.publish_hub(
+        HubEvent::GraphPatched(HubGraphPatchedPayload {
+            action: "forked".to_string(),
+            widget_id: widget_id.clone(),
+            artifact_id: canonical_artifact_id.clone(),
+            branch_id: updated_branch.branch_id.clone(),
+            start_seq: None,
+            end_seq: None,
+            total_steps: None,
+            changed_node_ids: None,
+            changed_edge_ids: None,
+            changed_group_ids: None,
+            forked_from_branch: updated_branch.forked_from_branch.clone(),
+            forked_from_seq: updated_branch.forked_from_seq,
+            session_id: Some(spawned.session_id.clone()),
+            snapshot: snapshot.clone(),
+            state: next_state,
         }),
         Origin::AcpArtifactGraphFork.as_str(),
     );

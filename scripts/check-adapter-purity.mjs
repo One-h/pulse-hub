@@ -263,7 +263,7 @@ export function stripRustCommentsAndStrings(source) {
   return out.join('');
 }
 
-function extractCfgTestSpans(strippedSource) {
+export function extractCfgTestSpans(strippedSource) {
   const len = strippedSource.length;
   const spans = [];
 

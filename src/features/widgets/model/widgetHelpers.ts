@@ -1,4 +1,9 @@
-import type { BusEvent, CanvasLayoutItem, WidgetBundle } from '@contracts';
+import {
+  HUB_SYNTHETIC_TOPICS,
+  type BusEvent,
+  type CanvasLayoutItem,
+  type WidgetBundle,
+} from '@contracts';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { resolveWidgetConfig } from '../catalog/configSchema';
 
@@ -53,7 +58,7 @@ export function buildConfigReevalEvent(
     return { ...fallbackEvent, ts: now, source: 'ui:config' };
   }
   return {
-    topic: (bundle.package.manifest.topics ?? [])[0] ?? 'hub.config.updated',
+    topic: (bundle.package.manifest.topics ?? [])[0] ?? HUB_SYNTHETIC_TOPICS.configUpdated,
     payload: currentState,
     ts: now,
     source: 'ui:config',

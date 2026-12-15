@@ -8,6 +8,7 @@ use hub_contracts::acp::{
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
     MAX_RECENT_ACP_CWDS,
 };
+use hub_contracts::analytics::HubAnalyticsSummary;
 use hub_contracts::artifact::{
     AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactLiveStatus, ArtifactReloadStatus,
     CascadeArtifactsPolicy, WidgetArtifactKind,
@@ -27,6 +28,15 @@ use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
     ResolvedLocale, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES, DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
     EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+};
+use hub_contracts::events::{
+    HubAcpDispatchedPayload, HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent,
+    HubGraphPatchedPayload, HubInternalPayload, HubLayoutUpdatedPayload,
+    HubNotificationRoutedPayload, HubNotificationRulesUpdatedPayload,
+    HubSharedResolversUpdatedPayload, HubTopic, HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
+    HubZonesUpdatedPayload, HUB_NOTIFICATION_TOPIC_PREFIX, HUB_SYNTHETIC_AI_ACTION_TOPIC,
+    HUB_SYNTHETIC_CONFIG_UPDATED_TOPIC, HUB_SYNTHETIC_LOCALE_CHANGED_TOPIC, HUB_TOPIC_PREFIX,
+    HUB_TOPIC_WILDCARD,
 };
 use hub_contracts::graph::{
     GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind, GraphForkResult, GraphGroup,
@@ -51,10 +61,9 @@ use hub_contracts::ipc::{
     AiActionBackfillOutcome, ArtifactGraphForkArgs, ArtifactGraphReadArgs,
     ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
     DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
-    ExportedMediaFileResult, HotkeyRuntimeStatus, HubAcpDispatchedPayload, HubGraphPatchedPayload,
-    HubLayoutUpdatedPayload, HubWidgetDeletedPayload, HubWidgetUpdatedPayload, PlaceCardArgs,
-    PlaceCardResult, RuntimeInfo, StartWidgetAiActionArgs, StartWidgetAiActionOutcome,
-    WidgetAiActionStreamEvent, WidgetAiActionStreamEventKind,
+    ExportedMediaFileResult, HotkeyRuntimeStatus, PlaceCardArgs, PlaceCardResult, RuntimeInfo,
+    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
+    WidgetAiActionStreamEventKind,
 };
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -771,6 +780,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_string_pretty(&schema_for!(HubAcpDispatchedPayload))?,
         ),
         (
+            "hub-acp-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubAcpUpdatedPayload))?,
+        ),
+        (
+            "hub-analytics-summary.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubAnalyticsSummary))?,
+        ),
+        (
+            "hub-canvas-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubCanvasUpdatedPayload))?,
+        ),
+        (
+            "hub-internal-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubInternalPayload))?,
+        ),
+        (
+            "hub-notification-routed-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubNotificationRoutedPayload))?,
+        ),
+        (
+            "hub-notification-rules-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubNotificationRulesUpdatedPayload))?,
+        ),
+        (
+            "hub-shared-resolvers-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubSharedResolversUpdatedPayload))?,
+        ),
+        (
+            "hub-zones-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubZonesUpdatedPayload))?,
+        ),
+        (
+            "hub-topic.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubTopic))?,
+        ),
+        (
+            "hub-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubEvent))?,
+        ),
+        (
             "rich-block.schema.json",
             serde_json::to_string_pretty(&schema_for!(RichBlock))?,
         ),
@@ -815,6 +864,31 @@ fn exported_constants() -> serde_json::Value {
         "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
         "EDGE_SIZE_PERCENT_MAX": EDGE_SIZE_PERCENT_MAX,
         "EDGE_SIZE_PERCENT_MIN": EDGE_SIZE_PERCENT_MIN,
+        "HUB_NOTIFICATION_TOPIC_PREFIX": HUB_NOTIFICATION_TOPIC_PREFIX,
+        "HUB_SYNTHETIC_TOPICS": {
+            "aiAction": HUB_SYNTHETIC_AI_ACTION_TOPIC,
+            "configUpdated": HUB_SYNTHETIC_CONFIG_UPDATED_TOPIC,
+            "localeChanged": HUB_SYNTHETIC_LOCALE_CHANGED_TOPIC,
+        },
+        "HUB_TOPICS": {
+            "acpAutoResumed": HubTopic::AcpAutoResumed.as_str(),
+            "acpDispatched": HubTopic::AcpDispatched.as_str(),
+            "acpUpdated": HubTopic::AcpUpdated.as_str(),
+            "analyticsSummary": HubTopic::AnalyticsSummary.as_str(),
+            "canvasUpdated": HubTopic::CanvasUpdated.as_str(),
+            "graphPatched": HubTopic::GraphPatched.as_str(),
+            "hitlUpdated": HubTopic::HitlUpdated.as_str(),
+            "internal": HubTopic::Internal.as_str(),
+            "layoutUpdated": HubTopic::LayoutUpdated.as_str(),
+            "notificationRouted": HubTopic::NotificationRouted.as_str(),
+            "notificationRulesUpdated": HubTopic::NotificationRulesUpdated.as_str(),
+            "sharedResolversUpdated": HubTopic::SharedResolversUpdated.as_str(),
+            "widgetDeleted": HubTopic::WidgetDeleted.as_str(),
+            "widgetUpdated": HubTopic::WidgetUpdated.as_str(),
+            "zonesUpdated": HubTopic::ZonesUpdated.as_str(),
+        },
+        "HUB_TOPIC_PREFIX": HUB_TOPIC_PREFIX,
+        "HUB_TOPIC_WILDCARD": HUB_TOPIC_WILDCARD,
         "MAX_RECENT_ACP_CWDS": MAX_RECENT_ACP_CWDS,
     })
 }

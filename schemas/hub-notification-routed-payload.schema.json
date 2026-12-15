@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HubNotificationRoutedPayload",
+  "type": "object",
+  "required": [
+    "historyId",
+    "isTest",
+    "routedAt",
+    "ruleId",
+    "ruleName",
+    "targetSessionId",
+    "topic"
+  ],
+  "properties": {
+    "historyId": {
+      "type": "string"
+    },
+    "isTest": {
+      "type": "boolean"
+    },
+    "routedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "ruleName": {
+      "type": "string"
+    },
+    "sourceWidgetId": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "targetSessionId": {
+      "type": "string"
+    },
+    "targetSessionLabel": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "topic": {
+      "type": "string"
+    }
+  }
+}

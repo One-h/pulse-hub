@@ -340,7 +340,7 @@ flowchart LR
 
 ### 11.3 系统事件强类型
 
-> 状态：**第三轮迁移中**（由 `#431` 落地）。
+> 状态：**已完成**（由 `#431` 落地）。
 
 - 所有 `hub.*` 系统事件在 `hub-contracts` 中定义为**带类型枚举** `HubEvent`（变体 = topic，字段 = payload），发送方只能通过 `bus.publish_hub(HubEvent::...)` 发出，禁止用字符串字面量加 `json!()` 发送 `hub.*` topic。
 - 生成前端 topic 常量与按 topic 区分的联合类型，前端 `busHandlers` 按生成类型注册。
@@ -391,6 +391,6 @@ flowchart LR
 | 内容模型 | `#429` | 前端积木块改用生成类型（`@contracts`），删除渲染侧容错归一化 | `#426` | 待开始 |
 | 内容模型 | `#430` | 全部 29 个 MCP tool 入参改为 Rust 结构体，`inputSchema` 由 `schemars` 生成并加快照测试 | `#426` | 待开始 |
 | 事件 | `#427` | 演示事件生成（`simulateDemoBusPush`）从 `app` 层迁入 `preview transport` | `#425` | 已完成 |
-| 事件 | `#431` | `HubEvent` 强类型系统事件：发送方受约束，前端 topic 常量和联合类型由生成得到 | `#427` | 待开始 |
+| 事件 | `#431` | `HubEvent` 强类型系统事件：发送方受约束，前端 topic 常量和联合类型由生成得到 | `#427` | 已完成 |
 | 落位 | `#428` | 落位权威收归后端：前端改为请求 `place_card`，删除前端落位算法，新增前后端几何一致性测试 | `#425` | 已完成 |
 | 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 待开始 |

@@ -1,15 +1,16 @@
 use crate::error::AppError;
 use crate::origin::Origin;
-use core_bus::{EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use core_bus::EventBus;
 use hub_contracts::bus::BusEvent;
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
+use hub_contracts::events::{HubEvent, HubNotificationRulesUpdatedPayload};
 use hub_contracts::notifications::{
     AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 use hub_store::StateStore;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 /// Outcome returned by [`SettingsService::upsert_notification_rule_with_event`].
@@ -148,15 +149,15 @@ impl SettingsService {
         let saved = engine.save_rule(rule)?;
         let settings = engine.get_settings()?;
 
-        self.bus.publish(
-            HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-            json!({
-                "action": "upsert",
-                "created": !existed_before,
-                "ruleId": saved.id,
-                "topic": saved.topic,
-                "enabled": saved.enabled,
-                "updatedAt": saved.updated_at,
+        self.bus.publish_hub(
+            HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                action: "upsert".to_string(),
+                created: Some(!existed_before),
+                rule_id: Some(saved.id.clone()),
+                topic: Some(saved.topic.clone()),
+                enabled: Some(saved.enabled),
+                updated_at: Some(saved.updated_at),
+                ..Default::default()
             }),
             origin.as_str(),
         );
@@ -183,11 +184,11 @@ impl SettingsService {
     ) -> Result<bool, AppError> {
         let deleted = self.bus.notifications().delete_rule(id)?;
         if deleted {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "delete",
-                    "ruleId": id,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: "delete".to_string(),
+                    rule_id: Some(id.to_string()),
+                    ..Default::default()
                 }),
                 origin.as_str(),
             );

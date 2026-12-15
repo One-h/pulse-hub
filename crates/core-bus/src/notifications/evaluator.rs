@@ -13,10 +13,10 @@ pub fn topic_matches(pattern: &str, topic: &str) -> bool {
     if p.is_empty() || t.is_empty() {
         return false;
     }
-    if t.starts_with("hub.notification.") {
+    if hub_contracts::events::is_hub_notification_topic(t) {
         return false;
     }
-    if t.starts_with("hub.") && !p.starts_with("hub.") {
+    if hub_contracts::events::is_hub_topic(t) && !hub_contracts::events::is_hub_topic(p) {
         return false;
     }
     wildcard_match(p.as_bytes(), t.as_bytes())

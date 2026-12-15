@@ -13,14 +13,15 @@ import {
 import { resolveWidgetConfig } from '../catalog/configSchema';
 import { toPlainRecord } from '@shared/lib/plainRecord';
 import { runLogicInSandbox } from '../sandbox/WorkerHost';
-import type {
-  ActionSpec,
-  BusEvent,
-  DesktopSettings,
-  DetectedAcpAgent,
-  StartWidgetAiActionOutcome,
-  WidgetAiActionStreamEvent,
-  WidgetBundle,
+import {
+  HUB_SYNTHETIC_TOPICS,
+  type ActionSpec,
+  type BusEvent,
+  type DesktopSettings,
+  type DetectedAcpAgent,
+  type StartWidgetAiActionOutcome,
+  type WidgetAiActionStreamEvent,
+  type WidgetBundle,
 } from '@contracts';
 import { getWidgetAgentPort, type ActiveAgentSpec } from '../model/widgetPorts';
 import type { AgentPreference } from '@shared/config/desktopSettings';
@@ -177,7 +178,7 @@ export function useCardAiActions({
           configsRef.current[widgetId] ?? bundle.config?.config ?? null,
         );
         const ev: BusEvent = eventOverride ?? {
-          topic: (bundle.package.manifest.topics ?? [])[0] ?? 'hub.ai_action',
+          topic: (bundle.package.manifest.topics ?? [])[0] ?? HUB_SYNTHETIC_TOPICS.aiAction,
           payload: baseState,
           ts: Date.now(),
           source: 'ui:ai_action',

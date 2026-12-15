@@ -22,12 +22,13 @@ import {
   previewToPlainRecord as toPlainRecord,
   type PreviewViewportState as ViewportState,
 } from './previewHelpers';
-import type {
-  BusEvent,
-  CanvasInfo,
-  CanvasLayoutItem,
-  DesktopSettings,
-  WidgetBundle,
+import {
+  HUB_SYNTHETIC_TOPICS,
+  type BusEvent,
+  type CanvasInfo,
+  type CanvasLayoutItem,
+  type DesktopSettings,
+  type WidgetBundle,
 } from '@contracts';
 import { buildSampleEventsForWidget } from './previewRuntime';
 import { getCurrentLocale } from '@shared/i18n';
@@ -119,7 +120,7 @@ export function buildConfigReevalEvent(
     : previewFallbackEvent
       ? { ...previewFallbackEvent, ts: now, source: 'ui:config' }
       : {
-          topic: (bundle.package.manifest.topics ?? [])[0] ?? 'hub.config.updated',
+          topic: (bundle.package.manifest.topics ?? [])[0] ?? HUB_SYNTHETIC_TOPICS.configUpdated,
           payload: currentState,
           ts: now,
           source: 'ui:config',

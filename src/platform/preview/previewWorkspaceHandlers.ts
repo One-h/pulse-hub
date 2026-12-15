@@ -1,5 +1,6 @@
-import type {
-  ActionExecutionResult,
+import {
+  HUB_TOPICS,
+  type ActionExecutionResult,
   ActionSpec,
   AdoptWidgetAiActionArgs,
   AffectedArtifactsSummary,
@@ -28,6 +29,7 @@ import type {
   HitlAskSubmission,
   HitlClearResult,
   HitlInboxSnapshot,
+  type HubBusEvent,
   NotificationRule,
   PlaceCardArgs,
   PlaceCardResult,
@@ -2075,18 +2077,30 @@ export function previewArtifactGraphFork(args: ArtifactGraphForkArgs): GraphFork
     sessionId: spawned.sessionId,
     text: truncatedContext,
   });
-  emitPreviewBusEvent({
-    topic: 'hub.graph.patched',
-    payload: { action: 'forked', widgetId, state: nextState },
+  const graphEvent: HubBusEvent<typeof HUB_TOPICS.graphPatched> = {
+    topic: HUB_TOPICS.graphPatched,
+    payload: {
+      action: 'forked',
+      widgetId,
+      artifactId: args.artifactId,
+      branchId,
+      forkedFromBranch: args.fromBranch,
+      forkedFromSeq: args.fromSeq,
+      sessionId: spawned.sessionId,
+      snapshot: nextSnapshot,
+      state: nextState,
+    },
     ts: now,
     source: 'preview:graph',
-  });
-  emitPreviewBusEvent({
-    topic: 'hub.acp.updated',
+  };
+  emitPreviewBusEvent(graphEvent);
+  const acpEvent: HubBusEvent<typeof HUB_TOPICS.acpUpdated> = {
+    topic: HUB_TOPICS.acpUpdated,
     payload: {},
     ts: now,
     source: 'preview:graph',
-  });
+  };
+  emitPreviewBusEvent(acpEvent);
   return {
     ok: true,
     artifactId: args.artifactId,

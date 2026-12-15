@@ -4,6 +4,7 @@ pub use router::{build_hitl_router, HitlRouterState};
 
 use core_bus::BusError;
 use hub_contracts::bus::BusEvent;
+use hub_contracts::events::HubEvent;
 use hub_contracts::hitl::{
     format_utc_timestamp_iso, now_epoch_ms, HitlAskCard, HitlAskRequest, HitlAskResult,
     HitlAskStatus, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
@@ -11,7 +12,6 @@ use hub_contracts::hitl::{
 };
 use hub_contracts::ContractError;
 use hub_store::{StateStore, StoreError};
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
@@ -183,25 +183,16 @@ impl HitlCoordinator {
     pub fn initial_ws_sync_events(&self) -> Vec<BusEvent> {
         let initial_hitl = self.snapshot();
         if initial_hitl.total_count > 0 {
-            vec![BusEvent {
-                topic: "hub.hitl.updated".to_string(),
-                payload: serde_json::to_value(&initial_hitl).unwrap_or_else(|_| json!({})),
-                ts: now_epoch_ms(),
-                source: "hitl:sync".to_string(),
-            }]
+            vec![HubEvent::HitlUpdated(initial_hitl).into_bus_event(now_epoch_ms(), "hitl:sync")]
         } else {
             Vec::new()
         }
     }
 
     fn publish_snapshot(&self, snapshot: &HitlInboxSnapshot, source: &str) {
-        let payload = serde_json::to_value(snapshot).unwrap_or_else(|_| json!({}));
-        let _ = self.event_tx.send(BusEvent {
-            topic: "hub.hitl.updated".to_string(),
-            payload,
-            ts: now_epoch_ms(),
-            source: source.to_string(),
-        });
+        let _ = self
+            .event_tx
+            .send(HubEvent::HitlUpdated(snapshot.clone()).into_bus_event(now_epoch_ms(), source));
     }
 
     pub async fn ask(self: &Arc<Self>, req: HitlAskRequest) -> Result<HitlAskResult, HitlError> {

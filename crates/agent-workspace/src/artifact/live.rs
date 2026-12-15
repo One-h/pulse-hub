@@ -1,11 +1,13 @@
 use super::{build_artifact_live_logic_js, build_artifact_static_logic_js, ArtifactService};
-use core_bus::{BusError, EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
+use core_bus::{BusError, EventBus};
 use hub_app::AppError;
 use hub_contracts::artifact::ArtifactLiveStatus;
+use hub_contracts::events::{
+    HubEvent, HubNotificationRulesUpdatedPayload, HubWidgetUpdatedPayload,
+};
 use hub_contracts::notifications::{
     NotificationActions, NotificationRule, RouteToAcpSessionAction,
 };
-use serde_json::json;
 use std::collections::HashSet;
 use widget_pkg::{
     artifact_feedback_rule_id, is_artifact_feedback_rule_for_widget, is_artifact_feedback_rule_id,
@@ -153,15 +155,15 @@ impl ArtifactService {
 
         self.bus.schedule_widget_sources(&pkg)?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": updated_artifact.artifact_id,
-                "liveStatus": ArtifactLiveStatus::Active.as_str(),
-                "activated": true,
-                "feedbackEnabled": enable_feedback && !candidate_rules.is_empty(),
-                "feedbackRuleCount": feedback_rule_ids.len(),
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: Some(updated_artifact.artifact_id.clone()),
+                live_status: Some(ArtifactLiveStatus::Active.as_str().to_string()),
+                activated: Some(true),
+                feedback_enabled: Some(enable_feedback && !candidate_rules.is_empty()),
+                feedback_rule_count: Some(feedback_rule_ids.len()),
+                ..Default::default()
             }),
             "ui:artifact.activate_live",
         );
@@ -340,12 +342,17 @@ impl ArtifactService {
         }
 
         if changed {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": if enable_feedback && !candidate_rules.is_empty() { "synced" } else { "disabled" },
-                    "widgetId": widget_id,
-                    "ruleIds": saved_ids,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: if enable_feedback && !candidate_rules.is_empty() {
+                        "synced"
+                    } else {
+                        "disabled"
+                    }
+                    .to_string(),
+                    widget_id: Some(widget_id.to_string()),
+                    rule_ids: Some(saved_ids.clone()),
+                    ..Default::default()
                 }),
                 source,
             );
@@ -369,12 +376,12 @@ impl ArtifactService {
             }
         }
         if disabled > 0 {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "disabled",
-                    "widgetId": widget_id,
-                    "count": disabled,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: "disabled".to_string(),
+                    widget_id: Some(widget_id.to_string()),
+                    count: Some(disabled),
+                    ..Default::default()
                 }),
                 source,
             );
@@ -397,12 +404,12 @@ impl ArtifactService {
             }
         }
         if deleted > 0 {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "deleted",
-                    "widgetId": widget_id,
-                    "count": deleted,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: "deleted".to_string(),
+                    widget_id: Some(widget_id.to_string()),
+                    count: Some(deleted),
+                    ..Default::default()
                 }),
                 source,
             );
@@ -437,12 +444,12 @@ impl ArtifactService {
             }
         }
         if disabled > 0 {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "disabled_for_session",
-                    "targetSessionId": target,
-                    "count": disabled,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: "disabled_for_session".to_string(),
+                    target_session_id: Some(target.to_string()),
+                    count: Some(disabled),
+                    ..Default::default()
                 }),
                 source,
             );
@@ -477,12 +484,12 @@ impl ArtifactService {
             }
         }
         if deleted > 0 {
-            self.bus.publish(
-                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
-                json!({
-                    "action": "deleted_for_session",
-                    "targetSessionId": target,
-                    "count": deleted,
+            self.bus.publish_hub(
+                HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
+                    action: "deleted_for_session".to_string(),
+                    target_session_id: Some(target.to_string()),
+                    count: Some(deleted),
+                    ..Default::default()
                 }),
                 source,
             );
@@ -527,13 +534,13 @@ impl ArtifactService {
         pkg.validate()?;
         self.store.upsert_widget(&pkg, EventBus::now_ms())?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": artifact.artifact_id,
-                "liveStatus": ArtifactLiveStatus::Static.as_str(),
-                "paused": true,
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: Some(artifact.artifact_id),
+                live_status: Some(ArtifactLiveStatus::Static.as_str().to_string()),
+                paused: Some(true),
+                ..Default::default()
             }),
             "ui:artifact.pause_live",
         );
@@ -597,12 +604,12 @@ impl ArtifactService {
         self.store.upsert_widget(&pkg, EventBus::now_ms())?;
         hub_app::write_widget_to_disk(&self.paths.widgets_dir, &pkg)?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": artifact.artifact_id,
-                "promoted": true,
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: Some(artifact.artifact_id),
+                promoted: Some(true),
+                ..Default::default()
             }),
             "ui:artifact.promote",
         );

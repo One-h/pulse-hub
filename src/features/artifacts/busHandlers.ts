@@ -1,4 +1,4 @@
-import type { BusEvent } from '@contracts';
+import { HUB_TOPICS, type BusEvent, type HubBusEvent } from '@contracts';
 
 export type BusArtifactSignalKind = 'widget_updated' | 'layout_updated' | 'widget_deleted';
 
@@ -10,21 +10,15 @@ export interface ArtifactsBusHandlerDeps {
 }
 
 export const artifactsBusHandlers = {
-  'hub.graph.patched': async (
-    event: BusEvent,
+  [HUB_TOPICS.graphPatched]: async (
+    event: HubBusEvent<typeof HUB_TOPICS.graphPatched>,
     deps: ArtifactsBusHandlerDeps,
   ): Promise<boolean> => {
-    const payload = event.payload as
-      | {
-          action?: string;
-          widgetId?: string;
-          state?: Record<string, unknown>;
-        }
-      | undefined;
+    const payload = event.payload;
     const wid = typeof payload?.widgetId === 'string' ? payload.widgetId : '';
     const nextState =
       payload?.state && typeof payload.state === 'object' && !Array.isArray(payload.state)
-        ? payload.state
+        ? (payload.state as Record<string, unknown>)
         : null;
     const appliedInPlace =
       Boolean(wid) && nextState !== null && Boolean(deps.applyGraphPatch?.(wid, nextState));

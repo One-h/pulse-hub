@@ -1,4 +1,4 @@
-import type { BusEvent } from '@contracts';
+import { HUB_TOPICS, type HubBusEvent } from '@contracts';
 
 export interface CanvasBusHandlerDeps {
   loadCanvases: () => Promise<void>;
@@ -7,8 +7,8 @@ export interface CanvasBusHandlerDeps {
 }
 
 export const canvasBusHandlers = {
-  'hub.canvas.updated': async (
-    _event: BusEvent,
+  [HUB_TOPICS.canvasUpdated]: async (
+    _event: HubBusEvent<typeof HUB_TOPICS.canvasUpdated>,
     deps: CanvasBusHandlerDeps,
   ): Promise<boolean> => {
     await deps.loadCanvases();

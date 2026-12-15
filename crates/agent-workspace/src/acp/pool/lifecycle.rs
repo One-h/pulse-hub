@@ -18,8 +18,8 @@ use hub_contracts::acp::{
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
+use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
 use hub_contracts::ipc::{AcpEvent, AcpSessionEvent, AcpSpawnLayout, AcpSpawnOutcome};
-use serde_json::json;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -38,13 +38,13 @@ impl AcpSessionPool {
     ) -> Option<String> {
         let applied = session.try_apply_protocol_title(raw_title)?;
         acp_state.update_title(&session.session_id, &applied, now_ms);
-        bus.publish(
-            "hub.acp.updated",
-            json!({
-                "action": "titleUpdated",
-                "sessionId": session.session_id,
-                "canvasId": session.snapshot_canvas_id(),
-                "title": applied,
+        bus.publish_hub(
+            HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                action: Some("titleUpdated".to_string()),
+                session_id: Some(session.session_id.clone()),
+                canvas_id: Some(session.snapshot_canvas_id()),
+                title: Some(applied.clone()),
+                ..Default::default()
             }),
             "acp:session_info_update",
         );
@@ -1148,13 +1148,13 @@ impl AcpSessionPool {
             .await
             .insert(session_id.clone(), session.clone());
 
-        self.bus.publish(
-            "hub.acp.updated",
-            json!({
-                "action": "spawned",
-                "sessionId": session_id,
-                "canvasId": params.canvas_id,
-                "parentSessionId": params.parent_session_id,
+        self.bus.publish_hub(
+            HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                action: Some("spawned".to_string()),
+                session_id: Some(session_id.clone()),
+                canvas_id: Some(params.canvas_id.clone()),
+                parent_session_id: params.parent_session_id.clone(),
+                ..Default::default()
             }),
             "mcp:acp_spawn",
         );

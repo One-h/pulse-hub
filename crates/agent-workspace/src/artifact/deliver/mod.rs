@@ -29,6 +29,7 @@ use hub_app::{
 };
 use hub_contracts::artifact::{validate_artifact_source_url, WidgetArtifactKind};
 use hub_contracts::canvas::{CanvasInfo, CanvasLayoutItem, DEFAULT_CANVAS_ID};
+use hub_contracts::events::HubWidgetUpdatedPayload;
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
 use serde_json::{json, Value};
@@ -628,32 +629,32 @@ impl DeliverService {
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));
         let has_live_proposal = artifact_meta.live_proposal.is_some();
 
-        let mut widget_updated_payload = json!({
-            "widgetId": widget_id,
-            "artifactId": effective_artifact_id,
-            "kind": kind.as_str(),
-            "version": next_version,
-            "sourceSessionId": source_session_id,
-            "canvasId": target_canvas.id,
-            "updated": updated,
-            "liveStatus": artifact_meta.live_status.as_str(),
-            "hasLiveProposal": has_live_proposal,
-            "permissionReset": permission_reset,
-        });
-        if let Some(ref sp) = artifact_meta.source_path {
-            if let Some(obj) = widget_updated_payload.as_object_mut() {
-                obj.insert("sourcePath".into(), json!(sp));
-                if let Some(mtime) = artifact_meta.source_mtime_ms {
-                    obj.insert("sourceMtimeMs".into(), json!(mtime));
-                }
-                if let Some(ref hash) = artifact_meta.source_hash {
-                    obj.insert("sourceHash".into(), json!(hash));
-                }
-                if let Some(managed) = artifact_meta.source_managed {
-                    obj.insert("sourceManaged".into(), json!(managed));
-                }
-            }
-        }
+        let widget_updated_payload = HubWidgetUpdatedPayload {
+            widget_id: Some(widget_id.clone()),
+            artifact_id: Some(effective_artifact_id.clone()),
+            kind: Some(kind.as_str().to_string()),
+            version: Some(next_version),
+            source_session_id: source_session_id.clone(),
+            canvas_id: Some(target_canvas.id.clone()),
+            updated: Some(updated),
+            live_status: Some(artifact_meta.live_status.as_str().to_string()),
+            has_live_proposal: Some(has_live_proposal),
+            permission_reset: Some(permission_reset),
+            source_path: artifact_meta.source_path.clone(),
+            source_mtime_ms: artifact_meta
+                .source_path
+                .as_ref()
+                .and(artifact_meta.source_mtime_ms),
+            source_hash: artifact_meta
+                .source_path
+                .as_ref()
+                .and(artifact_meta.source_hash.clone()),
+            source_managed: artifact_meta
+                .source_path
+                .as_ref()
+                .and(artifact_meta.source_managed),
+            ..Default::default()
+        };
 
         let source_sync = if should_schedule_sources {
             ArtifactSourceSync::ActivateAndSyncRules

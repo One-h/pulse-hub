@@ -79,15 +79,6 @@ export type CardParentAnchor =
  */
 export type CardPlacementKind = 'widget' | 'artifact' | 'acpSession';
 
-export interface HubLayoutUpdatedPayload {
-  acpItems?: CanvasLayoutItem[] | null;
-  canvasId?: string | null;
-  items?: CanvasLayoutItem[] | null;
-  removed?: boolean | null;
-  strategy?: string | null;
-  widgetId?: string | null;
-}
-
 export interface PlaceCardArgs {
   canvasId?: string | null;
   excludeWidgetId?: string | null;

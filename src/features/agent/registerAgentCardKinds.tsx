@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ACP_DRAWER_SESSION_ID,
+  HUB_TOPICS,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
   type AcpSessionCardRecord,
@@ -212,7 +213,7 @@ const resolveTargetedSessionPulse: PulseTopicResolver = (
       targetCardId: targetSessionId,
       sourceCardId:
         parsedSourceId && parsedSourceId !== targetSessionId ? parsedSourceId : null,
-      deferIfMissing: event.topic === 'hub.acp.dispatched',
+      deferIfMissing: event.topic === HUB_TOPICS.acpDispatched,
     },
   ];
 };
@@ -424,8 +425,8 @@ export function createAcpCardKindDefinition(): CardKindDefinition<AcpSessionCard
     editableControlSelector: '.acp-session-card',
     blockedOverlaySelectors: ['.acp-drawer'],
     pulseTopicResolvers: {
-      'hub.acp.dispatched': resolveTargetedSessionPulse,
-      'hub.notification.routed': resolveTargetedSessionPulse,
+      [HUB_TOPICS.acpDispatched]: resolveTargetedSessionPulse,
+      [HUB_TOPICS.notificationRouted]: resolveTargetedSessionPulse,
     },
     overlay: createAcpLineageOverlay(),
   };

@@ -1,4 +1,5 @@
 use core_bus::*;
+use hub_contracts::events::HUB_NOTIFICATION_ROUTED_TOPIC;
 use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;

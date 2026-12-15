@@ -2,6 +2,7 @@ use super::EventBus;
 use crate::agent_monitor::{sanitize_label, AgentTaskState, ACP_SESSION_STATUS_TOPIC};
 use crate::notifications::AcpRouteDeliverer;
 use hub_contracts::acp::{derive_default_acp_title, extract_cwd_basename, AcpSessionStatus};
+use hub_contracts::events::{HubEvent, HubNotificationRoutedPayload};
 use hub_contracts::notifications::{AcpRouteDispatchEvent, AcpRouteStatus};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -9,9 +10,6 @@ use std::sync::Arc;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast;
 use tracing::warn;
-
-pub const HUB_NOTIFICATION_ROUTED_TOPIC: &str = "hub.notification.routed";
-pub const HUB_NOTIFICATION_RULES_UPDATED_TOPIC: &str = "hub.notification.rules.updated";
 
 impl EventBus {
     /// Attach the generic ACP session delivery sink used by rule `routeToAcpSession` actions.
@@ -96,18 +94,17 @@ impl EventBus {
                     None,
                     outcome.target_session_label.as_deref(),
                 );
-                self.publish(
-                    HUB_NOTIFICATION_ROUTED_TOPIC,
-                    json!({
-                        "historyId": dispatch.history_id,
-                        "ruleId": dispatch.rule_id,
-                        "ruleName": dispatch.rule_name,
-                        "topic": dispatch.topic,
-                        "sourceWidgetId": dispatch.source_widget_id,
-                        "targetSessionId": dispatch.target_session_id,
-                        "targetSessionLabel": outcome.target_session_label,
-                        "isTest": dispatch.is_test,
-                        "routedAt": dispatch.routed_at,
+                self.publish_hub(
+                    HubEvent::NotificationRouted(HubNotificationRoutedPayload {
+                        history_id: dispatch.history_id,
+                        rule_id: dispatch.rule_id.clone(),
+                        rule_name: dispatch.rule_name,
+                        topic: dispatch.topic,
+                        source_widget_id: dispatch.source_widget_id,
+                        target_session_id: dispatch.target_session_id,
+                        target_session_label: outcome.target_session_label,
+                        is_test: dispatch.is_test,
+                        routed_at: dispatch.routed_at,
                     }),
                     format!("rule:{}", dispatch.rule_id),
                 );

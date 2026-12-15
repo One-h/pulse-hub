@@ -11,6 +11,7 @@ export const CONTRACT_DOMAINS = Object.freeze([
   'bus',
   'canvas',
   'desktop',
+  'events',
   'graph',
   'hitl',
   'notifications',
@@ -77,14 +78,11 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'acp-update-session-config-args.schema.json': 'acp',
   'acp-update-session-layout-args.schema.json': 'acp',
   'detected-acp-agent.schema.json': 'acp',
-  'hub-acp-dispatched-payload.schema.json': 'acp',
 
   'action-execution-result.schema.json': 'bus',
   'adopt-widget-ai-action-args.schema.json': 'bus',
   'ai-action-backfill-outcome.schema.json': 'bus',
   'bus-event.schema.json': 'bus',
-  'hub-widget-deleted-payload.schema.json': 'bus',
-  'hub-widget-updated-payload.schema.json': 'bus',
   'sandbox-context-request.schema.json': 'bus',
   'sandbox-context-result.schema.json': 'bus',
   'start-widget-ai-action-args.schema.json': 'bus',
@@ -103,11 +101,26 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'canvas-zone-color.schema.json': 'canvas',
   'canvas-zone.schema.json': 'canvas',
   'card-chrome-metrics.schema.json': 'canvas',
-  'hub-layout-updated-payload.schema.json': 'canvas',
   'place-card-args.schema.json': 'canvas',
   'place-card-result.schema.json': 'canvas',
   'rendered-box.schema.json': 'canvas',
   'rendered-layout-entry.schema.json': 'canvas',
+
+  'hub-acp-dispatched-payload.schema.json': 'events',
+  'hub-acp-updated-payload.schema.json': 'events',
+  'hub-analytics-summary.schema.json': 'events',
+  'hub-canvas-updated-payload.schema.json': 'events',
+  'hub-event.schema.json': 'events',
+  'hub-graph-patched-payload.schema.json': 'events',
+  'hub-internal-payload.schema.json': 'events',
+  'hub-layout-updated-payload.schema.json': 'events',
+  'hub-notification-routed-payload.schema.json': 'events',
+  'hub-notification-rules-updated-payload.schema.json': 'events',
+  'hub-shared-resolvers-updated-payload.schema.json': 'events',
+  'hub-topic.schema.json': 'events',
+  'hub-widget-deleted-payload.schema.json': 'events',
+  'hub-widget-updated-payload.schema.json': 'events',
+  'hub-zones-updated-payload.schema.json': 'events',
 
   'app-update-progress.schema.json': 'desktop',
   'app-update-release-info.schema.json': 'desktop',
@@ -138,7 +151,6 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'graph-op-record.schema.json': 'graph',
   'graph-op.schema.json': 'graph',
   'graph-projection.schema.json': 'graph',
-  'hub-graph-patched-payload.schema.json': 'graph',
 
   'hitl-ask-card.schema.json': 'hitl',
   'hitl-ask-request.schema.json': 'hitl',
@@ -213,6 +225,14 @@ const NESTED_DEF_TO_DOMAIN = Object.freeze({
   CardPlacementKind: 'canvas',
   PlaceCardSize: 'canvas',
   PlaceCardViewportSize: 'canvas',
+
+  HubAnalyticsArtifactsByKind: 'events',
+  HubAnalyticsEngineStats: 'events',
+  HubAnalyticsOverview: 'events',
+  HubAnalyticsRuleStats: 'events',
+  HubAnalyticsToolStats: 'events',
+  HubAnalyticsTrendBucket: 'events',
+  HubAnalyticsWindowMeta: 'events',
 
   CanvasObserverSettings: 'desktop',
   DefaultAcpPermissionMode: 'desktop',
@@ -526,6 +546,15 @@ export async function generateContracts(rootDir = process.cwd()) {
     const parts = [GENERATED_HEADER];
 
     const importLines = [];
+    if (domain === 'events') {
+      importLines.push(
+        "import { HUB_NOTIFICATION_TOPIC_PREFIX, HUB_TOPIC_PREFIX } from './constants';",
+      );
+      if (!importsByDomain.has('bus')) {
+        importsByDomain.set('bus', new Set());
+      }
+      importsByDomain.get('bus').add('BusEvent');
+    }
     for (const targetDomain of [...importsByDomain.keys()].sort()) {
       const names = [...importsByDomain.get(targetDomain)].sort();
       if (names.length <= 2) {
@@ -545,6 +574,39 @@ export async function generateContracts(rootDir = process.cwd()) {
       parts.push(entries.map((entry) => entry.text).join('\n\n'));
     }
 
+    if (domain === 'events') {
+      parts.push(
+        [
+          "export type HubEventPayload<T extends HubTopic> = Extract<HubEvent, { topic: T }>['payload'];",
+          '',
+          'export type HubBusEvent<T extends HubTopic = HubTopic> = Extract<HubEvent, { topic: T }> & {',
+          '  ts: number;',
+          '  source: string;',
+          '};',
+          '',
+          'export type HubBusEventHandler<T extends HubTopic, TDeps = unknown> = (',
+          '  event: HubBusEvent<T>,',
+          '  deps: TDeps,',
+          ') => boolean | void | Promise<boolean | void>;',
+          '',
+          'export function isHubTopic(topic: string): boolean {',
+          '  return topic.trim().startsWith(HUB_TOPIC_PREFIX);',
+          '}',
+          '',
+          'export function isHubNotificationTopic(topic: string): boolean {',
+          '  return topic.trim().startsWith(HUB_NOTIFICATION_TOPIC_PREFIX);',
+          '}',
+          '',
+          'export function isHubBusEvent<T extends HubTopic>(',
+          '  event: BusEvent,',
+          '  topic: T,',
+          '): event is HubBusEvent<T> {',
+          '  return event.topic === topic;',
+          '}',
+        ].join('\n'),
+      );
+    }
+
     const fileContent = `${parts.join('\n\n')}\n`.replace(/\r\n/g, '\n');
     const outPath = path.join(outDir, `${domain}.ts`);
     fs.writeFileSync(outPath, fileContent, 'utf8');
@@ -557,10 +619,18 @@ export async function generateContracts(rootDir = process.cwd()) {
     if (!rawConstants || typeof rawConstants !== 'object' || Array.isArray(rawConstants)) {
       throw new Error('Invalid schemas/constants.json: expected a flat JSON object.');
     }
-    const formatLiteral = (val) =>
-      typeof val === 'string'
-        ? `'${val.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
-        : JSON.stringify(val);
+    const formatLiteral = (val) => {
+      if (typeof val === 'string') {
+        return `'${val.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+      }
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        const entries = Object.keys(val)
+          .sort()
+          .map((k) => `  ${k}: ${formatLiteral(val[k])},`);
+        return `{\n${entries.join('\n')}\n} as const`;
+      }
+      return JSON.stringify(val);
+    };
     const constLines = Object.keys(rawConstants)
       .sort()
       .map((key) => `export const ${key} = ${formatLiteral(rawConstants[key])};`);

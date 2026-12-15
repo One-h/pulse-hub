@@ -3,6 +3,7 @@ use core_bus::{BusError, EventBus};
 use hub_app::AppError;
 use hub_contracts::artifact::{ArtifactLiveStatus, ArtifactReloadStatus, WidgetArtifactKind};
 use hub_contracts::blocks::{RichBlock, RichMarkdownBlock};
+use hub_contracts::events::{HubEvent, HubWidgetUpdatedPayload};
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{json, Map, Value};
 use std::io::ErrorKind;
@@ -618,17 +619,17 @@ impl ArtifactService {
         self.store
             .save_widget_state(widget_id, &next_state, now_ms)?;
 
-        self.bus.publish(
-            "hub.widget.updated",
-            json!({
-                "widgetId": widget_id,
-                "artifactId": artifact.artifact_id,
-                "kind": artifact.kind.as_str(),
-                "version": next_version,
-                "sourcePath": source_path,
-                "sourceMtimeMs": read.mtime_ms,
-                "sourceHash": read.hash,
-                "reloadedFromSource": true,
+        self.bus.publish_hub(
+            HubEvent::WidgetUpdated(HubWidgetUpdatedPayload {
+                widget_id: Some(widget_id.to_string()),
+                artifact_id: Some(artifact.artifact_id.clone()),
+                kind: Some(artifact.kind.as_str().to_string()),
+                version: Some(next_version),
+                source_path: Some(source_path.clone()),
+                source_mtime_ms: Some(read.mtime_ms),
+                source_hash: Some(read.hash.clone()),
+                reloaded_from_source: Some(true),
+                ..Default::default()
             }),
             "ui:artifact.reload_source",
         );

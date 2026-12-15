@@ -1,9 +1,11 @@
-import type {
-  AcpRoutingHistoryEntry,
-  AppUpdateState,
-  BusEvent,
-  HitlInboxSnapshot,
-  NotificationTriggerEvent,
+import {
+  HUB_TOPICS,
+  type AcpRoutingHistoryEntry,
+  type AppUpdateState,
+  type BusEvent,
+  type HitlInboxSnapshot,
+  type HubBusEvent,
+  type NotificationTriggerEvent,
 } from '@contracts';
 import {
   HOST_EVENT_NAMES,
@@ -69,24 +71,26 @@ export function ensurePreviewWindowBridge(): void {
   });
 
   window.addEventListener('pulse-hub:preview-acp-sessions-updated', () => {
-    emitPreviewBusEvent({
-      topic: 'hub.acp.updated',
+    const ev: HubBusEvent<typeof HUB_TOPICS.acpUpdated> = {
+      topic: HUB_TOPICS.acpUpdated,
       payload: {},
       ts: Date.now(),
       source: 'preview:acp',
-    });
+    };
+    emitPreviewBusEvent(ev);
   });
 
   window.addEventListener('pulse-hub:preview-hitl', (event: Event) => {
     const detail = (event as CustomEvent<HitlInboxSnapshot>).detail;
     if (!detail || typeof detail !== 'object') return;
     onPreviewHitlOverride?.(detail);
-    emitPreviewBusEvent({
-      topic: 'hub.hitl.updated',
+    const ev: HubBusEvent<typeof HUB_TOPICS.hitlUpdated> = {
+      topic: HUB_TOPICS.hitlUpdated,
       payload: detail,
       ts: Date.now(),
       source: 'preview:hitl',
-    });
+    };
+    emitPreviewBusEvent(ev);
   });
 
   window.addEventListener('pulse-hub:preview-update-state', (event: Event) => {

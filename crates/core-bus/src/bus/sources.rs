@@ -6,6 +6,7 @@ use crate::agent_monitor::{
 use crate::error::BusError;
 use crate::hub_analytics::AnalyticsProvider;
 use hub_contracts::artifact::ArtifactLiveStatus;
+use hub_contracts::events::{is_hub_topic, HubEvent, HUB_ANALYTICS_DEFAULT_TOPIC};
 use hub_store::analytics::{HubAnalyticsQuery, HubAnalyticsSummary};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -665,19 +666,20 @@ impl EventBus {
                     .await
                     {
                         Ok(Ok(summary)) => {
-                            if let Ok(payload) = serde_json::to_value(&summary) {
-                                debug!(
-                                    widget_id = %widget_id,
-                                    source_id = %source.id,
-                                    topic = %source.topic,
-                                    window_hours,
-                                    "hub_analytics source published summary"
-                                );
-                                bus.publish(
-                                    source.topic.clone(),
-                                    payload,
-                                    format!("hub_analytics:{}:{}", widget_id, source.id),
-                                );
+                            debug!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                topic = %source.topic,
+                                window_hours,
+                                "hub_analytics source published summary"
+                            );
+                            let event_source = format!("hub_analytics:{}:{}", widget_id, source.id);
+                            if source.topic == HUB_ANALYTICS_DEFAULT_TOPIC
+                                || is_hub_topic(&source.topic)
+                            {
+                                bus.publish_hub(HubEvent::AnalyticsSummary(summary), event_source);
+                            } else if let Ok(payload) = serde_json::to_value(&summary) {
+                                bus.publish(source.topic.clone(), payload, event_source);
                             }
                         }
                         Ok(Err(err)) => {
