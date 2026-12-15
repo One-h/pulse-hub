@@ -2,7 +2,10 @@ use super::{
     DEFAULT_SKETCH_HEIGHT, DEFAULT_SKETCH_WIDTH, MAX_SKETCH_FONT_SIZE, MAX_SKETCH_HEIGHT,
     MAX_SKETCH_WIDTH, MIN_SKETCH_FONT_SIZE, MIN_SKETCH_HEIGHT, MIN_SKETCH_WIDTH,
 };
-use serde_json::Value;
+use crate::blocks::{
+    RichBlock, RichSketchBlock, RichSketchLayout, RichSketchPoint, RichSketchShapeKind,
+    RICH_BLOCK_MAX_NESTING_DEPTH,
+};
 
 pub const MAX_SKETCH_LAYOUT_WARNINGS: usize = 24;
 const ELLIPSE_SAFE_TEXT_WIDTH_FACTOR: f64 = 0.7;
@@ -339,8 +342,7 @@ fn estimate_auto_closed_dims(input: AutoClosedDimsInput<'_>) -> (f64, f64) {
     (w, h)
 }
 
-fn parse_points_bbox(shape: &serde_json::Map<String, Value>) -> Option<(f64, f64, f64, f64)> {
-    let pts = shape.get("points").and_then(Value::as_array)?;
+fn parse_points_bbox(pts: &[RichSketchPoint]) -> Option<(f64, f64, f64, f64)> {
     if pts.is_empty() {
         return None;
     }
@@ -349,26 +351,7 @@ fn parse_points_bbox(shape: &serde_json::Map<String, Value>) -> Option<(f64, f64
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     let mut count = 0usize;
-    for pt in pts {
-        let (px, py) = if let Some(arr) = pt.as_array() {
-            if arr.len() < 2 {
-                continue;
-            }
-            let (Some(x), Some(y)) = (arr[0].as_f64(), arr[1].as_f64()) else {
-                continue;
-            };
-            (x, y)
-        } else if let Some(obj) = pt.as_object() {
-            let (Some(x), Some(y)) = (
-                obj.get("x").and_then(Value::as_f64),
-                obj.get("y").and_then(Value::as_f64),
-            ) else {
-                continue;
-            };
-            (x, y)
-        } else {
-            continue;
-        };
+    for &[px, py] in pts {
         if !px.is_finite() || !py.is_finite() {
             continue;
         }
@@ -387,19 +370,6 @@ fn parse_points_bbox(shape: &serde_json::Map<String, Value>) -> Option<(f64, f64
         (max_x - min_x).max(8.0),
         (max_y - min_y).max(8.0),
     ))
-}
-
-fn read_dim(shape: &serde_json::Map<String, Value>, primary: &str, alias: &str) -> Option<f64> {
-    shape
-        .get(primary)
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite())
-        .or_else(|| {
-            shape
-                .get(alias)
-                .and_then(Value::as_f64)
-                .filter(|v| v.is_finite())
-        })
 }
 
 fn strictly_inside(inner: &AuditShapeBox, outer: &AuditShapeBox) -> bool {
@@ -425,119 +395,99 @@ fn push_warning(warnings: &mut Vec<String>, msg: String) {
 /// - Non-parent-child sibling box overlaps (`!inside(a, b) && !inside(b, a) && overlaps(a, b)`)
 /// - Text overflow beyond safe writing area (`rect: 1.0x`, `ellipse: 0.7x`)
 /// - Shapes extending outside `[0..width, 0..height]` canvas bounds
-pub fn audit_sketch_block(block: &Value) -> Vec<String> {
+pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
     let mut warnings = Vec::new();
-    let Some(obj) = block.as_object() else {
-        return warnings;
-    };
-    if obj
-        .get("layout")
-        .and_then(Value::as_str)
-        .is_some_and(|l| l.trim().eq_ignore_ascii_case("stack"))
-    {
+    if block.layout == RichSketchLayout::Stack {
         return warnings;
     }
-    let canvas_w = obj
-        .get("width")
-        .and_then(Value::as_f64)
+    let canvas_w = block
+        .width
         .filter(|v| v.is_finite())
         .unwrap_or(DEFAULT_SKETCH_WIDTH)
         .clamp(MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH);
-    let canvas_h = obj
-        .get("height")
-        .and_then(Value::as_f64)
+    let canvas_h = block
+        .height
         .filter(|v| v.is_finite())
         .unwrap_or(DEFAULT_SKETCH_HEIGHT)
         .clamp(MIN_SKETCH_HEIGHT, MAX_SKETCH_HEIGHT);
 
-    let Some(raw_shapes) = obj.get("shapes").and_then(Value::as_array) else {
-        return warnings;
-    };
+    let mut boxes: Vec<AuditShapeBox> = Vec::with_capacity(block.shapes.len());
 
-    let mut boxes: Vec<AuditShapeBox> = Vec::with_capacity(raw_shapes.len());
-
-    for (idx, raw_shape) in raw_shapes.iter().enumerate() {
-        let Some(s) = raw_shape.as_object() else {
-            continue;
+    for (idx, s) in block.shapes.iter().enumerate() {
+        let kind = s.kind.as_str().to_string();
+        let trimmed_id = s.id.trim();
+        let id = if trimmed_id.is_empty() {
+            format!("shape-{idx}")
+        } else {
+            trimmed_id.to_string()
         };
-        let kind = s
-            .get("kind")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .map(str::to_ascii_lowercase)
-            .unwrap_or_default();
-        if kind.is_empty() {
-            continue;
-        }
-        let id = s
-            .get("id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| format!("shape-{idx}"));
 
         let size = s
-            .get("size")
-            .and_then(Value::as_f64)
+            .size
             .filter(|v| v.is_finite())
             .unwrap_or(13.0)
             .clamp(MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE);
         let text = s
-            .get("text")
-            .and_then(Value::as_str)
-            .or_else(|| s.get("content").and_then(Value::as_str))
+            .text
+            .as_deref()
             .map(str::trim)
             .filter(|v| !v.is_empty())
             .map(ToString::to_string);
         let label = s
-            .get("label")
-            .and_then(Value::as_str)
+            .label
+            .as_deref()
             .map(str::trim)
             .filter(|v| !v.is_empty())
             .map(ToString::to_string);
 
-        let is_closed = matches!(kind.as_str(), "rect" | "ellipse" | "polygon");
+        let is_closed = matches!(
+            s.kind,
+            RichSketchShapeKind::Rect | RichSketchShapeKind::Ellipse | RichSketchShapeKind::Polygon
+        );
 
-        if matches!(kind.as_str(), "line" | "arrow" | "curve" | "polygon") {
-            if let Some((px, py, pw, ph)) = parse_points_bbox(s) {
-                boxes.push(AuditShapeBox {
-                    id,
-                    kind,
-                    x: px,
-                    y: py,
-                    w: pw,
-                    h: ph,
-                    size,
-                    text,
-                    label,
-                    is_closed,
-                });
-                continue;
+        if matches!(
+            s.kind,
+            RichSketchShapeKind::Line
+                | RichSketchShapeKind::Arrow
+                | RichSketchShapeKind::Curve
+                | RichSketchShapeKind::Polygon
+        ) {
+            if let Some(pts) = s.points.as_deref() {
+                if let Some((px, py, pw, ph)) = parse_points_bbox(pts) {
+                    boxes.push(AuditShapeBox {
+                        id,
+                        kind,
+                        x: px,
+                        y: py,
+                        w: pw,
+                        h: ph,
+                        size,
+                        text,
+                        label,
+                        is_closed,
+                    });
+                    continue;
+                }
             }
-            if matches!(kind.as_str(), "line" | "arrow")
-                && (s.get("from").and_then(Value::as_str).is_some()
-                    || s.get("to").and_then(Value::as_str).is_some())
+            if matches!(
+                s.kind,
+                RichSketchShapeKind::Line | RichSketchShapeKind::Arrow
+            ) && (s.from.is_some() || s.to.is_some())
             {
                 // Connected line/arrow endpoints snap to referenced shape boxes.
                 continue;
             }
         }
 
-        let x = s
-            .get("x")
-            .and_then(Value::as_f64)
-            .filter(|v| v.is_finite())
-            .unwrap_or(16.0);
-        let y = s
-            .get("y")
-            .and_then(Value::as_f64)
-            .filter(|v| v.is_finite())
-            .unwrap_or(16.0);
-        let raw_w = read_dim(s, "w", "width");
-        let raw_h = read_dim(s, "h", "height");
+        let x = s.x.filter(|v| v.is_finite()).unwrap_or(16.0);
+        let y = s.y.filter(|v| v.is_finite()).unwrap_or(16.0);
+        let raw_w = s.w.filter(|v| v.is_finite());
+        let raw_h = s.h.filter(|v| v.is_finite());
 
-        if matches!(kind.as_str(), "rect" | "ellipse") {
+        if matches!(
+            s.kind,
+            RichSketchShapeKind::Rect | RichSketchShapeKind::Ellipse
+        ) {
             let (eff_w, eff_h) = estimate_auto_closed_dims(AutoClosedDimsInput {
                 kind: &kind,
                 x,
@@ -581,7 +531,7 @@ pub fn audit_sketch_block(block: &Value) -> Vec<String> {
                 label,
                 is_closed: true,
             });
-        } else if kind == "text" {
+        } else if s.kind == RichSketchShapeKind::Text {
             let w = raw_w
                 .unwrap_or_else(|| (canvas_w - x - 16.0).max(80.0))
                 .max(40.0);
@@ -816,44 +766,40 @@ pub fn audit_sketch_block(block: &Value) -> Vec<String> {
     warnings
 }
 
-fn collect_sketch_warnings_recursive(block: &Value, depth: usize, out: &mut Vec<String>) {
-    if depth >= 16 || out.len() >= MAX_SKETCH_LAYOUT_WARNINGS {
+fn collect_sketch_warnings_recursive(block: &RichBlock, depth: usize, out: &mut Vec<String>) {
+    if depth >= RICH_BLOCK_MAX_NESTING_DEPTH || out.len() >= MAX_SKETCH_LAYOUT_WARNINGS {
         return;
     }
-    let Some(obj) = block.as_object() else {
-        return;
-    };
-    if obj.get("type").and_then(Value::as_str) == Some("sketch") {
-        for w in audit_sketch_block(block) {
-            push_warning(out, w);
+    match block {
+        RichBlock::Sketch(sketch) => {
+            for w in audit_sketch_block(sketch) {
+                push_warning(out, w);
+            }
         }
-        return;
-    }
-    for key in ["children", "blocks"] {
-        if let Some(arr) = obj.get(key).and_then(Value::as_array) {
-            for child in arr {
+        RichBlock::Row(row) => {
+            for child in &row.children {
                 collect_sketch_warnings_recursive(child, depth + 1, out);
             }
         }
-    }
-    if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
-        for tab in tabs {
-            if let Some(tab_blocks) = tab
-                .as_object()
-                .and_then(|t| t.get("blocks"))
-                .and_then(Value::as_array)
-            {
-                for child in tab_blocks {
+        RichBlock::Grid(grid) => {
+            for child in &grid.children {
+                collect_sketch_warnings_recursive(child, depth + 1, out);
+            }
+        }
+        RichBlock::Tabs(tabs) => {
+            for tab in &tabs.tabs {
+                for child in &tab.blocks {
                     collect_sketch_warnings_recursive(child, depth + 1, out);
                 }
             }
         }
+        _ => {}
     }
 }
 
 /// Collect `layoutWarnings` across all `sketch` blocks in a `blocks` tree (`row`/`grid`/`tabs`).
 /// Severe overlap warnings are always pinned at the top so callers see them first.
-pub fn collect_sketch_layout_warnings_in_blocks(blocks: &[Value]) -> Vec<String> {
+pub fn collect_sketch_layout_warnings_in_blocks(blocks: &[RichBlock]) -> Vec<String> {
     let mut warnings = Vec::new();
     for block in blocks {
         collect_sketch_warnings_recursive(block, 0, &mut warnings);

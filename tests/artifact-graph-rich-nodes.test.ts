@@ -11,7 +11,7 @@ import { planGraphVideoKeyframes } from '@features/artifacts/video-export/model/
 import { renderGraphVideoFrame } from '@features/artifacts/video-export/model/graphVideo/renderer';
 import type { GraphVideoThemePalette } from '@features/artifacts/video-export/model/graphVideo/types';
 import type { SchemaBlock } from '../src/features/widgets/renderers/schemaBlocks';
-import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord } from '@contracts';
+import type { GraphArtifactSnapshot, GraphNode, GraphOpRecord, RichBlock } from '@contracts';
 
 const SAMPLE_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8b0AAAAASUVORK5CYII=';
@@ -128,7 +128,7 @@ function buildMixedRichGraphSnapshot(): GraphArtifactSnapshot {
         summary: 'Applies tier rules by merchant cohort',
         status: 'active',
         groupId: 'g-matrix',
-        blocks: [rateTableBlock],
+        blocks: [rateTableBlock as unknown as RichBlock],
       },
     },
     {
@@ -142,7 +142,7 @@ function buildMixedRichGraphSnapshot(): GraphArtifactSnapshot {
         summary: 'Projected GMV and channel distribution',
         status: 'verified',
         groupId: 'g-matrix',
-        blocks: chartAndKpiBlocks,
+        blocks: chartAndKpiBlocks as unknown as RichBlock[],
       },
     },
     {

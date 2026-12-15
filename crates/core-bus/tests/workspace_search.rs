@@ -7,6 +7,7 @@ use hub_contracts::acp::{
     AcpTimelineMessageKind,
 };
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
+use hub_contracts::blocks::RichBlock;
 use hub_contracts::canvas::CanvasLayoutItem;
 use hub_contracts::graph::{GraphNodeStatus, GraphOp, DEFAULT_GRAPH_BRANCH_ID};
 use hub_contracts::search::{
@@ -265,11 +266,12 @@ fn searches_markdown_rich_graph_html_and_skips_archived_artifacts() {
                 url: None,
                 session_id: None,
                 tags: vec![],
-                blocks: vec![json!({
+                blocks: vec![serde_json::from_value::<RichBlock>(json!({
                     "type": "callout",
                     "title": "Node Embedded Block",
                     "text": "graph_node_block_signal"
-                })],
+                }))
+                .expect("callout block")],
             }],
             2200,
         )

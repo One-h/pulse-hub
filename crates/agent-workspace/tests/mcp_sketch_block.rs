@@ -276,9 +276,10 @@ async fn canvas_graph_patch_embeds_and_normalizes_sketch_blocks_in_nodes() {
         .find(|n| n.id == "n-detail")
         .expect("n-detail node exists");
     assert_eq!(detail.blocks.len(), 1);
-    assert_eq!(detail.blocks[0]["type"], "sketch");
-    assert_eq!(detail.blocks[0]["shapes"][0]["color"], "blue");
-    assert_eq!(detail.blocks[0]["shapes"][1]["color"], "teal");
+    let block0 = serde_json::to_value(&detail.blocks[0]).expect("serialize sketch block");
+    assert_eq!(block0["type"], "sketch");
+    assert_eq!(block0["shapes"][0]["color"], "blue");
+    assert_eq!(block0["shapes"][1]["color"], "teal");
 }
 
 #[test]

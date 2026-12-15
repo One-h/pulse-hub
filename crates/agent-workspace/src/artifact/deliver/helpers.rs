@@ -3,13 +3,14 @@ use crate::acp::{
     collect_sketch_summary_tags_recursive, collect_top_level_fade_summary, OBSERVER_DELIVER_AUTHOR,
 };
 use crate::artifact::content::{
-    collect_flow_block_ids, collect_sketch_block_ids, sanitize_artifact_slug,
+    collect_flow_block_ids, collect_sketch_block_ids, parse_rich_blocks_lossy,
+    sanitize_artifact_slug,
 };
 use crate::artifact::error::ArtifactServiceError;
 use crate::artifact::logic_js::{build_artifact_live_logic_js, build_artifact_static_logic_js};
 use hub_app::WidgetService;
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
-use serde_json::{json, Value};
+use serde_json::json;
 use widget_pkg::{
     ActionSpec, ArtifactLiveProposal, DataSourceSpec, ResolverSpec, WidgetArtifactMeta,
     WidgetPackage, WidgetPermissions,
@@ -239,12 +240,13 @@ pub(super) fn resolve_observer_artifact_id(
     let mut flow_ids = Vec::new();
     let mut fadeable_blocks = Vec::new();
     if let Some(st) = widget_service.get_state(&existing_pkg.manifest.id)? {
-        if let Some(blocks) = st.state.get("blocks").and_then(Value::as_array) {
-            sketch_ids = collect_sketch_block_ids(blocks);
-            flow_ids = collect_flow_block_ids(blocks);
+        let blocks = parse_rich_blocks_lossy(&st.state);
+        if !blocks.is_empty() {
+            sketch_ids = collect_sketch_block_ids(&blocks);
+            flow_ids = collect_flow_block_ids(&blocks);
             let mut anon_idx = 0usize;
-            collect_sketch_summary_tags_recursive(blocks, 0, &mut anon_idx, &[], &mut sketch_tags);
-            (fadeable_blocks, _) = collect_top_level_fade_summary(blocks, &[]);
+            collect_sketch_summary_tags_recursive(&blocks, 0, &mut anon_idx, &[], &mut sketch_tags);
+            (fadeable_blocks, _) = collect_top_level_fade_summary(&blocks, &[]);
         }
     }
 
