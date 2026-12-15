@@ -10,9 +10,9 @@ use crate::artifact::content::{
     build_canvas_deliver_reply_hint, build_html_view_and_state, build_markdown_state,
     build_pr_state, build_rich_state, collect_flow_block_ids, collect_flow_block_summaries,
     collect_sketch_block_ids, default_artifact_size, minimal_content_example,
-    normalize_structured_content, parse_initial_graph_ops, sanitize_artifact_slug,
-    validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX, MAX_ARTIFACT_HEIGHT,
-    MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
+    normalize_structured_content, parse_initial_graph_ops, parse_rich_blocks_lossy,
+    sanitize_artifact_slug, validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX,
+    MAX_ARTIFACT_HEIGHT, MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
 };
 use crate::artifact::error::ArtifactServiceError;
 use crate::artifact::source::{
@@ -619,11 +619,9 @@ impl DeliverService {
                 now_ms,
             )?
         } else {
-            let rich_warnings = initial_state
-                .get("blocks")
-                .and_then(Value::as_array)
-                .map(|b| hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(b))
-                .unwrap_or_default();
+            let rich_blocks = parse_rich_blocks_lossy(&initial_state);
+            let rich_warnings =
+                hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&rich_blocks);
             (initial_state, rich_warnings)
         };
 
@@ -710,17 +708,12 @@ impl DeliverService {
             base_reply_hint
         };
         let (sketch_block_ids, flow_block_ids, flow_blocks) = if kind == WidgetArtifactKind::Rich {
-            final_state
-                .get("blocks")
-                .and_then(Value::as_array)
-                .map(|b| {
-                    (
-                        collect_sketch_block_ids(b),
-                        collect_flow_block_ids(b),
-                        collect_flow_block_summaries(b),
-                    )
-                })
-                .unwrap_or_default()
+            let b = parse_rich_blocks_lossy(&final_state);
+            (
+                collect_sketch_block_ids(&b),
+                collect_flow_block_ids(&b),
+                collect_flow_block_summaries(&b),
+            )
         } else {
             (Vec::new(), Vec::new(), Vec::new())
         };

@@ -1,5 +1,6 @@
 pub mod acp;
 pub mod artifact;
+pub mod blocks;
 pub mod bus;
 pub mod canvas;
 pub mod desktop;

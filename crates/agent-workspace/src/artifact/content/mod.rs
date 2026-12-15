@@ -8,7 +8,8 @@ pub mod state;
 pub use blocks::{
     assign_missing_sketch_block_ids, assign_missing_sketch_ids_recursive, collect_flow_block_ids,
     collect_flow_block_summaries, collect_sketch_block_ids, collect_used_block_ids_recursive,
-    find_block_by_id_mut, find_tab_by_id_mut, validate_rich_block, FlowBlockSummary,
+    find_block_by_id_mut, find_tab_by_id_mut, parse_and_validate_rich_block,
+    parse_rich_blocks_lossy, validate_rich_block, FlowBlockSummary,
 };
 pub use flow::merge_flow_items;
 pub use graph_init::parse_initial_graph_ops;
@@ -17,9 +18,9 @@ pub use rich_patch::apply_single_rich_op;
 pub use sketch::merge_sketch_shapes;
 pub use state::{
     build_html_view_and_state, build_markdown_state, build_pr_state, build_rich_state,
-    normalize_rich_block, normalize_structured_content, normalize_table_columns,
-    validate_block_faded, validate_optional_trimmed_string, validate_rich_ink_style_str,
-    validate_rich_ink_style_value, validate_rich_surface_str, validate_rich_surface_value,
+    normalize_structured_content, validate_block_faded, validate_optional_trimmed_string,
+    validate_rich_ink_style_str, validate_rich_ink_style_value, validate_rich_surface_str,
+    validate_rich_surface_value,
 };
 
 use crate::artifact::error::ArtifactServiceError;

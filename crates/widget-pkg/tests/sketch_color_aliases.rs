@@ -1,6 +1,5 @@
-use hub_contracts::sketch::{
-    normalize_sketch_color, validate_and_normalize_sketch_block, SKETCH_COLORS,
-};
+use hub_contracts::blocks::RichSketchBlock;
+use hub_contracts::sketch::{normalize_sketch_color, SKETCH_COLORS};
 use serde_json::json;
 
 #[test]
@@ -136,7 +135,7 @@ fn normalize_sketch_color_maps_3_and_6_digit_hex_by_hsl_to_semantic_palette() {
 
 #[test]
 fn validate_and_normalize_sketch_block_preserves_mapped_semantic_and_hex_colors() {
-    let mut block = json!({
+    let parsed: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "layout": "stack",
         "width": 600,
@@ -148,11 +147,10 @@ fn validate_and_normalize_sketch_block_preserves_mapped_semantic_and_hex_colors(
             { "id": "s5", "kind": "ellipse", "text": "结论", "color": "#8b5cf6", "fill": true },
             { "id": "s6", "kind": "rect", "text": "次要", "color": "muted" }
         ]
-    });
+    }))
+    .expect("sketch block with aliases and hex colors should deserialize cleanly");
 
-    validate_and_normalize_sketch_block(&mut block, "test.sketch")
-        .expect("sketch block with aliases and hex colors should normalize cleanly");
-
+    let block = serde_json::to_value(&parsed).expect("serialize sketch");
     let shapes = block["shapes"].as_array().expect("shapes array");
     let colors: Vec<&str> = shapes
         .iter()
