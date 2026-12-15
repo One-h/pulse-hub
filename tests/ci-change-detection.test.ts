@@ -176,6 +176,24 @@ describe('L1: Deterministic CI Path Change Detection (Issue #214)', () => {
     });
   });
 
+  it('routes shared cross-boundary fixtures/** edits to both rust-check and web-check (skipping tauri_build and browser)', () => {
+    const res = classifyChangedPaths([
+      'fixtures/rich-blocks/canonical-blocks.json',
+      'fixtures/geometry/rendered-boxes.json',
+    ]);
+    expect({
+      rust: res.rust,
+      tauri_build: res.tauri_build,
+      web: res.web,
+      browser: res.browser,
+    }).toEqual({
+      rust: true,
+      tauri_build: false,
+      web: true,
+      browser: false,
+    });
+  });
+
   it('ignores pure documentation and Markdown edits everywhere (all four outputs false)', () => {
     const res = classifyChangedPaths([
       'README.md',

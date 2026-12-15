@@ -63,7 +63,8 @@ function isRustPath(p) {
     isRustToolchainOrCargoRoot(p) ||
     p.startsWith('crates/') ||
     p.startsWith('src-tauri/') ||
-    p.startsWith('widgets/')
+    p.startsWith('widgets/') ||
+    p.startsWith('fixtures/')
   );
 }
 
@@ -107,7 +108,8 @@ function isWebPath(p) {
     p.startsWith('tests/') ||
     p.startsWith('scripts/') ||
     p.startsWith('schemas/') ||
-    p.startsWith('widgets/')
+    p.startsWith('widgets/') ||
+    p.startsWith('fixtures/')
   );
 }
 

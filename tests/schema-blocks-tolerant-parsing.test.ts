@@ -92,28 +92,7 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
     expect(html).toContain('1. 默认跨项目可见范围未放开：需按授权范围逐项确认。\n2. 自动化测试仍为 V1 口径：需同步更新回归用例。');
   });
 
-  it('normalizes table columns (string[], missing-key objects, title fallback) and renders localized empty state', () => {
-    const coerced = coerceRichBlocks([
-      {
-        type: 'table',
-        columns: [
-          '需求',
-          '  ',
-          { label: '当前阶段', align: 'center' },
-          { title: '待处理任务', width: '120px' },
-          { key: 'status', label: '状态' },
-        ],
-        rows: [],
-      },
-    ])[0] as RichTableBlock;
-
-    expect(coerced.columns).toEqual([
-      { key: '需求', label: '需求' },
-      { key: '当前阶段', label: '当前阶段', align: 'center' },
-      { key: '待处理任务', label: '待处理任务', width: '120px' },
-      { key: 'status', label: '状态' },
-    ]);
-
+  it('resolves table cell values across object/array rows and renders localized empty state', () => {
     const cols = (
       coerceRichBlocks([
         {
@@ -140,24 +119,7 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
     expect(enEmpty).not.toContain('Invalid table columns');
   });
 
-  it('normalizes checklist label/text/title and checked/done aliases and toggles done-only items', () => {
-    const coercedChecklist = coerceRichBlocks([
-      {
-        type: 'checklist',
-        items: [
-          { label: '主标签', text: '备选', checked: true, done: false },
-          { text: '文本别名', done: true },
-          { title: '标题别名\\n第二行', done: 'false' },
-          { text: '   ' },
-        ],
-      },
-    ])[0] as { items: Array<{ label: string; checked: boolean }> };
-    expect(coercedChecklist.items).toEqual([
-      { label: '主标签', checked: true },
-      { label: '文本别名', checked: true },
-      { label: '标题别名\n第二行', checked: false },
-    ]);
-
+  it('toggles done-only and nested checklist items cleanly in state', () => {
     const state = {
       blocks: [
         {
@@ -203,41 +165,7 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
     expect(nestedItems[0].done).toBe(false);
   });
 
-  it('supports grouped kpi.items with columns clamping, group title, tone aliases, and single-KPI compat', () => {
-    const grouped = coerceRichBlocks([
-      {
-        type: 'kpi',
-        title: '核心指标',
-        columns: 8,
-        items: [
-          { label: 'A', value: '1', tone: 'info' },
-          { label: 'B', value: 2, tone: 'ok' },
-        ],
-      },
-    ])[0];
-    expect(grouped).toEqual({
-      type: 'kpi',
-      label: '核心指标',
-      columns: 4,
-      items: [
-        { label: 'A', value: '1', tone: 'accent' },
-        { label: 'B', value: 2, tone: 'success' },
-      ],
-    });
-
-    const single = coerceRichBlocks([
-      {
-        type: 'kpi',
-        label: 'Throughput',
-        value: 608,
-        unit: 'req/s',
-        delta: '+12%',
-        tone: 'ok',
-      },
-    ])[0] as { tone?: string; value?: unknown };
-    expect(single.tone).toBe('success');
-    expect(single.value).toBe(608);
-
+  it('renders grouped kpi.items and single-KPI cards cleanly', () => {
     const html = renderLocalizedCard({
       blocks: [
         { type: 'kpi', label: '单一指标', value: '99.9%', tone: 'success' },
@@ -285,24 +213,6 @@ describe('L1: SchemaCard Tolerant Parsing & Normalization (Issue #418)', () => {
     expect(unescapeDoubleEscapedNewlines('文件 src\\new.ts 不被误改')).toBe(
       '文件 src\\new.ts 不被误改',
     );
-
-    // Callout, timeline, and table cell integration
-    const callout = coerceRichBlocks([
-      {
-        type: 'callout',
-        title: '约束',
-        text: '1. 前置检查\\n2. `\\n` 与 C:\\new\\file 保持原样',
-      },
-    ])[0] as { detail?: string };
-    expect(callout?.detail).toBe('1. 前置检查\n2. `\\n` 与 C:\\new\\file 保持原样');
-
-    const timeline = coerceRichBlocks([
-      {
-        type: 'timeline',
-        items: [{ title: '步骤 1', detail: '完成构建。\\n进入验证阶段' }],
-      },
-    ])[0] as { items: Array<{ detail?: string }> };
-    expect(timeline.items[0].detail).toBe('完成构建。\n进入验证阶段');
 
     const tableHtml = renderLocalizedCard({
       blocks: [

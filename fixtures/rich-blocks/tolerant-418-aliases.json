@@ -1,0 +1,320 @@
+{
+  "description": "Issue #418 tolerant parsing and normalization fixtures for kpi, table, checklist, callout, timeline, progress, sparkline, bar_chart, tones, and literal newlines.",
+  "cases": [
+    {
+      "name": "kpi_418_title_columns_clamping_tone_aliases_and_items",
+      "input": {
+        "type": "kpi",
+        "id": "kpi-summary",
+        "title": "  Top KPI Grid  ",
+        "columns": 99,
+        "tone": "ok",
+        "deltaTone": "critical",
+        "hint": "Line1\\nLine2",
+        "items": [
+          { "label": "REQ-000036", "value": "未开发", "tone": "warning", "hint": "A\\nB" },
+          { "title": "REQ-000037", "value": "V1已上main", "tone": "info", "deltaTone": "dirty-tree" },
+          { "label": "Count", "value": 42, "tone": "offline" },
+          { "label": "UnknownTone", "value": "x", "tone": "not-a-known-tone" },
+          { "label": "MissingValue" }
+        ]
+      },
+      "expected": {
+        "type": "kpi",
+        "id": "kpi-summary",
+        "label": "Top KPI Grid",
+        "columns": 4,
+        "tone": "success",
+        "deltaTone": "danger",
+        "hint": "Line1\nLine2",
+        "items": [
+          { "label": "REQ-000036", "value": "未开发", "tone": "warning", "hint": "A\nB" },
+          { "label": "REQ-000037", "value": "V1已上main", "tone": "accent", "deltaTone": "warning" },
+          { "label": "Count", "value": 42, "tone": "muted" },
+          { "label": "UnknownTone", "value": "x" }
+        ]
+      }
+    },
+    {
+      "name": "kpi_single_compat_and_min_columns_clamp",
+      "input": {
+        "type": "kpi",
+        "label": "Throughput",
+        "value": 608,
+        "unit": "req/s",
+        "delta": "+12%",
+        "tone": "healthy",
+        "columns": 0
+      },
+      "expected": {
+        "type": "kpi",
+        "label": "Throughput",
+        "value": 608,
+        "unit": "req/s",
+        "delta": "+12%",
+        "tone": "success",
+        "columns": 1
+      }
+    },
+    {
+      "name": "table_418_string_title_key_columns_and_mixed_rows",
+      "input": {
+        "type": "table",
+        "id": "status-table",
+        "columns": [
+          "需求",
+          "   ",
+          { "label": "当前阶段", "align": "center" },
+          { "title": "待处理任务", "width": "120px" },
+          { "key": "ver" },
+          { "key": "status", "label": "状态" }
+        ],
+        "rows": [
+          [
+            "REQ-000036",
+            "line1\\nline2",
+            { "text": "ok\\nReady", "tone": "passed", "badge": true },
+            7,
+            null,
+            true
+          ],
+          {
+            "需求": "REQ-000037",
+            "当前阶段": "第一行说明。\\n2. 第二行说明",
+            "待处理任务": { "text": "告警", "tone": "warn" },
+            "ver": "1.0",
+            "status": "clean"
+          }
+        ]
+      },
+      "expected": {
+        "type": "table",
+        "id": "status-table",
+        "columns": [
+          { "key": "需求", "label": "需求" },
+          { "key": "当前阶段", "label": "当前阶段", "align": "center" },
+          { "key": "待处理任务", "label": "待处理任务", "width": "120px" },
+          { "key": "ver", "label": "ver" },
+          { "key": "status", "label": "状态" }
+        ],
+        "rows": [
+          [
+            "REQ-000036",
+            "line1\nline2",
+            { "text": "ok\nReady", "tone": "success", "badge": true },
+            7,
+            null,
+            true
+          ],
+          {
+            "需求": "REQ-000037",
+            "当前阶段": "第一行说明。\n2. 第二行说明",
+            "待处理任务": { "text": "告警", "tone": "warning" },
+            "ver": "1.0",
+            "status": "clean"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checklist_418_string_and_object_aliases",
+      "input": {
+        "type": "checklist",
+        "id": "check-list",
+        "items": [
+          "Plain string\\nWith newline",
+          "   ",
+          { "label": "主标签", "text": "备选", "checked": true, "done": false },
+          { "checked": true, "text": "REQ-000036 已确认处于 draft_plan: pending" },
+          { "done": true, "title": "REQ-000037 已对齐 V1 已上 main", "tone": "healthy", "meta": "m1\\nm2" },
+          { "done": "no", "text": "待补充增量回归" },
+          { "title": "标题别名\\n第二行", "done": "false" },
+          { "text": "   " }
+        ]
+      },
+      "expected": {
+        "type": "checklist",
+        "id": "check-list",
+        "items": [
+          { "label": "Plain string\nWith newline", "checked": false },
+          { "label": "主标签", "checked": true },
+          { "label": "REQ-000036 已确认处于 draft_plan: pending", "checked": true },
+          { "label": "REQ-000037 已对齐 V1 已上 main", "checked": true, "meta": "m1\nm2", "tone": "success" },
+          { "label": "待补充增量回归", "checked": false },
+          { "label": "标题别名\n第二行", "checked": false }
+        ]
+      }
+    },
+    {
+      "name": "callout_aliases_trimming_tone_and_protected_newlines",
+      "input": {
+        "type": "callout",
+        "title": "  根因已确认  ",
+        "text": "1. 前置检查\\n2. `\\n` 与 ``1.\\n2.`` 与 C:\\new\\file\\readme.md 与 C:\\new 与 src\\new.ts 保持原样",
+        "badge": "  P0 阻断  ",
+        "tone": "error"
+      },
+      "expected": {
+        "type": "callout",
+        "title": "根因已确认",
+        "detail": "1. 前置检查\n2. `\\n` 与 ``1.\\n2.`` 与 C:\\new\\file\\readme.md 与 C:\\new 与 src\\new.ts 保持原样",
+        "badge": "P0 阻断",
+        "tone": "danger"
+      }
+    },
+    {
+      "name": "callout_content_body_and_detail_precedence",
+      "input": {
+        "type": "row",
+        "children": [
+          { "type": "callout", "title": "C1", "content": "  body via content\\nLine 2  ", "tone": "warn" },
+          { "type": "callout", "title": "C2", "body": "  body via body  ", "tone": "ok" },
+          { "type": "callout", "title": "C3", "detail": "explicit", "text": "ignored" },
+          { "type": "callout", "title": "C4", "tone": "unrecognized-tone" }
+        ]
+      },
+      "expected": {
+        "type": "row",
+        "children": [
+          { "type": "callout", "title": "C1", "detail": "body via content\nLine 2", "tone": "warning" },
+          { "type": "callout", "title": "C2", "detail": "body via body", "tone": "success" },
+          { "type": "callout", "title": "C3", "detail": "explicit" },
+          { "type": "callout", "title": "C4" }
+        ]
+      }
+    },
+    {
+      "name": "timeline_statuses_aliases_omitted_status_and_newlines",
+      "input": {
+        "type": "timeline",
+        "items": [
+          { "title": "Step 1", "status": "completed", "detail": "d1\\nd2", "tone": "ok" },
+          { "title": "Step 2", "status": "in_progress" },
+          { "title": "Step 3", "status": "warn" },
+          { "title": "Step 4", "status": "failed" },
+          { "title": "Step 5", "status": "unknown" },
+          { "title": "Step 6" }
+        ]
+      },
+      "expected": {
+        "type": "timeline",
+        "items": [
+          { "title": "Step 1", "status": "done", "detail": "d1\nd2", "tone": "success" },
+          { "title": "Step 2", "status": "active" },
+          { "title": "Step 3", "status": "warning" },
+          { "title": "Step 4", "status": "error" },
+          { "title": "Step 5", "status": "pending" },
+          { "title": "Step 6" }
+        ]
+      }
+    },
+    {
+      "name": "progress_sparkline_and_bar_chart_tone_aliases_and_defaults",
+      "input": {
+        "type": "grid",
+        "columns": 3,
+        "children": [
+          { "type": "progress", "label": "Deploy", "value": 50, "tone": "passed" },
+          { "type": "sparkline", "label": "Empty", "tone": "unknown-tone" },
+          {
+            "type": "bar_chart",
+            "label": "Queue",
+            "items": [{ "label": "Pending", "value": 4, "tone": "degraded" }]
+          }
+        ]
+      },
+      "expected": {
+        "type": "grid",
+        "columns": 3,
+        "children": [
+          { "type": "progress", "label": "Deploy", "value": 50, "tone": "success" },
+          { "type": "sparkline", "label": "Empty", "values": [] },
+          {
+            "type": "bar_chart",
+            "label": "Queue",
+            "items": [{ "label": "Pending", "value": 4, "tone": "warning" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "all_rich_tone_aliases_matrix",
+      "input": {
+        "type": "kpi",
+        "items": [
+          { "label": "danger-1", "value": 1, "tone": "danger" },
+          { "label": "danger-2", "value": 1, "tone": "error" },
+          { "label": "danger-3", "value": 1, "tone": "critical" },
+          { "label": "danger-4", "value": 1, "tone": "failed" },
+          { "label": "danger-5", "value": 1, "tone": "fail" },
+          { "label": "danger-6", "value": 1, "tone": "alert" },
+          { "label": "danger-7", "value": 1, "tone": "down" },
+          { "label": "warn-1", "value": 2, "tone": "warning" },
+          { "label": "warn-2", "value": 2, "tone": "warn" },
+          { "label": "warn-3", "value": 2, "tone": "degraded" },
+          { "label": "warn-4", "value": 2, "tone": "pending" },
+          { "label": "warn-5", "value": 2, "tone": "has-dirty-files" },
+          { "label": "accent-1", "value": 3, "tone": "accent" },
+          { "label": "accent-2", "value": 3, "tone": "info" },
+          { "label": "accent-3", "value": 3, "tone": "active" },
+          { "label": "accent-4", "value": 3, "tone": "running" },
+          { "label": "accent-5", "value": 3, "tone": "untracked" },
+          { "label": "muted-1", "value": 4, "tone": "muted" },
+          { "label": "muted-2", "value": 4, "tone": "no-repo" },
+          { "label": "muted-3", "value": 4, "tone": "offline" },
+          { "label": "muted-4", "value": 4, "tone": "idle" },
+          { "label": "muted-5", "value": 4, "tone": "debug" },
+          { "label": "muted-6", "value": 4, "tone": "unknown" },
+          { "label": "muted-7", "value": 4, "tone": "disabled" },
+          { "label": "success-1", "value": 5, "tone": "success" },
+          { "label": "success-2", "value": 5, "tone": "ok" },
+          { "label": "success-3", "value": 5, "tone": "healthy" },
+          { "label": "success-4", "value": 5, "tone": "clean" },
+          { "label": "success-5", "value": 5, "tone": "passed" },
+          { "label": "success-6", "value": 5, "tone": "pass" },
+          { "label": "success-7", "value": 5, "tone": "up" },
+          { "label": "success-8", "value": 5, "tone": "online" },
+          { "label": "success-9", "value": 5, "tone": "ready" }
+        ]
+      },
+      "expected": {
+        "type": "kpi",
+        "items": [
+          { "label": "danger-1", "value": 1, "tone": "danger" },
+          { "label": "danger-2", "value": 1, "tone": "danger" },
+          { "label": "danger-3", "value": 1, "tone": "danger" },
+          { "label": "danger-4", "value": 1, "tone": "danger" },
+          { "label": "danger-5", "value": 1, "tone": "danger" },
+          { "label": "danger-6", "value": 1, "tone": "danger" },
+          { "label": "danger-7", "value": 1, "tone": "danger" },
+          { "label": "warn-1", "value": 2, "tone": "warning" },
+          { "label": "warn-2", "value": 2, "tone": "warning" },
+          { "label": "warn-3", "value": 2, "tone": "warning" },
+          { "label": "warn-4", "value": 2, "tone": "warning" },
+          { "label": "warn-5", "value": 2, "tone": "warning" },
+          { "label": "accent-1", "value": 3, "tone": "accent" },
+          { "label": "accent-2", "value": 3, "tone": "accent" },
+          { "label": "accent-3", "value": 3, "tone": "accent" },
+          { "label": "accent-4", "value": 3, "tone": "accent" },
+          { "label": "accent-5", "value": 3, "tone": "accent" },
+          { "label": "muted-1", "value": 4, "tone": "muted" },
+          { "label": "muted-2", "value": 4, "tone": "muted" },
+          { "label": "muted-3", "value": 4, "tone": "muted" },
+          { "label": "muted-4", "value": 4, "tone": "muted" },
+          { "label": "muted-5", "value": 4, "tone": "muted" },
+          { "label": "muted-6", "value": 4, "tone": "muted" },
+          { "label": "muted-7", "value": 4, "tone": "muted" },
+          { "label": "success-1", "value": 5, "tone": "success" },
+          { "label": "success-2", "value": 5, "tone": "success" },
+          { "label": "success-3", "value": 5, "tone": "success" },
+          { "label": "success-4", "value": 5, "tone": "success" },
+          { "label": "success-5", "value": 5, "tone": "success" },
+          { "label": "success-6", "value": 5, "tone": "success" },
+          { "label": "success-7", "value": 5, "tone": "success" },
+          { "label": "success-8", "value": 5, "tone": "success" },
+          { "label": "success-9", "value": 5, "tone": "success" }
+        ]
+      }
+    }
+  ]
+}

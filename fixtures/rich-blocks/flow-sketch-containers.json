@@ -1,0 +1,453 @@
+{
+  "description": "Flow (and diagram alias), Sketch (colors, hex codes, clamping, points, layout), and nested Row/Grid/Tabs conformance fixtures.",
+  "cases": [
+    {
+      "name": "diagram_alias_to_flow_with_shapes_states_colors_and_groups",
+      "input": {
+        "type": "diagram",
+        "id": "diag-1",
+        "title": "  Triage\nFlow  ",
+        "direction": "down",
+        "style": "sketch",
+        "groups": [
+          { "id": "g1", "title": "Core", "color": "sky" },
+          { "id": "g1", "label": "Duplicate ignored" }
+        ],
+        "nodes": [
+          {
+            "id": "n1",
+            "text": "Node A",
+            "sub": "SubA",
+            "shape": "circle",
+            "state": "running",
+            "color": "amber",
+            "tone": "info"
+          },
+          {
+            "id": "n2",
+            "title": "Node B",
+            "sublabel": "Explicit Sub",
+            "sub": "ignored",
+            "shape": "rhombus",
+            "state": "error",
+            "group": "g1"
+          },
+          {
+            "label": "Auto ID",
+            "shape": "oval",
+            "state": "completed"
+          },
+          {
+            "id": "n4",
+            "label": "Queued",
+            "state": "queued"
+          },
+          {
+            "id": "n5",
+            "label": "Skipped",
+            "state": "skipped"
+          }
+        ],
+        "edges": [
+          { "from": "n1", "to": "n2", "color": "cyan", "tone": "warn", "dashed": false },
+          { "from": "n2", "to": "node-2", "label": "Next", "dashed": true },
+          { "from": "", "to": "n1" }
+        ]
+      },
+      "expected": {
+        "type": "flow",
+        "id": "diag-1",
+        "label": "Triage Flow",
+        "style": "clean",
+        "direction": "TB",
+        "groups": [{ "id": "g1", "label": "Core", "color": "blue" }],
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "Node A",
+            "sublabel": "SubA",
+            "shape": "ellipse",
+            "color": "orange",
+            "state": "doing",
+            "tone": "accent"
+          },
+          {
+            "id": "n2",
+            "label": "Node B",
+            "sublabel": "Explicit Sub",
+            "shape": "diamond",
+            "state": "failed",
+            "group": "g1"
+          },
+          {
+            "id": "node-2",
+            "label": "Auto ID",
+            "shape": "ellipse",
+            "state": "done"
+          },
+          {
+            "id": "n4",
+            "label": "Queued",
+            "state": "todo"
+          },
+          {
+            "id": "n5",
+            "label": "Skipped",
+            "state": "dim"
+          }
+        ],
+        "edges": [
+          { "from": "n1", "to": "n2", "tone": "warning", "color": "teal" },
+          { "from": "n2", "to": "node-2", "label": "Next", "dashed": true }
+        ]
+      }
+    },
+    {
+      "name": "diagram_uppercase_type_alias",
+      "input": {
+        "type": "DIAGRAM",
+        "direction": "right",
+        "style": "hand",
+        "nodes": [{ "id": "a", "label": "Start" }],
+        "edges": []
+      },
+      "expected": {
+        "type": "flow",
+        "style": "hand",
+        "direction": "LR",
+        "nodes": [{ "id": "a", "label": "Start" }],
+        "edges": []
+      }
+    },
+    {
+      "name": "sketch_clamping_aliases_points_and_hex_colors",
+      "input": {
+        "type": "sketch",
+        "layout": "stack",
+        "style": "HAND",
+        "width": 9999,
+        "height": 10,
+        "columns": 7,
+        "shapes": [
+          {
+            "id": "s1",
+            "kind": "rect",
+            "x": 99999,
+            "y": -99999,
+            "width": 12000,
+            "height": 80,
+            "size": 200,
+            "columns": 9,
+            "content": "LineA\r\nLineB",
+            "color": "#3b82f6",
+            "fill": false,
+            "dashed": true,
+            "points": [[0, 0], { "x": 10, "y": 20 }]
+          },
+          {
+            "kind": "LINE",
+            "color": "cyan",
+            "points": [["bad", 0]]
+          }
+        ]
+      },
+      "expected": {
+        "type": "sketch",
+        "width": 2000,
+        "height": 80,
+        "style": "hand",
+        "layout": "stack",
+        "columns": 2,
+        "shapes": [
+          {
+            "id": "s1",
+            "kind": "rect",
+            "x": 8000,
+            "y": -2000,
+            "w": 8000,
+            "h": 80,
+            "points": [[0, 0], [10, 20]],
+            "columns": 2,
+            "text": "LineA\nLineB",
+            "size": 36,
+            "color": "blue",
+            "dashed": true
+          },
+          {
+            "id": "shape-1",
+            "kind": "line",
+            "color": "teal"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sketch_all_semantic_color_aliases_and_hex_codes",
+      "input": {
+        "type": "sketch",
+        "shapes": [
+          { "id": "c-default", "kind": "rect", "color": "default" },
+          { "id": "c-gray", "kind": "rect", "color": "  GRAY " },
+          { "id": "c-red", "kind": "rect", "color": "red" },
+          { "id": "c-orange", "kind": "rect", "color": "orange" },
+          { "id": "c-yellow", "kind": "rect", "color": "yellow" },
+          { "id": "c-green", "kind": "rect", "color": "green" },
+          { "id": "c-teal", "kind": "rect", "color": "teal" },
+          { "id": "c-blue", "kind": "rect", "color": "blue" },
+          { "id": "c-violet", "kind": "rect", "color": "violet" },
+          { "id": "c-pink", "kind": "rect", "color": "pink" },
+
+          { "id": "a-info", "kind": "rect", "color": "info" },
+          { "id": "a-primary", "kind": "rect", "color": "primary" },
+          { "id": "a-active", "kind": "rect", "color": "active" },
+          { "id": "a-sky", "kind": "rect", "color": "sky" },
+          { "id": "a-azure", "kind": "rect", "color": "azure" },
+          { "id": "a-success", "kind": "rect", "color": "success" },
+          { "id": "a-ok", "kind": "rect", "color": "ok" },
+          { "id": "a-done", "kind": "rect", "color": "done" },
+          { "id": "a-emerald", "kind": "rect", "color": "emerald" },
+          { "id": "a-mint", "kind": "rect", "color": "mint" },
+          { "id": "a-warning", "kind": "rect", "color": "warning" },
+          { "id": "a-warn", "kind": "rect", "color": "warn" },
+          { "id": "a-pending", "kind": "rect", "color": "pending" },
+          { "id": "a-amber", "kind": "rect", "color": "amber" },
+          { "id": "a-gold", "kind": "rect", "color": "gold" },
+          { "id": "a-danger", "kind": "rect", "color": "danger" },
+          { "id": "a-error", "kind": "rect", "color": "error" },
+          { "id": "a-failed", "kind": "rect", "color": "failed" },
+          { "id": "a-critical", "kind": "rect", "color": "critical" },
+          { "id": "a-rose", "kind": "rect", "color": "rose" },
+          { "id": "a-crimson", "kind": "rect", "color": "crimson" },
+          { "id": "a-accent", "kind": "rect", "color": "accent" },
+          { "id": "a-purple", "kind": "rect", "color": "purple" },
+          { "id": "a-indigo", "kind": "rect", "color": "indigo" },
+          { "id": "a-lavender", "kind": "rect", "color": "lavender" },
+          { "id": "a-cyan", "kind": "rect", "color": "cyan" },
+          { "id": "a-aqua", "kind": "rect", "color": "aqua" },
+          { "id": "a-turquoise", "kind": "rect", "color": "turquoise" },
+          { "id": "a-magenta", "kind": "rect", "color": "magenta" },
+          { "id": "a-fuchsia", "kind": "rect", "color": "fuchsia" },
+          { "id": "a-muted", "kind": "rect", "color": "muted" },
+          { "id": "a-secondary", "kind": "rect", "color": "secondary" },
+          { "id": "a-neutral", "kind": "rect", "color": "neutral" },
+          { "id": "a-slate", "kind": "rect", "color": "slate" },
+          { "id": "a-zinc", "kind": "rect", "color": "zinc" },
+
+          { "id": "h-blue-1", "kind": "rect", "color": "#3b82f6" },
+          { "id": "h-blue-2", "kind": "rect", "color": "#60a5fa" },
+          { "id": "h-blue-3", "kind": "rect", "color": "#00f" },
+          { "id": "h-green-1", "kind": "rect", "color": "#10b981" },
+          { "id": "h-green-2", "kind": "rect", "color": "#22c55e" },
+          { "id": "h-green-3", "kind": "rect", "color": "#0F0" },
+          { "id": "h-red-1", "kind": "rect", "color": "#ef4444" },
+          { "id": "h-red-2", "kind": "rect", "color": "#fb7185" },
+          { "id": "h-red-3", "kind": "rect", "color": "#f00" },
+          { "id": "h-orange-1", "kind": "rect", "color": "#f59e0b" },
+          { "id": "h-orange-2", "kind": "rect", "color": "#fb923c" },
+          { "id": "h-yellow-1", "kind": "rect", "color": "#eab308" },
+          { "id": "h-yellow-2", "kind": "rect", "color": "#facc15" },
+          { "id": "h-yellow-3", "kind": "rect", "color": "#ff0" },
+          { "id": "h-teal-1", "kind": "rect", "color": "#14b8a6" },
+          { "id": "h-teal-2", "kind": "rect", "color": "#06b6d4" },
+          { "id": "h-teal-3", "kind": "rect", "color": "#0ff" },
+          { "id": "h-violet-1", "kind": "rect", "color": "#8b5cf6" },
+          { "id": "h-violet-2", "kind": "rect", "color": "#a78bfa" },
+          { "id": "h-pink-1", "kind": "rect", "color": "#ec4899" },
+          { "id": "h-pink-2", "kind": "rect", "color": "#d946ef" },
+          { "id": "h-pink-3", "kind": "rect", "color": "#f0f" },
+          { "id": "h-gray-1", "kind": "rect", "color": "#6b7280" },
+          { "id": "h-gray-2", "kind": "rect", "color": "#64748b" },
+          { "id": "h-gray-3", "kind": "rect", "color": "#9ca3af" },
+          { "id": "h-gray-4", "kind": "rect", "color": "#888" },
+          { "id": "h-def-1", "kind": "rect", "color": "#ffffff" },
+          { "id": "h-def-2", "kind": "rect", "color": "#fff" },
+          { "id": "h-def-3", "kind": "rect", "color": "#000000" },
+          { "id": "h-def-4", "kind": "rect", "color": "#000" },
+          { "id": "h-bad-1", "kind": "rect", "color": "rgb(255, 0, 0)" },
+          { "id": "h-bad-2", "kind": "rect", "color": "var(--ph-danger)" },
+          { "id": "h-bad-3", "kind": "rect", "color": "#gggggg" }
+        ]
+      },
+      "expected": {
+        "type": "sketch",
+        "style": "clean",
+        "layout": "free",
+        "shapes": [
+          { "id": "c-default", "kind": "rect", "color": "default" },
+          { "id": "c-gray", "kind": "rect", "color": "gray" },
+          { "id": "c-red", "kind": "rect", "color": "red" },
+          { "id": "c-orange", "kind": "rect", "color": "orange" },
+          { "id": "c-yellow", "kind": "rect", "color": "yellow" },
+          { "id": "c-green", "kind": "rect", "color": "green" },
+          { "id": "c-teal", "kind": "rect", "color": "teal" },
+          { "id": "c-blue", "kind": "rect", "color": "blue" },
+          { "id": "c-violet", "kind": "rect", "color": "violet" },
+          { "id": "c-pink", "kind": "rect", "color": "pink" },
+
+          { "id": "a-info", "kind": "rect", "color": "blue" },
+          { "id": "a-primary", "kind": "rect", "color": "blue" },
+          { "id": "a-active", "kind": "rect", "color": "blue" },
+          { "id": "a-sky", "kind": "rect", "color": "blue" },
+          { "id": "a-azure", "kind": "rect", "color": "blue" },
+          { "id": "a-success", "kind": "rect", "color": "green" },
+          { "id": "a-ok", "kind": "rect", "color": "green" },
+          { "id": "a-done", "kind": "rect", "color": "green" },
+          { "id": "a-emerald", "kind": "rect", "color": "green" },
+          { "id": "a-mint", "kind": "rect", "color": "green" },
+          { "id": "a-warning", "kind": "rect", "color": "orange" },
+          { "id": "a-warn", "kind": "rect", "color": "orange" },
+          { "id": "a-pending", "kind": "rect", "color": "orange" },
+          { "id": "a-amber", "kind": "rect", "color": "orange" },
+          { "id": "a-gold", "kind": "rect", "color": "orange" },
+          { "id": "a-danger", "kind": "rect", "color": "red" },
+          { "id": "a-error", "kind": "rect", "color": "red" },
+          { "id": "a-failed", "kind": "rect", "color": "red" },
+          { "id": "a-critical", "kind": "rect", "color": "red" },
+          { "id": "a-rose", "kind": "rect", "color": "red" },
+          { "id": "a-crimson", "kind": "rect", "color": "red" },
+          { "id": "a-accent", "kind": "rect", "color": "violet" },
+          { "id": "a-purple", "kind": "rect", "color": "violet" },
+          { "id": "a-indigo", "kind": "rect", "color": "violet" },
+          { "id": "a-lavender", "kind": "rect", "color": "violet" },
+          { "id": "a-cyan", "kind": "rect", "color": "teal" },
+          { "id": "a-aqua", "kind": "rect", "color": "teal" },
+          { "id": "a-turquoise", "kind": "rect", "color": "teal" },
+          { "id": "a-magenta", "kind": "rect", "color": "pink" },
+          { "id": "a-fuchsia", "kind": "rect", "color": "pink" },
+          { "id": "a-muted", "kind": "rect", "color": "gray" },
+          { "id": "a-secondary", "kind": "rect", "color": "gray" },
+          { "id": "a-neutral", "kind": "rect", "color": "gray" },
+          { "id": "a-slate", "kind": "rect", "color": "gray" },
+          { "id": "a-zinc", "kind": "rect", "color": "gray" },
+
+          { "id": "h-blue-1", "kind": "rect", "color": "blue" },
+          { "id": "h-blue-2", "kind": "rect", "color": "blue" },
+          { "id": "h-blue-3", "kind": "rect", "color": "blue" },
+          { "id": "h-green-1", "kind": "rect", "color": "green" },
+          { "id": "h-green-2", "kind": "rect", "color": "green" },
+          { "id": "h-green-3", "kind": "rect", "color": "green" },
+          { "id": "h-red-1", "kind": "rect", "color": "red" },
+          { "id": "h-red-2", "kind": "rect", "color": "red" },
+          { "id": "h-red-3", "kind": "rect", "color": "red" },
+          { "id": "h-orange-1", "kind": "rect", "color": "orange" },
+          { "id": "h-orange-2", "kind": "rect", "color": "orange" },
+          { "id": "h-yellow-1", "kind": "rect", "color": "yellow" },
+          { "id": "h-yellow-2", "kind": "rect", "color": "yellow" },
+          { "id": "h-yellow-3", "kind": "rect", "color": "yellow" },
+          { "id": "h-teal-1", "kind": "rect", "color": "teal" },
+          { "id": "h-teal-2", "kind": "rect", "color": "teal" },
+          { "id": "h-teal-3", "kind": "rect", "color": "teal" },
+          { "id": "h-violet-1", "kind": "rect", "color": "violet" },
+          { "id": "h-violet-2", "kind": "rect", "color": "violet" },
+          { "id": "h-pink-1", "kind": "rect", "color": "pink" },
+          { "id": "h-pink-2", "kind": "rect", "color": "pink" },
+          { "id": "h-pink-3", "kind": "rect", "color": "pink" },
+          { "id": "h-gray-1", "kind": "rect", "color": "gray" },
+          { "id": "h-gray-2", "kind": "rect", "color": "gray" },
+          { "id": "h-gray-3", "kind": "rect", "color": "gray" },
+          { "id": "h-gray-4", "kind": "rect", "color": "gray" },
+          { "id": "h-def-1", "kind": "rect", "color": "default" },
+          { "id": "h-def-2", "kind": "rect", "color": "default" },
+          { "id": "h-def-3", "kind": "rect", "color": "default" },
+          { "id": "h-def-4", "kind": "rect", "color": "default" },
+          { "id": "h-bad-1", "kind": "rect", "color": "default" },
+          { "id": "h-bad-2", "kind": "rect", "color": "default" },
+          { "id": "h-bad-3", "kind": "rect", "color": "default" }
+        ]
+      }
+    },
+    {
+      "name": "nested_row_grid_tabs_with_blocks_alias_and_tolerant_children",
+      "input": {
+        "type": "tabs",
+        "id": "root-tabs",
+        "defaultTab": "overview",
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview",
+            "blocks": [
+              {
+                "type": "row",
+                "blocks": [
+                  { "type": "kpi", "title": "RPS", "value": 420, "tone": "ok" },
+                  { "type": "callout", "title": "Alert", "text": "Line 1\\nLine 2", "tone": "warn" }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "blocks": [
+                  {
+                    "type": "diagram",
+                    "nodes": [{ "id": "x", "label": "X" }],
+                    "edges": []
+                  },
+                  {
+                    "type": "table",
+                    "columns": ["Service", { "title": "Health" }],
+                    "rows": [["hub-app", { "text": "ok", "tone": "healthy" }]]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "future",
+            "label": "Future",
+            "blocks": [
+              { "type": "future_widget", "hello": "world" }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "type": "tabs",
+        "id": "root-tabs",
+        "defaultTab": "overview",
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview",
+            "blocks": [
+              {
+                "type": "row",
+                "children": [
+                  { "type": "kpi", "label": "RPS", "value": 420, "tone": "success" },
+                  { "type": "callout", "title": "Alert", "detail": "Line 1\nLine 2", "tone": "warning" }
+                ]
+              },
+              {
+                "type": "grid",
+                "columns": 2,
+                "children": [
+                  {
+                    "type": "flow",
+                    "direction": "LR",
+                    "nodes": [{ "id": "x", "label": "X" }],
+                    "edges": []
+                  },
+                  {
+                    "type": "table",
+                    "columns": [
+                      { "key": "Service", "label": "Service" },
+                      { "key": "Health", "label": "Health" }
+                    ],
+                    "rows": [["hub-app", { "text": "ok", "tone": "success" }]]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "future",
+            "label": "Future",
+            "blocks": [
+              { "type": "future_widget", "hello": "world" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

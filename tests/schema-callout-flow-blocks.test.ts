@@ -86,40 +86,9 @@ function segmentIntersectsNode(
 }
 
 describe('L1: SchemaCard callout Normalization & Rendering', () => {
-  it('normalizes tones/aliases, trims fields, and skips blank titles safely', () => {
+  it('skips blank callout titles and null entries safely in TS coercion', () => {
     expect(coerceRichBlocks([{ type: 'callout', title: '   ' }])).toEqual([]);
     expect(coerceRichBlocks([null])).toEqual([]);
-
-    expect(
-      coerceRichBlocks([
-        {
-          type: 'callout',
-          title: '  根因已确认  ',
-          detail: '  请将 `maxRetries=1` 调整为指数退避  ',
-          badge: '  P0 阻断  ',
-          tone: 'danger',
-        },
-      ])[0],
-    ).toEqual({
-      type: 'callout',
-      title: '根因已确认',
-      detail: '请将 `maxRetries=1` 调整为指数退避',
-      badge: 'P0 阻断',
-      tone: 'danger',
-    });
-
-    // Runtime alias normalization via coerceRichBlocks
-    expect(
-      (coerceRichBlocks([{ type: 'callout', title: 'Warn', tone: 'warn' }])[0] as { tone?: string })
-        ?.tone,
-    ).toBe('warning');
-    expect(
-      (coerceRichBlocks([{ type: 'callout', title: 'OK', tone: 'ok' }])[0] as { tone?: string })
-        ?.tone,
-    ).toBe('success');
-    expect(
-      (coerceRichBlocks([{ type: 'callout', title: 'Default' }])[0] as { tone?: string })?.tone,
-    ).toBeUndefined();
   });
 
   it('renders semantic callout banners with badge, inline code detail, and XSS link blocking', () => {
