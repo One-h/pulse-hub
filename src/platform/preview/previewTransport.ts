@@ -522,6 +522,14 @@ async function dispatchPreviewCommand<C extends CommandName>(
     // Notifications
     case TAURI_COMMANDS.listBusTopics:
       return previewListBusTopicsForWorkspace() as CommandResult<C>;
+    case TAURI_COMMANDS.busSendTestPush: {
+      const events = buildPreviewDemoBusEvents();
+      emitLocalPreviewBusEvents(events);
+      return {
+        sentCount: events.length,
+        events,
+      } as CommandResult<C>;
+    }
     case TAURI_COMMANDS.listNotificationRules:
       return loadPreviewRules() as CommandResult<C>;
     case TAURI_COMMANDS.saveNotificationRule: {
@@ -646,9 +654,5 @@ export const previewTransport: Transport = {
 
   publishLocalBusEvents(events) {
     emitLocalPreviewBusEvents(events);
-  },
-
-  async previewEmitDemoPulse(): Promise<void> {
-    emitLocalPreviewBusEvents(buildPreviewDemoBusEvents());
   },
 };

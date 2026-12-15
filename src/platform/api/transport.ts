@@ -44,6 +44,7 @@ import type {
   ArtifactSourceReloadResult,
   AutoLayoutCanvasResult,
   BusEvent,
+  BusTestPushResult,
   CanvasInfo,
   CanvasLayoutItem,
   CanvasViewport,
@@ -431,6 +432,7 @@ export interface CommandSpecMap {
 
   // Notifications
   list_bus_topics: { args: undefined; result: TopicSummary[] };
+  bus_send_test_push: { args: undefined; result: BusTestPushResult };
   list_notification_rules: { args: undefined; result: NotificationRule[] };
   save_notification_rule: { args: { rule: NotificationRule }; result: NotificationRule };
   set_notification_rule_enabled: { args: { id: string; enabled: boolean }; result: boolean };
@@ -497,7 +499,6 @@ export interface Transport {
   ): Promise<UnlistenFn>;
   getHostWindowControls(): HostWindowControls | null;
   publishLocalBusEvents(events: readonly BusEvent[]): void;
-  previewEmitDemoPulse(): Promise<void>;
 }
 
 export class PreviewUnsupportedError extends Error {

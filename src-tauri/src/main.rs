@@ -198,6 +198,7 @@ fn main() {
             commands::cancel_widget_ai_action,
             commands::adopt_widget_ai_action,
             commands::list_bus_topics,
+            commands::bus_send_test_push,
             commands::list_notification_rules,
             commands::save_notification_rule,
             commands::set_notification_rule_enabled,
