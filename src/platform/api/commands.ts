@@ -23,6 +23,7 @@ export const TAURI_COMMANDS = {
   deleteCanvasZone: 'delete_canvas_zone',
   removeWidgetFromCanvas: 'remove_widget_from_canvas',
   saveLayout: 'save_layout',
+  placeCard: 'place_card',
   autoLayoutCanvas: 'auto_layout_canvas',
 
   // Widgets & Secrets & AI Actions & Media Export

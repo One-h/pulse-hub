@@ -206,6 +206,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: false,
                 extra_chrome_height: Some(DEFAULT_ACTION_BAR_HEIGHT),
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place first widget");
@@ -271,6 +272,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: false,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place first artifact");
@@ -316,6 +318,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: false,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place second artifact");
@@ -345,6 +348,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: false,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place child acp");
@@ -371,6 +375,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: false,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place standalone acp");
@@ -386,7 +391,7 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
         CANVAS_RECOMMENDED_GAP
     ));
 
-    // 6. Pinned Widget keeps viewport HUD origin (20, 80)
+    // 6. Pinned Widget uses safe viewport slot (top-right in 1280x800 default viewport)
     let pinned_widget = canvas_svc
         .place_card(
             DEFAULT_CANVAS_ID,
@@ -397,10 +402,11 @@ fn place_card_places_widget_artifact_with_anchor_and_acp_session_without_overlap
                 pinned: true,
                 extra_chrome_height: None,
                 exclude_widget_id: None,
+                ..Default::default()
             },
         )
         .expect("place pinned widget");
-    assert_eq!((pinned_widget.x, pinned_widget.y), (20.0, 80.0));
+    assert_eq!((pinned_widget.x, pinned_widget.y), (942.0, 72.0));
     assert!(pinned_widget.pinned);
 
     let _ = std::fs::remove_dir_all(&root);

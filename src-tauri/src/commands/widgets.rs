@@ -13,8 +13,8 @@ use hub_contracts::bus::{BusEvent, WidgetConfigRecord};
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_contracts::ipc::{
     ActionExecutionResult, AdoptWidgetAiActionArgs, AiActionBackfillOutcome,
-    AutoLayoutCanvasResult, ExportedMediaFileResult, StartWidgetAiActionArgs,
-    StartWidgetAiActionOutcome,
+    AutoLayoutCanvasResult, ExportedMediaFileResult, PlaceCardArgs, PlaceCardResult,
+    StartWidgetAiActionArgs, StartWidgetAiActionOutcome,
 };
 use serde_json::Value;
 use std::path::PathBuf;
@@ -101,6 +101,18 @@ pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result
     ctx.services
         .canvas
         .save_layout(item)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn place_card(
+    ctx: State<'_, AppContext>,
+    args: PlaceCardArgs,
+) -> Result<PlaceCardResult, String> {
+    let canvas_id = args.canvas_id.clone().unwrap_or_default();
+    ctx.services
+        .canvas
+        .place_card(&canvas_id, args.into())
         .map_err(|e| e.to_string())
 }
 

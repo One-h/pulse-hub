@@ -6,6 +6,8 @@ import type {
   CanvasViewport,
   CanvasZone,
   DesktopSettings,
+  PlaceCardArgs,
+  PlaceCardResult,
 } from '@contracts';
 import { TAURI_COMMANDS } from './commands';
 
@@ -61,6 +63,10 @@ export function removeWidgetFromCanvas(args: {
 
 export function saveLayout(item: CanvasLayoutItem): Promise<void> {
   return invokeTransport(TAURI_COMMANDS.saveLayout, { item });
+}
+
+export function placeCard(args: PlaceCardArgs): Promise<PlaceCardResult> {
+  return invokeTransport(TAURI_COMMANDS.placeCard, { args });
 }
 
 export function autoLayoutCanvas(args: {

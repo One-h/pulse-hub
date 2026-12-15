@@ -19,8 +19,10 @@ import { registerWorkspaceCardKinds } from '../src/app/workspace/registerWorkspa
 import {
   computeCardChrome,
   computeRenderedBox,
+  getVisibleBarActions,
 } from '../src/features/widgets/model/widgetGeometry';
-import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from '../src/features/widgets/catalog/builtinCatalog';
+import { BUILTIN_WIDGET_CATALOG } from '../src/features/widgets/catalog/builtinCatalog';
+import { placeCardInPreviewSnapshot } from '@platform/preview/previewPlacement';
 
 function makeBundle(id: string, w: number, h: number, withActions: boolean): WidgetBundle {
   return {
@@ -129,7 +131,7 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
     }
   });
 
-  it('accounts for actionBarHeight and frame border in computeEdgeAdaptedLayout and computeNextWidgetLayout', () => {
+  it('accounts for actionBarHeight and frame border in computeEdgeAdaptedLayout and placeCard', () => {
     const actionedA = makeBundle('edge-a', 300, 180, true);
     const actionedB = makeBundle('edge-b', 300, 180, true);
     actionedA.layout = {
@@ -163,13 +165,31 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
     // produces zero outer renderedBox overlap.
     const installed: WidgetBundle[] = [];
     for (const entry of BUILTIN_WIDGET_CATALOG) {
-      const layout = computeNextWidgetLayout(
-        installed,
-        entry.id,
-        entry.package.manifest.defaultSize,
-        'default',
-        (entry.package.manifest.actions?.length ?? 0) > 0,
-      );
+      const hasActions = getVisibleBarActions(entry.package.manifest).length > 0;
+      const placed = placeCardInPreviewSnapshot({
+        args: {
+          canvasId: 'default',
+          kind: 'widget',
+          size: entry.package.manifest.defaultSize,
+          pinned: false,
+          extraChromeHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
+          excludeWidgetId: entry.id,
+        },
+        widgets: installed.map((b) => b.package),
+        layouts: installed.map((b) => b.layout!),
+        acpSessions: [],
+      });
+      const layout = {
+        canvasId: placed.canvasId,
+        widgetId: entry.id,
+        x: placed.x,
+        y: placed.y,
+        w: placed.w,
+        h: placed.h,
+        visible: true,
+        zIndex: placed.zIndex,
+        pinned: placed.pinned,
+      };
       const candidateBox = computeRenderedBox(layout, entry.package);
       for (const existing of installed) {
         const existingBox = computeRenderedBox(existing.layout!, existing.package);
