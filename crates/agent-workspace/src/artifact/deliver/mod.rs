@@ -569,6 +569,7 @@ impl DeliverService {
                     pinned: false,
                     extra_chrome_height: Some(ARTIFACT_SOURCE_BAR_CHROME_HEIGHT),
                     exclude_widget_id: None,
+                    ..Default::default()
                 },
             )?;
 

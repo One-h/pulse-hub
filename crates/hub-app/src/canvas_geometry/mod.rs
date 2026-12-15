@@ -17,18 +17,20 @@ pub use auto_layout::{
     AutoLayoutOutcome, AutoLayoutStrategy,
 };
 pub use chrome::{
-    compute_acp_card_chrome, compute_acp_card_rendered_box, compute_acp_card_rendered_box_from_size,
+    compute_acp_card_chrome, compute_acp_card_rendered_box,
+    compute_acp_card_rendered_box_from_size, compute_artifact_card_rendered_box,
 };
 pub(crate) use slot::place_card_in_store;
 pub use slot::{
-    compute_restore_artifact_layout, find_non_overlapping_card_slot,
-    find_non_overlapping_child_card_slot, CardParentAnchor, CardPlacementKind,
-    CardPlacementRequest, CardPlacementResult, ChildSlotParentAnchor,
+    compute_next_pinned_viewport_slot, compute_restore_artifact_layout,
+    find_non_overlapping_card_slot, find_non_overlapping_child_card_slot, CardParentAnchor,
+    CardPlacementKind, CardPlacementRequest, CardPlacementResult, ChildSlotParentAnchor,
+    PlaceCardViewportSize,
 };
 pub use widget_pkg::{compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry};
 
 pub use hub_contracts::acp::ACP_DRAWER_SESSION_ID;
-pub const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
+pub use hub_contracts::canvas::ARTIFACT_SOURCE_BAR_CHROME_HEIGHT;
 
 pub const DEFAULT_ORIGIN_X: f64 = hub_contracts::canvas::CANVAS_DEFAULT_ORIGIN_X;
 pub const DEFAULT_ORIGIN_Y: f64 = hub_contracts::canvas::CANVAS_DEFAULT_ORIGIN_Y;

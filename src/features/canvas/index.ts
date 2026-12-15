@@ -38,7 +38,6 @@ import {
 import { totalChromeHeight } from './engine/cardGeometry';
 import {
   clampPinnedPosition,
-  computeNextPinnedViewportSlot,
   PINNED_SAFE_INSETS,
   toggleLayoutPinned,
 } from './engine/pinnedLayout';
@@ -117,7 +116,6 @@ export const canvasGeometry = {
   zoomViewportAt,
   totalChromeHeight,
   clampPinnedPosition,
-  computeNextPinnedViewportSlot,
   toggleLayoutPinned,
   findViewportFirstSlot,
   isValidViewportWorldRect,

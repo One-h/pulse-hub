@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { isPreviewUnsupportedError } from '@platform/api';
 import {
   autoLayoutCanvas,
+  placeCard,
   removeWidgetFromCanvas,
   saveLayout,
 } from '@platform/api/canvas';
@@ -19,12 +20,14 @@ import {
   widgetHelpers,
   type WidgetRuntimeStore,
 } from '@features/widgets';
-import type {
-  CanvasLayoutItem,
-  DesktopSettings,
-  RenderedBox,
-  WidgetBundle,
-  WidgetPackage,
+import {
+  ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
+  WIDGET_ACTION_BAR_HEIGHT,
+  type CanvasLayoutItem,
+  type DesktopSettings,
+  type RenderedBox,
+  type WidgetBundle,
+  type WidgetPackage,
 } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetLayoutsCoordinatorPort } from './canvasCoordinatorPort';
@@ -85,43 +88,94 @@ export function useWidgetLayouts({
   showToast,
 }: UseWidgetLayoutsParams) {
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
+  const placementQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  const enqueuePlacement = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const next = placementQueueRef.current.then(task, task);
+    placementQueueRef.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  const requestAuthoritativePlacement = useCallback(
+    async (
+      cid: string,
+      widgetId: string,
+      pkg: WidgetPackage,
+      pinned: boolean,
+      viewportWorldRect: RenderedBox | null,
+    ): Promise<CanvasLayoutItem> => {
+      const hasActions = widgetHelpers.getVisibleBarActions(pkg.manifest).length > 0;
+      const isArtifact = Boolean(pkg.manifest.artifact);
+      const extraChromeHeight =
+        (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+        (isArtifact ? ARTIFACT_SOURCE_BAR_CHROME_HEIGHT : 0);
+      const metrics = canvasGeometry.measureViewportSafeMetrics();
+      const placed = await placeCard({
+        canvasId: cid,
+        kind: isArtifact ? 'artifact' : 'widget',
+        size: pkg.manifest.defaultSize,
+        pinned,
+        extraChromeHeight,
+        excludeWidgetId: widgetId,
+        viewportSize: { width: metrics.width, height: metrics.height },
+        viewportWorldRect,
+      });
+      return {
+        canvasId: placed.canvasId,
+        widgetId,
+        x: placed.x,
+        y: placed.y,
+        w: placed.w,
+        h: placed.h,
+        visible: true,
+        zIndex: placed.zIndex,
+        pinned: placed.pinned,
+      };
+    },
+    [],
+  );
 
   const handleAddWidgetToCanvas = useCallback(
-    async (widgetId: string): Promise<CanvasLayoutItem | null> => {
-      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
-      if (!bundle) return null;
-      const placedOnCanvas = bundlesRef.current.filter((b) =>
-        canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
-      );
-      const item = widgetHelpers.computeNextWidgetLayout(
-        placedOnCanvas,
-        widgetId,
-        bundle.package.manifest.defaultSize,
-        cid,
-        widgetHelpers.getVisibleBarActions(bundle.package.manifest).length > 0,
-        Boolean(bundle.layout?.pinned ?? bundle.package.manifest.defaultPinned),
-        undefined,
-        getViewportWorldRect?.() ?? null,
-        coordinator.getAcpSessions(),
-      );
-      applyBundles((prev) =>
-        prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
-      );
-      try {
-        await saveLayout(item);
-        return item;
-      } catch (err) {
-        showToast(getDictionary().toasts.addCardFailed, 'error', { details: err });
-        return null;
-      }
-    },
+    (widgetId: string): Promise<CanvasLayoutItem | null> =>
+      enqueuePlacement(async () => {
+        const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
+        const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+        if (!bundle) return null;
+        const prevLayout = bundle.layout ?? null;
+        try {
+          const item = await requestAuthoritativePlacement(
+            cid,
+            widgetId,
+            bundle.package,
+            Boolean(bundle.layout?.pinned ?? bundle.package.manifest.defaultPinned),
+            getViewportWorldRect?.() ?? null,
+          );
+          applyBundles((prev) =>
+            prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+          );
+          try {
+            await saveLayout(item);
+            return item;
+          } catch (saveErr) {
+            applyBundles((prev) =>
+              prev.map((b) =>
+                b.package.manifest.id === widgetId ? { ...b, layout: prevLayout } : b,
+              ),
+            );
+            throw saveErr;
+          }
+        } catch (err) {
+          showToast(getDictionary().toasts.addCardFailed, 'error', { details: err });
+          return null;
+        }
+      }),
     [
       applyBundles,
       bundlesRef,
-      coordinator,
       desktopSettingsRef,
+      enqueuePlacement,
       getViewportWorldRect,
+      requestAuthoritativePlacement,
       showToast,
     ],
   );
@@ -240,98 +294,77 @@ export function useWidgetLayouts({
   );
 
   const handleInstallBuiltinWidget = useCallback(
-    async (pkg: WidgetPackage): Promise<CanvasLayoutItem | null> => {
-      const id = pkg.manifest.id;
-      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      setGalleryBusyId(id);
-      try {
-        const placedOnCanvas = bundlesRef.current.filter((b) =>
-          canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
-        );
-        const layout = widgetHelpers.computeNextWidgetLayout(
-          placedOnCanvas,
-          id,
-          pkg.manifest.defaultSize,
-          cid,
-          widgetHelpers.getVisibleBarActions(pkg.manifest).length > 0,
-          Boolean(pkg.manifest.defaultPinned),
-          undefined,
-          getViewportWorldRect?.() ?? null,
-          coordinator.getAcpSessions(),
-        );
-        await installWidgetPackage(pkg);
-        await saveLayout(layout);
-        await loadWidgets();
-        showToast(getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)));
-        return layout;
-      } catch (err) {
-        showToast(getDictionary().toasts.installFailed, 'error', { details: err });
-        return null;
-      } finally {
-        setGalleryBusyId(null);
-      }
-    },
+    (pkg: WidgetPackage): Promise<CanvasLayoutItem | null> =>
+      enqueuePlacement(async () => {
+        const id = pkg.manifest.id;
+        const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
+        setGalleryBusyId(id);
+        try {
+          const layout = await requestAuthoritativePlacement(
+            cid,
+            id,
+            pkg,
+            Boolean(pkg.manifest.defaultPinned),
+            getViewportWorldRect?.() ?? null,
+          );
+          await installWidgetPackage(pkg);
+          await saveLayout(layout);
+          await loadWidgets();
+          showToast(getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)));
+          return layout;
+        } catch (err) {
+          showToast(getDictionary().toasts.installFailed, 'error', { details: err });
+          return null;
+        } finally {
+          setGalleryBusyId(null);
+        }
+      }),
     [
-      bundlesRef,
-      coordinator,
       desktopSettingsRef,
+      enqueuePlacement,
       getViewportWorldRect,
       loadWidgets,
+      requestAuthoritativePlacement,
       showToast,
     ],
   );
 
   const handleInstallAllBuiltinWidgets = useCallback(
-    async (pkgs: WidgetPackage[]) => {
-      if (pkgs.length === 0) return;
-      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
-      setGalleryBusyId('__all__');
-      try {
-        let workingBundles = [...bundlesRef.current];
-        const viewportWorldRect = getViewportWorldRect?.() ?? null;
-        const activeAcpSessions = coordinator.getAcpSessions();
+    (pkgs: WidgetPackage[]) =>
+      enqueuePlacement(async () => {
+        if (pkgs.length === 0) return;
+        const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
+        setGalleryBusyId('__all__');
+        try {
+          const viewportWorldRect = getViewportWorldRect?.() ?? null;
 
-        for (const pkg of pkgs) {
-          const id = pkg.manifest.id;
-          const placedOnCanvas = workingBundles.filter((b) =>
-            canvasGeometry.isLayoutVisibleOnCanvas(b.layout, cid),
-          );
-          const layout = widgetHelpers.computeNextWidgetLayout(
-            placedOnCanvas,
-            id,
-            pkg.manifest.defaultSize,
-            cid,
-            widgetHelpers.getVisibleBarActions(pkg.manifest).length > 0,
-            Boolean(pkg.manifest.defaultPinned),
-            undefined,
-            viewportWorldRect,
-            activeAcpSessions,
-          );
-          await installWidgetPackage(pkg);
-          await saveLayout(layout);
-          const bundle: WidgetBundle = {
-            package: pkg,
-            state: null,
-            layout,
-            allowAiRead: pkg.manifest.allowAiRead ?? true,
-          };
-          workingBundles = [...workingBundles.filter((b) => b.package.manifest.id !== id), bundle];
+          for (const pkg of pkgs) {
+            const id = pkg.manifest.id;
+            const layout = await requestAuthoritativePlacement(
+              cid,
+              id,
+              pkg,
+              Boolean(pkg.manifest.defaultPinned),
+              viewportWorldRect,
+            );
+            await installWidgetPackage(pkg);
+            await saveLayout(layout);
+          }
+
+          await loadWidgets();
+          showToast(getDictionary().toasts.installedBatchCards(pkgs.length));
+        } catch (err) {
+          showToast(getDictionary().toasts.batchInstallFailed, 'error', { details: err });
+        } finally {
+          setGalleryBusyId(null);
         }
-
-        await loadWidgets();
-        showToast(getDictionary().toasts.installedBatchCards(pkgs.length));
-      } catch (err) {
-        showToast(getDictionary().toasts.batchInstallFailed, 'error', { details: err });
-      } finally {
-        setGalleryBusyId(null);
-      }
-    },
+      }),
     [
-      bundlesRef,
-      coordinator,
       desktopSettingsRef,
+      enqueuePlacement,
       getViewportWorldRect,
       loadWidgets,
+      requestAuthoritativePlacement,
       showToast,
     ],
   );

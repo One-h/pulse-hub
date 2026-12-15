@@ -101,6 +101,8 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'canvas-zone-color.schema.json': 'canvas',
   'canvas-zone.schema.json': 'canvas',
   'card-chrome-metrics.schema.json': 'canvas',
+  'place-card-args.schema.json': 'canvas',
+  'place-card-result.schema.json': 'canvas',
   'rendered-box.schema.json': 'canvas',
   'rendered-layout-entry.schema.json': 'canvas',
 
@@ -218,6 +220,11 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
 const NESTED_DEF_TO_DOMAIN = Object.freeze({
   AcpSessionEvent1: 'acp',
   AcpSessionEvent2: 'acp',
+
+  CardParentAnchor: 'canvas',
+  CardPlacementKind: 'canvas',
+  PlaceCardSize: 'canvas',
+  PlaceCardViewportSize: 'canvas',
 
   HubAnalyticsArtifactsByKind: 'events',
   HubAnalyticsEngineStats: 'events',
