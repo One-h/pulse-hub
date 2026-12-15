@@ -1,14 +1,16 @@
 import rough from 'roughjs';
 import type { Options as RoughOptions } from 'roughjs/bin/core';
 import type {
-  SketchAlign,
-  SketchBlock,
-  SketchColor,
-  SketchLayoutMode,
-  SketchPoint,
-  SketchShapeKind,
-  SketchStyle,
-} from './sketchTypes';
+  RichSketchAlign,
+  RichSketchBlock,
+  RichSketchColor,
+  RichSketchLayout,
+  RichSketchShape,
+  RichSketchShapeKind,
+  RichSketchStyle,
+} from '@contracts';
+
+export type SketchPoint = [number, number];
 
 export const SKETCH_COLORS = [
   'default',
@@ -55,10 +57,6 @@ export const MAX_SKETCH_PNG_EDGE_PX = 8192;
 const SKETCH_COLOR_SET = new Set<string>(SKETCH_COLORS);
 const SKETCH_KIND_SET = new Set<string>(SKETCH_SHAPE_KINDS);
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function clampFinite(raw: unknown, min: number, max: number, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
   return Math.min(max, Math.max(min, raw));
@@ -95,146 +93,12 @@ function sanitizeMultilineText(raw: unknown, maxLen: number): string | undefined
   return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
 }
 
-const SKETCH_COLOR_ALIASES: Record<string, SketchColor> = {
-  info: 'blue',
-  primary: 'blue',
-  active: 'blue',
-  sky: 'blue',
-  azure: 'blue',
-  success: 'green',
-  ok: 'green',
-  done: 'green',
-  emerald: 'green',
-  mint: 'green',
-  warning: 'orange',
-  warn: 'orange',
-  pending: 'orange',
-  amber: 'orange',
-  gold: 'orange',
-  danger: 'red',
-  error: 'red',
-  failed: 'red',
-  critical: 'red',
-  rose: 'red',
-  crimson: 'red',
-  accent: 'violet',
-  purple: 'violet',
-  indigo: 'violet',
-  lavender: 'violet',
-  cyan: 'teal',
-  aqua: 'teal',
-  turquoise: 'teal',
-  magenta: 'pink',
-  fuchsia: 'pink',
-  muted: 'gray',
-  secondary: 'gray',
-  neutral: 'gray',
-  slate: 'gray',
-  zinc: 'gray',
-};
-
-function parseHexRgb(lower: string): [number, number, number] | null {
-  if (!lower.startsWith('#')) return null;
-  const hex = lower.slice(1);
-  if (/^[0-9a-f]{3}$/.test(hex)) {
-    return [
-      Number.parseInt(hex[0], 16) * 17,
-      Number.parseInt(hex[1], 16) * 17,
-      Number.parseInt(hex[2], 16) * 17,
-    ];
-  }
-  if (/^[0-9a-f]{6}$/.test(hex)) {
-    return [
-      Number.parseInt(hex.slice(0, 2), 16),
-      Number.parseInt(hex.slice(2, 4), 16),
-      Number.parseInt(hex.slice(4, 6), 16),
-    ];
-  }
-  return null;
-}
-
-function mapRgbToSketchColor(r: number, g: number, b: number): SketchColor {
-  const maxU8 = Math.max(r, g, b);
-  const minU8 = Math.min(r, g, b);
-  const rf = r / 255;
-  const gf = g / 255;
-  const bf = b / 255;
-  const maxF = maxU8 / 255;
-  const minF = minU8 / 255;
-  const delta = maxF - minF;
-  const l = (maxF + minF) / 2;
-
-  if (maxU8 === minU8) {
-    return l <= 0.10 || l >= 0.88 ? 'default' : 'gray';
-  }
-
-  const denom = 1 - Math.abs(2 * l - 1);
-  const s = denom > 0 ? delta / denom : 0;
-  if (delta < 0.08 || s < 0.18) {
-    return l <= 0.10 || l >= 0.88 ? 'default' : 'gray';
-  }
-
-  let h =
-    maxU8 === r
-      ? 60 * (((gf - bf) / delta) % 6)
-      : maxU8 === g
-        ? 60 * ((bf - rf) / delta + 2)
-        : 60 * ((rf - gf) / delta + 4);
-  if (h < 0) h += 360;
-
-  if (h < 15 || h >= 340) return 'red';
-  if (h < 40) return 'orange';
-  if (h < 70) return 'yellow';
-  if (h < 166) return 'green';
-  if (h < 196) return 'teal';
-  if (h < 248) return 'blue';
-  if (h < 290) return 'violet';
-  return 'pink';
-}
-
-export function normalizeSketchColor(raw: unknown): SketchColor {
-  if (typeof raw !== 'string') return 'default';
-  const normalized = raw.trim().toLowerCase();
-  if (!normalized) return 'default';
-  if (SKETCH_COLOR_SET.has(normalized)) {
-    return normalized as SketchColor;
-  }
-  const alias = SKETCH_COLOR_ALIASES[normalized];
-  if (alias) return alias;
-  const rgb = parseHexRgb(normalized);
-  if (rgb) {
-    return mapRgbToSketchColor(rgb[0], rgb[1], rgb[2]);
-  }
-  return 'default';
-}
-
-export function normalizeSketchStyle(raw: unknown): SketchStyle {
-  if (typeof raw === 'string' && raw.trim().toLowerCase() === 'hand') {
-    return 'hand';
-  }
-  return 'clean';
-}
-
-export function normalizeSketchLayout(raw: unknown): SketchLayoutMode {
-  if (typeof raw === 'string' && raw.trim().toLowerCase() === 'stack') {
-    return 'stack';
-  }
-  return 'free';
-}
-
-function normalizeSketchColumns(raw: unknown): number | undefined {
+function clampSketchColumns(raw: unknown): number | undefined {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
   return Math.min(2, Math.max(1, Math.round(raw)));
 }
 
-export function normalizeSketchAlign(raw: unknown, fallback: SketchAlign): SketchAlign {
-  if (typeof raw !== 'string') return fallback;
-  const s = raw.trim().toLowerCase();
-  if (s === 'left' || s === 'center' || s === 'right') return s;
-  return fallback;
-}
-
-function normalizePoint(raw: unknown): SketchPoint | null {
+function clampPoint(raw: unknown): SketchPoint | null {
   if (Array.isArray(raw) && raw.length >= 2) {
     const x = raw[0];
     const y = raw[1];
@@ -244,24 +108,29 @@ function normalizePoint(raw: unknown): SketchPoint | null {
         Math.min(MAX_SKETCH_COORD, Math.max(MIN_SKETCH_COORD, y)),
       ];
     }
-    return null;
-  }
-  if (isPlainRecord(raw)) {
-    const x = raw.x;
-    const y = raw.y;
-    if (typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)) {
-      return [
-        Math.min(MAX_SKETCH_COORD, Math.max(MIN_SKETCH_COORD, x)),
-        Math.min(MAX_SKETCH_COORD, Math.max(MIN_SKETCH_COORD, y)),
-      ];
-    }
   }
   return null;
 }
 
-export interface NormalizedSketchShape {
-  id: string;
-  kind: SketchShapeKind;
+export type NormalizedSketchShape = Omit<
+  RichSketchShape,
+  | 'x'
+  | 'y'
+  | 'w'
+  | 'h'
+  | 'points'
+  | 'from'
+  | 'to'
+  | 'group'
+  | 'columns'
+  | 'text'
+  | 'label'
+  | 'size'
+  | 'align'
+  | 'color'
+  | 'fill'
+  | 'dashed'
+> & {
   x: number;
   y: number;
   w: number;
@@ -274,23 +143,26 @@ export interface NormalizedSketchShape {
   text?: string;
   label?: string;
   size: number;
-  align: SketchAlign;
-  color: SketchColor;
+  align: RichSketchAlign;
+  color: RichSketchColor;
   fill: boolean;
   dashed: boolean;
-}
+};
 
-export interface NormalizedSketchBlock {
+export type NormalizedSketchBlock = Omit<
+  RichSketchBlock,
+  'id' | 'title' | 'subtitle' | 'width' | 'height' | 'style' | 'layout' | 'columns' | 'shapes'
+> & {
   id?: string;
   title?: string;
   subtitle?: string;
   width: number;
   height: number;
-  style: SketchStyle;
-  layout: SketchLayoutMode;
+  style: RichSketchStyle;
+  layout: RichSketchLayout;
   columns?: number;
   shapes: NormalizedSketchShape[];
-}
+};
 
 export const ELLIPSE_SAFE_TEXT_WIDTH_FACTOR = 0.7;
 
@@ -315,7 +187,7 @@ function getNaturalMaxLineWidth(text: string | undefined, fontSize: number): num
 }
 
 function estimateAutoShapeDims(
-  kind: SketchShapeKind,
+  kind: RichSketchShapeKind,
   x: number,
   canvasWidth: number,
   size: number,
@@ -397,37 +269,33 @@ function estimateAutoShapeDims(
   return { w, h };
 }
 
-export function normalizeSketchBlock(
-  block: Partial<SketchBlock> | unknown,
-): NormalizedSketchBlock {
-  const rec = isPlainRecord(block) ? block : {};
-  const layout = normalizeSketchLayout(rec.layout);
-  const blockColumns = normalizeSketchColumns(rec.columns);
+export function layoutSketchBlock(block: RichSketchBlock): NormalizedSketchBlock {
+  const layout: RichSketchLayout = block.layout === 'stack' ? 'stack' : 'free';
+  const blockColumns = clampSketchColumns(block.columns);
   const width = Math.round(
-    clampFinite(rec.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH, DEFAULT_SKETCH_WIDTH),
+    clampFinite(block.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH, DEFAULT_SKETCH_WIDTH),
   );
-  const rawBlockHeight = resolveFiniteNumber(rec.height);
+  const rawBlockHeight = resolveFiniteNumber(block.height);
   const explicitFreeHeight =
     rawBlockHeight !== undefined
       ? Math.round(
           clampFinite(rawBlockHeight, MIN_SKETCH_HEIGHT, MAX_SKETCH_HEIGHT, DEFAULT_SKETCH_HEIGHT),
         )
       : undefined;
-  const style = normalizeSketchStyle(rec.style);
-  const id = sanitizeSingleLine(rec.id, 128);
-  const title = sanitizeSingleLine(rec.title, 200);
-  const subtitle = sanitizeSingleLine(rec.subtitle, 400);
+  const style: RichSketchStyle = block.style === 'hand' ? 'hand' : 'clean';
+  const id = sanitizeSingleLine(block.id, 128);
+  const title = sanitizeSingleLine(block.title, 200);
+  const subtitle = sanitizeSingleLine(block.subtitle, 400);
 
-  const rawShapes = Array.isArray(rec.shapes) ? rec.shapes.slice(0, MAX_SKETCH_SHAPES) : [];
+  const rawShapes = Array.isArray(block.shapes) ? block.shapes.slice(0, MAX_SKETCH_SHAPES) : [];
   const parsedEntries: ParsedSketchShapeEntry[] = [];
   const usedIds = new Set<string>();
 
   for (let idx = 0; idx < rawShapes.length; idx += 1) {
     const entry = rawShapes[idx];
-    if (!isPlainRecord(entry)) continue;
-    const rawKind = typeof entry.kind === 'string' ? entry.kind.trim().toLowerCase() : '';
-    if (!SKETCH_KIND_SET.has(rawKind)) continue;
-    const kind = rawKind as SketchShapeKind;
+    if (!entry || typeof entry !== 'object') continue;
+    if (typeof entry.kind !== 'string' || !SKETCH_KIND_SET.has(entry.kind)) continue;
+    const kind = entry.kind as RichSketchShapeKind;
 
     let shapeId = sanitizeSingleLine(entry.id, 128) ?? `shape-${idx}`;
     if (usedIds.has(shapeId)) {
@@ -440,29 +308,33 @@ export function normalizeSketchBlock(
       : [];
     const points: SketchPoint[] = [];
     for (const pt of rawPoints) {
-      const norm = normalizePoint(pt);
-      if (norm) points.push(norm);
+      const clamped = clampPoint(pt);
+      if (clamped) points.push(clamped);
     }
 
-    const rawW = resolveFiniteNumber(entry.w) ?? resolveFiniteNumber(entry.width);
-    const rawH = resolveFiniteNumber(entry.h) ?? resolveFiniteNumber(entry.height);
+    const rawW = resolveFiniteNumber(entry.w);
+    const rawH = resolveFiniteNumber(entry.h);
     const hasExplicitW = rawW !== undefined && rawW > 0;
     const hasExplicitH = rawH !== undefined && rawH > 0;
     const x = clampFinite(entry.x, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const y = clampFinite(entry.y, MIN_SKETCH_COORD, MAX_SKETCH_COORD, 16);
     const size = clampFinite(entry.size, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE, 13);
-    const text =
-      sanitizeMultilineText(entry.text, 2000) ??
-      sanitizeMultilineText(entry.content, 2000);
+    const text = sanitizeMultilineText(entry.text, 2000);
     const label = sanitizeMultilineText(entry.label, 200);
-    const defaultAlign: SketchAlign =
+    const defaultAlign: RichSketchAlign =
       kind === 'text' || (kind === 'rect' && Boolean(label && text))
         ? 'left'
         : 'center';
-    const align = normalizeSketchAlign(entry.align, defaultAlign);
-    const color = normalizeSketchColor(entry.color);
+    const align: RichSketchAlign =
+      entry.align === 'left' || entry.align === 'center' || entry.align === 'right'
+        ? entry.align
+        : defaultAlign;
+    const color: RichSketchColor =
+      typeof entry.color === 'string' && SKETCH_COLOR_SET.has(entry.color)
+        ? entry.color
+        : 'default';
     const group = sanitizeSingleLine(entry.group, 128);
-    const shapeColumns = normalizeSketchColumns(entry.columns);
+    const shapeColumns = clampSketchColumns(entry.columns);
 
     const defaultW = kind === 'rect' || kind === 'ellipse' ? 140 : kind === 'text' ? 180 : 80;
     const defaultH = kind === 'rect' || kind === 'ellipse' ? 64 : kind === 'text' ? 28 : 0;
@@ -684,7 +556,7 @@ export function wrapSketchText(text: string, maxWidth: number, fontSize = 13): s
 
 export interface ShapeBox {
   id: string;
-  kind: SketchShapeKind;
+  kind: RichSketchShapeKind;
   x: number;
   y: number;
   w: number;
@@ -2074,8 +1946,8 @@ export interface RenderedSketchShape {
 export interface SketchRenderScene {
   width: number;
   height: number;
-  style: SketchStyle;
-  layout: SketchLayoutMode;
+  style: RichSketchStyle;
+  layout: RichSketchLayout;
   title?: string;
   subtitle?: string;
   shapes: RenderedSketchShape[];
@@ -2242,7 +2114,7 @@ function computeConnectorBadge(
 
 export function buildSketchRenderScene(
   normalized: NormalizedSketchBlock,
-  styleOverride?: SketchStyle,
+  styleOverride?: RichSketchStyle,
 ): SketchRenderScene {
   const effectiveStyle = styleOverride ?? normalized.style;
   const isHand = effectiveStyle === 'hand';

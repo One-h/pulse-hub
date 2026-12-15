@@ -1,10 +1,7 @@
 import React from 'react';
 import type { WidgetArtifactKind, WidgetBundle } from '@contracts';
 import type { SemanticCardSummaryModel } from '@features/canvas';
-import {
-  widgetSchemaHelpers,
-  type SchemaBlock,
-} from '@features/widgets';
+import { widgetSchemaHelpers } from '@features/widgets';
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import { firstMeaningfulSentence, truncateText } from '@shared/lib/textSummary';
 import { extractGraphSnapshotFromState } from '../graph/model/artifactGraph';
@@ -145,7 +142,7 @@ export function extractArtifactSemanticModel({
         ? sz.artifactLivePending
         : null;
 
-  const blocks = Array.isArray(widgetState.blocks) ? (widgetState.blocks as SchemaBlock[]) : [];
+  const blocks = widgetSchemaHelpers.coerceRichBlocks(widgetState.blocks);
   const subtitle = typeof widgetState.subtitle === 'string' ? widgetState.subtitle.trim() : '';
   const stateBadge =
     typeof widgetState.badge === 'string' && widgetState.badge.trim()

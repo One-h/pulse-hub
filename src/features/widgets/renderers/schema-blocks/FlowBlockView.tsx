@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type {
+  RichFlowBlock,
+  RichSketchColor,
+  RichSketchStyle,
+  RichTone,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
-import {
-  normalizeFlowBlock,
-  type FlowBlock,
-  type RichReplayMotionSignal,
-  type RichSurfaceMode,
-  type SchemaTone,
-  type SketchColor,
-  type SketchStyle,
-} from '../schemaBlocks';
+import type { RichReplayMotionSignal, RichSurfaceMode } from '../schemaBlocks';
 import {
   buildFlowRoughScene,
   computeFlowLayout,
@@ -23,20 +21,20 @@ import '../schema-rich-blocks-viz.css';
 import '../schema-whiteboard.css';
 
 export interface FlowBlockViewProps {
-  block: FlowBlock;
+  block: RichFlowBlock;
   availableTabs?: ReadonlyMap<string, string>;
   onSelectTab?: (tabId: string) => void;
   compact?: boolean;
   isolateInteractions?: boolean;
   replayMotion?: RichReplayMotionSignal | null;
   surfaceMode?: RichSurfaceMode;
-  inkStyleOverride?: SketchStyle;
-  onExportVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  inkStyleOverride?: RichSketchStyle;
+  onExportVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
 }
 
-type EdgeToneKey = 'neutral' | SchemaTone;
-type EdgeMarkerKey = EdgeToneKey | `color-${SketchColor}`;
+type EdgeToneKey = 'neutral' | RichTone;
+type EdgeMarkerKey = EdgeToneKey | `color-${RichSketchColor}`;
 
 const EDGE_TONE_KEYS: readonly EdgeToneKey[] = [
   'neutral',
@@ -260,21 +258,19 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
-  const normalized = useMemo(() => normalizeFlowBlock(block), [block]);
+  const layout = useMemo(() => computeFlowLayout(block), [block]);
   const isWhiteboard = surfaceMode === 'whiteboard';
 
-  const [styleMode, setStyleMode] = useState<SketchStyle>(() => normalized.style ?? 'clean');
+  const [styleMode, setStyleMode] = useState<RichSketchStyle>(() => layout.style ?? 'clean');
   useEffect(() => {
-    if (normalized.style) {
-      setStyleMode(normalized.style);
+    if (layout.style) {
+      setStyleMode(layout.style);
     }
-  }, [normalized.style]);
+  }, [layout.style]);
 
-  const effectiveStyle: SketchStyle = isWhiteboard
-    ? (inkStyleOverride ?? normalized.style ?? 'clean')
+  const effectiveStyle: RichSketchStyle = isWhiteboard
+    ? (inkStyleOverride ?? layout.style ?? 'clean')
     : styleMode;
-
-  const layout = useMemo(() => computeFlowLayout(normalized), [normalized]);
 
   // Cache rough.js path geometry on [layout, effectiveStyle] so hover/replay renders at 0 FPS idle.
   const useRough = isWhiteboard || effectiveStyle === 'hand' || layout.groups.length > 0;
@@ -405,11 +401,11 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
       if (!svgEl) return;
       const markup = buildStandaloneFlowSvgMarkup(svgEl, layout, roughScene, isWhiteboard);
       const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-      const baseName = sanitizeExportFilename(normalized.label, 'flow');
+      const baseName = sanitizeExportFilename(layout.label, 'flow');
       triggerBlobDownload(blob, `${baseName}.svg`);
       flashExportSaved('svg');
     },
-    [flashExportSaved, isWhiteboard, isolateInteractions, layout, normalized.label, roughScene],
+    [flashExportSaved, isWhiteboard, isolateInteractions, layout, roughScene],
   );
 
   const handleExportPng = useCallback(
@@ -434,7 +430,7 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
           canvas.toBlob(
             (pngBlob) => {
               if (!pngBlob) return;
-              const baseName = sanitizeExportFilename(normalized.label, 'flow');
+              const baseName = sanitizeExportFilename(layout.label, 'flow');
               triggerBlobDownload(pngBlob, `${baseName}.png`);
               flashExportSaved('png');
             },
@@ -449,7 +445,7 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
       };
       img.src = svgUrl;
     },
-    [flashExportSaved, isWhiteboard, isolateInteractions, layout, normalized.label, roughScene],
+    [flashExportSaved, isWhiteboard, isolateInteractions, layout, roughScene],
   );
 
   const handleExportVideo = useCallback(
@@ -490,7 +486,7 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
         data-flow-surface={isWhiteboard ? 'whiteboard' : 'card'}
         data-flow-settled="true"
       >
-        {normalized.label && <div className="schema-block-caption">{normalized.label}</div>}
+        {layout.label && <div className="schema-block-caption">{layout.label}</div>}
         <div className="schema-empty">{t.cards.flowEmpty}</div>
       </div>
     );
@@ -595,11 +591,11 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
       data-edge-count={layout.edges.length}
       data-group-count={layout.groups.length}
     >
-      {(normalized.label || (compact && !isWhiteboard)) && (
+      {(layout.label || (compact && !isWhiteboard)) && (
         <div className="schema-flow-header">
-          {normalized.label && (
-            <span className="schema-block-caption" title={normalized.label}>
-              {normalized.label}
+          {layout.label && (
+            <span className="schema-block-caption" title={layout.label}>
+              {layout.label}
             </span>
           )}
           {compact && !isWhiteboard && renderToolbar(false)}
@@ -611,7 +607,7 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
         data-testid="schema-flow-scroll"
         onMouseLeave={() => setHoveredNodeId(null)}
       >
-        {!compact && (!isWhiteboard || !normalized.label || layout.nodes.length > 0) && renderToolbar(true)}
+        {!compact && (!isWhiteboard || !layout.label || layout.nodes.length > 0) && renderToolbar(true)}
         <svg
           ref={svgRef}
           className={`schema-flow-svg ${isWhiteboard ? 'is-whiteboard' : ''}`}
@@ -630,7 +626,7 @@ export const FlowBlockView: React.FC<FlowBlockViewProps> = ({
               : undefined
           }
           role="img"
-          aria-label={normalized.label ?? 'Flow diagram'}
+          aria-label={layout.label ?? 'Flow diagram'}
         >
           <defs>
             {EDGE_TONE_KEYS.map((toneKey) => (

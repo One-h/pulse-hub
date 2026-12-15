@@ -30,21 +30,19 @@ import { runLogicInSandbox, runToContextInSandbox } from './sandbox/WorkerHost';
 import { verifyWidgetInSandbox } from './sandbox/SandboxVerifier';
 import { isInteractiveSchemaBlockTarget } from './renderers/SchemaBlockList';
 import {
-  normalizeBarChartBlock,
-  normalizeCalloutBlock,
-  normalizeChecklistItems,
-  normalizeFlowBlock,
-  normalizeKpiBlock,
-  normalizeTableColumns,
-  normalizeTone,
+  coerceRichBlocks,
+  computeBarChartMetrics,
+  resolveMediaCompareView,
   resolveRichInkStyle,
   resolveRichSurfaceMode,
+  resolveSemanticTone,
   resolveTableCellValue,
+  timelineStatusDefaultTone,
   unescapeDoubleEscapedNewlines,
 } from './renderers/schemaBlocks';
 import {
   buildSketchRenderScene,
-  normalizeSketchBlock,
+  layoutSketchBlock,
   resolveConnectorPoints,
   resolveShapeBox,
 } from './renderers/schema-blocks/sketchLayout';
@@ -115,23 +113,21 @@ export const widgetSandbox = {
 export const widgetSchemaHelpers = {
   buildFlowRoughScene,
   buildSketchRenderScene,
+  coerceRichBlocks,
+  computeBarChartMetrics,
   computeFlowLayout,
   findFirstMarkdownOrCallout,
   findFirstSchemaMetric,
   isInteractiveSchemaBlockTarget,
-  normalizeBarChartBlock,
-  normalizeCalloutBlock,
-  normalizeChecklistItems,
-  normalizeFlowBlock,
-  normalizeKpiBlock,
-  normalizeSketchBlock,
-  normalizeTableColumns,
-  normalizeTone,
+  layoutSketchBlock,
   resolveConnectorPoints,
+  resolveMediaCompareView,
   resolveRichInkStyle,
   resolveRichSurfaceMode,
+  resolveSemanticTone,
   resolveShapeBox,
   resolveTableCellValue,
+  timelineStatusDefaultTone,
   unescapeDoubleEscapedNewlines,
 } as const;
 
@@ -150,21 +146,17 @@ export const widgetHelpers = {
   resolveWidgetConfig,
 } as const;
 
-// 22-36: Public Types
+// 22-29: Public Types
 export type { ActionAdoptSignal } from './ai-actions/useCardAiActions';
 export type { ActionExecutionOutcome } from './ai-actions/aiActionRuntime';
 export type { PulseFeedItem } from './model/pulseFeedStore';
 export type {
-  FlowBlock,
-  SchemaBlock,
-  SchemaTone,
-} from './renderers/schemaBlocks';
-export type {
-  SketchBlock,
-  SketchColor,
-  SketchStyle,
-} from './renderers/schema-blocks/sketchTypes';
-export type { ShapeBox } from './renderers/schema-blocks/sketchLayout';
+  FlowLayoutEdge,
+  FlowLayoutGroup,
+  FlowLayoutNode,
+  FlowLayoutResult,
+} from './renderers/schema-blocks/flowLayout';
+export type { NormalizedSketchBlock, ShapeBox } from './renderers/schema-blocks/sketchLayout';
 export type { TargetWidgetContext } from './model/widgetPorts';
 export type { WidgetCardRuntimeContext } from './registerWidgetsCardKinds';
 export type {

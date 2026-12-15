@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { RichSketchBlock, RichSketchStyle } from '@contracts';
 import { getStandaloneSketchVideoExporter } from '../../model/widgetPorts';
 import { useI18n } from '@shared/i18n';
-import type { RichReplayMotionSignal, RichSurfaceMode, SketchBlock, SketchStyle } from '../schemaBlocks';
+import type { RichReplayMotionSignal, RichSurfaceMode } from '../schemaBlocks';
 import {
   buildSketchRenderScene,
   computeSketchDisplayLayout,
   computeSketchPngExportSize,
-  normalizeSketchBlock,
+  layoutSketchBlock,
   SKETCH_COLORS,
   type SketchRenderScene,
   type SketchZoomPreference,
@@ -14,13 +15,13 @@ import {
 import '../schema-sketch.css';
 
 export interface SketchBlockViewProps {
-  block: SketchBlock;
+  block: RichSketchBlock;
   compact?: boolean;
   isolateInteractions?: boolean;
   replayMotion?: RichReplayMotionSignal | null;
   surfaceMode?: RichSurfaceMode;
-  inkStyleOverride?: SketchStyle;
-  onExportVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  inkStyleOverride?: RichSketchStyle;
+  onExportVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
 }
 
@@ -177,10 +178,10 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  const normalized = useMemo(() => normalizeSketchBlock(block), [block]);
-  const [styleMode, setStyleMode] = useState<SketchStyle>(normalized.style);
+  const normalized = useMemo(() => layoutSketchBlock(block), [block]);
+  const [styleMode, setStyleMode] = useState<RichSketchStyle>(normalized.style);
   const isWhiteboard = surfaceMode === 'whiteboard' && !compact;
-  const effectiveStyle: SketchStyle = isWhiteboard && inkStyleOverride ? inkStyleOverride : styleMode;
+  const effectiveStyle: RichSketchStyle = isWhiteboard && inkStyleOverride ? inkStyleOverride : styleMode;
   const [zoomPref, setZoomPref] = useState<SketchZoomPreference>('auto');
   const [stageMetrics, setStageMetrics] = useState<{
     stageWidth: number;
@@ -404,7 +405,10 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       if (!svgEl) return;
       const markup = buildStandaloneSvgMarkup(svgEl, scene, 1);
       const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-      const fileSlug = sanitizeExportFilename(scene.title ?? block.id, 'pulse-hub-sketch');
+      const fileSlug = sanitizeExportFilename(
+        scene.title ?? block.id ?? undefined,
+        'pulse-hub-sketch',
+      );
       triggerBlobDownload(blob, `${fileSlug}.svg`);
       flashExportSaved('svg');
     },
@@ -421,7 +425,10 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
       const blobUrl = URL.createObjectURL(svgBlob);
       const img = new Image();
-      const fileSlug = sanitizeExportFilename(scene.title ?? block.id, 'pulse-hub-sketch');
+      const fileSlug = sanitizeExportFilename(
+        scene.title ?? block.id ?? undefined,
+        'pulse-hub-sketch',
+      );
       img.onload = () => {
         try {
           const canvas = document.createElement('canvas');

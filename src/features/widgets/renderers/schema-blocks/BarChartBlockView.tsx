@@ -1,14 +1,10 @@
 import React, { useMemo } from 'react';
+import type { RichBarChartBlock, RichTone } from '@contracts';
 import { useI18n } from '@shared/i18n';
-import {
-  formatBarChartNumber,
-  normalizeBarChartBlock,
-  type BarChartBlock,
-  type SchemaTone,
-} from '../schemaBlocks';
+import { computeBarChartMetrics, formatBarChartNumber } from '../schemaBlocks';
 import '../schema-rich-blocks-viz.css';
 
-function toneToCssColor(tone: SchemaTone): string {
+function toneToCssColor(tone: RichTone): string {
   switch (tone) {
     case 'success':
       return 'var(--ph-success)';
@@ -31,9 +27,9 @@ function clampPct(value: number, max: number): number {
   return Math.min(100, Math.max(0, (value / max) * 100));
 }
 
-export const BarChartBlockView: React.FC<{ block: BarChartBlock }> = ({ block }) => {
+export const BarChartBlockView: React.FC<{ block: RichBarChartBlock }> = ({ block }) => {
   const { t } = useI18n();
-  const normalized = useMemo(() => normalizeBarChartBlock(block), [block]);
+  const normalized = useMemo(() => computeBarChartMetrics(block), [block]);
 
   const compareLegendLabel = useMemo(() => {
     const custom = normalized.items.find((item) => item.compareLabel)?.compareLabel;

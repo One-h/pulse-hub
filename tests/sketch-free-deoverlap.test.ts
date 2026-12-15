@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  normalizeSketchBlock,
+  layoutSketchBlock,
   resolveConnectorPoints,
   resolveShapeBox,
 } from '@features/widgets/renderers/schema-blocks/sketchLayout';
@@ -33,7 +33,7 @@ describe('L1: Issue #417 Sketch (layout: "free") Severe Overlap Hard Guard', () 
       ],
     };
 
-    const norm = normalizeSketchBlock(dirtyBlock);
+    const norm = layoutSketchBlock(dirtyBlock);
     const rects = norm.shapes.filter((s) => s.kind === 'rect');
     expect(rects).toHaveLength(4);
 
@@ -60,8 +60,7 @@ describe('L1: Issue #417 Sketch (layout: "free") Severe Overlap Hard Guard', () 
   });
 
   it('shifts horizontal overlapping sibling right by +20px when wide column fits, while preserving valid parent containment', () => {
-    const norm = normalizeSketchBlock({
-      type: 'sketch',
+    const norm = layoutSketchBlock({
       layout: 'free',
       width: 640,
       height: 260,

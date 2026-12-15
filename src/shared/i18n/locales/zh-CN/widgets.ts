@@ -196,6 +196,9 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
     sketchExportVideo: '视频',
     sketchExportVideoTitle: '导出笔迹演进高清视频',
     sketchExportDone: '已保存',
+    unknownBlockTitle: (blockType) => `不支持的积木块类型：${blockType}`,
+    unknownBlockHint: '当前版本无法直接展示该内容，可复制原始数据排查。',
+    unknownBlockCopyJson: '复制原始 JSON',
   },
   artifactCard: {
     kindLabels: {

@@ -1,11 +1,12 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { RichSketchBlock } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
   buildSketchRenderScene,
-  normalizeCalloutBlock,
-  normalizeSketchBlock,
+  coerceRichBlocks,
+  layoutSketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import { estimateGraphNodeSize } from '@features/artifacts/graph/model/artifactGraph';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
@@ -81,7 +82,8 @@ describe('L1: Issue #331 Sketch Truncation/Ellipse/Auto-Size & Callout Alias Aud
       ],
     };
 
-    const normalized = normalizeSketchBlock(reproSketch);
+    const [coercedSketch] = coerceRichBlocks([reproSketch]);
+    const normalized = layoutSketchBlock(coercedSketch as RichSketchBlock);
     expect(normalized.shapes).toHaveLength(4);
 
     // Smart fallback dims must expand beyond tiny 140x64 defaults
@@ -157,37 +159,45 @@ describe('L1: Issue #331 Sketch Truncation/Ellipse/Auto-Size & Callout Alias Aud
 
   it('normalizes callout content/body/text aliases and preserves parent-group top labels without child overlap', () => {
     expect(
-      normalizeCalloutBlock({
-        type: 'callout',
-        title: 'Alias Content',
-        content: '  body via content  ',
-      }),
+      coerceRichBlocks([
+        {
+          type: 'callout',
+          title: 'Alias Content',
+          content: '  body via content  ',
+        },
+      ])[0],
     ).toEqual({
+      type: 'callout',
       title: 'Alias Content',
       detail: 'body via content',
-      badge: undefined,
-      tone: 'accent',
     });
 
     expect(
-      normalizeCalloutBlock({
-        type: 'callout',
-        title: 'Alias Body',
-        body: '  body via body  ',
-      })?.detail,
+      (
+        coerceRichBlocks([
+          {
+            type: 'callout',
+            title: 'Alias Body',
+            body: '  body via body  ',
+          },
+        ])[0] as { detail?: string }
+      )?.detail,
     ).toBe('body via body');
 
     expect(
-      normalizeCalloutBlock({
-        type: 'callout',
-        title: 'Alias Text',
-        text: '  body via text  ',
-      })?.detail,
+      (
+        coerceRichBlocks([
+          {
+            type: 'callout',
+            title: 'Alias Text',
+            text: '  body via text  ',
+          },
+        ])[0] as { detail?: string }
+      )?.detail,
     ).toBe('body via text');
 
     // Parent group rect enclosing child shape keeps its label at the top instead of center
-    const grouped = normalizeSketchBlock({
-      type: 'sketch',
+    const grouped = layoutSketchBlock({
       width: 480,
       height: 260,
       shapes: [
@@ -228,7 +238,7 @@ describe('L1: Issue #331 Sketch Truncation/Ellipse/Auto-Size & Callout Alias Aud
           {
             type: 'callout',
             title: 'Conclusion',
-            content: 'Detailed explanation passed via content alias for node sizing.',
+            detail: 'Detailed explanation passed cleanly via canonical detail field for node sizing.',
           },
         ],
         createdSeq: 1,

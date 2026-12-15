@@ -1,16 +1,23 @@
 import React from 'react';
-import type { WidgetBundle } from '@contracts';
+import type {
+  RichBlock,
+  RichCalloutBlock,
+  RichGridBlock,
+  RichKpiBlock,
+  RichMarkdownBlock,
+  RichProgressBlock,
+  RichRowBlock,
+  RichSketchBlock,
+  RichTabsBlock,
+  WidgetBundle,
+} from '@contracts';
 import type { SemanticCardSummaryModel } from '@features/canvas';
 
 type SemanticCardTone = SemanticCardSummaryModel['tone'];
 import { getCurrentLocale, getDictionary, resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
 import { firstMeaningfulSentence, truncateText } from '@shared/lib/textSummary';
 import type { ConfigReadinessResult } from '../catalog/configSchema';
-import {
-  normalizeCalloutBlock,
-  normalizeKpiBlock,
-  type SchemaBlock,
-} from '../renderers/schemaBlocks';
+import { coerceRichBlocks } from '../renderers/schemaBlocks';
 
 export const WidgetAlertGlyph: React.FC = () => (
   <svg width={24} height={24} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -45,65 +52,81 @@ function asRecord(raw: unknown): Record<string, unknown> | null {
 }
 
 export function findFirstSchemaMetric(
-  blocks: readonly SchemaBlock[],
+  blocks: readonly RichBlock[],
 ): { value: string; label: string } | null {
   for (const blk of blocks) {
     if (!blk || typeof blk !== 'object') continue;
     if (blk.type === 'kpi') {
-      const normalizedKpi = normalizeKpiBlock(blk);
-      if (normalizedKpi?.kind === 'single') {
-        const { item } = normalizedKpi;
-        if (typeof item.value === 'string' || typeof item.value === 'number') {
-          const valText = item.unit ? `${item.value} ${item.unit}` : String(item.value);
-          return { value: truncateText(valText, 24), label: truncateText(item.label || '', 32) };
+      const kpi = blk as RichKpiBlock;
+      if (Array.isArray(kpi.items) && kpi.items.length > 0) {
+        const first = kpi.items.find(
+          (item) =>
+            item &&
+            typeof item.label === 'string' &&
+            (typeof item.value === 'string' || typeof item.value === 'number'),
+        );
+        if (first) {
+          const valText = first.unit ? `${first.value} ${first.unit}` : String(first.value);
+          return { value: truncateText(valText, 24), label: truncateText(first.label || '', 32) };
         }
-      } else if (normalizedKpi?.kind === 'group' && normalizedKpi.items.length > 0) {
-        const first = normalizedKpi.items[0];
-        const valText = first.unit ? `${first.value} ${first.unit}` : String(first.value);
-        return { value: truncateText(valText, 24), label: truncateText(first.label || '', 32) };
+      } else if (
+        typeof kpi.label === 'string' &&
+        (typeof kpi.value === 'string' || typeof kpi.value === 'number')
+      ) {
+        const valText = kpi.unit ? `${kpi.value} ${kpi.unit}` : String(kpi.value);
+        return { value: truncateText(valText, 24), label: truncateText(kpi.label || '', 32) };
       }
     }
-    if (blk.type === 'progress' && typeof blk.value === 'number') {
-      const max = typeof blk.max === 'number' && blk.max > 0 ? blk.max : 100;
-      const pct = Math.round((blk.value / max) * 100);
-      const valText = blk.valueLabel?.trim() || `${pct}%`;
-      return { value: truncateText(valText, 24), label: truncateText(blk.label || '', 32) };
+    if (blk.type === 'progress') {
+      const progress = blk as RichProgressBlock;
+      if (typeof progress.value === 'number') {
+        const max = typeof progress.max === 'number' && progress.max > 0 ? progress.max : 100;
+        const pct = Math.round((progress.value / max) * 100);
+        const valText = progress.valueLabel?.trim() || `${pct}%`;
+        return { value: truncateText(valText, 24), label: truncateText(progress.label || '', 32) };
+      }
     }
     if (blk.type === 'row' || blk.type === 'grid') {
-      const nested = [...(blk.children ?? []), ...(blk.blocks ?? [])];
-      const found = findFirstSchemaMetric(nested);
+      const container = blk as RichRowBlock | RichGridBlock;
+      const found = findFirstSchemaMetric(container.children ?? []);
       if (found) return found;
     }
-    if (blk.type === 'tabs' && Array.isArray(blk.tabs) && blk.tabs.length > 0) {
-      const found = findFirstSchemaMetric(blk.tabs[0]?.blocks ?? []);
-      if (found) return found;
+    if (blk.type === 'tabs') {
+      const tabs = blk as RichTabsBlock;
+      if (Array.isArray(tabs.tabs) && tabs.tabs.length > 0) {
+        const found = findFirstSchemaMetric(tabs.tabs[0]?.blocks ?? []);
+        if (found) return found;
+      }
     }
   }
   return null;
 }
 
-export function findFirstMarkdownOrCallout(blocks: readonly SchemaBlock[]): string {
+export function findFirstMarkdownOrCallout(blocks: readonly RichBlock[]): string {
   for (const blk of blocks) {
     if (!blk || typeof blk !== 'object') continue;
     if (blk.type === 'callout') {
-      const normalizedCallout = normalizeCalloutBlock(blk);
-      if (normalizedCallout) {
-        const text = [normalizedCallout.title, normalizedCallout.detail].filter(Boolean).join(' · ');
-        if (text) return firstMeaningfulSentence(text, 108);
+      const callout = blk as RichCalloutBlock;
+      const text = [callout.title?.trim(), callout.detail?.trim()].filter(Boolean).join(' · ');
+      if (text) return firstMeaningfulSentence(text, 108);
+    }
+    if (blk.type === 'markdown') {
+      const md = blk as RichMarkdownBlock;
+      if (typeof md.content === 'string' && md.content.trim()) {
+        const sentence = firstMeaningfulSentence(md.content, 108);
+        if (sentence) return sentence;
       }
     }
-    if (blk.type === 'markdown' && typeof blk.content === 'string' && blk.content.trim()) {
-      const sentence = firstMeaningfulSentence(blk.content, 108);
-      if (sentence) return sentence;
-    }
     if (blk.type === 'sketch') {
-      const title = typeof blk.title === 'string' ? blk.title.trim() : '';
-      const sub = typeof blk.subtitle === 'string' ? blk.subtitle.trim() : '';
+      const sketch = blk as RichSketchBlock;
+      const title = typeof sketch.title === 'string' ? sketch.title.trim() : '';
+      const sub = typeof sketch.subtitle === 'string' ? sketch.subtitle.trim() : '';
       const text = [title, sub].filter(Boolean).join(' · ');
       if (text) return firstMeaningfulSentence(text, 108);
     }
     if (blk.type === 'row' || blk.type === 'grid') {
-      const found = findFirstMarkdownOrCallout([...(blk.children ?? []), ...(blk.blocks ?? [])]);
+      const container = blk as RichRowBlock | RichGridBlock;
+      const found = findFirstMarkdownOrCallout(container.children ?? []);
       if (found) return found;
     }
   }
@@ -195,7 +218,7 @@ export function extractWidgetSemanticModel({
   const tone = classifyWidgetStateTone(widgetState, hasAlert, needsSetup);
   const iconKind = hasAlert ? 'widget-alert' : 'widget-monitor';
 
-  const blocks = Array.isArray(widgetState.blocks) ? (widgetState.blocks as SchemaBlock[]) : [];
+  const blocks = coerceRichBlocks(widgetState.blocks);
   const metricsArr = Array.isArray(widgetState.metrics) ? widgetState.metrics : [];
   const firstMetricRow = asRecord(metricsArr[0]);
   const itemsArr = Array.isArray(widgetState.items) ? widgetState.items : [];

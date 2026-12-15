@@ -177,6 +177,9 @@ export interface WidgetsLocaleMessages {
     sketchExportVideo: string;
     sketchExportVideoTitle: string;
     sketchExportDone: string;
+    unknownBlockTitle: (blockType: string) => string;
+    unknownBlockHint: string;
+    unknownBlockCopyJson: string;
   };
   artifactCard: {
     kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich' | 'graph', string>;

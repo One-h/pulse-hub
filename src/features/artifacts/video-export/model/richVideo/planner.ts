@@ -1,11 +1,11 @@
-import {
-  widgetSchemaHelpers,
-  type FlowBlock,
-  type SchemaBlock,
-  type SketchBlock,
-  type SketchStyle,
-} from '@features/widgets';
-import type { RichArtifactStepSnapshot } from '@contracts';
+import type {
+  RichArtifactStepSnapshot,
+  RichBlock,
+  RichFlowBlock,
+  RichSketchBlock,
+  RichSketchStyle,
+} from '@contracts';
+import { widgetSchemaHelpers } from '@features/widgets';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import {
   DEFAULT_VIDEO_FPS,
@@ -73,7 +73,7 @@ function estimateWrappedLineCount(text: string, availWidth: number, fontSize: nu
 }
 
 function layoutSingleBlock(
-  rawBlock: SchemaBlock,
+  rawBlock: RichBlock,
   x: number,
   y: number,
   w: number,
@@ -87,8 +87,7 @@ function layoutSingleBlock(
 
   const blockId =
     typeof rawBlock.id === 'string' && rawBlock.id.trim().length > 0 ? rawBlock.id.trim() : null;
-  const effectiveType: SchemaBlock['type'] =
-    (rawBlock.type as string) === 'diagram' ? 'flow' : rawBlock.type;
+  const effectiveType = rawBlock.type;
   let h = 44;
   let children: RichLayoutBlockBox[] | undefined;
   let sketchShapes: RichShapeWorldBounds[] | undefined;
@@ -142,14 +141,13 @@ function layoutSingleBlock(
       break;
     }
     case 'callout': {
-      const detail = widgetSchemaHelpers.normalizeCalloutBlock(rawBlock)?.detail ?? '';
+      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail.trim() : '';
       const lines = detail ? estimateWrappedLineCount(detail, w - 28, 11.5) : 0;
       h = 30 + lines * 16;
       break;
     }
     case 'flow': {
-      const flow = widgetSchemaHelpers.normalizeFlowBlock(rawBlock);
-      const flowLayout = widgetSchemaHelpers.computeFlowLayout(flow);
+      const flowLayout = widgetSchemaHelpers.computeFlowLayout(rawBlock as RichFlowBlock);
       if (flowLayout.nodes.length === 0 || flowLayout.width <= 0 || flowLayout.height <= 0) {
         h = 54;
         break;
@@ -180,7 +178,9 @@ function layoutSingleBlock(
       h = 84;
       break;
     case 'sketch': {
-      const sketch = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
+      const sketch = widgetSchemaHelpers.layoutSketchBlock(
+        rawBlock as unknown as RichSketchBlock,
+      );
       const headerOffset = 8 + (sketch.title ? 17 : 0) + (sketch.subtitle ? 15 : 0);
       const stageW = Math.max(80, w - 20);
       const scale = stageW / sketch.width;
@@ -225,9 +225,9 @@ function layoutSingleBlock(
     case 'row':
     case 'grid': {
       const rawChildren = Array.isArray(rawBlock.children)
-        ? (rawBlock.children as SchemaBlock[])
+        ? (rawBlock.children as RichBlock[])
         : Array.isArray(rawBlock.blocks)
-          ? (rawBlock.blocks as SchemaBlock[])
+          ? (rawBlock.blocks as RichBlock[])
           : [];
       if (rawChildren.length === 0) return null;
       const cols =
@@ -277,7 +277,7 @@ function layoutSingleBlock(
       const activeTab =
         (defaultTabId ? tabs.find((t) => t.id === defaultTabId) : undefined) ?? tabs[0];
       const tabBlocks = Array.isArray(activeTab?.blocks)
-        ? (activeTab.blocks as SchemaBlock[])
+        ? (activeTab.blocks as RichBlock[])
         : [];
       children = [];
       let curY = y + 28;
@@ -333,7 +333,7 @@ export function layoutRichDocument(
   const headerHeight = DOC_PADDING_TOP + (subtitle ? 40 : 24) + 8;
   const footerHeight = footer ? 28 : DOC_PADDING_BOTTOM;
 
-  const rawBlocks = Array.isArray(state.blocks) ? (state.blocks as SchemaBlock[]) : [];
+  const rawBlocks = widgetSchemaHelpers.coerceRichBlocks(state.blocks);
   const innerW = Math.max(200, docWidth - DOC_PADDING_X * 2);
   const blockBoundsById: Record<string, RichFocusBounds> = {};
   const shapeBoundsById: Record<string, RichFocusBounds> = {};
@@ -460,16 +460,16 @@ export function interpolateRichCamera(
  * history exists yet, enabling smooth shape-by-shape stroke draw-in & camera follow export.
  */
 export function synthesizeSketchVideoSnapshots(
-  block: SketchBlock,
+  block: RichSketchBlock,
   options: {
     artifactId?: string;
     widgetId?: string;
     title?: string;
-    styleOverride?: SketchStyle;
+    styleOverride?: RichSketchStyle;
     notePrefix?: string;
   } = {},
 ): RichArtifactStepSnapshot[] {
-  const normalized = widgetSchemaHelpers.normalizeSketchBlock(block);
+  const normalized = widgetSchemaHelpers.layoutSketchBlock(block);
   const effectiveStyle = options.styleOverride ?? normalized.style;
   const totalShapes = normalized.shapes.length;
   const artifactId = options.artifactId ?? block.id ?? 'sketch-board';
@@ -521,21 +521,23 @@ export function synthesizeSketchVideoSnapshots(
  * when no multi-step history exists yet, revealing nodes and connecting edges beat by beat.
  */
 export function synthesizeFlowVideoSnapshots(
-  block: FlowBlock,
+  block: RichFlowBlock,
   options: {
     artifactId?: string;
     widgetId?: string;
     title?: string;
-    styleOverride?: SketchStyle;
+    styleOverride?: RichSketchStyle;
     notePrefix?: string;
   } = {},
 ): RichArtifactStepSnapshot[] {
-  const normalized = widgetSchemaHelpers.normalizeFlowBlock(block);
-  const effectiveStyle = options.styleOverride ?? normalized.style ?? 'clean';
-  const totalNodes = normalized.nodes.length;
+  const layout = widgetSchemaHelpers.computeFlowLayout(block);
+  const effectiveStyle = options.styleOverride ?? layout.style ?? 'clean';
+  const rawNodes = Array.isArray(block.nodes) ? block.nodes : [];
+  const rawEdges = Array.isArray(block.edges) ? block.edges : [];
+  const totalNodes = rawNodes.length;
   const artifactId = options.artifactId ?? block.id ?? 'flow-board';
   const widgetId = options.widgetId ?? `com.pulsehub.artifact.${artifactId}`;
-  const title = options.title ?? normalized.label ?? 'Flow';
+  const title = options.title ?? layout.label ?? 'Flow';
 
   if (totalNodes === 0) {
     return [];
@@ -549,12 +551,12 @@ export function synthesizeFlowVideoSnapshots(
   for (let i = 0; i < beatCount; i += 1) {
     const endCount = Math.min(totalNodes, (i + 1) * chunkSize);
     const prevCount = i * chunkSize;
-    const stepNodes = normalized.nodes.slice(0, endCount);
+    const stepNodes = rawNodes.slice(0, endCount);
     const activeNodeIds = new Set(stepNodes.map((n) => n.id));
-    const stepEdges = normalized.edges.filter(
+    const stepEdges = rawEdges.filter(
       (e) => activeNodeIds.has(e.from) && activeNodeIds.has(e.to),
     );
-    const addedShapeIds = normalized.nodes.slice(prevCount, endCount).map((n) => n.id);
+    const addedShapeIds = rawNodes.slice(prevCount, endCount).map((n) => n.id);
     const seq = i + 1;
     snapshots.push({
       artifactId,
@@ -572,8 +574,8 @@ export function synthesizeFlowVideoSnapshots(
             type: 'flow',
             id: block.id ?? 'flow-1',
             style: effectiveStyle,
-            direction: normalized.direction,
-            groups: normalized.groups,
+            direction: layout.direction,
+            groups: layout.groups,
             nodes: stepNodes,
             edges: stepEdges,
           },

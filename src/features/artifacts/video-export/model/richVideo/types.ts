@@ -1,4 +1,4 @@
-import type { SchemaBlock } from '@features/widgets';
+import type { RichBlock } from '@contracts';
 import type { ResolvedLocale } from '@shared/i18n';
 import type {
   GraphVideoEncoderMode,
@@ -35,7 +35,7 @@ export interface RichLayoutBlockBox {
   y: number;
   w: number;
   h: number;
-  block: SchemaBlock;
+  block: RichBlock;
   /** Child boxes for row/grid/tabs or sketch shape bounds. */
   children?: RichLayoutBlockBox[];
   sketchShapes?: RichShapeWorldBounds[];

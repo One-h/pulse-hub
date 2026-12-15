@@ -112,7 +112,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
         {run.status === 'error' ? (
           <div className="card-ai-error-box">{run.error || ai.resultErrorFallback}</div>
         ) : run.text.trim().length > 0 ? (
-          <MarkdownBlockView block={{ type: 'markdown', content: run.text }} />
+          <MarkdownBlockView block={{ content: run.text }} />
         ) : (
           <div className="card-ai-phase-hint">
             {run.phaseText || (isDevMode ? ai.resultDevRunning : ai.resultSimpleRunning)}

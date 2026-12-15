@@ -1,9 +1,5 @@
-import {
-  widgetSchemaHelpers,
-  type SketchBlock,
-  type SketchColor,
-  type SketchStyle,
-} from '@features/widgets';
+import type { RichSketchBlock, RichSketchColor, RichSketchStyle } from '@contracts';
+import { widgetSchemaHelpers } from '@features/widgets';
 
 type RenderedSketchShape = ReturnType<typeof widgetSchemaHelpers.buildSketchRenderScene>['shapes'][number];
 import type { Point2D } from '@shared/lib/math';
@@ -261,7 +257,7 @@ export function computeStaggeredShapeProgress(
 }
 
 export function resolveVideoSketchColorPair(
-  color: SketchColor,
+  color: RichSketchColor,
   palette: GraphVideoThemePalette,
 ): { ink: string; fill: string } {
   const isLight = palette.mode === 'light';
@@ -331,7 +327,7 @@ function drawRoundedRect(
 function drawSketchShapeItem(
   ctx: CanvasRenderingContext2D,
   item: RenderedSketchShape,
-  styleMode: SketchStyle,
+  styleMode: RichSketchStyle,
   progress: number,
   palette: GraphVideoThemePalette,
 ): void {
@@ -496,7 +492,7 @@ export interface DrawSketchBlockVideoOptions {
   palette: GraphVideoThemePalette;
   addedShapeIds: ReadonlySet<string>;
   transitionProgress: number;
-  styleOverride?: SketchStyle;
+  styleOverride?: RichSketchStyle;
 }
 
 /**
@@ -505,11 +501,11 @@ export interface DrawSketchBlockVideoOptions {
  */
 export function drawSketchBlockForVideo(
   ctx: CanvasRenderingContext2D,
-  rawBlock: SketchBlock | unknown,
+  rawBlock: RichSketchBlock,
   options: DrawSketchBlockVideoOptions,
 ): void {
   const { x, y, w, h, palette, addedShapeIds, transitionProgress, styleOverride } = options;
-  const normalized = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
+  const normalized = widgetSchemaHelpers.layoutSketchBlock(rawBlock);
   const styleMode = styleOverride ?? normalized.style;
   const scene = widgetSchemaHelpers.buildSketchRenderScene(normalized, styleMode);
 
