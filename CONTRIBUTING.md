@@ -58,13 +58,13 @@
 提交信息格式：`<type>(<scope>): <summary>`
 
 - **`type`**：`feat` | `fix` | `perf` | `sec` | `refactor` | `test` | `docs` | `ci` | `chore`
-- **`scope`**：对应核心模块、目标分层 Crate 或通用域：
-  `hub-contracts` | `widget-pkg` | `hub-store` | `core-bus` | `hub-app` | `agent-workspace` | `desktop-shell` | `features` | `platform` | `canvas-runtime` | `ci` | `docs`
+- **`scope`**：对应核心模块、目标分层 Crate 或前端 feature：
+  `hub-contracts` | `widget-pkg` | `hub-store` | `core-bus` | `hub-app` | `agent-workspace` | `desktop-shell` | `features`（或具体域 `canvas` / `widgets` / `artifacts` / `agent` / `notifications` / `hitl` / `search` / `desktop` / `settings`）| `platform` | `shared` | `ci` | `docs`
 
 示例：
 - `feat(agent-workspace): inject local MCP server in ACP session/new`
 - `sec(core-bus): block cloud metadata IP in network proxy`
-- `perf(canvas-runtime): freeze offscreen canvas worker after idle`
+- `perf(canvas): freeze offscreen canvas worker after idle`
 
 ---
 
@@ -130,7 +130,7 @@
    - **前端 `features/` 分层**：代码按 `src/app/`、`src/platform/`（`@tauri-apps/api/*` 与 preview mock Transport 唯一允许层）、`src/contracts/`（自动生成协议类型，禁止手改）、`src/shared/` 与 L0–L5 单向依赖的 `src/features/<domain>/{components,hooks,model,index.ts}` 组织（由 `pnpm boundaries:check`、`pnpm deps:check`、`pnpm exports:check`、`pnpm types:dup-check` 与 ESLint 强制校验，`index.ts` 禁止 `export *` 且导出数 `≤ 40`）；组件同名 `.css` 与组件就近放在 `components/` 下并由组件自身 import；禁止跨 feature 直接 import 内部文件，禁止向 `src/app/styles.css`、`src/app/App.tsx` 与 `HybridCanvas.tsx` 堆砌非编排代码。
    - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于所属 `settings` 组件目录并在 `tabRegistry.tsx` 注册。
    - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
-   - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与几何计算，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-目标分层rust) 归属 `hub-contracts`（禁止向 `widget-pkg` 新增其他领域 DTO）。
+   - **Rust 分层与入口纯度**：Tauri command / MCP tool / HTTP handler 仅作入口适配器（解析入参 → 调用 `<Domain>Service` → 映射错误），禁止直接访问 `.store()`、调度或发布业务事件；`widget-pkg` 仅承载卡片包规范与包相关工具，跨领域 DTO 按 [docs/layering.md §1](./docs/layering.md#1-crate-分层与职责) 归属 `hub-contracts`（禁止向 `widget-pkg` 新增其他领域 DTO）。
 3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
    - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：
@@ -145,8 +145,9 @@
      - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
 4. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
 5. **CI 强制门禁（全绿方可 Merge，承担全量回归兜底）**：
-   - `rust-check`（`cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`）
-   - `web-check`（`pnpm boundaries:check` + `pnpm deps:check` + `pnpm exports:check` + `pnpm types:dup-check` + `pnpm typecheck` + `pnpm lint` + `pnpm adapter:check` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
+   - `rust-check`（`cargo fmt --all -- --check` + `pnpm adapter:check` + `pnpm contracts:purity-check` + `pnpm hub-events:check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`）
+   - `web-check`（`pnpm boundaries:check` + `pnpm deps:check` + `pnpm exports:check` + `pnpm types:dup-check` + `pnpm typecheck` + `pnpm lint` + `pnpm adapter:check` + `pnpm contracts:purity-check` + `pnpm hub-events:check` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
+   - `docs-check`（`pnpm docs:links-check`：校验 `README.md`、`AGENTS.md`、`CONTRIBUTING.md` 与 `docs/**/*.md` 的相对路径及 `.md#anchor` 章节锚点）
    - `browser-smoke`（按前端/画布/沙箱路径触发，CI 以 4 路矩阵分片并行运行 `node scripts/run-browser-shard.mjs --shard=1/4..4/4` 覆盖全部 62+ 真实浏览器测试，每分片内仍串行复用单一共享无头 Chrome）
    - `build-matrix`（macOS + Windows 双端构建检查，仅在 Rust/Tauri 源码及 `src-tauri/src/bootstrap.rs` 编译期嵌入的 3 个 starter widgets 变更时触发；其余内置示例卡由 `rust-check` 与 `browser-smoke` 完整覆盖）
 6. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。

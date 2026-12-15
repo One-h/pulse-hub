@@ -16,6 +16,7 @@
     "adapter:check": "node scripts/check-adapter-purity.mjs",
     "contracts:purity-check": "node scripts/check-contracts-purity.mjs",
     "hub-events:check": "node scripts/check-hub-events.mjs",
+    "docs:links-check": "node scripts/check-doc-links.mjs",
     "schema:gen": "cargo run -p schema-export -- schemas",
     "contracts:gen": "cargo run -p schema-export -- schemas && node scripts/generate-contracts.mjs",
     "schema:check": "node scripts/check-schema-sync.mjs",
