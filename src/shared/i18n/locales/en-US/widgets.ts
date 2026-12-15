@@ -196,6 +196,9 @@ export const enUSWidgets: WidgetsLocaleMessages = {
     sketchExportVideo: 'Video',
     sketchExportVideoTitle: 'Export stroke evolution HD video',
     sketchExportDone: 'Saved',
+    unknownBlockTitle: (blockType) => `Unsupported block type: ${blockType}`,
+    unknownBlockHint: 'This block cannot be displayed in the current version. Copy the raw data to inspect.',
+    unknownBlockCopyJson: 'Copy raw JSON',
   },
   artifactCard: {
     kindLabels: {

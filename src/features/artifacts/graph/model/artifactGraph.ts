@@ -1,7 +1,4 @@
-import {
-  widgetSchemaHelpers,
-  type SchemaBlock,
-} from '@features/widgets';
+import { widgetSchemaHelpers } from '@features/widgets';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,
@@ -14,6 +11,9 @@ import type {
   GraphNodeStatus,
   GraphOpRecord,
   GraphProjection,
+  RichBlock,
+  RichSketchBlock,
+  RichTableColumn,
 } from '@contracts';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i18n';
 import type { Point2D } from '@shared/lib/math';
@@ -1239,7 +1239,7 @@ function estimateCompactTextUnits(raw: unknown): number {
 }
 
 function estimateSingleBlockSize(
-  rawBlock: SchemaBlock | unknown,
+  rawBlock: RichBlock | unknown,
   compact: boolean,
   depth = 0,
 ): { w: number; h: number } {
@@ -1253,11 +1253,21 @@ function estimateSingleBlockSize(
 
   switch (rawBlock.type) {
     case 'kpi': {
-      const normalized = widgetSchemaHelpers.normalizeKpiBlock(rawBlock);
-      if (normalized?.kind === 'group') {
-        const rows = Math.max(1, Math.ceil(normalized.items.length / normalized.columns));
-        const hasLabel = Boolean(normalized.label);
-        const w = clampW(normalized.columns * (compact ? 116 : 132) + 18);
+      if (Array.isArray(rawBlock.items) && rawBlock.items.length > 0) {
+        const cols = Math.max(
+          1,
+          Math.min(
+            4,
+            Math.round(
+              typeof rawBlock.columns === 'number'
+                ? rawBlock.columns
+                : Math.min(3, rawBlock.items.length),
+            ),
+          ),
+        );
+        const rows = Math.max(1, Math.ceil(rawBlock.items.length / cols));
+        const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+        const w = clampW(cols * (compact ? 116 : 132) + 18);
         const h = (hasLabel ? 16 : 0) + rows * (compact ? 46 : 54) + Math.max(0, rows - 1) * 6;
         return { w, h };
       }
@@ -1299,13 +1309,15 @@ function estimateSingleBlockSize(
       return { w, h };
     }
     case 'table': {
-      const cols = widgetSchemaHelpers.normalizeTableColumns(rawBlock.columns);
+      const cols = Array.isArray(rawBlock.columns)
+        ? (rawBlock.columns as RichTableColumn[])
+        : [];
       const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
       const colCount = Math.max(1, cols.length);
       const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
       let colUnitsSum = 0;
       for (const col of cols) {
-        colUnitsSum += Math.max(6, Math.min(18, estimateCompactTextUnits(col.label)));
+        colUnitsSum += Math.max(6, Math.min(18, estimateCompactTextUnits(col?.label)));
       }
       const estW = Math.max(
         colCount * (compact ? 74 : 84) + 22,
@@ -1322,14 +1334,14 @@ function estimateSingleBlockSize(
       return { w: clampW(estW), h };
     }
     case 'callout': {
-      const detail = widgetSchemaHelpers.normalizeCalloutBlock(rawBlock)?.detail ?? '';
+      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail.trim() : '';
       const detailLines = detail ? Math.min(3, Math.max(1, Math.ceil(estimateCompactTextUnits(detail) / 36))) : 0;
       const w = clampW(detail ? (compact ? 264 : 304) : (compact ? 236 : 272));
       const h = (compact ? 32 : 38) + detailLines * (compact ? 14 : 16);
       return { w, h };
     }
     case 'checklist': {
-      const items = widgetSchemaHelpers.normalizeChecklistItems(rawBlock.items);
+      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
       const count = Math.max(1, Math.min(items.length, 6));
       const hasHeader = Boolean(rawBlock.label || items.length > 0);
       return {
@@ -1387,7 +1399,9 @@ function estimateSingleBlockSize(
       return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
     }
     case 'sketch': {
-      const normalized = widgetSchemaHelpers.normalizeSketchBlock(rawBlock);
+      const normalized = widgetSchemaHelpers.layoutSketchBlock(
+        rawBlock as unknown as RichSketchBlock,
+      );
       const w = clampW(compact ? 320 : 372);
       const aspectH = Math.round(((w - 16) * normalized.height) / Math.max(120, normalized.width));
       const maxSketchH = normalized.layout === 'stack' ? (compact ? 250 : 320) : (compact ? 196 : 236);

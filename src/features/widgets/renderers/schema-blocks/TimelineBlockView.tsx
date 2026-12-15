@@ -1,13 +1,10 @@
 import React, { useMemo } from 'react';
+import type { RichTimelineBlock, RichTimelineItemStatus, RichTone } from '@contracts';
 import { useI18n } from '@shared/i18n';
-import {
-  normalizeTimelineBlock,
-  type TimelineBlock,
-  type TimelineItemStatus,
-} from '../schemaBlocks';
+import { timelineStatusDefaultTone } from '../schemaBlocks';
 import '../schema-rich-blocks-viz.css';
 
-const TimelineStatusIcon: React.FC<{ status: TimelineItemStatus }> = ({ status }) => {
+const TimelineStatusIcon: React.FC<{ status: RichTimelineItemStatus }> = ({ status }) => {
   if (status === 'done') {
     return (
       <svg viewBox="0 0 12 12" className="schema-timeline-icon" aria-hidden="true">
@@ -37,14 +34,32 @@ const TimelineStatusIcon: React.FC<{ status: TimelineItemStatus }> = ({ status }
   return <span className="schema-timeline-pending-core" aria-hidden="true" />;
 };
 
-export const TimelineBlockView: React.FC<{ block: TimelineBlock }> = ({ block }) => {
+export const TimelineBlockView: React.FC<{ block: RichTimelineBlock }> = ({ block }) => {
   const { t } = useI18n();
-  const normalized = useMemo(() => normalizeTimelineBlock(block), [block]);
+  const label = block.label?.trim() || undefined;
+  const compact = block.compact === true;
+  const items = useMemo(() => {
+    return (block.items ?? [])
+      .filter((entry) => entry && typeof entry.title === 'string' && entry.title.trim().length > 0)
+      .map((entry) => {
+        const status: RichTimelineItemStatus = entry.status ?? 'pending';
+        const tone: RichTone = entry.tone ?? timelineStatusDefaultTone(status);
+        return {
+          id: entry.id?.trim() || undefined,
+          title: entry.title.trim(),
+          detail: entry.detail?.trim() || undefined,
+          time: entry.time?.trim() || undefined,
+          badge: entry.badge?.trim() || undefined,
+          status,
+          tone,
+        };
+      });
+  }, [block.items]);
 
-  if (normalized.items.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="schema-timeline-block" data-testid="schema-timeline">
-        {normalized.label && <div className="schema-block-caption">{normalized.label}</div>}
+        {label && <div className="schema-block-caption">{label}</div>}
         <div className="schema-empty">{t.cards.timelineEmpty}</div>
       </div>
     );
@@ -52,14 +67,14 @@ export const TimelineBlockView: React.FC<{ block: TimelineBlock }> = ({ block })
 
   return (
     <div
-      className={`schema-timeline-block ${normalized.compact ? 'is-compact' : ''}`}
+      className={`schema-timeline-block ${compact ? 'is-compact' : ''}`}
       data-testid="schema-timeline"
-      data-compact={normalized.compact ? 'true' : 'false'}
+      data-compact={compact ? 'true' : 'false'}
     >
-      {normalized.label && <div className="schema-block-caption">{normalized.label}</div>}
-      <ol className="schema-timeline-list" aria-label={normalized.label ?? 'Timeline'}>
-        {normalized.items.map((item, idx) => {
-          const isLast = idx === normalized.items.length - 1;
+      {label && <div className="schema-block-caption">{label}</div>}
+      <ol className="schema-timeline-list" aria-label={label ?? 'Timeline'}>
+        {items.map((item, idx) => {
+          const isLast = idx === items.length - 1;
           const statusLabel = t.cards.timelineStatusLabels[item.status];
 
           return (

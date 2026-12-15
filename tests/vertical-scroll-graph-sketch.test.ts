@@ -12,12 +12,12 @@ import {
 import {
   computeSketchDisplayLayout,
   computeSketchPngExportSize,
+  layoutSketchBlock,
   MAX_SKETCH_COORD,
   MAX_SKETCH_HEIGHT,
   MAX_SKETCH_PNG_EDGE_PX,
   MAX_SKETCH_SHAPES,
   MIN_READABLE_SKETCH_SCALE,
-  normalizeSketchBlock,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import type { GraphOpRecord } from '@contracts';
 
@@ -212,8 +212,7 @@ describe('L1: Vertical Scroll Reading for Living Graph & Sketch Whiteboard (#327
       text: `条目 ${i}`,
       color: 'blue' as const,
     }));
-    const norm = normalizeSketchBlock({
-      type: 'sketch',
+    const norm = layoutSketchBlock({
       width: 620,
       height: 3600,
       shapes,

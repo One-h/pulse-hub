@@ -1,5 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { WidgetPermissions } from '@contracts';
+import type {
+  RichBarChartBlock,
+  RichBlock,
+  RichCalloutBlock,
+  RichChecklistBlock,
+  RichFlowBlock,
+  RichGridBlock,
+  RichImageBlock,
+  RichKpiBlock,
+  RichKpiItem,
+  RichLogBlock,
+  RichLogEntry,
+  RichMarkdownBlock,
+  RichMediaCompareBlock,
+  RichProgressBlock,
+  RichRowBlock,
+  RichSketchBlock,
+  RichSketchStyle,
+  RichSparklineBlock,
+  RichStatusGridBlock,
+  RichStatusGridItem,
+  RichTabItem,
+  RichTableBlock,
+  RichTableCellObject,
+  RichTabsBlock,
+  RichTimelineBlock,
+  RichTone,
+  WidgetPermissions,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { SafeInlineText, SafeMarkdownView } from '@shared/ui/MarkdownContent';
 import {
@@ -12,44 +40,14 @@ import {
 import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
-  normalizeCalloutBlock,
-  normalizeChecklistItemsWithIndex,
-  normalizeKpiBlock,
-  normalizeTableColumns,
-  normalizeTone,
+  resolveSemanticTone,
   resolveTableCellValue,
   toggleChecklistItemInState,
   unescapeDoubleEscapedNewlines,
   validateImageSource,
-  type BarChartBlock,
   type BlockPath,
-  type CalloutBlock,
-  type ChecklistBlock,
-  type FlowBlock,
-  type GridBlock,
-  type ImageBlock,
-  type KpiBlock,
-  type KpiItem,
-  type LogBlock,
-  type LogEntry,
-  type MarkdownBlock,
-  type MediaCompareBlock,
-  type ProgressBlock,
   type RichReplayMotionSignal,
   type RichSurfaceMode,
-  type RowBlock,
-  type SchemaBlock,
-  type SchemaTone,
-  type SketchBlock,
-  type SketchStyle,
-  type SparklineBlock,
-  type StatusGridBlock,
-  type StatusGridItem,
-  type TabItem,
-  type TableBlock,
-  type TableCellObject,
-  type TabsBlock,
-  type TimelineBlock,
 } from './schemaBlocks';
 import './schema-card.css';
 import './schema-rich-blocks-viz.css';
@@ -66,7 +64,7 @@ export interface SchemaCompactOverflowLabels {
 }
 
 export interface SchemaBlockListProps {
-  blocks: SchemaBlock[];
+  blocks: RichBlock[];
   permissions?: WidgetPermissions;
   /** Compact embedded density (used inside Living Graph canvas nodes). */
   compact?: boolean;
@@ -83,15 +81,15 @@ export interface SchemaBlockListProps {
   /** Optional replay motion signal for forward step-by-step draw-in & block entrance transitions. */
   replayMotion?: RichReplayMotionSignal | null;
   /** Optional handler invoked when clicking the Video export button in a Sketch block toolbar. */
-  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
   /** Optional handler invoked when clicking the Video export button in a Flow block toolbar. */
-  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   /** Whether a rich/sketch video export is currently in progress. */
   isExportingVideo?: boolean;
   /** Card-level surface mode (`card` | `whiteboard`). */
   surfaceMode?: RichSurfaceMode;
   /** Card-level whiteboard ink style override (`clean` | `hand`). */
-  inkStyle?: SketchStyle;
+  inkStyle?: RichSketchStyle;
   className?: string;
 }
 
@@ -100,7 +98,7 @@ function clampNumber(raw: unknown, min: number, max: number, fallback: number): 
   return Math.min(max, Math.max(min, raw));
 }
 
-function toneToCssColor(tone: SchemaTone): string {
+function toneToCssColor(tone: RichTone): string {
   switch (tone) {
     case 'success':
       return 'var(--ph-success)';
@@ -126,7 +124,7 @@ interface RequestedTabSwitch {
 }
 
 export function collectAvailableTabs(
-  blocks: SchemaBlock[],
+  blocks: RichBlock[],
   depth = 0,
   acc: Map<string, string> = new Map(),
 ): Map<string, string> {
@@ -145,16 +143,12 @@ export function collectAvailableTabs(
             acc.set(tab.id, tab.label);
           }
           if (Array.isArray(tab.blocks)) {
-            collectAvailableTabs(tab.blocks as SchemaBlock[], depth + 1, acc);
+            collectAvailableTabs(tab.blocks as RichBlock[], depth + 1, acc);
           }
         }
       }
     } else if (block.type === 'row' || block.type === 'grid') {
-      const children = Array.isArray(block.children)
-        ? (block.children as SchemaBlock[])
-        : Array.isArray(block.blocks)
-          ? (block.blocks as SchemaBlock[])
-          : [];
+      const children = Array.isArray(block.children) ? (block.children as RichBlock[]) : [];
       collectAvailableTabs(children, depth + 1, acc);
     }
   }
@@ -166,43 +160,48 @@ export function isInteractiveSchemaBlockTarget(target: EventTarget | null): bool
   return Boolean(target.closest(INTERACTIVE_BLOCK_CONTROL_SELECTOR));
 }
 
-const CalloutBlockView: React.FC<{ block: CalloutBlock }> = ({ block }) => {
-  const normalized = useMemo(() => normalizeCalloutBlock(block), [block]);
-  if (!normalized) return null;
+const CalloutBlockView: React.FC<{ block: RichCalloutBlock }> = ({ block }) => {
+  const title = typeof block.title === 'string' ? block.title.trim() : '';
+  if (!title) return null;
+  const detail =
+    typeof block.detail === 'string' && block.detail.trim() ? block.detail.trim() : undefined;
+  const badge =
+    typeof block.badge === 'string' && block.badge.trim() ? block.badge.trim() : undefined;
+  const tone: RichTone = block.tone ?? 'accent';
 
   return (
     <div
-      className={`schema-callout-block schema-callout-tone-${normalized.tone}`}
+      className={`schema-callout-block schema-callout-tone-${tone}`}
       data-testid="schema-callout"
-      data-tone={normalized.tone}
-      role={normalized.tone === 'danger' || normalized.tone === 'warning' ? 'alert' : 'note'}
+      data-tone={tone}
+      role={tone === 'danger' || tone === 'warning' ? 'alert' : 'note'}
     >
       <div className="schema-callout-head">
-        {normalized.badge && (
+        {badge && (
           <span
-            className={`schema-callout-badge schema-tone-${normalized.tone}`}
+            className={`schema-callout-badge schema-tone-${tone}`}
             data-testid="schema-callout-badge"
           >
-            {normalized.badge}
+            {badge}
           </span>
         )}
         <span className="schema-callout-title" data-testid="schema-callout-title">
-          {normalized.title}
+          {title}
         </span>
       </div>
-      {normalized.detail && (
+      {detail && (
         <div className="schema-callout-detail" data-testid="schema-callout-detail">
-          <SafeInlineText text={normalized.detail} variant="schema" breaks />
+          <SafeInlineText text={detail} variant="schema" breaks />
         </div>
       )}
     </div>
   );
 };
 
-const SingleKpiView: React.FC<{ item: KpiItem }> = ({ item }) => {
-  const tone = item.tone ? normalizeTone(item.tone, 'accent') : null;
-  const deltaTone = item.deltaTone
-    ? normalizeTone(item.deltaTone, 'accent')
+const SingleKpiView: React.FC<{ item: RichKpiItem }> = ({ item }) => {
+  const tone = item.tone ?? null;
+  const deltaTone: RichTone | null = item.deltaTone
+    ? item.deltaTone
     : item.delta
       ? item.delta.trim().startsWith('-')
         ? 'danger'
@@ -236,50 +235,74 @@ const SingleKpiView: React.FC<{ item: KpiItem }> = ({ item }) => {
   );
 };
 
-const KpiBlockView: React.FC<{ block: KpiBlock; compact?: boolean }> = ({
+const KpiBlockView: React.FC<{ block: RichKpiBlock; compact?: boolean }> = ({
   block,
   compact = false,
 }) => {
-  const normalized = useMemo(() => normalizeKpiBlock(block), [block]);
-  if (!normalized) return null;
-
-  if (normalized.kind === 'single') {
-    return <SingleKpiView item={normalized.item} />;
+  if (Array.isArray(block.items) && block.items.length > 0) {
+    const validItems = block.items.filter(
+      (entry): entry is RichKpiItem =>
+        Boolean(entry) &&
+        typeof entry.label === 'string' &&
+        (typeof entry.value === 'string' || typeof entry.value === 'number'),
+    );
+    if (validItems.length === 0) return null;
+    const cols = Math.round(
+      clampNumber(block.columns, 1, 4, Math.min(3, Math.max(1, validItems.length))),
+    );
+    const label =
+      typeof block.label === 'string' && block.label.trim() ? block.label.trim() : undefined;
+    return (
+      <div className="schema-kpi-group" data-testid="schema-kpi-group">
+        {label && <div className="schema-block-caption">{label}</div>}
+        <div
+          className="schema-grid-block schema-kpi-grid"
+          data-testid="schema-kpi-grid"
+          style={{
+            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+            gap: compact ? 5 : 8,
+          }}
+        >
+          {validItems.map((item, idx) => (
+            <div key={item.id ?? `${item.label}-${idx}`} className="schema-layout-cell">
+              <SingleKpiView item={item} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
-  return (
-    <div className="schema-kpi-group" data-testid="schema-kpi-group">
-      {normalized.label && <div className="schema-block-caption">{normalized.label}</div>}
-      <div
-        className="schema-grid-block schema-kpi-grid"
-        data-testid="schema-kpi-grid"
-        style={{
-          gridTemplateColumns: `repeat(${normalized.columns}, minmax(0, 1fr))`,
-          gap: compact ? 5 : 8,
+  if (
+    typeof block.label === 'string' &&
+    (typeof block.value === 'string' || typeof block.value === 'number')
+  ) {
+    return (
+      <SingleKpiView
+        item={{
+          id: block.id,
+          label: block.label,
+          value: block.value,
+          unit: block.unit,
+          delta: block.delta,
+          deltaTone: block.deltaTone,
+          tone: block.tone,
+          hint: block.hint,
         }}
-      >
-        {normalized.items.map((item, idx) => (
-          <div key={item.id ?? `${item.label}-${idx}`} className="schema-layout-cell">
-            <SingleKpiView item={item} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+      />
+    );
+  }
+
+  return null;
 };
 
-const ProgressBlockView: React.FC<{ block: ProgressBlock }> = ({ block }) => {
+const ProgressBlockView: React.FC<{ block: RichProgressBlock }> = ({ block }) => {
   const maxVal =
     typeof block.max === 'number' && Number.isFinite(block.max) && block.max > 0 ? block.max : 100;
   const rawVal = typeof block.value === 'number' && Number.isFinite(block.value) ? block.value : 0;
   const pct = Math.max(0, Math.min(100, (rawVal / maxVal) * 100));
-  const tone = block.tone
-    ? normalizeTone(block.tone, 'accent')
-    : pct >= 90
-      ? 'danger'
-      : pct >= 75
-        ? 'warning'
-        : 'accent';
+  const tone: RichTone =
+    block.tone ?? (pct >= 90 ? 'danger' : pct >= 75 ? 'warning' : 'accent');
 
   const rightTextParts: string[] = [];
   const detailText =
@@ -327,7 +350,7 @@ const ProgressBlockView: React.FC<{ block: ProgressBlock }> = ({ block }) => {
   );
 };
 
-const SparklineBlockView: React.FC<{ block: SparklineBlock; compact?: boolean }> = ({
+const SparklineBlockView: React.FC<{ block: RichSparklineBlock; compact?: boolean }> = ({
   block,
   compact = false,
 }) => {
@@ -335,7 +358,7 @@ const SparklineBlockView: React.FC<{ block: SparklineBlock; compact?: boolean }>
     ? block.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
     : [];
   const variant = block.variant === 'line' || block.variant === 'bar' ? block.variant : 'area';
-  const tone = normalizeTone(block.tone ?? 'accent', 'accent');
+  const tone: RichTone = block.tone ?? 'accent';
   const strokeColor = toneToCssColor(tone);
   const rawHeight = Math.round(clampNumber(block.height, 24, 96, compact ? 32 : 42));
   const svgHeight = compact ? Math.min(rawHeight, 36) : rawHeight;
@@ -458,11 +481,11 @@ const SparklineBlockView: React.FC<{ block: SparklineBlock; compact?: boolean }>
   );
 };
 
-const StatusGridBlockView: React.FC<{ block: StatusGridBlock }> = ({ block }) => {
+const StatusGridBlockView: React.FC<{ block: RichStatusGridBlock }> = ({ block }) => {
   const cols = Math.round(clampNumber(block.columns, 1, 4, 2));
   const items = Array.isArray(block.items)
     ? block.items.filter(
-        (item): item is StatusGridItem => isObjectRecord(item) && typeof item.label === 'string',
+        (item): item is RichStatusGridItem => isObjectRecord(item) && typeof item.label === 'string',
       )
     : [];
 
@@ -474,7 +497,7 @@ const StatusGridBlockView: React.FC<{ block: StatusGridBlock }> = ({ block }) =>
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
       >
         {items.map((item, idx) => {
-          const tone = normalizeTone(item.status ?? 'muted', 'muted');
+          const tone = resolveSemanticTone(item.status ?? 'muted', 'muted');
           const tooltip = [item.label, item.detail, item.status].filter(Boolean).join(' · ');
           return (
             <div key={`${item.label}-${idx}`} className="schema-status-cell" title={tooltip}>
@@ -489,25 +512,25 @@ const StatusGridBlockView: React.FC<{ block: StatusGridBlock }> = ({ block }) =>
   );
 };
 
-export const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => (
+export const MarkdownBlockView: React.FC<{ block: RichMarkdownBlock }> = ({ block }) => (
   <SafeMarkdownView
     content={typeof block.content === 'string' ? block.content : ''}
     variant="schema"
   />
 );
 
-function isTableCellObject(val: unknown): val is TableCellObject {
+function isTableCellObject(val: unknown): val is RichTableCellObject {
   return isObjectRecord(val) && 'text' in val;
 }
 
 const TableBlockView: React.FC<{
-  block: TableBlock;
+  block: RichTableBlock;
   compact?: boolean;
   maxCompactRows?: number;
   overflowLabel?: (remaining: number) => string;
 }> = ({ block, compact = false, maxCompactRows = 6, overflowLabel }) => {
   const { t } = useI18n();
-  const columns = useMemo(() => normalizeTableColumns(block.columns), [block.columns]);
+  const columns = Array.isArray(block.columns) ? block.columns : [];
   const allRows = Array.isArray(block.rows) ? block.rows : [];
   const shouldTruncate = compact && maxCompactRows > 0 && allRows.length > maxCompactRows;
   const visibleRows = shouldTruncate ? allRows.slice(0, maxCompactRows) : allRows;
@@ -529,7 +552,7 @@ const TableBlockView: React.FC<{
                   key={`${col.key}-${cIdx}`}
                   style={{
                     textAlign: col.align ?? 'left',
-                    width: col.width,
+                    width: col.width ?? undefined,
                   }}
                 >
                   {col.label}
@@ -544,12 +567,12 @@ const TableBlockView: React.FC<{
                   const rawCell = resolveTableCellValue(row, col, cIdx);
 
                   let text = '—';
-                  let tone: SchemaTone | null = null;
+                  let tone: RichTone | null = null;
                   let asBadge = false;
 
                   if (isTableCellObject(rawCell)) {
                     text = unescapeDoubleEscapedNewlines(String(rawCell.text ?? '—'));
-                    tone = rawCell.tone ? normalizeTone(rawCell.tone, 'accent') : null;
+                    tone = rawCell.tone ?? null;
                     asBadge = Boolean(rawCell.badge);
                   } else if (rawCell !== undefined && rawCell !== null) {
                     text = unescapeDoubleEscapedNewlines(String(rawCell));
@@ -591,7 +614,7 @@ const TableBlockView: React.FC<{
 };
 
 const LogBlockView: React.FC<{
-  block: LogBlock;
+  block: RichLogBlock;
   compact?: boolean;
   maxCompactEntries?: number;
   overflowLabel?: (remaining: number) => string;
@@ -669,15 +692,15 @@ const LogBlockView: React.FC<{
           <div className="schema-empty">{t.cards.noLogLines}</div>
         ) : (
           visibleEntries.map((entry, idx) => {
-            const parsed: LogEntry =
+            const parsed: Exclude<RichLogEntry, string> =
               typeof entry === 'string'
                 ? { message: entry }
                 : isObjectRecord(entry) && typeof entry.message === 'string'
-                  ? (entry as unknown as LogEntry)
+                  ? entry
                   : { message: String(entry) };
 
             const tone = parsed.level
-              ? normalizeTone(parsed.level, 'muted')
+              ? resolveSemanticTone(parsed.level, 'muted')
               : inferLogLevelFromMessage(parsed.message);
 
             return (
@@ -699,7 +722,7 @@ const LogBlockView: React.FC<{
 };
 
 const ImageBlockView: React.FC<{
-  block: ImageBlock;
+  block: RichImageBlock;
   permissions: WidgetPermissions;
   compact?: boolean;
 }> = ({ block, permissions, compact = false }) => {
@@ -736,12 +759,12 @@ const ImageBlockView: React.FC<{
 };
 
 const ChecklistBlockView: React.FC<{
-  block: ChecklistBlock;
+  block: RichChecklistBlock;
   blockPath: BlockPath;
   onToggle: (path: BlockPath, itemIndex: number) => void;
 }> = ({ block, blockPath, onToggle }) => {
-  const items = useMemo(() => normalizeChecklistItemsWithIndex(block.items), [block.items]);
-  const checkedCount = items.filter((item) => item.checked).length;
+  const items = Array.isArray(block.items) ? block.items : [];
+  const checkedCount = items.filter((item) => item.checked === true).length;
 
   return (
     <div className="schema-checklist-block">
@@ -755,8 +778,8 @@ const ChecklistBlockView: React.FC<{
       )}
       <div className="schema-checklist-list">
         {items.map((item, idx) => {
-          const checked = item.checked;
-          const tone = item.tone ? normalizeTone(item.tone, 'accent') : null;
+          const checked = item.checked === true;
+          const tone = item.tone ?? null;
           return (
             <label
               key={item.id ?? `${item.label}-${idx}`}
@@ -767,7 +790,7 @@ const ChecklistBlockView: React.FC<{
                 type="checkbox"
                 className="schema-checklist-input"
                 checked={checked}
-                onChange={() => onToggle(blockPath, item.sourceIndex)}
+                onChange={() => onToggle(blockPath, idx)}
               />
               <span className="schema-checklist-box" aria-hidden="true">
                 {checked && (
@@ -791,7 +814,7 @@ const ChecklistBlockView: React.FC<{
 };
 
 interface InternalBlockListProps {
-  blocks: SchemaBlock[];
+  blocks: RichBlock[];
   basePath: BlockPath;
   depth: number;
   permissions: WidgetPermissions;
@@ -806,15 +829,15 @@ interface InternalBlockListProps {
   isolateInteractions: boolean;
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
-  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
-  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
+  onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
-  inkStyle?: SketchStyle;
+  inkStyle?: RichSketchStyle;
 }
 
 const TabsBlockView: React.FC<{
-  block: TabsBlock;
+  block: RichTabsBlock;
   blockPath: BlockPath;
   depth: number;
   permissions: WidgetPermissions;
@@ -829,11 +852,11 @@ const TabsBlockView: React.FC<{
   isolateInteractions: boolean;
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
-  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
-  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
+  onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
-  inkStyle?: SketchStyle;
+  inkStyle?: RichSketchStyle;
 }> = ({
   block,
   blockPath,
@@ -861,7 +884,7 @@ const TabsBlockView: React.FC<{
     () =>
       Array.isArray(block.tabs)
         ? block.tabs.filter(
-            (t): t is TabItem =>
+            (t): t is RichTabItem =>
               isObjectRecord(t) &&
               typeof t.id === 'string' &&
               typeof t.label === 'string' &&
@@ -924,7 +947,7 @@ const TabsBlockView: React.FC<{
         data-active-tab-id={currentTab.id}
       >
         <InternalSchemaBlockList
-          blocks={currentTab.blocks}
+          blocks={currentTab.blocks ?? []}
           basePath={[...blockPath, currentTab.id]}
           depth={depth + 1}
           permissions={permissions}
@@ -950,8 +973,57 @@ const TabsBlockView: React.FC<{
   );
 };
 
+const UnknownBlockView: React.FC<{ block: RichBlock }> = ({ block }) => {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+
+  const rawJson = useMemo(() => {
+    try {
+      return JSON.stringify(block, null, 2);
+    } catch {
+      return String(block);
+    }
+  }, [block]);
+
+  const handleCopy = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      navigator.clipboard?.writeText(rawJson).catch(() => {});
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    },
+    [rawJson],
+  );
+
+  const blockType =
+    typeof block.type === 'string' && block.type.trim() ? block.type.trim() : 'unknown';
+
+  return (
+    <div
+      className="schema-unknown-block"
+      data-testid="schema-unknown-block"
+      data-unknown-type={blockType}
+    >
+      <div className="schema-unknown-head">
+        <div className="schema-unknown-copy">
+          <span className="schema-unknown-title">{t.cards.unknownBlockTitle(blockType)}</span>
+          <span className="schema-unknown-hint">{t.cards.unknownBlockHint}</span>
+        </div>
+        <button
+          type="button"
+          className="schema-unknown-copy-btn"
+          data-testid="schema-unknown-copy-json"
+          onClick={handleCopy}
+        >
+          {copied ? t.cards.copiedBadge : t.cards.unknownBlockCopyJson}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const SchemaBlockItem: React.FC<{
-  block: SchemaBlock;
+  block: RichBlock;
   blockPath: BlockPath;
   depth: number;
   permissions: WidgetPermissions;
@@ -966,11 +1038,11 @@ const SchemaBlockItem: React.FC<{
   isolateInteractions: boolean;
   replayMotion?: RichReplayMotionSignal | null;
   enteringBlockIds: ReadonlySet<string>;
-  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
-  onExportFlowVideo?: (block: FlowBlock, style: SketchStyle) => void;
+  onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
+  onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
-  inkStyle?: SketchStyle;
+  inkStyle?: RichSketchStyle;
 }> = ({
   block,
   blockPath,
@@ -1006,26 +1078,27 @@ const SchemaBlockItem: React.FC<{
     blockId &&
       blockType !== 'sketch' &&
       blockType !== 'flow' &&
-      blockType !== 'diagram' &&
       enteringBlockIds.has(blockId),
   );
 
   const renderInner = (): React.ReactNode => {
   switch (block.type) {
     case 'kpi':
-      return <KpiBlockView block={block} compact={compact} />;
+      return <KpiBlockView block={block as RichKpiBlock} compact={compact} />;
     case 'progress':
-      return typeof block.label === 'string' ? <ProgressBlockView block={block} /> : null;
+      return typeof block.label === 'string' ? (
+        <ProgressBlockView block={block as unknown as RichProgressBlock} />
+      ) : null;
     case 'sparkline':
-      return <SparklineBlockView block={block} compact={compact} />;
+      return <SparklineBlockView block={block as RichSparklineBlock} compact={compact} />;
     case 'status_grid':
-      return <StatusGridBlockView block={block} />;
+      return <StatusGridBlockView block={block as RichStatusGridBlock} />;
     case 'markdown':
-      return <MarkdownBlockView block={block} />;
+      return <MarkdownBlockView block={block as unknown as RichMarkdownBlock} />;
     case 'table':
       return (
         <TableBlockView
-          block={block}
+          block={block as RichTableBlock}
           compact={compact}
           maxCompactRows={maxCompactTableRows}
           overflowLabel={compactOverflowLabels?.moreRows}
@@ -1034,31 +1107,37 @@ const SchemaBlockItem: React.FC<{
     case 'log':
       return (
         <LogBlockView
-          block={block}
+          block={block as RichLogBlock}
           compact={compact}
           maxCompactEntries={maxCompactLogEntries}
           overflowLabel={compactOverflowLabels?.moreEntries}
         />
       );
     case 'image':
-      return <ImageBlockView block={block} permissions={permissions} compact={compact} />;
+      return (
+        <ImageBlockView
+          block={block as unknown as RichImageBlock}
+          permissions={permissions}
+          compact={compact}
+        />
+      );
     case 'bar_chart':
-      return <BarChartBlockView block={block as BarChartBlock} />;
+      return <BarChartBlockView block={block as RichBarChartBlock} />;
     case 'media_compare':
       return (
         <MediaCompareBlockView
-          block={block as MediaCompareBlock}
+          block={block as RichMediaCompareBlock}
           permissions={permissions}
         />
       );
     case 'timeline':
-      return <TimelineBlockView block={block as TimelineBlock} />;
+      return <TimelineBlockView block={block as RichTimelineBlock} />;
     case 'callout':
-      return <CalloutBlockView block={block as CalloutBlock} />;
+      return <CalloutBlockView block={block as unknown as RichCalloutBlock} />;
     case 'flow':
       return (
         <FlowBlockView
-          block={block as FlowBlock}
+          block={block as RichFlowBlock}
           availableTabs={availableTabs}
           onSelectTab={onSelectTab}
           compact={compact}
@@ -1073,7 +1152,7 @@ const SchemaBlockItem: React.FC<{
     case 'sketch':
       return (
         <SketchBlockView
-          block={block as SketchBlock}
+          block={block as unknown as RichSketchBlock}
           compact={compact}
           isolateInteractions={isolateInteractions}
           replayMotion={replayMotion}
@@ -1086,18 +1165,14 @@ const SchemaBlockItem: React.FC<{
     case 'checklist':
       return (
         <ChecklistBlockView
-          block={block}
+          block={block as RichChecklistBlock}
           blockPath={blockPath}
           onToggle={onToggleChecklist}
         />
       );
     case 'row': {
-      const rowBlock = block as RowBlock;
-      const children = Array.isArray(rowBlock.children)
-        ? rowBlock.children
-        : Array.isArray(rowBlock.blocks)
-          ? rowBlock.blocks
-          : [];
+      const rowBlock = block as RichRowBlock;
+      const children = Array.isArray(rowBlock.children) ? rowBlock.children : [];
       const validChildren = children.filter((c) => isObjectRecord(c));
       const gap = compact
         ? rowBlock.gap === 'md'
@@ -1118,7 +1193,10 @@ const SchemaBlockItem: React.FC<{
           }}
         >
           {children.map((child, idx) => (
-            <div key={child?.id ?? idx} className="schema-layout-cell">
+            <div
+              key={(isObjectRecord(child) && typeof child.id === 'string' ? child.id : null) ?? idx}
+              className="schema-layout-cell"
+            >
               <SchemaBlockItem
                 block={child}
                 blockPath={[...blockPath, idx]}
@@ -1147,12 +1225,8 @@ const SchemaBlockItem: React.FC<{
       );
     }
     case 'grid': {
-      const gridBlock = block as GridBlock;
-      const children = Array.isArray(gridBlock.children)
-        ? gridBlock.children
-        : Array.isArray(gridBlock.blocks)
-          ? gridBlock.blocks
-          : [];
+      const gridBlock = block as RichGridBlock;
+      const children = Array.isArray(gridBlock.children) ? gridBlock.children : [];
       const cols = Math.round(clampNumber(gridBlock.columns, 1, 4, 2));
       const gap = compact
         ? gridBlock.gap === 'md'
@@ -1172,7 +1246,10 @@ const SchemaBlockItem: React.FC<{
           }}
         >
           {children.map((child, idx) => (
-            <div key={child?.id ?? idx} className="schema-layout-cell">
+            <div
+              key={(isObjectRecord(child) && typeof child.id === 'string' ? child.id : null) ?? idx}
+              className="schema-layout-cell"
+            >
               <SchemaBlockItem
                 block={child}
                 blockPath={[...blockPath, idx]}
@@ -1203,7 +1280,7 @@ const SchemaBlockItem: React.FC<{
     case 'tabs':
       return (
         <TabsBlockView
-          block={block as TabsBlock}
+          block={block as unknown as RichTabsBlock}
           blockPath={blockPath}
           depth={depth}
           permissions={permissions}
@@ -1226,23 +1303,7 @@ const SchemaBlockItem: React.FC<{
         />
       );
     default:
-      if (blockType === 'diagram') {
-        return (
-          <FlowBlockView
-            block={block as unknown as FlowBlock}
-            availableTabs={availableTabs}
-            onSelectTab={onSelectTab}
-            compact={compact}
-            isolateInteractions={isolateInteractions}
-            replayMotion={replayMotion}
-            surfaceMode={surfaceMode}
-            inkStyleOverride={inkStyle}
-            onExportVideo={onExportFlowVideo}
-            isExportingVideo={isExportingVideo}
-          />
-        );
-      }
-      return null;
+      return <UnknownBlockView block={block} />;
   }
   };
 
@@ -1338,7 +1399,7 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
   inkStyle,
   className,
 }) {
-  const [localBlocks, setLocalBlocks] = useState<SchemaBlock[]>(blocks);
+  const [localBlocks, setLocalBlocks] = useState<RichBlock[]>(blocks);
 
   useEffect(() => {
     setLocalBlocks(blocks);
@@ -1354,7 +1415,7 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
       }
       setLocalBlocks((prev) => {
         const next = toggleChecklistItemInState({ blocks: prev }, path, itemIndex);
-        return Array.isArray(next.blocks) ? (next.blocks as SchemaBlock[]) : prev;
+        return Array.isArray(next.blocks) ? (next.blocks as RichBlock[]) : prev;
       });
     },
     [onToggleChecklist],

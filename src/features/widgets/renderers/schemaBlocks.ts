@@ -1,27 +1,26 @@
 import { sanitizeCssColor } from '../catalog/configSchema';
-import { normalizeSketchColor, normalizeSketchStyle } from './schema-blocks/sketchLayout';
-import type { WidgetPermissions } from '@contracts';
+import { resolveSemanticTone, unescapeDoubleEscapedNewlines } from './richTextUtils';
+import { coerceRichBlocks } from './coerceRichBlocks';
 import type {
-  SketchAlign,
-  SketchBlock,
-  SketchColor,
-  SketchLayoutMode,
-  SketchPoint,
-  SketchShape,
-  SketchShapeKind,
-  SketchStyle,
-} from './schema-blocks/sketchTypes';
+  RichBarChartBlock,
+  RichBarChartItem,
+  RichBarChartOrientation,
+  RichLogEntry,
+  RichMediaCompareBlock,
+  RichMediaCompareEndpoint,
+  RichMediaCompareGalleryItem,
+  RichMediaCompareMode,
+  RichSketchStyle,
+  RichTableCellValue,
+  RichTableColumn,
+  RichTableRow,
+  RichTimelineItemStatus,
+  RichTone,
+  WidgetPermissions,
+} from '@contracts';
 
-export type {
-  SketchAlign,
-  SketchBlock,
-  SketchColor,
-  SketchLayoutMode,
-  SketchPoint,
-  SketchShape,
-  SketchShapeKind,
-  SketchStyle,
-};
+export { coerceRichBlocks, resolveSemanticTone, unescapeDoubleEscapedNewlines };
+
 export {
   parseSafeMarkdown,
   sanitizeMarkdownUrl,
@@ -35,371 +34,7 @@ export {
   type ParseSafeMarkdownOptions,
 } from '@shared/ui/safeMarkdown';
 
-export type SchemaTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
-
-export interface MetricRow {
-  label: string;
-  value: string;
-  tone?: string;
-}
-
-export interface FeedItem {
-  title: string;
-  detail?: string;
-  level?: string;
-  time?: string;
-}
-
-export interface KpiItem {
-  id?: string;
-  label: string;
-  value: string | number;
-  unit?: string;
-  delta?: string;
-  deltaTone?: string;
-  tone?: string;
-  hint?: string;
-}
-
-export interface KpiBlock {
-  type: 'kpi';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  title?: string;
-  value?: string | number;
-  unit?: string;
-  delta?: string;
-  deltaTone?: string;
-  tone?: string;
-  hint?: string;
-  columns?: number;
-  items?: KpiItem[];
-}
-
-export interface ProgressBlock {
-  type: 'progress';
-  id?: string;
-  faded?: boolean;
-  label: string;
-  value: number;
-  max?: number;
-  detail?: string;
-  valueLabel?: string;
-  tone?: string;
-  showPercent?: boolean;
-}
-
-export interface SparklineBlock {
-  type: 'sparkline';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  values: number[];
-  variant?: 'line' | 'area' | 'bar';
-  tone?: string;
-  valueLabel?: string;
-  min?: number;
-  max?: number;
-  height?: number;
-}
-
-export interface StatusGridItem {
-  label: string;
-  status?: string;
-  detail?: string;
-}
-
-export interface StatusGridBlock {
-  type: 'status_grid';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  columns?: number;
-  items: StatusGridItem[];
-}
-
-export interface MarkdownBlock {
-  type: 'markdown';
-  id?: string;
-  faded?: boolean;
-  content: string;
-}
-
-export interface TableColumn {
-  key: string;
-  label: string;
-  align?: 'left' | 'center' | 'right';
-  width?: string;
-}
-
-export interface TableColumnInput {
-  key?: string;
-  label?: string;
-  title?: string;
-  align?: 'left' | 'center' | 'right';
-  width?: string;
-}
-
-export type TableCellObject = {
-  text: string | number;
-  tone?: string;
-  badge?: boolean;
-};
-
-export type TableCellValue = string | number | boolean | TableCellObject;
-
-export interface TableBlock {
-  type: 'table';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  columns: Array<TableColumn | TableColumnInput | string>;
-  rows: Array<Record<string, TableCellValue> | TableCellValue[]>;
-  compact?: boolean;
-}
-
-export interface LogEntry {
-  time?: string;
-  level?: string;
-  message: string;
-}
-
-export interface LogBlock {
-  type: 'log';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  entries: Array<LogEntry | string>;
-  maxHeight?: number;
-  autoScroll?: boolean;
-}
-
-export interface ImageBlock {
-  type: 'image';
-  id?: string;
-  faded?: boolean;
-  src: string;
-  alt?: string;
-  caption?: string;
-  height?: number;
-  fit?: 'contain' | 'cover';
-}
-
-export interface RowBlock {
-  type: 'row';
-  id?: string;
-  faded?: boolean;
-  gap?: 'xs' | 'sm' | 'md';
-  align?: 'start' | 'center' | 'stretch';
-  children?: SchemaBlock[];
-  blocks?: SchemaBlock[];
-}
-
-export interface GridBlock {
-  type: 'grid';
-  id?: string;
-  faded?: boolean;
-  columns?: number;
-  gap?: 'xs' | 'sm' | 'md';
-  children?: SchemaBlock[];
-  blocks?: SchemaBlock[];
-}
-
-export interface TabItem {
-  id: string;
-  label: string;
-  badge?: string;
-  blocks: SchemaBlock[];
-}
-
-export interface TabsBlock {
-  type: 'tabs';
-  id?: string;
-  faded?: boolean;
-  defaultTab?: string;
-  activeTab?: string;
-  tabs: TabItem[];
-}
-
-export interface ChecklistItem {
-  id?: string;
-  label: string;
-  checked: boolean;
-  meta?: string;
-  tone?: string;
-}
-
-export interface ChecklistItemInput {
-  id?: string;
-  label?: string;
-  text?: string;
-  title?: string;
-  checked?: boolean;
-  done?: boolean;
-  meta?: string;
-  tone?: string;
-}
-
-export interface ChecklistBlock {
-  type: 'checklist';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  items: Array<ChecklistItem | ChecklistItemInput>;
-}
-
-export type BarChartOrientation = 'horizontal' | 'vertical';
-
-export interface BarChartItem {
-  label: string;
-  value: number;
-  compareValue?: number;
-  compareLabel?: string;
-  valueLabel?: string;
-  tone?: string;
-  hint?: string;
-}
-
-export interface BarChartBlock {
-  type: 'bar_chart';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  unit?: string;
-  orientation?: BarChartOrientation;
-  items: BarChartItem[];
-  max?: number;
-  showDelta?: boolean;
-}
-
-export type MediaCompareMode = 'slider' | 'gallery';
-
-export interface MediaCompareEndpoint {
-  src: string;
-  label?: string;
-}
-
-export interface MediaCompareGalleryItem {
-  src: string;
-  caption?: string;
-  tag?: string;
-}
-
-export interface MediaCompareBlock {
-  type: 'media_compare';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  mode?: MediaCompareMode;
-  before?: MediaCompareEndpoint;
-  after?: MediaCompareEndpoint;
-  initialPosition?: number;
-  items?: MediaCompareGalleryItem[];
-  columns?: 2 | 3;
-}
-
-export type TimelineItemStatus = 'done' | 'active' | 'pending' | 'warning' | 'error';
-
-export interface TimelineItem {
-  id?: string;
-  title: string;
-  status?: TimelineItemStatus;
-  time?: string;
-  detail?: string;
-  badge?: string;
-  tone?: string;
-}
-
-export interface TimelineBlock {
-  type: 'timeline';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  compact?: boolean;
-  items: TimelineItem[];
-}
-
-export interface CalloutBlock {
-  type: 'callout';
-  id?: string;
-  faded?: boolean;
-  title: string;
-  detail?: string;
-  text?: string;
-  content?: string;
-  body?: string;
-  badge?: string;
-  tone?: SchemaTone;
-}
-
-export type FlowDirection = 'LR' | 'TB';
-export type FlowNodeShape = 'rect' | 'ellipse' | 'diamond';
-export type FlowNodeState = 'todo' | 'doing' | 'done' | 'failed' | 'dim';
-
-export interface FlowGroupItem {
-  id: string;
-  label?: string;
-  color?: SketchColor;
-}
-
-export interface FlowNodeItem {
-  id: string;
-  label: string;
-  sublabel?: string;
-  sub?: string;
-  shape?: FlowNodeShape;
-  color?: SketchColor;
-  state?: FlowNodeState;
-  tone?: SchemaTone;
-  group?: string;
-  targetTab?: string;
-}
-
-export interface FlowEdgeItem {
-  id?: string;
-  from: string;
-  to: string;
-  label?: string;
-  dashed?: boolean;
-  tone?: SchemaTone;
-  color?: SketchColor;
-}
-
-export interface FlowBlock {
-  type: 'flow';
-  id?: string;
-  faded?: boolean;
-  label?: string;
-  title?: string;
-  style?: SketchStyle;
-  direction?: FlowDirection;
-  groups?: FlowGroupItem[];
-  nodes: FlowNodeItem[];
-  edges: FlowEdgeItem[];
-}
-
 export type RichSurfaceMode = 'card' | 'whiteboard';
-
-export type SchemaBlock =
-  | KpiBlock
-  | ProgressBlock
-  | SparklineBlock
-  | StatusGridBlock
-  | MarkdownBlock
-  | TableBlock
-  | LogBlock
-  | ImageBlock
-  | RowBlock
-  | GridBlock
-  | TabsBlock
-  | ChecklistBlock
-  | BarChartBlock
-  | MediaCompareBlock
-  | TimelineBlock
-  | CalloutBlock
-  | FlowBlock
-  | SketchBlock;
 
 export type BlockPath = Array<number | string>;
 
@@ -478,7 +113,7 @@ export function resolveRichSurfaceMode(
   return hasWhiteboardVisualBlock(state.blocks) ? 'whiteboard' : 'card';
 }
 
-function findFirstSketchStyle(blocks: unknown, depth = 0): SketchStyle | null {
+function findFirstSketchStyle(blocks: unknown, depth = 0): RichSketchStyle | null {
   if (depth > 8 || !Array.isArray(blocks)) return null;
   for (const block of blocks) {
     if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
@@ -510,7 +145,7 @@ function findFirstSketchStyle(blocks: unknown, depth = 0): SketchStyle | null {
 
 export function resolveRichInkStyle(
   state: Record<string, unknown> | null | undefined,
-): SketchStyle {
+): RichSketchStyle {
   if (!state) return 'clean';
   if (typeof state.inkStyle === 'string') {
     const norm = state.inkStyle.trim().toLowerCase();
@@ -518,64 +153,6 @@ export function resolveRichInkStyle(
     if (norm === 'clean') return 'clean';
   }
   return findFirstSketchStyle(state.blocks) ?? 'clean';
-}
-
-export function normalizeTone(raw: unknown, fallback: SchemaTone = 'success'): SchemaTone {
-  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (
-    s === 'danger' ||
-    s === 'error' ||
-    s === 'critical' ||
-    s === 'failed' ||
-    s === 'fail' ||
-    s === 'alert' ||
-    s === 'down'
-  ) {
-    return 'danger';
-  }
-  if (
-    s === 'warning' ||
-    s === 'warn' ||
-    s === 'degraded' ||
-    s === 'pending' ||
-    s.includes('dirty')
-  ) {
-    return 'warning';
-  }
-  if (
-    s === 'accent' ||
-    s === 'info' ||
-    s === 'active' ||
-    s === 'running' ||
-    s === 'untracked'
-  ) {
-    return 'accent';
-  }
-  if (
-    s === 'muted' ||
-    s === 'no-repo' ||
-    s === 'offline' ||
-    s === 'idle' ||
-    s === 'debug' ||
-    s === 'unknown' ||
-    s === 'disabled'
-  ) {
-    return 'muted';
-  }
-  if (
-    s === 'success' ||
-    s === 'ok' ||
-    s === 'healthy' ||
-    s === 'clean' ||
-    s === 'passed' ||
-    s === 'pass' ||
-    s === 'up' ||
-    s === 'online' ||
-    s === 'ready'
-  ) {
-    return 'success';
-  }
-  return fallback;
 }
 
 /**
@@ -780,389 +357,63 @@ function trimOptionalString(raw: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function findClosingBackticksRun(input: string, searchFrom: number, tickLen: number): number {
-  let idx = searchFrom;
-  while (idx < input.length) {
-    const pos = input.indexOf('`', idx);
-    if (pos === -1) return -1;
-    let run = 0;
-    while (pos + run < input.length && input[pos + run] === '`') {
-      run += 1;
-    }
-    if (run === tickLen) {
-      return pos;
-    }
-    idx = pos + run;
-  }
-  return -1;
-}
-
-const TOKEN_BOUNDARY_RE = /[\s"'()[\]{}<>，。；：！？,]/;
-const NATURAL_BREAK_BEFORE_RE = /[\s\n.,;:!?。，；：！？、)）】」』>*\-"'\u4e00-\u9fff0-9`]/;
-const NATURAL_BREAK_AFTER_RE = /^[\s\n\u4e00-\u9fffA-Z0-9([（【「『"'#*+\->•·]/;
-
-function isWindowsPathNewlineContext(raw: string, backslashIndex: number): boolean {
-  let start = backslashIndex - 1;
-  while (start >= 0 && !TOKEN_BOUNDARY_RE.test(raw[start])) {
-    if (start >= 1 && raw[start - 1] === '\\' && raw[start] === 'n') {
-      break;
-    }
-    start -= 1;
-  }
-  const beforeToken = raw.slice(start + 1, backslashIndex);
-
-  let end = backslashIndex + 2;
-  while (end < raw.length && !TOKEN_BOUNDARY_RE.test(raw[end])) {
-    if (raw[end] === '\\' && raw[end + 1] === 'n') {
-      break;
-    }
-    end += 1;
-  }
-  const afterToken = raw.slice(backslashIndex + 2, end);
-
-  if (beforeToken.includes('\\') || afterToken.includes('\\')) {
-    return true;
-  }
-  if (/(?:^|[^A-Za-z0-9_])[A-Za-z]:$/.test(beforeToken)) {
-    if (/^[a-z_]/.test(afterToken) || /^[a-z0-9_.-]+\.[a-z0-9]+$/i.test(afterToken)) {
-      return true;
-    }
-  }
-  if (/[A-Za-z0-9_-]$/.test(beforeToken) && /^[a-z0-9_-]+\.[a-z0-9]+$/i.test(afterToken)) {
-    return true;
-  }
-  return false;
-}
-
-/**
- * Safely restore double-escaped literal `\n` sequences (two-character backslash + `n`) into real
- * newlines for natural prose and list breaks while protecting backtick code spans and Windows paths.
- */
-export function unescapeDoubleEscapedNewlines(raw: string): string {
-  if (!raw.includes('\\n')) {
-    return raw;
-  }
-
-  let out = '';
-  let i = 0;
-
-  while (i < raw.length) {
-    const ch = raw[i];
-    if (ch === '`') {
-      let tickLen = 0;
-      while (i + tickLen < raw.length && raw[i + tickLen] === '`') {
-        tickLen += 1;
-      }
-      const closeTick = findClosingBackticksRun(raw, i + tickLen, tickLen);
-      if (closeTick !== -1) {
-        out += raw.slice(i, closeTick + tickLen);
-        i = closeTick + tickLen;
-      } else {
-        out += raw.slice(i, i + tickLen);
-        i += tickLen;
-      }
-      continue;
-    }
-
-    if (ch === '\\' && i + 1 < raw.length) {
-      const next = raw[i + 1];
-      if (next === '\\') {
-        out += '\\\\';
-        i += 2;
-        continue;
-      }
-      if (next === 'n') {
-        const isWinPath = isWindowsPathNewlineContext(raw, i);
-        const prevChar = i > 0 ? out[out.length - 1] ?? '' : '';
-        const nextChar = i + 2 < raw.length ? raw[i + 2] : '';
-        const prevIsNatural = i === 0 || NATURAL_BREAK_BEFORE_RE.test(prevChar);
-        const nextIsNatural =
-          nextChar === '' ||
-          NATURAL_BREAK_AFTER_RE.test(nextChar) ||
-          raw.startsWith('\\n', i + 2);
-
-        if (!isWinPath && (prevIsNatural || nextIsNatural)) {
-          out += '\n';
-        } else {
-          out += '\\n';
-        }
-        i += 2;
-        continue;
-      }
-    }
-
-    out += ch;
-    i += 1;
-  }
-
-  return out;
-}
-
-function coerceBoolean(raw: unknown): boolean | undefined {
-  if (typeof raw === 'boolean') return raw;
-  if (typeof raw === 'number') return raw !== 0;
-  if (typeof raw === 'string') {
-    const norm = raw.trim().toLowerCase();
-    if (norm === 'true' || norm === '1' || norm === 'yes') return true;
-    if (norm === 'false' || norm === '0' || norm === 'no' || norm === '') return false;
-  }
-  return undefined;
-}
-
-/**
- * Tolerantly normalize `table.columns`:
- * - Non-empty string elements become `{ key: String(idx), label: trimmed }`.
- * - Object elements missing `key` but providing `label` or `title` backfill `key: String(idx)`.
- */
-export function normalizeTableColumns(rawColumns: unknown): TableColumn[] {
-  if (!Array.isArray(rawColumns)) return [];
-  const columns: TableColumn[] = [];
-
-  for (let idx = 0; idx < rawColumns.length; idx += 1) {
-    const entry = rawColumns[idx];
-    if (typeof entry === 'string') {
-      const trimmed = entry.trim();
-      if (trimmed.length > 0) {
-        columns.push({ key: String(idx), label: trimmed });
-      }
-      continue;
-    }
-    if (!isPlainRecord(entry)) continue;
-
-    const key = trimOptionalString(entry.key);
-    const label = trimOptionalString(entry.label) ?? trimOptionalString(entry.title);
-    const resolvedKey = key ?? (label ? String(idx) : undefined);
-    const resolvedLabel = label ?? key;
-    if (!resolvedKey || !resolvedLabel) continue;
-
-    const align =
-      entry.align === 'left' || entry.align === 'center' || entry.align === 'right'
-        ? entry.align
-        : undefined;
-    const width = trimOptionalString(entry.width);
-
-    columns.push({
-      key: resolvedKey,
-      label: resolvedLabel,
-      ...(align ? { align } : {}),
-      ...(width ? { width } : {}),
-    });
-  }
-
-  return columns;
-}
-
 /**
  * Resolve a cell value for `col` in `row`:
  * - Array rows resolve by column index `row[colIndex]`.
  * - Object rows match `row[col.key]` first, falling back to `row[col.label]` when `col.label !== col.key`.
  */
 export function resolveTableCellValue(
-  row: unknown,
-  col: TableColumn,
+  row: RichTableRow | unknown,
+  col: RichTableColumn,
   colIndex: number,
-): TableCellValue | undefined {
+): RichTableCellValue | undefined {
   if (Array.isArray(row)) {
-    return row[colIndex] as TableCellValue | undefined;
+    const val = row[colIndex];
+    return val === null ? undefined : (val as RichTableCellValue | undefined);
   }
-  if (isPlainRecord(row)) {
-    if (Object.prototype.hasOwnProperty.call(row, col.key) && row[col.key] !== undefined) {
-      return row[col.key] as TableCellValue;
+  if (row && typeof row === 'object') {
+    const record = row as Record<string, RichTableCellValue | null | undefined>;
+    if (Object.prototype.hasOwnProperty.call(record, col.key) && record[col.key] != null) {
+      return record[col.key] ?? undefined;
     }
     if (
       col.label !== col.key &&
-      Object.prototype.hasOwnProperty.call(row, col.label) &&
-      row[col.label] !== undefined
+      Object.prototype.hasOwnProperty.call(record, col.label) &&
+      record[col.label] != null
     ) {
-      return row[col.label] as TableCellValue;
+      return record[col.label] ?? undefined;
     }
   }
   return undefined;
 }
 
-export interface IndexedChecklistItem extends ChecklistItem {
-  sourceIndex: number;
-}
-
-function normalizeChecklistItemsInternal(rawItems: unknown): IndexedChecklistItem[] {
-  if (!Array.isArray(rawItems)) return [];
-  const items: IndexedChecklistItem[] = [];
-
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const entry = rawItems[idx];
-    if (typeof entry === 'string') {
-      const trimmed = trimOptionalString(entry);
-      if (trimmed) {
-        items.push({
-          label: unescapeDoubleEscapedNewlines(trimmed),
-          checked: false,
-          sourceIndex: idx,
-        });
-      }
-      continue;
-    }
-    if (!isPlainRecord(entry)) continue;
-
-    const rawLabel =
-      trimOptionalString(entry.label) ??
-      trimOptionalString(entry.text) ??
-      trimOptionalString(entry.title);
-    if (!rawLabel) continue;
-
-    const checked =
-      coerceBoolean(entry.checked) ?? coerceBoolean(entry.done) ?? false;
-    const rawMeta = trimOptionalString(entry.meta);
-
-    items.push({
-      id: trimOptionalString(entry.id),
-      label: unescapeDoubleEscapedNewlines(rawLabel),
-      checked,
-      meta: rawMeta ? unescapeDoubleEscapedNewlines(rawMeta) : undefined,
-      tone: trimOptionalString(entry.tone),
-      sourceIndex: idx,
-    });
-  }
-
-  return items;
-}
-
-/**
- * Tolerantly normalize `checklist.items`:
- * - Label priority: `label` -> `text` -> `title` (first non-empty string, with `\n` unescaped).
- * - Checked priority: `checked` -> `done` (coerced to boolean).
- */
-export function normalizeChecklistItems(rawItems: unknown): ChecklistItem[] {
-  return normalizeChecklistItemsInternal(rawItems).map((item) => ({
-    ...(item.id !== undefined ? { id: item.id } : {}),
-    label: item.label,
-    checked: item.checked,
-    ...(item.meta !== undefined ? { meta: item.meta } : {}),
-    ...(item.tone !== undefined ? { tone: item.tone } : {}),
-  }));
-}
-
-export function normalizeChecklistItemsWithIndex(rawItems: unknown): IndexedChecklistItem[] {
-  return normalizeChecklistItemsInternal(rawItems);
-}
-
-export type NormalizedKpiBlock =
-  | {
-      kind: 'single';
-      item: KpiItem;
-    }
-  | {
-      kind: 'group';
-      label?: string;
-      columns: number;
-      items: KpiItem[];
-    };
-
-function normalizeSingleKpiEntry(rec: Record<string, unknown>): KpiItem | null {
-  const label = trimOptionalString(rec.label) ?? trimOptionalString(rec.title);
-  if (!label) return null;
-
-  const rawValue = rec.value;
-  if (
-    typeof rawValue !== 'string' &&
-    !(typeof rawValue === 'number' && Number.isFinite(rawValue))
-  ) {
-    return null;
-  }
-
-  const rawTone = trimOptionalString(rec.tone);
-  const rawDeltaTone = trimOptionalString(rec.deltaTone);
-  const rawHint = trimOptionalString(rec.hint);
-
-  return {
-    id: trimOptionalString(rec.id),
-    label,
-    value: rawValue,
-    unit: trimOptionalString(rec.unit),
-    delta: trimOptionalString(rec.delta),
-    deltaTone: rawDeltaTone ? normalizeTone(rawDeltaTone, 'accent') : undefined,
-    tone: rawTone ? normalizeTone(rawTone, 'accent') : undefined,
-    hint: rawHint ? unescapeDoubleEscapedNewlines(rawHint) : undefined,
-  };
-}
-
-/**
- * Normalize either a legacy single-metric `kpi` block or a grouped `kpi` block with `items: [...]`.
- */
-export function normalizeKpiBlock(block: Partial<KpiBlock> | unknown): NormalizedKpiBlock | null {
-  if (!isPlainRecord(block)) return null;
-
-  if (Array.isArray(block.items)) {
-    const items: KpiItem[] = [];
-    for (const entry of block.items) {
-      if (!isPlainRecord(entry)) continue;
-      const normalized = normalizeSingleKpiEntry(entry);
-      if (normalized) items.push(normalized);
-    }
-    if (items.length > 0) {
-      const rawCols = block.columns;
-      const columns =
-        typeof rawCols === 'number' && Number.isFinite(rawCols)
-          ? Math.round(Math.min(4, Math.max(1, rawCols)))
-          : Math.min(4, Math.max(1, items.length));
-      const groupLabel = trimOptionalString(block.label) ?? trimOptionalString(block.title);
-      return {
-        kind: 'group',
-        label: groupLabel,
-        columns,
-        items,
-      };
-    }
-  }
-
-  if (typeof block.label === 'string') {
-    const rawTone = trimOptionalString(block.tone);
-    const rawDeltaTone = trimOptionalString(block.deltaTone);
-    const rawHint = trimOptionalString(block.hint);
-    return {
-      kind: 'single',
-      item: {
-        id: trimOptionalString(block.id),
-        label: block.label,
-        value: block.value as string | number,
-        unit: trimOptionalString(block.unit),
-        delta: trimOptionalString(block.delta),
-        deltaTone: rawDeltaTone ? normalizeTone(rawDeltaTone, 'accent') : undefined,
-        tone: rawTone ? normalizeTone(rawTone, 'accent') : undefined,
-        hint: rawHint ? unescapeDoubleEscapedNewlines(rawHint) : undefined,
-      },
-    };
-  }
-
-  return null;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-export interface NormalizedBarChartItem {
-  label: string;
-  value: number;
+export type ComputedBarChartItem = Omit<
+  RichBarChartItem,
+  'compareLabel' | 'compareValue' | 'hint' | 'tone' | 'valueLabel'
+> & {
   compareValue?: number;
   compareLabel?: string;
   valueLabel?: string;
-  tone: SchemaTone;
+  tone: RichTone;
   hasExplicitTone: boolean;
   hint?: string;
   deltaPercent: number | null;
   deltaLabel: string | null;
-  deltaTone: SchemaTone | null;
-}
+  deltaTone: RichTone | null;
+};
 
-export interface NormalizedBarChart {
+export type ComputedBarChart = Omit<
+  RichBarChartBlock,
+  'faded' | 'id' | 'items' | 'label' | 'max' | 'orientation' | 'showDelta' | 'unit'
+> & {
   label?: string;
   unit?: string;
-  orientation: BarChartOrientation;
-  items: NormalizedBarChartItem[];
+  orientation: RichBarChartOrientation;
+  items: ComputedBarChartItem[];
   max: number;
   showDelta: boolean;
   hasComparison: boolean;
-}
+};
 
 export function formatBarChartDeltaPercent(value: number, compareValue: number): {
   deltaPercent: number | null;
@@ -1203,40 +454,33 @@ export function formatBarChartNumber(value: number, unit?: string): string {
 }
 
 /**
- * Safely normalize a `bar_chart` block with bounds clamping, finite-number guards,
- * auto-max calculation, and before/after delta percentage computation.
+ * Compute chart scale, delta percentages, and display metadata from a canonical `RichBarChartBlock`.
  */
-export function normalizeBarChartBlock(block: Partial<BarChartBlock> | unknown): NormalizedBarChart {
-  const rec = isPlainRecord(block) ? block : {};
-  const orientation: BarChartOrientation =
-    rec.orientation === 'vertical' ? 'vertical' : 'horizontal';
-  const label = trimOptionalString(rec.label);
-  const unit = trimOptionalString(rec.unit);
-  const showDelta = rec.showDelta !== false;
+export function computeBarChartMetrics(block: RichBarChartBlock): ComputedBarChart {
+  const orientation: RichBarChartOrientation =
+    block.orientation === 'vertical' ? 'vertical' : 'horizontal';
+  const label = trimOptionalString(block.label);
+  const unit = trimOptionalString(block.unit);
+  const showDelta = block.showDelta !== false;
 
-  const rawItems = Array.isArray(rec.items) ? rec.items : [];
-  const items: NormalizedBarChartItem[] = [];
-
-  for (const entry of rawItems) {
-    if (!isPlainRecord(entry)) continue;
-    const itemLabel = trimOptionalString(entry.label);
+  const items: ComputedBarChartItem[] = [];
+  for (const entry of block.items ?? []) {
+    if (!entry || typeof entry.label !== 'string') continue;
+    const itemLabel = entry.label.trim();
     if (!itemLabel) continue;
 
-    const rawVal = entry.value;
-    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? Math.max(0, rawVal) : 0;
-
-    const rawCompare = entry.compareValue;
+    const value = Number.isFinite(entry.value) ? Math.max(0, entry.value) : 0;
     const compareValue =
-      typeof rawCompare === 'number' && Number.isFinite(rawCompare)
-        ? Math.max(0, rawCompare)
+      typeof entry.compareValue === 'number' && Number.isFinite(entry.compareValue)
+        ? Math.max(0, entry.compareValue)
         : undefined;
 
-    const hasExplicitTone = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
-    const tone = hasExplicitTone ? normalizeTone(entry.tone, 'accent') : 'accent';
+    const hasExplicitTone = entry.tone != null;
+    const tone: RichTone = entry.tone ?? 'accent';
 
     let deltaPercent: number | null = null;
     let deltaLabel: string | null = null;
-    let deltaTone: SchemaTone | null = null;
+    let deltaTone: RichTone | null = null;
 
     if (compareValue !== undefined) {
       const computed = formatBarChartDeltaPercent(value, compareValue);
@@ -1279,7 +523,7 @@ export function normalizeBarChartBlock(block: Partial<BarChartBlock> | unknown):
   }
 
   const explicitMax =
-    typeof rec.max === 'number' && Number.isFinite(rec.max) && rec.max > 0 ? rec.max : null;
+    typeof block.max === 'number' && Number.isFinite(block.max) && block.max > 0 ? block.max : null;
   const max = explicitMax !== null ? explicitMax : dataMax > 0 ? dataMax : 1;
 
   return {
@@ -1293,63 +537,56 @@ export function normalizeBarChartBlock(block: Partial<BarChartBlock> | unknown):
   };
 }
 
-export interface NormalizedMediaCompareEndpoint {
-  src: string;
+export type ResolvedMediaCompareEndpoint = Omit<RichMediaCompareEndpoint, 'label'> & {
   label?: string;
   validation: ImageValidationResult;
-}
+};
 
-export interface NormalizedMediaCompareGalleryItem {
-  src: string;
+export type ResolvedMediaCompareGalleryItem = Omit<RichMediaCompareGalleryItem, 'caption' | 'tag'> & {
   caption?: string;
   tag?: string;
   validation: ImageValidationResult;
-}
+};
 
-export interface NormalizedMediaCompare {
+export interface ResolvedMediaCompare {
   label?: string;
-  mode: MediaCompareMode;
-  before: NormalizedMediaCompareEndpoint | null;
-  after: NormalizedMediaCompareEndpoint | null;
+  mode: RichMediaCompareMode;
+  before: ResolvedMediaCompareEndpoint | null;
+  after: ResolvedMediaCompareEndpoint | null;
   initialPosition: number;
-  items: NormalizedMediaCompareGalleryItem[];
+  items: ResolvedMediaCompareGalleryItem[];
   columns: 2 | 3;
 }
 
-function normalizeMediaEndpoint(
-  raw: unknown,
+function resolveMediaEndpoint(
+  endpoint: RichMediaCompareEndpoint | null | undefined,
   permissions: WidgetPermissions,
-): NormalizedMediaCompareEndpoint | null {
-  if (!isPlainRecord(raw)) return null;
-  const src = typeof raw.src === 'string' ? raw.src.trim() : '';
+): ResolvedMediaCompareEndpoint | null {
+  if (!endpoint || typeof endpoint.src !== 'string') return null;
+  const src = endpoint.src.trim();
   if (!src) return null;
   return {
     src,
-    label: trimOptionalString(raw.label),
+    label: trimOptionalString(endpoint.label),
     validation: validateImageSource(src, permissions),
   };
 }
 
 /**
- * Safely normalize a `media_compare` block:
- * - Infers `slider` vs `gallery` when `mode` is omitted
- * - Clamps `initialPosition` to [0, 100] (default 50)
- * - Validates every image URL via `validateImageSource`.
+ * Resolve mode selection, slider clamp, and image permission validation for a `RichMediaCompareBlock`.
  */
-export function normalizeMediaCompareBlock(
-  block: Partial<MediaCompareBlock> | unknown,
+export function resolveMediaCompareView(
+  block: RichMediaCompareBlock,
   permissions: WidgetPermissions = { network: [] },
-): NormalizedMediaCompare {
-  const rec = isPlainRecord(block) ? block : {};
-  const label = trimOptionalString(rec.label);
-  const before = normalizeMediaEndpoint(rec.before, permissions);
-  const after = normalizeMediaEndpoint(rec.after, permissions);
+): ResolvedMediaCompare {
+  const label = trimOptionalString(block.label);
+  const before = resolveMediaEndpoint(block.before, permissions);
+  const after = resolveMediaEndpoint(block.after, permissions);
 
-  const rawItems = Array.isArray(rec.items) ? rec.items : [];
-  const items: NormalizedMediaCompareGalleryItem[] = [];
-  for (const entry of rawItems) {
-    if (!isPlainRecord(entry)) continue;
-    const src = typeof entry.src === 'string' ? entry.src.trim() : '';
+  const items: ResolvedMediaCompareGalleryItem[] = [];
+  for (const entry of block.items ?? []) {
+    if (!entry || typeof entry.src !== 'string') continue;
+    const src = entry.src.trim();
     if (!src) continue;
     items.push({
       src,
@@ -1359,9 +596,9 @@ export function normalizeMediaCompareBlock(
     });
   }
 
-  let mode: MediaCompareMode;
-  if (rec.mode === 'slider' || rec.mode === 'gallery') {
-    mode = rec.mode;
+  let mode: RichMediaCompareMode;
+  if (block.mode === 'slider' || block.mode === 'gallery') {
+    mode = block.mode;
   } else if (before && after) {
     mode = 'slider';
   } else if (items.length > 0) {
@@ -1372,13 +609,13 @@ export function normalizeMediaCompareBlock(
     mode = 'gallery';
   }
 
-  const rawPos = rec.initialPosition;
+  const rawPos = block.initialPosition;
   const initialPosition =
     typeof rawPos === 'number' && Number.isFinite(rawPos)
       ? Math.min(100, Math.max(0, rawPos))
       : 50;
 
-  const columns: 2 | 3 = rec.columns === 3 ? 3 : 2;
+  const columns: 2 | 3 = block.columns === 3 ? 3 : 2;
 
   return {
     label,
@@ -1391,40 +628,7 @@ export function normalizeMediaCompareBlock(
   };
 }
 
-export interface NormalizedTimelineItem {
-  id?: string;
-  title: string;
-  status: TimelineItemStatus;
-  time?: string;
-  detail?: string;
-  badge?: string;
-  tone: SchemaTone;
-}
-
-export interface NormalizedTimeline {
-  label?: string;
-  compact: boolean;
-  items: NormalizedTimelineItem[];
-}
-
-export function normalizeTimelineStatus(raw: unknown): TimelineItemStatus {
-  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (s === 'done' || s === 'completed' || s === 'complete' || s === 'success' || s === 'passed' || s === 'ok') {
-    return 'done';
-  }
-  if (s === 'active' || s === 'running' || s === 'in_progress' || s === 'in-progress' || s === 'current') {
-    return 'active';
-  }
-  if (s === 'warning' || s === 'warn' || s === 'degraded') {
-    return 'warning';
-  }
-  if (s === 'error' || s === 'failed' || s === 'fail' || s === 'danger' || s === 'critical') {
-    return 'error';
-  }
-  return 'pending';
-}
-
-export function timelineStatusDefaultTone(status: TimelineItemStatus): SchemaTone {
+export function timelineStatusDefaultTone(status: RichTimelineItemStatus): RichTone {
   switch (status) {
     case 'done':
       return 'success';
@@ -1440,344 +644,7 @@ export function timelineStatusDefaultTone(status: TimelineItemStatus): SchemaTon
   }
 }
 
-/**
- * Safely normalize a `timeline` block, filtering malformed items and resolving
- * canonical statuses and default semantic tones.
- */
-export function normalizeTimelineBlock(block: Partial<TimelineBlock> | unknown): NormalizedTimeline {
-  const rec = isPlainRecord(block) ? block : {};
-  const label = trimOptionalString(rec.label);
-  const compact = Boolean(rec.compact);
-  const rawItems = Array.isArray(rec.items) ? rec.items : [];
-  const items: NormalizedTimelineItem[] = [];
-
-  for (const entry of rawItems) {
-    if (!isPlainRecord(entry)) continue;
-    const title = trimOptionalString(entry.title);
-    if (!title) continue;
-    const status = normalizeTimelineStatus(entry.status);
-    const defaultTone = timelineStatusDefaultTone(status);
-    const tone =
-      typeof entry.tone === 'string' && entry.tone.trim().length > 0
-        ? normalizeTone(entry.tone, defaultTone)
-        : defaultTone;
-
-    const rawDetail = trimOptionalString(entry.detail);
-    items.push({
-      id: trimOptionalString(entry.id),
-      title,
-      status,
-      time: trimOptionalString(entry.time),
-      detail: rawDetail ? unescapeDoubleEscapedNewlines(rawDetail) : undefined,
-      badge: trimOptionalString(entry.badge),
-      tone,
-    });
-  }
-
-  return {
-    label,
-    compact,
-    items,
-  };
-}
-
-export interface NormalizedCallout {
-  title: string;
-  detail?: string;
-  badge?: string;
-  tone: SchemaTone;
-}
-
-/**
- * Safely normalize a `callout` conclusion / alert banner block.
- * Supports `detail` with fallback aliases `text`, `content`, and `body`.
- * Returns null when `title` is missing or blank.
- */
-export function normalizeCalloutBlock(
-  block: Partial<CalloutBlock> | unknown,
-): NormalizedCallout | null {
-  const rec = isPlainRecord(block) ? block : {};
-  const title = trimOptionalString(rec.title);
-  if (!title) return null;
-
-  const tone =
-    typeof rec.tone === 'string' && rec.tone.trim().length > 0
-      ? normalizeTone(rec.tone, 'accent')
-      : 'accent';
-
-  const rawDetail =
-    trimOptionalString(rec.detail) ??
-    trimOptionalString(rec.text) ??
-    trimOptionalString(rec.content) ??
-    trimOptionalString(rec.body);
-  const detail = rawDetail ? unescapeDoubleEscapedNewlines(rawDetail) : undefined;
-
-  return {
-    title,
-    detail,
-    badge: trimOptionalString(rec.badge),
-    tone,
-  };
-}
-
-export interface NormalizedFlowGroup {
-  id: string;
-  label?: string;
-  color: SketchColor;
-}
-
-export interface NormalizedFlowNode {
-  id: string;
-  label: string;
-  sublabel?: string;
-  shape: FlowNodeShape;
-  color: SketchColor;
-  hasExplicitColor: boolean;
-  state?: FlowNodeState;
-  tone: SchemaTone;
-  hasExplicitTone: boolean;
-  group?: string;
-  targetTab?: string;
-}
-
-export interface NormalizedFlowEdge {
-  id: string;
-  from: string;
-  to: string;
-  label?: string;
-  dashed: boolean;
-  tone?: SchemaTone;
-  color?: SketchColor;
-}
-
-export interface NormalizedFlow {
-  id?: string;
-  label?: string;
-  style?: SketchStyle;
-  direction: FlowDirection;
-  groups: NormalizedFlowGroup[];
-  nodes: NormalizedFlowNode[];
-  edges: NormalizedFlowEdge[];
-}
-
-function normalizeFlowNodeShape(raw: unknown): FlowNodeShape {
-  if (typeof raw !== 'string') return 'rect';
-  const s = raw.trim().toLowerCase();
-  if (s === 'ellipse' || s === 'circle' || s === 'oval') return 'ellipse';
-  if (s === 'diamond' || s === 'rhombus') return 'diamond';
-  return 'rect';
-}
-
-function normalizeFlowNodeState(raw: unknown): FlowNodeState | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const s = raw.trim().toLowerCase();
-  if (s === 'todo' || s === 'pending' || s === 'queued') return 'todo';
-  if (s === 'doing' || s === 'active' || s === 'running' || s === 'in_progress' || s === 'in-progress') {
-    return 'doing';
-  }
-  if (s === 'done' || s === 'completed' || s === 'complete' || s === 'success' || s === 'ok') {
-    return 'done';
-  }
-  if (s === 'failed' || s === 'fail' || s === 'error') return 'failed';
-  if (s === 'dim' || s === 'muted' || s === 'faded' || s === 'skipped') return 'dim';
-  return undefined;
-}
-
-function toneToSketchColor(tone: SchemaTone): SketchColor {
-  switch (tone) {
-    case 'success':
-      return 'green';
-    case 'warning':
-      return 'orange';
-    case 'danger':
-      return 'red';
-    case 'accent':
-      return 'blue';
-    case 'muted':
-      return 'gray';
-  }
-}
-
-function stateToToneAndColor(state: FlowNodeState): { tone: SchemaTone; color: SketchColor } {
-  switch (state) {
-    case 'done':
-      return { tone: 'success', color: 'green' };
-    case 'doing':
-      return { tone: 'accent', color: 'blue' };
-    case 'failed':
-      return { tone: 'danger', color: 'red' };
-    case 'dim':
-      return { tone: 'muted', color: 'gray' };
-    case 'todo':
-    default:
-      return { tone: 'muted', color: 'default' };
-  }
-}
-
-function sketchColorToTone(color: SketchColor): SchemaTone | null {
-  switch (color) {
-    case 'green':
-    case 'teal':
-      return 'success';
-    case 'orange':
-    case 'yellow':
-      return 'warning';
-    case 'red':
-    case 'pink':
-      return 'danger';
-    case 'blue':
-    case 'violet':
-      return 'accent';
-    case 'gray':
-      return 'muted';
-    case 'default':
-    default:
-      return null;
-  }
-}
-
-/**
- * Safely normalize a `flow` (or `diagram` alias) causal/topology diagram block:
- * - Normalizes `direction` (`"right" -> "LR"`, `"down" -> "TB"`)
- * - Normalizes `shape`, `color` (10-color palette + aliases), `state`, `sublabel ?? sub`, and `groups`
- * - Deduplicates nodes by id and drops dangling edges whose `from` or `to` does not exist
- * - Preserves self-loops so the layout engine can render them safely
- */
-export function normalizeFlowBlock(block: Partial<FlowBlock> | unknown): NormalizedFlow {
-  const rec = isPlainRecord(block) ? block : {};
-  const id = trimOptionalString(rec.id);
-  const label = trimOptionalString(rec.label) ?? trimOptionalString(rec.title);
-  const style =
-    typeof rec.style === 'string' && rec.style.trim()
-      ? normalizeSketchStyle(rec.style)
-      : undefined;
-  const rawDir = typeof rec.direction === 'string' ? rec.direction.trim().toUpperCase() : '';
-  const direction: FlowDirection = rawDir === 'TB' || rawDir === 'DOWN' ? 'TB' : 'LR';
-
-  const rawGroups = Array.isArray(rec.groups) ? rec.groups : [];
-  const seenGroupIds = new Set<string>();
-  const groups: NormalizedFlowGroup[] = [];
-  for (const entry of rawGroups) {
-    if (!isPlainRecord(entry)) continue;
-    const gid = trimOptionalString(entry.id);
-    if (!gid || seenGroupIds.has(gid)) continue;
-    seenGroupIds.add(gid);
-    groups.push({
-      id: gid,
-      label: trimOptionalString(entry.label) ?? trimOptionalString(entry.title),
-      color: normalizeSketchColor(entry.color),
-    });
-  }
-
-  const rawNodes = Array.isArray(rec.nodes) ? rec.nodes : [];
-  const seenNodeIds = new Set<string>();
-  const nodes: NormalizedFlowNode[] = [];
-
-  for (const entry of rawNodes) {
-    if (!isPlainRecord(entry)) continue;
-    const nid = trimOptionalString(entry.id);
-    const nodeLabel = trimOptionalString(entry.label) ?? trimOptionalString(entry.text);
-    if (!nid || !nodeLabel || seenNodeIds.has(nid)) continue;
-    seenNodeIds.add(nid);
-
-    const shape = normalizeFlowNodeShape(entry.shape);
-    const state = normalizeFlowNodeState(entry.state);
-    const hasExplicitColor = typeof entry.color === 'string' && entry.color.trim().length > 0;
-    const explicitToneStr = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
-
-    let tone: SchemaTone = 'muted';
-    let hasExplicitTone = false;
-    let color: SketchColor = 'default';
-
-    if (explicitToneStr) {
-      tone = normalizeTone(entry.tone, 'accent');
-      hasExplicitTone = true;
-      color = hasExplicitColor ? normalizeSketchColor(entry.color) : toneToSketchColor(tone);
-    } else if (hasExplicitColor) {
-      color = normalizeSketchColor(entry.color);
-      const mappedTone = sketchColorToTone(color);
-      if (mappedTone) {
-        tone = mappedTone;
-        hasExplicitTone = true;
-      } else if (state) {
-        const fromState = stateToToneAndColor(state);
-        tone = fromState.tone;
-        hasExplicitTone = state !== 'todo';
-      }
-    } else if (state) {
-      const fromState = stateToToneAndColor(state);
-      tone = fromState.tone;
-      color = fromState.color;
-      hasExplicitTone = state !== 'todo';
-    }
-
-    const group = trimOptionalString(entry.group);
-    if (group && !seenGroupIds.has(group)) {
-      seenGroupIds.add(group);
-      groups.push({ id: group, label: group, color: 'gray' });
-    }
-
-    nodes.push({
-      id: nid,
-      label: nodeLabel,
-      sublabel: trimOptionalString(entry.sublabel) ?? trimOptionalString(entry.sub),
-      shape,
-      color,
-      hasExplicitColor: hasExplicitColor || Boolean(state && color !== 'default') || hasExplicitTone,
-      state,
-      tone,
-      hasExplicitTone,
-      group,
-      targetTab: trimOptionalString(entry.targetTab),
-    });
-  }
-
-  const rawEdges = Array.isArray(rec.edges) ? rec.edges : [];
-  const edges: NormalizedFlowEdge[] = [];
-
-  for (let idx = 0; idx < rawEdges.length; idx += 1) {
-    const entry = rawEdges[idx];
-    if (!isPlainRecord(entry)) continue;
-    const from = trimOptionalString(entry.from);
-    const to = trimOptionalString(entry.to);
-    if (!from || !to) continue;
-    // Drop dangling edges safely
-    if (!seenNodeIds.has(from) || !seenNodeIds.has(to)) continue;
-
-    const tone =
-      typeof entry.tone === 'string' && entry.tone.trim().length > 0
-        ? normalizeTone(entry.tone, 'accent')
-        : undefined;
-    const color =
-      typeof entry.color === 'string' && entry.color.trim().length > 0
-        ? normalizeSketchColor(entry.color)
-        : tone
-          ? toneToSketchColor(tone)
-          : undefined;
-
-    edges.push({
-      id: trimOptionalString(entry.id) ?? `edge-${idx}-${from}-${to}`,
-      from,
-      to,
-      label: trimOptionalString(entry.label),
-      dashed: Boolean(entry.dashed),
-      tone,
-      color,
-    });
-  }
-
-  return {
-    id,
-    label,
-    style,
-    direction,
-    groups,
-    nodes,
-    edges,
-  };
-}
-
-export function inferLogLevelFromMessage(message: string): SchemaTone {
+export function inferLogLevelFromMessage(message: string): RichTone {
   const upper = message.trim().slice(0, 48).toUpperCase();
   if (upper.includes('ERROR') || upper.includes('FATAL') || upper.includes('CRITICAL') || upper.includes('FAIL')) {
     return 'danger';
@@ -1794,7 +661,7 @@ export function inferLogLevelFromMessage(message: string): SchemaTone {
   return 'muted';
 }
 
-export function formatLogEntriesForCopy(entries: Array<LogEntry | string>): string {
+export function formatLogEntriesForCopy(entries: RichLogEntry[]): string {
   return entries
     .map((entry) => {
       if (typeof entry === 'string') return entry;
@@ -1838,7 +705,11 @@ function updateBlocksAtPath(
     }
     const nextItems = items.slice();
     const currentChecked =
-      coerceBoolean(item.checked) ?? coerceBoolean(item.done) ?? false;
+      typeof item.checked === 'boolean'
+        ? item.checked
+        : typeof item.done === 'boolean'
+          ? item.done
+          : false;
     const nextChecked = !currentChecked;
     const nextItem: Record<string, unknown> = { ...item, checked: nextChecked };
     if ('done' in nextItem) {
@@ -1908,16 +779,13 @@ export {
   computeSketchDisplayLayout,
   computeSketchPngExportSize,
   hashSketchSeed,
+  layoutSketchBlock,
   MAX_SKETCH_COORD,
   MAX_SKETCH_DIM,
   MAX_SKETCH_HEIGHT,
   MAX_SKETCH_PNG_EDGE_PX,
   MAX_SKETCH_SHAPES,
   MIN_READABLE_SKETCH_SCALE,
-  normalizeSketchBlock,
-  normalizeSketchColor,
-  normalizeSketchLayout,
-  normalizeSketchStyle,
   SKETCH_COLORS,
   SKETCH_LAYOUTS,
   SKETCH_SHAPE_KINDS,
@@ -1928,6 +796,7 @@ export {
   type SketchDisplayLayout,
   type SketchDisplayMode,
   type SketchPngExportSize,
+  type SketchPoint,
   type SketchRenderScene,
   type SketchZoomPreference,
 } from './schema-blocks/sketchLayout';

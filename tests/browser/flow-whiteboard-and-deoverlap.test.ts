@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect } from 'vitest';
 import {
-  normalizeSketchBlock,
+  layoutSketchBlock,
   resolveShapeBox,
   wrapSketchText,
 } from '@features/widgets/renderers/schema-blocks/sketchLayout';
@@ -557,7 +557,7 @@ describe('L3: Issue #417 Drawcast Flow Whiteboard & Sketch De-overlap Browser E2
 
             // 6. Optional before-vs-after visual proof for observer-acp-32a462b9 when capturing PR evidence
             if (CAPTURE_SCREENSHOTS) {
-              const deoverlapped = normalizeSketchBlock(DIRTY_32A462B9_RAW);
+              const deoverlapped = layoutSketchBlock(DIRTY_32A462B9_RAW);
               const beforeShapes = DIRTY_32A462B9_RAW.shapes.filter((s) => s.kind === 'rect');
               const afterShapes = deoverlapped.shapes
                 .filter((s) => s.kind === 'rect')

@@ -1,8 +1,13 @@
-import {
-  widgetSchemaHelpers,
-  type SchemaTone,
-  type SketchStyle,
-} from '@features/widgets';
+import type {
+  RichBarChartBlock,
+  RichFlowBlock,
+  RichKpiItem,
+  RichSketchBlock,
+  RichSketchStyle,
+  RichTableColumn,
+  RichTone,
+} from '@contracts';
+import { widgetSchemaHelpers } from '@features/widgets';
 import { getCurrentLocale, getDictionary } from '@shared/i18n';
 import { clamp01, easeInOutCubic, easeOutCubic, lerp } from '../graphVideo/motion';
 import {
@@ -64,7 +69,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
   return `${text.slice(0, lo).trimEnd()}${ellipsis}`;
 }
 
-function toneColor(tone: SchemaTone, palette: GraphVideoThemePalette): string {
+function toneColor(tone: RichTone, palette: GraphVideoThemePalette): string {
   switch (tone) {
     case 'success':
       return palette.success;
@@ -117,7 +122,7 @@ function renderBlockBox(
   addedBlockIds: ReadonlySet<string>,
   addedShapeIds: ReadonlySet<string>,
   transitionProgress: number,
-  sketchStyleOverride?: SketchStyle,
+  sketchStyleOverride?: RichSketchStyle,
 ): void {
   const { x, y, w, h, block, id } = box;
   const isAddedBlock = Boolean(id && addedBlockIds.has(id));
@@ -135,7 +140,7 @@ function renderBlockBox(
   switch (box.type) {
     case 'flow':
     case 'diagram': {
-      drawFlowBlockForVideo(ctx, block, {
+      drawFlowBlockForVideo(ctx, block as RichFlowBlock, {
         x,
         y,
         w,
@@ -148,7 +153,7 @@ function renderBlockBox(
       break;
     }
     case 'sketch': {
-      drawSketchBlockForVideo(ctx, block, {
+      drawSketchBlockForVideo(ctx, block as RichSketchBlock, {
         x,
         y,
         w,
@@ -222,13 +227,10 @@ function renderBlockBox(
 
     case 'kpi': {
       const rec = block as unknown as Record<string, unknown>;
-      const normalizedKpi = widgetSchemaHelpers.normalizeKpiBlock(rec);
-      const primaryItem =
-        normalizedKpi?.kind === 'group'
-          ? normalizedKpi.items[0]
-          : normalizedKpi?.kind === 'single'
-            ? normalizedKpi.item
-            : null;
+      const kpiItems = Array.isArray(rec.items)
+        ? (rec.items.filter(isRecord) as unknown as RichKpiItem[])
+        : [];
+      const primaryItem = kpiItems[0] ?? null;
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.fillStyle = palette.surfaceElevated;
       ctx.fill();
@@ -241,11 +243,8 @@ function renderBlockBox(
         ? `${String(primaryItem.value ?? '')}${primaryItem.unit ?? ''}`
         : `${String(rec.value ?? '')}${typeof rec.unit === 'string' ? rec.unit : ''}`;
       const delta = primaryItem?.delta ?? (typeof rec.delta === 'string' ? rec.delta : '');
-      const t = primaryItem?.tone
-        ? widgetSchemaHelpers.normalizeTone(primaryItem.tone, 'accent')
-        : rec.tone
-          ? widgetSchemaHelpers.normalizeTone(rec.tone, 'accent')
-          : null;
+      const rawTone = primaryItem?.tone ?? rec.tone;
+      const t = rawTone ? widgetSchemaHelpers.resolveSemanticTone(rawTone, 'accent') : null;
 
       ctx.font = `600 10.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textMuted;
@@ -256,7 +255,7 @@ function renderBlockBox(
       if (delta) {
         const rawDeltaTone = primaryItem?.deltaTone ?? rec.deltaTone;
         const dTone = rawDeltaTone
-          ? widgetSchemaHelpers.normalizeTone(rawDeltaTone, 'accent')
+          ? widgetSchemaHelpers.resolveSemanticTone(rawDeltaTone, 'accent')
           : delta.startsWith('-')
             ? 'danger'
             : delta.startsWith('+')
@@ -296,7 +295,7 @@ function renderBlockBox(
       const val = typeof rec.value === 'number' && Number.isFinite(rec.value) ? rec.value : 0;
       const pct = Math.max(0, Math.min(1, val / maxVal));
       const t = rec.tone
-        ? widgetSchemaHelpers.normalizeTone(rec.tone, 'accent')
+        ? widgetSchemaHelpers.resolveSemanticTone(rec.tone, 'accent')
         : pct >= 0.9
           ? 'danger'
           : pct >= 0.75
@@ -337,7 +336,7 @@ function renderBlockBox(
       ctx.lineWidth = 0.9;
       ctx.stroke();
 
-      const t = widgetSchemaHelpers.normalizeTone(rec.tone ?? 'accent', 'accent');
+      const t = widgetSchemaHelpers.resolveSemanticTone(rec.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
       ctx.font = `600 11px ${palette.fontSans}`;
       ctx.fillStyle = palette.textSecondary;
@@ -376,7 +375,9 @@ function renderBlockBox(
     }
 
     case 'bar_chart': {
-      const normalized = widgetSchemaHelpers.normalizeBarChartBlock(block as unknown as Record<string, unknown>);
+      const normalized = widgetSchemaHelpers.computeBarChartMetrics(
+        block as RichBarChartBlock,
+      );
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.fillStyle = palette.surfaceElevated;
       ctx.fill();
@@ -428,7 +429,7 @@ function renderBlockBox(
 
     case 'table': {
       const rec = block as unknown as Record<string, unknown>;
-      const cols = widgetSchemaHelpers.normalizeTableColumns(rec.columns);
+      const cols = Array.isArray(rec.columns) ? (rec.columns as RichTableColumn[]) : [];
       const rows = Array.isArray(rec.rows) ? rec.rows : [];
       if (cols.length === 0) break;
 
@@ -493,8 +494,7 @@ function renderBlockBox(
 
     case 'callout': {
       const rec = block as unknown as Record<string, unknown>;
-      const normalizedCallout = widgetSchemaHelpers.normalizeCalloutBlock(rec);
-      const t = normalizedCallout?.tone ?? widgetSchemaHelpers.normalizeTone(rec.tone ?? 'accent', 'accent');
+      const t = widgetSchemaHelpers.resolveSemanticTone(rec.tone ?? 'accent', 'accent');
       const color = toneColor(t, palette);
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.save();
@@ -505,8 +505,8 @@ function renderBlockBox(
       ctx.fillStyle = color;
       ctx.fillRect(x, y + 3, 3.5, h - 6);
 
-      const title = normalizedCallout?.title ?? (typeof rec.title === 'string' ? rec.title : '');
-      const detail = normalizedCallout?.detail ?? '';
+      const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+      const detail = typeof rec.detail === 'string' ? rec.detail.trim() : '';
       ctx.font = `700 11.5px ${palette.fontSans}`;
       ctx.fillStyle = palette.textPrimary;
       ctx.textAlign = 'left';
@@ -526,7 +526,9 @@ function renderBlockBox(
 
     case 'checklist': {
       const rec = block as unknown as Record<string, unknown>;
-      const items = widgetSchemaHelpers.normalizeChecklistItems(rec.items);
+      const items = Array.isArray(rec.items)
+        ? rec.items.filter((i): i is Record<string, unknown> => isRecord(i) && typeof i.label === 'string')
+        : [];
       drawRoundedRectPath(ctx, x, y, w, h, 8);
       ctx.fillStyle = palette.surfaceElevated;
       ctx.fill();
@@ -576,7 +578,7 @@ function renderBlockBox(
       let cy = y + 10;
       items.slice(0, 10).forEach((item, idx) => {
         if (cy + 16 > y + h) return;
-        const t = widgetSchemaHelpers.normalizeTone(item.tone ?? item.status ?? 'accent', 'accent');
+        const t = widgetSchemaHelpers.resolveSemanticTone(item.tone ?? item.status ?? 'accent', 'accent');
         ctx.fillStyle = toneColor(t, palette);
         ctx.beginPath();
         ctx.arc(x + 14, cy + 6, 3.5, 0, Math.PI * 2);
@@ -622,7 +624,7 @@ function renderBlockBox(
         ctx.lineWidth = 0.8;
         ctx.stroke();
 
-        const t = widgetSchemaHelpers.normalizeTone(item.status ?? 'muted', 'muted');
+        const t = widgetSchemaHelpers.resolveSemanticTone(item.status ?? 'muted', 'muted');
         ctx.fillStyle = toneColor(t, palette);
         ctx.beginPath();
         ctx.arc(cx + 10, cy + 14, 3.5, 0, Math.PI * 2);
@@ -791,7 +793,7 @@ export function renderRichVideoFrame(
   ctx.fillText(truncateText(ctx, docTitle, docW - (docBadge ? 120 : 32)), 16, 14);
 
   if (docBadge) {
-    const bTone = widgetSchemaHelpers.normalizeTone(keyframe.state.badgeTone ?? 'accent', 'accent');
+    const bTone = widgetSchemaHelpers.resolveSemanticTone(keyframe.state.badgeTone ?? 'accent', 'accent');
     const bColor = toneColor(bTone, palette);
     ctx.font = `600 10.5px ${palette.fontMono}`;
     const bw = Math.min(100, Math.ceil(ctx.measureText(docBadge).width + 16));

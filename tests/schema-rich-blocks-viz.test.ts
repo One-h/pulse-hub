@@ -3,17 +3,16 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { RichTimelineBlock, WidgetPermissions } from '@contracts';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import {
+  coerceRichBlocks,
+  computeBarChartMetrics,
   formatBarChartDeltaPercent,
-  normalizeBarChartBlock,
-  normalizeMediaCompareBlock,
-  normalizeTimelineBlock,
-  normalizeTimelineStatus,
+  resolveMediaCompareView,
   toggleChecklistItemInState,
   validateImageSource,
 } from '../src/features/widgets/renderers/schemaBlocks';
-import type { WidgetPermissions } from '@contracts';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
 
 const VALID_PNG_DATA_URL =
@@ -69,8 +68,7 @@ describe('L1: SchemaCard bar_chart Normalization & Rendering', () => {
       deltaLabel: '0%',
     });
 
-    const normalized = normalizeBarChartBlock({
-      type: 'bar_chart',
+    const normalized = computeBarChartMetrics({
       label: '  Build Latency  ',
       unit: 'ms',
       items: [
@@ -110,7 +108,7 @@ describe('L1: SchemaCard bar_chart Normalization & Rendering', () => {
       deltaLabel: '-100%',
     });
 
-    const empty = normalizeBarChartBlock({ type: 'bar_chart', items: [] });
+    const empty = computeBarChartMetrics({ items: [] });
     expect(empty.items).toEqual([]);
     expect(empty.max).toBe(1);
     expect(empty.hasComparison).toBe(false);
@@ -172,7 +170,7 @@ describe('L1: SchemaCard bar_chart Normalization & Rendering', () => {
 
 describe('L1/L2: SchemaCard media_compare Normalization, Image URL Security & Rendering', () => {
   it('infers slider/gallery modes, clamps initialPosition, and validates columns', () => {
-    const inferredSlider = normalizeMediaCompareBlock({
+    const inferredSlider = resolveMediaCompareView({
       before: { src: VALID_PNG_DATA_URL },
       after: { src: VALID_WEBP_DATA_URL },
       initialPosition: 140,
@@ -180,21 +178,21 @@ describe('L1/L2: SchemaCard media_compare Normalization, Image URL Security & Re
     expect(inferredSlider.mode).toBe('slider');
     expect(inferredSlider.initialPosition).toBe(100);
 
-    const clampedNeg = normalizeMediaCompareBlock({
+    const clampedNeg = resolveMediaCompareView({
       before: { src: VALID_PNG_DATA_URL },
       after: { src: VALID_WEBP_DATA_URL },
       initialPosition: -25,
     });
     expect(clampedNeg.initialPosition).toBe(0);
 
-    const defaultPos = normalizeMediaCompareBlock({
+    const defaultPos = resolveMediaCompareView({
       before: { src: VALID_PNG_DATA_URL },
       after: { src: VALID_WEBP_DATA_URL },
       initialPosition: Number.NaN,
     });
     expect(defaultPos.initialPosition).toBe(50);
 
-    const inferredGallery = normalizeMediaCompareBlock({
+    const inferredGallery = resolveMediaCompareView({
       items: [{ src: VALID_PNG_DATA_URL, caption: 'Shot 1', tag: 'UI' }],
       columns: 3,
     });
@@ -323,32 +321,35 @@ describe('L1/L2: SchemaCard media_compare Normalization, Image URL Security & Re
 
 describe('L1: SchemaCard timeline Normalization, 5 Statuses & Nesting Compatibility', () => {
   it('normalizes all 5 canonical statuses plus aliases and renders timeline rails & badges', () => {
-    expect(normalizeTimelineStatus('done')).toBe('done');
-    expect(normalizeTimelineStatus('completed')).toBe('done');
-    expect(normalizeTimelineStatus('active')).toBe('active');
-    expect(normalizeTimelineStatus('in_progress')).toBe('active');
-    expect(normalizeTimelineStatus('warning')).toBe('warning');
-    expect(normalizeTimelineStatus('warn')).toBe('warning');
-    expect(normalizeTimelineStatus('error')).toBe('error');
-    expect(normalizeTimelineStatus('failed')).toBe('error');
-    expect(normalizeTimelineStatus('pending')).toBe('pending');
-    expect(normalizeTimelineStatus('unknown')).toBe('pending');
+    const coerceTimeline = (items: unknown[]) =>
+      coerceRichBlocks([{ type: 'timeline', label: '发版流水线', compact: true, items }])[0] as RichTimelineBlock;
 
-    const normalized = normalizeTimelineBlock({
-      label: '发版流水线',
-      compact: true,
-      items: [
-        { id: 's1', title: '构建镜像', status: 'done', time: '14:01', badge: '2m10s' },
-        { id: 's2', title: '灰度放量', status: 'active', time: '14:05', detail: '当前流量 20%' },
-        { id: 's3', title: '告警巡检', status: 'warning', badge: '1 warn' },
-        { id: 's4', title: '回归校验', status: 'error', detail: '1 case failed' },
-        { id: 's5', title: '全量发布', status: 'pending', time: '待执行' },
-        { title: '   ' },
-      ],
-    });
-    expect(normalized.compact).toBe(true);
-    expect(normalized.items).toHaveLength(5);
-    expect(normalized.items.map((i) => i.status)).toEqual([
+    const statusAliases = ['done', 'completed', 'active', 'in_progress', 'warning', 'warn', 'error', 'failed', 'pending', 'unknown'];
+    const coercedStatuses = coerceTimeline(statusAliases.map((status, idx) => ({ title: `S${idx}`, status })));
+    expect(coercedStatuses.items?.map((i) => i.status)).toEqual([
+      'done',
+      'done',
+      'active',
+      'active',
+      'warning',
+      'warning',
+      'error',
+      'error',
+      'pending',
+      'pending',
+    ]);
+
+    const coerced = coerceTimeline([
+      { id: 's1', title: '构建镜像', status: 'done', time: '14:01', badge: '2m10s' },
+      { id: 's2', title: '灰度放量', status: 'active', time: '14:05', detail: '当前流量 20%' },
+      { id: 's3', title: '告警巡检', status: 'warning', badge: '1 warn' },
+      { id: 's4', title: '回归校验', status: 'error', detail: '1 case failed' },
+      { id: 's5', title: '全量发布', status: 'pending', time: '待执行' },
+      { title: '   ' },
+    ]);
+    expect(coerced.compact).toBe(true);
+    expect(coerced.items).toHaveLength(5);
+    expect(coerced.items?.map((i) => i.status)).toEqual([
       'done',
       'active',
       'warning',
@@ -362,7 +363,7 @@ describe('L1: SchemaCard timeline Normalization, 5 Statuses & Nesting Compatibil
           type: 'timeline',
           label: '发版流水线',
           compact: true,
-          items: normalized.items,
+          items: coerced.items,
         },
       ],
     });

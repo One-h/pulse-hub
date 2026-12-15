@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { toPlainRecord } from '@shared/lib/plainRecord';
-import type { SketchBlock } from '../src/features/widgets/renderers/schemaBlocks';
+import type {
+  RichArtifactHistoryMeta,
+  RichArtifactStepSnapshot,
+  RichSketchBlock,
+} from '@contracts';
 import {
   createRichReplayControllerState,
   cycleRichReplaySpeed,
@@ -32,7 +36,6 @@ import {
   sliceSketchSubpaths,
   splitAndSampleSketchSvgPath,
 } from '@features/artifacts/video-export/model/richVideo/sketchRenderer';
-import type { RichArtifactHistoryMeta, RichArtifactStepSnapshot } from '@contracts';
 
 function makeMeta(stepCount = 4): RichArtifactHistoryMeta {
   return {
@@ -433,7 +436,7 @@ describe('richVideo planner, auto-camera pan & sketch stroke math', () => {
   });
 
   it('synthesizes progressive step snapshots for a standalone sketch block', () => {
-    const sketch: SketchBlock = {
+    const sketch: { type: 'sketch' } & RichSketchBlock = {
       id: 'standalone-sketch',
       type: 'sketch',
       title: 'Standalone Diagram',
@@ -460,7 +463,7 @@ describe('richVideo planner, auto-camera pan & sketch stroke math', () => {
     const allAdded = snaps.flatMap((s) => s.addedShapeIds);
     expect(allAdded).toEqual(['sh-1', 'sh-2', 'sh-3', 'sh-4', 'sh-5', 'sh-6']);
     expect(snaps[0].note).toContain('Stroke beat');
-    const lastShapes = (toPlainRecord(snaps[snaps.length - 1].state).blocks as SketchBlock[])[0].shapes;
+    const lastShapes = (toPlainRecord(snaps[snaps.length - 1].state).blocks as RichSketchBlock[])[0].shapes;
     expect(lastShapes).toHaveLength(6);
   });
 });

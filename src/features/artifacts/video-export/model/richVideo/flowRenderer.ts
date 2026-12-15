@@ -1,9 +1,5 @@
-import {
-  widgetSchemaHelpers,
-  type FlowBlock,
-  type SketchColor,
-  type SketchStyle,
-} from '@features/widgets';
+import type { RichFlowBlock, RichSketchColor, RichSketchStyle } from '@contracts';
+import { widgetSchemaHelpers } from '@features/widgets';
 
 type FlowLayoutEdge = ReturnType<typeof widgetSchemaHelpers.computeFlowLayout>['edges'][number];
 type FlowScene = ReturnType<typeof widgetSchemaHelpers.buildFlowRoughScene>;
@@ -157,14 +153,14 @@ function drawFlowGroupForVideo(
 function drawFlowNodeForVideo(
   ctx: CanvasRenderingContext2D,
   item: RenderedFlowNode,
-  styleMode: SketchStyle,
+  styleMode: RichSketchStyle,
   progress: number,
   palette: GraphVideoThemePalette,
 ): void {
   if (progress <= 0.005) return;
   const { node, fillPaths, strokePaths } = item;
   const isLight = palette.mode === 'light';
-  const colorKey: SketchColor = node.hasExplicitColor ? node.color : 'default';
+  const colorKey: RichSketchColor = node.hasExplicitColor ? node.color : 'default';
   const { ink, fill } = resolveVideoSketchColorPair(colorKey, palette);
   const effectiveFill = node.hasExplicitColor
     ? fill
@@ -246,7 +242,7 @@ export interface DrawFlowBlockVideoOptions {
   palette: GraphVideoThemePalette;
   addedShapeIds: ReadonlySet<string>;
   transitionProgress: number;
-  styleOverride?: SketchStyle;
+  styleOverride?: RichSketchStyle;
 }
 
 /**
@@ -255,12 +251,11 @@ export interface DrawFlowBlockVideoOptions {
  */
 export function drawFlowBlockForVideo(
   ctx: CanvasRenderingContext2D,
-  rawBlock: FlowBlock | unknown,
+  rawBlock: RichFlowBlock,
   options: DrawFlowBlockVideoOptions,
 ): void {
   const { x, y, w, h, palette, addedShapeIds, transitionProgress, styleOverride } = options;
-  const normalized = widgetSchemaHelpers.normalizeFlowBlock(rawBlock);
-  const layout = widgetSchemaHelpers.computeFlowLayout(normalized);
+  const layout = widgetSchemaHelpers.computeFlowLayout(rawBlock);
   const styleMode = styleOverride ?? layout.style ?? 'clean';
   const scene = widgetSchemaHelpers.buildFlowRoughScene(layout, styleMode);
 

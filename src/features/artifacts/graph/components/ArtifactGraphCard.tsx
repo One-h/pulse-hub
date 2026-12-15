@@ -29,8 +29,7 @@ import {
   type GraphViewportTransform,
 } from '../model/artifactGraph';
 import type { GraphVideoSpeed } from '../../video-export/model/graphVideoExport';
-import type { GraphNodeStatus, WidgetPermissions } from '@contracts';
-import type { SchemaBlock } from '@features/widgets';
+import type { GraphNodeStatus, RichBlock, WidgetPermissions } from '@contracts';
 import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../../video-export/hooks/useGraphVideoExport';
@@ -1368,7 +1367,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                       data-testid={`graph-node-blocks-${node.id}`}
                     >
                       <SchemaBlockList
-                        blocks={nodeBlocks as SchemaBlock[]}
+                        blocks={nodeBlocks as RichBlock[]}
                         permissions={permissions}
                         compact
                         isolateInteractions
@@ -1573,7 +1572,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   <div className="artifact-graph-detail-label">{g.nodeDetailsLabel}</div>
                   <div className="artifact-graph-detail-blocks">
                     <SchemaBlockList
-                      blocks={selectedNode.blocks as SchemaBlock[]}
+                      blocks={selectedNode.blocks as RichBlock[]}
                       permissions={permissions}
                       compact={false}
                     />

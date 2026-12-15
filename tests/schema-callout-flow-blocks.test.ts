@@ -6,8 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { SchemaCard } from '../src/features/widgets/renderers/SchemaCard';
 import { computeFlowLayout, type FlowLayoutNode } from '../src/features/widgets/renderers/schema-blocks';
 import {
-  normalizeCalloutBlock,
-  normalizeFlowBlock,
+  coerceRichBlocks,
   toggleChecklistItemInState,
 } from '../src/features/widgets/renderers/schemaBlocks';
 import { I18nProvider, type ResolvedLocale } from '@shared/i18n';
@@ -88,28 +87,39 @@ function segmentIntersectsNode(
 
 describe('L1: SchemaCard callout Normalization & Rendering', () => {
   it('normalizes tones/aliases, trims fields, and skips blank titles safely', () => {
-    expect(normalizeCalloutBlock({ title: '   ' })).toBeNull();
-    expect(normalizeCalloutBlock(null)).toBeNull();
+    expect(coerceRichBlocks([{ type: 'callout', title: '   ' }])).toEqual([]);
+    expect(coerceRichBlocks([null])).toEqual([]);
 
     expect(
-      normalizeCalloutBlock({
-        type: 'callout',
-        title: '  根因已确认  ',
-        detail: '  请将 `maxRetries=1` 调整为指数退避  ',
-        badge: '  P0 阻断  ',
-        tone: 'danger',
-      }),
+      coerceRichBlocks([
+        {
+          type: 'callout',
+          title: '  根因已确认  ',
+          detail: '  请将 `maxRetries=1` 调整为指数退避  ',
+          badge: '  P0 阻断  ',
+          tone: 'danger',
+        },
+      ])[0],
     ).toEqual({
+      type: 'callout',
       title: '根因已确认',
       detail: '请将 `maxRetries=1` 调整为指数退避',
       badge: 'P0 阻断',
       tone: 'danger',
     });
 
-    // Runtime alias normalization
-    expect(normalizeCalloutBlock({ title: 'Warn', tone: 'warn' as 'warning' })?.tone).toBe('warning');
-    expect(normalizeCalloutBlock({ title: 'OK', tone: 'ok' as 'success' })?.tone).toBe('success');
-    expect(normalizeCalloutBlock({ title: 'Default' })?.tone).toBe('accent');
+    // Runtime alias normalization via coerceRichBlocks
+    expect(
+      (coerceRichBlocks([{ type: 'callout', title: 'Warn', tone: 'warn' }])[0] as { tone?: string })
+        ?.tone,
+    ).toBe('warning');
+    expect(
+      (coerceRichBlocks([{ type: 'callout', title: 'OK', tone: 'ok' }])[0] as { tone?: string })
+        ?.tone,
+    ).toBe('success');
+    expect(
+      (coerceRichBlocks([{ type: 'callout', title: 'Default' }])[0] as { tone?: string })?.tone,
+    ).toBeUndefined();
   });
 
   it('renders semantic callout banners with badge, inline code detail, and XSS link blocking', () => {
@@ -340,8 +350,7 @@ describe('L1: SchemaCard flow Normalization & Pure Layout Engine', () => {
   });
 
   it('gracefully handles dangling edges, self-loops, duplicate node IDs, and empty nodes', () => {
-    const normalized = normalizeFlowBlock({
-      type: 'flow',
+    const layout = computeFlowLayout({
       nodes: [
         { id: 'a', label: '第一步' },
         { id: 'a', label: '重复节点应忽略' },
@@ -356,12 +365,9 @@ describe('L1: SchemaCard flow Normalization & Pure Layout Engine', () => {
       ],
     });
 
-    expect(normalized.nodes).toHaveLength(2);
-    expect(normalized.nodes[0].label).toBe('第一步');
-    expect(normalized.edges).toHaveLength(2);
-
-    const layout = computeFlowLayout(normalized);
     expect(layout.nodes).toHaveLength(2);
+    expect(layout.nodes[0].label).toBe('第一步');
+    expect(layout.edges).toHaveLength(2);
     const selfLoop = layout.edges.find((e) => e.from === 'b' && e.to === 'b');
     expect(selfLoop?.kind).toBe('self');
     expect(selfLoop?.path).toContain('C ');

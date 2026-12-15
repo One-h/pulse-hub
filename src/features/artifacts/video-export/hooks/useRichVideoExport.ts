@@ -17,8 +17,12 @@ import {
   synthesizeFlowVideoSnapshots,
   synthesizeSketchVideoSnapshots,
 } from '../model/richVideoExport';
-import type { FlowBlock, SketchBlock, SketchStyle } from '@features/widgets';
-import type { RichArtifactStepSnapshot } from '@contracts';
+import type {
+  RichArtifactStepSnapshot,
+  RichFlowBlock,
+  RichSketchBlock,
+  RichSketchStyle,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
 
 export type RichVideoExportPhase = 'idle' | 'exporting' | 'done' | 'error';
@@ -66,9 +70,9 @@ export interface UseRichVideoExportParams {
 }
 
 export interface StartRichVideoExportOptions {
-  sketchBlock?: SketchBlock;
-  flowBlock?: FlowBlock;
-  sketchStyle?: SketchStyle;
+  sketchBlock?: RichSketchBlock;
+  flowBlock?: RichFlowBlock;
+  sketchStyle?: RichSketchStyle;
 }
 
 export function useRichVideoExport({
