@@ -457,7 +457,7 @@ async fn acp_delete_cascade_delete_stops_live_sources_and_purges_all_records() {
             "kind": "rich",
             "title": "Live Status",
             "sourceSessionId": "acp-live-owner",
-            "content": { "blocks": [{ "type": "text", "text": "Waiting" }] },
+            "content": { "blocks": [{ "type": "markdown", "content": "Waiting" }] },
             "liveProposal": {
                 "permissions": { "network": [host], "commands": [] },
                 "topics": ["artifact.live.status"],

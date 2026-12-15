@@ -1,13 +1,11 @@
-use hub_contracts::graph::{normalize_callout_block, validate_and_normalize_graph_node_blocks};
-use hub_contracts::sketch::{
-    audit_sketch_block, collect_sketch_layout_warnings_in_blocks,
-    validate_and_normalize_sketch_block,
-};
+use hub_contracts::blocks::{RichBlock, RichCalloutBlock, RichSketchBlock};
+use hub_contracts::graph::validate_graph_node_blocks;
+use hub_contracts::sketch::{audit_sketch_block, collect_sketch_layout_warnings_in_blocks};
 use serde_json::json;
 
 #[test]
 fn sketch_and_callout_alias_normalization_covers_width_height_content_and_body() {
-    let mut sketch = json!({
+    let raw_sketch = json!({
         "type": "sketch",
         "width": 640,
         "height": 360,
@@ -32,8 +30,9 @@ fn sketch_and_callout_alias_normalization_covers_width_height_content_and_body()
             }
         ]
     });
-    validate_and_normalize_sketch_block(&mut sketch, "test.sketch")
-        .expect("sketch normalization succeeds");
+    let parsed_sketch: RichSketchBlock =
+        serde_json::from_value(raw_sketch.clone()).expect("sketch deserialization succeeds");
+    let sketch = serde_json::to_value(&parsed_sketch).expect("serialize sketch");
 
     let shapes = sketch["shapes"].as_array().expect("shapes array");
     assert_eq!(shapes[0]["w"], json!(210.0));
@@ -45,66 +44,69 @@ fn sketch_and_callout_alias_normalization_covers_width_height_content_and_body()
     assert_eq!(shapes[1]["w"], json!(180.0));
     assert_eq!(shapes[1]["h"], json!(84.0));
 
-    let mut callout_content = json!({
+    let raw_callout_content = json!({
         "type": "callout",
         "title": "关键结论",
         "content": "通过 `content` 字段传入的正文不应空白",
         "tone": "warning"
     });
-    normalize_callout_block(&mut callout_content);
+    let callout_content: RichCalloutBlock =
+        serde_json::from_value(raw_callout_content.clone()).expect("callout content");
     assert_eq!(
-        callout_content["detail"],
-        json!("通过 `content` 字段传入的正文不应空白")
+        callout_content.detail.as_deref(),
+        Some("通过 `content` 字段传入的正文不应空白")
     );
 
-    let mut callout_body = json!({
+    let callout_body: RichCalloutBlock = serde_json::from_value(json!({
         "type": "callout",
         "title": "回退结论",
         "body": "通过 `body` 字段传入的正文同样可见"
-    });
-    normalize_callout_block(&mut callout_body);
+    }))
+    .expect("callout body");
     assert_eq!(
-        callout_body["detail"],
-        json!("通过 `body` 字段传入的正文同样可见")
+        callout_body.detail.as_deref(),
+        Some("通过 `body` 字段传入的正文同样可见")
     );
 
-    let mut callout_text = json!({
+    let callout_text: RichCalloutBlock = serde_json::from_value(json!({
         "type": "callout",
         "title": "文本结论",
         "text": "通过 `text` 字段传入的正文同样可见"
-    });
-    normalize_callout_block(&mut callout_text);
+    }))
+    .expect("callout text");
     assert_eq!(
-        callout_text["detail"],
-        json!("通过 `text` 字段传入的正文同样可见")
+        callout_text.detail.as_deref(),
+        Some("通过 `text` 字段传入的正文同样可见")
     );
 
     // Explicit detail takes precedence over aliases
-    let mut callout_explicit = json!({
+    let callout_explicit: RichCalloutBlock = serde_json::from_value(json!({
         "type": "callout",
         "title": "显式优先",
         "detail": "canonical detail",
         "content": "fallback content"
-    });
-    normalize_callout_block(&mut callout_explicit);
-    assert_eq!(callout_explicit["detail"], json!("canonical detail"));
+    }))
+    .expect("callout explicit");
+    assert_eq!(callout_explicit.detail.as_deref(), Some("canonical detail"));
 
     // Graph node blocks normalize both sketch and callout aliases
-    let normalized_graph_blocks =
-        validate_and_normalize_graph_node_blocks(&[callout_content, sketch], "graph.node.blocks")
-            .expect("graph node blocks normalize cleanly");
-    assert_eq!(
-        normalized_graph_blocks[0]["detail"],
-        json!("通过 `content` 字段传入的正文不应空白")
-    );
-    assert_eq!(normalized_graph_blocks[1]["shapes"][0]["w"], json!(210.0));
+    let input_blocks = vec![
+        serde_json::from_value::<RichBlock>(raw_callout_content).expect("callout block"),
+        serde_json::from_value::<RichBlock>(raw_sketch).expect("sketch block"),
+    ];
+    let normalized_graph_blocks = validate_graph_node_blocks(&input_blocks, "graph.node.blocks")
+        .expect("graph node blocks normalize cleanly");
+    let v0 = serde_json::to_value(&normalized_graph_blocks[0]).expect("serialize v0");
+    let v1 = serde_json::to_value(&normalized_graph_blocks[1]).expect("serialize v1");
+    assert_eq!(v0["detail"], json!("通过 `content` 字段传入的正文不应空白"));
+    assert_eq!(v1["shapes"][0]["w"], json!(210.0));
 }
 
 #[test]
 fn geometry_auditor_flags_overlap_overflow_bounds_and_missing_dims_with_zero_nested_false_positives(
 ) {
     // 1. Valid parent-child nesting must produce ZERO warnings
-    let valid_nested = json!({
+    let valid_nested: RichSketchBlock = serde_json::from_value(json!({
         "type": "sketch",
         "width": 640,
         "height": 360,
@@ -147,7 +149,8 @@ fn geometry_auditor_flags_overlap_overflow_bounds_and_missing_dims_with_zero_nes
                 "text": "完成率 96%"
             }
         ]
-    });
+    }))
+    .expect("valid nested sketch");
     let nested_warnings = audit_sketch_block(&valid_nested);
     assert!(
         nested_warnings.is_empty(),
@@ -155,7 +158,7 @@ fn geometry_auditor_flags_overlap_overflow_bounds_and_missing_dims_with_zero_nes
     );
 
     // 2. Sibling overlap, text overflow (including ellipse 0.7x), out-of-bounds, and missing w/h
-    let defective = json!({
+    let defective: RichBlock = serde_json::from_value(json!({
         "type": "sketch",
         "width": 400,
         "height": 260,
@@ -204,7 +207,8 @@ fn geometry_auditor_flags_overlap_overflow_bounds_and_missing_dims_with_zero_nes
                 "label": "缺失宽高的自由布局卡片"
             }
         ]
-    });
+    }))
+    .expect("defective sketch block");
     let warnings = collect_sketch_layout_warnings_in_blocks(&[defective]);
     let joined = warnings.join("\n");
 

@@ -2,6 +2,7 @@ use super::{build_artifact_live_logic_js, build_artifact_static_logic_js, Artifa
 use core_bus::{BusError, EventBus};
 use hub_app::AppError;
 use hub_contracts::artifact::{ArtifactLiveStatus, ArtifactReloadStatus, WidgetArtifactKind};
+use hub_contracts::blocks::{RichBlock, RichMarkdownBlock};
 use hub_contracts::events::{HubEvent, HubWidgetUpdatedPayload};
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{json, Map, Value};
@@ -375,16 +376,14 @@ pub fn extract_artifact_export_content(
                         "markdown artifact has no cached markdown blocks".into(),
                     )
                 })?;
-            let parts: Vec<&str> = blocks
+            let parts: Vec<String> = blocks
                 .iter()
-                .filter_map(|blk| {
-                    let obj = blk.as_object()?;
-                    if obj.get("type").and_then(Value::as_str) == Some("markdown") {
-                        obj.get("content").and_then(Value::as_str)
-                    } else {
-                        None
-                    }
-                })
+                .filter_map(
+                    |blk| match serde_json::from_value::<RichBlock>(blk.clone()) {
+                        Ok(RichBlock::Markdown(md)) => Some(md.content),
+                        _ => None,
+                    },
+                )
                 .collect();
             if parts.is_empty() {
                 return Err(BusError::InvalidArtifactSource(
@@ -417,14 +416,14 @@ fn build_reloaded_markdown_state(
     state
         .entry("badgeTone".to_string())
         .or_insert_with(|| json!("accent"));
+    let blocks = vec![RichBlock::Markdown(RichMarkdownBlock {
+        id: None,
+        faded: None,
+        content: markdown.to_string(),
+    })];
     state.insert(
         "blocks".into(),
-        json!([
-            {
-                "type": "markdown",
-                "content": markdown
-            }
-        ]),
+        serde_json::to_value(blocks).unwrap_or_else(|_| Value::Array(Vec::new())),
     );
     state.remove("footer");
     Value::Object(state)

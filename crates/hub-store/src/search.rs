@@ -3,6 +3,9 @@ use crate::redaction::redact_sensitive_string;
 use crate::StateStore;
 use hub_contracts::acp::is_acp_observer_session_id;
 use hub_contracts::artifact::WidgetArtifactKind;
+use hub_contracts::blocks::{
+    RichBlock, RichLogEntry, RichScalarValue, RichTableCellValue, RichTableRow,
+};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::graph::{
     project_graph_ops, GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID,
@@ -355,8 +358,10 @@ fn extract_artifact_searchable_text(
                 push_opt_str(&mut parts, state_obj.get("summary"));
                 push_opt_str(&mut parts, state_obj.get("content"));
                 if let Some(blocks) = state_obj.get("blocks").and_then(Value::as_array) {
-                    for block in blocks {
-                        extract_rich_block_text(block, 0, &mut parts);
+                    for block_val in blocks {
+                        if let Ok(block) = serde_json::from_value::<RichBlock>(block_val.clone()) {
+                            extract_rich_block_text(&block, 0, &mut parts);
+                        }
                     }
                 }
             }
@@ -483,239 +488,217 @@ fn extract_rich_state_text(state: &Value, out: &mut Vec<String>) {
         }
     }
     if let Some(blocks) = obj.get("blocks").and_then(Value::as_array) {
-        for block in blocks {
-            extract_rich_block_text(block, 0, out);
+        for block_val in blocks {
+            if let Ok(block) = serde_json::from_value::<RichBlock>(block_val.clone()) {
+                extract_rich_block_text(&block, 0, out);
+            }
         }
     }
 }
 
-fn extract_rich_block_text(block: &Value, depth: usize, out: &mut Vec<String>) {
+fn push_trimmed_str(out: &mut Vec<String>, value: Option<&str>) {
+    if let Some(s) = value {
+        let trimmed = s.trim();
+        if !trimmed.is_empty() {
+            out.push(trimmed.to_string());
+        }
+    }
+}
+
+fn push_scalar_value(out: &mut Vec<String>, value: Option<&RichScalarValue>) {
+    match value {
+        Some(RichScalarValue::String(s)) => push_trimmed_str(out, Some(s.as_str())),
+        Some(RichScalarValue::Number(n)) if n.is_finite() => out.push(n.to_string()),
+        _ => {}
+    }
+}
+
+fn extract_rich_block_text(block: &RichBlock, depth: usize, out: &mut Vec<String>) {
     if depth > MAX_RICH_EXTRACT_DEPTH {
         return;
     }
-    let Some(obj) = block.as_object() else {
-        return;
-    };
-    let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
-    match block_type {
-        "markdown" => {
-            push_opt_str(out, obj.get("content"));
+    match block {
+        RichBlock::Markdown(b) => {
+            push_trimmed_str(out, Some(&b.content));
         }
-        "callout" => {
-            push_opt_str(out, obj.get("title"));
-            push_opt_str(out, obj.get("badge"));
-            push_opt_str(out, obj.get("text"));
-            push_opt_str(out, obj.get("detail"));
-            push_opt_str(out, obj.get("content"));
-            push_opt_str(out, obj.get("body"));
+        RichBlock::Callout(b) => {
+            push_trimmed_str(out, Some(&b.title));
+            push_trimmed_str(out, b.badge.as_deref());
+            push_trimmed_str(out, b.detail.as_deref());
         }
-        "kpi" => {
-            push_opt_str(out, obj.get("label"));
-            push_opt_str(out, obj.get("value"));
-            push_opt_str(out, obj.get("unit"));
-            push_opt_str(out, obj.get("delta"));
-            push_opt_str(out, obj.get("hint"));
-        }
-        "progress" => {
-            push_opt_str(out, obj.get("label"));
-            push_opt_str(out, obj.get("valueLabel"));
-            push_opt_str(out, obj.get("detail"));
-        }
-        "sparkline" => {
-            push_opt_str(out, obj.get("label"));
-            push_opt_str(out, obj.get("valueLabel"));
-        }
-        "status_grid" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(items) = obj.get("items").and_then(Value::as_array) {
+        RichBlock::Kpi(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            push_scalar_value(out, b.value.as_ref());
+            push_trimmed_str(out, b.unit.as_deref());
+            push_trimmed_str(out, b.delta.as_deref());
+            push_trimmed_str(out, b.hint.as_deref());
+            if let Some(items) = b.items.as_deref() {
                 for item in items {
-                    if let Some(m) = item.as_object() {
-                        push_opt_str(out, m.get("label"));
-                        push_opt_str(out, m.get("status"));
-                        push_opt_str(out, m.get("detail"));
+                    push_trimmed_str(out, Some(&item.label));
+                    push_scalar_value(out, Some(&item.value));
+                    push_trimmed_str(out, item.unit.as_deref());
+                    push_trimmed_str(out, item.delta.as_deref());
+                    push_trimmed_str(out, item.hint.as_deref());
+                }
+            }
+        }
+        RichBlock::Progress(b) => {
+            push_trimmed_str(out, Some(&b.label));
+            push_trimmed_str(out, b.value_label.as_deref());
+            push_trimmed_str(out, b.detail.as_deref());
+        }
+        RichBlock::Sparkline(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            push_trimmed_str(out, b.value_label.as_deref());
+        }
+        RichBlock::StatusGrid(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for item in &b.items {
+                push_trimmed_str(out, Some(&item.label));
+                push_trimmed_str(out, item.status.as_deref());
+                push_trimmed_str(out, item.detail.as_deref());
+            }
+        }
+        RichBlock::Table(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for col in &b.columns {
+                push_trimmed_str(out, Some(&col.label));
+            }
+            for row in &b.rows {
+                extract_table_row_text(row, out);
+            }
+        }
+        RichBlock::Checklist(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for item in &b.items {
+                push_trimmed_str(out, Some(&item.label));
+                push_trimmed_str(out, item.meta.as_deref());
+            }
+        }
+        RichBlock::Timeline(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for item in &b.items {
+                push_trimmed_str(out, Some(&item.title));
+                push_trimmed_str(out, item.time.as_deref());
+                push_trimmed_str(out, item.detail.as_deref());
+                push_trimmed_str(out, item.badge.as_deref());
+            }
+        }
+        RichBlock::Log(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for entry in &b.entries {
+                match entry {
+                    RichLogEntry::String(s) => push_trimmed_str(out, Some(s.as_str())),
+                    RichLogEntry::Object(obj) => {
+                        push_trimmed_str(out, obj.time.as_deref());
+                        push_trimmed_str(out, obj.level.as_deref());
+                        push_trimmed_str(out, Some(&obj.message));
                     }
                 }
             }
         }
-        "table" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(cols) = obj.get("columns").and_then(Value::as_array) {
-                for col in cols {
-                    if let Some(s) = col.as_str() {
-                        push_opt_str(out, Some(&Value::String(s.to_string())));
-                    } else if let Some(m) = col.as_object() {
-                        push_opt_str(out, m.get("label"));
-                    }
-                }
-            }
-            if let Some(rows) = obj.get("rows").and_then(Value::as_array) {
-                for row in rows {
-                    extract_table_row_text(row, out);
-                }
+        RichBlock::BarChart(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            push_trimmed_str(out, b.unit.as_deref());
+            for item in &b.items {
+                push_trimmed_str(out, Some(&item.label));
+                push_trimmed_str(out, item.value_label.as_deref());
+                push_trimmed_str(out, item.compare_label.as_deref());
+                push_trimmed_str(out, item.hint.as_deref());
             }
         }
-        "checklist" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(items) = obj.get("items").and_then(Value::as_array) {
+        RichBlock::Flow(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            for node in &b.nodes {
+                push_trimmed_str(out, Some(&node.label));
+                push_trimmed_str(out, node.sublabel.as_deref());
+            }
+            for edge in &b.edges {
+                push_trimmed_str(out, edge.label.as_deref());
+            }
+        }
+        RichBlock::Sketch(b) => {
+            push_trimmed_str(out, b.title.as_deref());
+            push_trimmed_str(out, b.subtitle.as_deref());
+            for shape in &b.shapes {
+                push_trimmed_str(out, shape.label.as_deref());
+                push_trimmed_str(out, shape.text.as_deref());
+            }
+        }
+        RichBlock::Image(b) => {
+            push_trimmed_str(out, b.alt.as_deref());
+            push_trimmed_str(out, b.caption.as_deref());
+        }
+        RichBlock::MediaCompare(b) => {
+            push_trimmed_str(out, b.label.as_deref());
+            if let Some(before) = &b.before {
+                push_trimmed_str(out, before.label.as_deref());
+            }
+            if let Some(after) = &b.after {
+                push_trimmed_str(out, after.label.as_deref());
+            }
+            if let Some(items) = b.items.as_deref() {
                 for item in items {
-                    if let Some(s) = item.as_str() {
-                        push_opt_str(out, Some(&Value::String(s.to_string())));
-                    } else if let Some(m) = item.as_object() {
-                        push_opt_str(out, m.get("label"));
-                        push_opt_str(out, m.get("text"));
-                        push_opt_str(out, m.get("title"));
-                        push_opt_str(out, m.get("meta"));
-                    }
+                    push_trimmed_str(out, item.caption.as_deref());
+                    push_trimmed_str(out, item.tag.as_deref());
                 }
             }
         }
-        "timeline" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(items) = obj.get("items").and_then(Value::as_array) {
-                for item in items {
-                    if let Some(m) = item.as_object() {
-                        push_opt_str(out, m.get("title"));
-                        push_opt_str(out, m.get("time"));
-                        push_opt_str(out, m.get("detail"));
-                        push_opt_str(out, m.get("badge"));
-                    }
-                }
+        RichBlock::Row(b) => {
+            for child in &b.children {
+                extract_rich_block_text(child, depth + 1, out);
             }
         }
-        "log" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(entries) = obj.get("entries").and_then(Value::as_array) {
-                for entry in entries {
-                    if let Some(s) = entry.as_str() {
-                        push_opt_str(out, Some(&Value::String(s.to_string())));
-                    } else if let Some(m) = entry.as_object() {
-                        push_opt_str(out, m.get("time"));
-                        push_opt_str(out, m.get("level"));
-                        push_opt_str(out, m.get("message"));
-                    }
-                }
+        RichBlock::Grid(b) => {
+            for child in &b.children {
+                extract_rich_block_text(child, depth + 1, out);
             }
         }
-        "bar_chart" => {
-            push_opt_str(out, obj.get("label"));
-            push_opt_str(out, obj.get("unit"));
-            if let Some(items) = obj.get("items").and_then(Value::as_array) {
-                for item in items {
-                    if let Some(m) = item.as_object() {
-                        push_opt_str(out, m.get("label"));
-                        push_opt_str(out, m.get("valueLabel"));
-                        push_opt_str(out, m.get("compareLabel"));
-                        push_opt_str(out, m.get("hint"));
-                    }
-                }
-            }
-        }
-        "flow" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
-                for node in nodes {
-                    if let Some(m) = node.as_object() {
-                        push_opt_str(out, m.get("label"));
-                        push_opt_str(out, m.get("sublabel"));
-                    }
-                }
-            }
-            if let Some(edges) = obj.get("edges").and_then(Value::as_array) {
-                for edge in edges {
-                    if let Some(m) = edge.as_object() {
-                        push_opt_str(out, m.get("label"));
-                    }
-                }
-            }
-        }
-        "sketch" => {
-            push_opt_str(out, obj.get("title"));
-            push_opt_str(out, obj.get("subtitle"));
-            if let Some(shapes) = obj.get("shapes").and_then(Value::as_array) {
-                for shape in shapes {
-                    if let Some(m) = shape.as_object() {
-                        push_opt_str(out, m.get("label"));
-                        push_opt_str(out, m.get("text"));
-                        push_opt_str(out, m.get("content"));
-                    }
-                }
-            }
-        }
-        "image" => {
-            push_opt_str(out, obj.get("alt"));
-            push_opt_str(out, obj.get("caption"));
-        }
-        "media_compare" => {
-            push_opt_str(out, obj.get("label"));
-            if let Some(before) = obj.get("before").and_then(Value::as_object) {
-                push_opt_str(out, before.get("label"));
-            }
-            if let Some(after) = obj.get("after").and_then(Value::as_object) {
-                push_opt_str(out, after.get("label"));
-            }
-            if let Some(items) = obj.get("items").and_then(Value::as_array) {
-                for item in items {
-                    if let Some(m) = item.as_object() {
-                        push_opt_str(out, m.get("caption"));
-                        push_opt_str(out, m.get("tag"));
-                    }
-                }
-            }
-        }
-        "row" | "grid" => {
-            if let Some(children) = obj.get("children").and_then(Value::as_array) {
-                for child in children {
-                    extract_rich_block_text(child, depth + 1, out);
-                }
-            }
-            if let Some(blocks) = obj.get("blocks").and_then(Value::as_array) {
-                for child in blocks {
+        RichBlock::Tabs(b) => {
+            for tab in &b.tabs {
+                push_trimmed_str(out, Some(&tab.label));
+                push_trimmed_str(out, tab.badge.as_deref());
+                for child in &tab.blocks {
                     extract_rich_block_text(child, depth + 1, out);
                 }
             }
         }
-        "tabs" => {
-            if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
-                for tab in tabs {
-                    if let Some(t) = tab.as_object() {
-                        push_opt_str(out, t.get("label"));
-                        push_opt_str(out, t.get("badge"));
-                        if let Some(blocks) = t.get("blocks").and_then(Value::as_array) {
-                            for child in blocks {
-                                extract_rich_block_text(child, depth + 1, out);
-                            }
-                        }
-                    }
-                }
+        RichBlock::Unknown { raw } => {
+            if let Some(obj) = raw.as_object() {
+                push_opt_str(out, obj.get("title"));
+                push_opt_str(out, obj.get("label"));
+                push_opt_str(out, obj.get("text"));
+                push_opt_str(out, obj.get("content"));
             }
         }
-        _ => {
-            push_opt_str(out, obj.get("title"));
-            push_opt_str(out, obj.get("label"));
-            push_opt_str(out, obj.get("text"));
-            push_opt_str(out, obj.get("content"));
+    }
+}
+
+fn extract_table_row_text(row: &RichTableRow, out: &mut Vec<String>) {
+    match row {
+        RichTableRow::Array(cells) => {
+            for cell in cells.iter().flatten() {
+                extract_table_cell_text(cell, out);
+            }
+        }
+        RichTableRow::Map(map) => {
+            for cell in map.values().flatten() {
+                extract_table_cell_text(cell, out);
+            }
         }
     }
 }
 
-fn extract_table_row_text(row: &Value, out: &mut Vec<String>) {
-    if let Some(arr) = row.as_array() {
-        for cell in arr {
-            extract_table_cell_text(cell, out);
+fn extract_table_cell_text(cell: &RichTableCellValue, out: &mut Vec<String>) {
+    match cell {
+        RichTableCellValue::Bool(_) => {}
+        RichTableCellValue::Number(n) => {
+            if n.is_finite() {
+                out.push(n.to_string());
+            }
         }
-    } else if let Some(obj) = row.as_object() {
-        for cell in obj.values() {
-            extract_table_cell_text(cell, out);
-        }
-    }
-}
-
-fn extract_table_cell_text(cell: &Value, out: &mut Vec<String>) {
-    if let Some(obj) = cell.as_object() {
-        push_opt_str(out, obj.get("text"));
-        push_opt_str(out, obj.get("label"));
-    } else if !cell.is_boolean() {
-        push_opt_str(out, Some(cell));
+        RichTableCellValue::String(s) => push_trimmed_str(out, Some(s.as_str())),
+        RichTableCellValue::Object(obj) => push_scalar_value(out, Some(&obj.text)),
     }
 }
 

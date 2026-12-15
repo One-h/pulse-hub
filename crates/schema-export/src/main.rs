@@ -13,6 +13,7 @@ use hub_contracts::artifact::{
     AffectedArtifactsSummary, ArtifactFileExportResult, ArtifactLiveStatus, ArtifactReloadStatus,
     CascadeArtifactsPolicy, WidgetArtifactKind,
 };
+use hub_contracts::blocks::RichBlock;
 use hub_contracts::bus::{
     BusEvent, SandboxContextRequest, SandboxContextResult, WidgetConfigRecord, WidgetStateRecord,
     WidgetVerifyResult,
@@ -808,6 +809,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "hub-event.schema.json",
             serde_json::to_string_pretty(&schema_for!(HubEvent))?,
+        ),
+        (
+            "rich-block.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RichBlock))?,
         ),
     ];
 

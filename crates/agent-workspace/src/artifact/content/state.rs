@@ -1,7 +1,11 @@
-use super::blocks::assign_missing_sketch_block_ids;
-use super::{minimal_content_example, MAX_RICH_BLOCK_NORMALIZE_DEPTH};
+use super::blocks::{assign_missing_sketch_block_ids, parse_and_validate_rich_block};
+use super::minimal_content_example;
 use crate::artifact::error::ArtifactServiceError;
 use hub_contracts::artifact::{validate_artifact_source_url, WidgetArtifactKind};
+use hub_contracts::blocks::{
+    RichBlock, RichChecklistBlock, RichChecklistItem, RichKpiBlock, RichMarkdownBlock,
+    RichRowBlock, RichRowGap, RichScalarValue, RichTone,
+};
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{json, Map, Value};
 
@@ -154,69 +158,6 @@ pub fn normalize_structured_content(
     Ok(raw.clone())
 }
 
-pub fn normalize_table_columns(columns: &mut Vec<Value>) {
-    hub_contracts::rich::normalize_rich_table_columns(columns);
-}
-
-pub fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), ArtifactServiceError> {
-    if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
-        return Ok(());
-    }
-    let Some(obj) = block.as_object_mut() else {
-        return Ok(());
-    };
-    validate_block_faded(obj, "content.blocks")?;
-    let raw_block_type = obj
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let block_type =
-        hub_contracts::flow::normalize_rich_block_type_alias(&raw_block_type).to_string();
-    if raw_block_type != block_type && !raw_block_type.is_empty() {
-        obj.insert("type".into(), Value::String(block_type.clone()));
-    }
-    if matches!(
-        block_type.as_str(),
-        "table" | "checklist" | "kpi" | "callout"
-    ) {
-        hub_contracts::rich::normalize_rich_block_fields(block);
-        return Ok(());
-    }
-    if block_type == "sketch" {
-        hub_contracts::sketch::validate_and_normalize_sketch_block(block, "content.blocks")?;
-        return Ok(());
-    }
-    if block_type == "flow" {
-        hub_contracts::flow::validate_and_normalize_flow_block(block, "content.blocks")?;
-        return Ok(());
-    }
-    if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
-        for child in children {
-            normalize_rich_block(child, depth + 1)?;
-        }
-    }
-    if let Some(nested_blocks) = obj.get_mut("blocks").and_then(Value::as_array_mut) {
-        for child in nested_blocks {
-            normalize_rich_block(child, depth + 1)?;
-        }
-    }
-    if let Some(tabs) = obj.get_mut("tabs").and_then(Value::as_array_mut) {
-        for tab in tabs {
-            if let Some(tab_blocks) = tab
-                .as_object_mut()
-                .and_then(|t| t.get_mut("blocks"))
-                .and_then(Value::as_array_mut)
-            {
-                for child in tab_blocks {
-                    normalize_rich_block(child, depth + 1)?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
 pub fn build_markdown_state(
     title: &str,
     content: &Value,
@@ -232,6 +173,11 @@ pub fn build_markdown_state(
             ))
         })?;
 
+    let blocks = vec![RichBlock::Markdown(RichMarkdownBlock {
+        id: None,
+        faded: None,
+        content: md.to_string(),
+    })];
     let mut state = Map::new();
     state.insert("title".into(), json!(title));
     if let Some(sub) = summary {
@@ -241,12 +187,8 @@ pub fn build_markdown_state(
     state.insert("badgeTone".into(), json!("accent"));
     state.insert(
         "blocks".into(),
-        json!([
-            {
-                "type": "markdown",
-                "content": md
-            }
-        ]),
+        serde_json::to_value(blocks)
+            .map_err(|err| ArtifactServiceError::InvalidInput(err.to_string()))?,
     );
     Ok(Value::Object(state))
 }
@@ -367,97 +309,94 @@ pub fn build_pr_state(
         (None, None) => {}
     }
 
-    let mut blocks: Vec<Value> = Vec::new();
+    let mut blocks: Vec<RichBlock> = Vec::new();
 
-    let mut kpi_children: Vec<Value> = Vec::new();
+    let mut kpi_children: Vec<RichBlock> = Vec::new();
     if let Some(files) = files_changed {
-        kpi_children.push(json!({
-            "type": "kpi",
-            "label": "Files",
-            "value": files,
-            "tone": "accent"
+        kpi_children.push(RichBlock::Kpi(RichKpiBlock {
+            id: None,
+            faded: None,
+            label: Some("Files".into()),
+            value: Some(RichScalarValue::Number(files as f64)),
+            unit: None,
+            delta: None,
+            delta_tone: None,
+            tone: Some(RichTone::Accent),
+            hint: None,
+            columns: None,
+            items: None,
         }));
     }
     if additions.is_some() || deletions.is_some() {
         let add = additions.unwrap_or(0);
         let del = deletions.unwrap_or(0);
-        kpi_children.push(json!({
-            "type": "kpi",
-            "label": "Diff",
-            "value": format!("+{add} / -{del}"),
-            "tone": if del > add * 2 { "warning" } else { "success" }
+        kpi_children.push(RichBlock::Kpi(RichKpiBlock {
+            id: None,
+            faded: None,
+            label: Some("Diff".into()),
+            value: Some(RichScalarValue::String(format!("+{add} / -{del}"))),
+            unit: None,
+            delta: None,
+            delta_tone: None,
+            tone: Some(if del > add * 2 {
+                RichTone::Warning
+            } else {
+                RichTone::Success
+            }),
+            hint: None,
+            columns: None,
+            items: None,
         }));
     }
     if let Some(ci_state) = ci {
-        kpi_children.push(json!({
-            "type": "kpi",
-            "label": "CI",
-            "value": ci_state,
-            "tone": map_ci_tone(ci_state)
+        kpi_children.push(RichBlock::Kpi(RichKpiBlock {
+            id: None,
+            faded: None,
+            label: Some("CI".into()),
+            value: Some(RichScalarValue::String(ci_state.to_string())),
+            unit: None,
+            delta: None,
+            delta_tone: None,
+            tone: RichTone::parse_alias(map_ci_tone(ci_state)),
+            hint: None,
+            columns: None,
+            items: None,
         }));
     }
     if !kpi_children.is_empty() {
-        blocks.push(json!({
-            "type": "row",
-            "gap": "sm",
-            "children": kpi_children
+        blocks.push(RichBlock::Row(RichRowBlock {
+            id: None,
+            faded: None,
+            gap: Some(RichRowGap::Sm),
+            align: None,
+            children: kpi_children,
         }));
     }
 
     if let Some(summary_text) = pr_summary {
-        blocks.push(json!({
-            "type": "markdown",
-            "content": summary_text
+        blocks.push(RichBlock::Markdown(RichMarkdownBlock {
+            id: None,
+            faded: None,
+            content: summary_text.to_string(),
         }));
     }
 
     if let Some(raw_checklist) = obj.get("checklist").and_then(Value::as_array) {
-        let mut checklist_items = Vec::new();
+        let mut checklist_items: Vec<RichChecklistItem> = Vec::new();
         for (idx, item) in raw_checklist.iter().enumerate() {
-            if let Some(label) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                checklist_items.push(json!({
-                    "id": format!("chk-{idx}"),
-                    "label": label,
-                    "checked": false
-                }));
-            } else if let Some(rec) = item.as_object() {
-                let Some(label) = rec
-                    .get("label")
-                    .or_else(|| rec.get("text"))
-                    .or_else(|| rec.get("title"))
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                else {
-                    continue;
-                };
-                let mut entry = Map::new();
-                entry.insert(
-                    "id".into(),
-                    json!(rec
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&format!("chk-{idx}"))),
-                );
-                entry.insert("label".into(), json!(label));
-                entry.insert(
-                    "checked".into(),
-                    json!(rec.get("checked").and_then(Value::as_bool).unwrap_or(false)),
-                );
-                if let Some(meta) = rec.get("meta").and_then(Value::as_str) {
-                    entry.insert("meta".into(), json!(meta));
+            if let Ok(mut parsed) = serde_json::from_value::<RichChecklistItem>(item.clone()) {
+                if parsed.id.is_none() {
+                    parsed.id = Some(format!("chk-{idx}"));
                 }
-                if let Some(tone) = rec.get("tone").and_then(Value::as_str) {
-                    entry.insert("tone".into(), json!(tone));
-                }
-                checklist_items.push(Value::Object(entry));
+                checklist_items.push(parsed);
             }
         }
         if !checklist_items.is_empty() {
-            blocks.push(json!({
-                "type": "checklist",
-                "label": "Checklist",
-                "items": checklist_items
+            blocks.push(RichBlock::Checklist(RichChecklistBlock {
+                id: None,
+                faded: None,
+                label: Some("Checklist".into()),
+                items: checklist_items,
             }));
         }
     }
@@ -466,9 +405,10 @@ pub fn build_pr_state(
         Some(num) => format!("Pull Request #{num}"),
         None => "Pull Request".to_string(),
     };
-    blocks.push(json!({
-        "type": "markdown",
-        "content": format!("[{link_label} ↗]({validated_url})")
+    blocks.push(RichBlock::Markdown(RichMarkdownBlock {
+        id: None,
+        faded: None,
+        content: format!("[{link_label} ↗]({validated_url})"),
     }));
 
     let mut state = Map::new();
@@ -478,7 +418,11 @@ pub fn build_pr_state(
     }
     state.insert("badge".into(), json!(status.to_ascii_uppercase()));
     state.insert("badgeTone".into(), json!(map_pr_status_tone(status)));
-    state.insert("blocks".into(), Value::Array(blocks));
+    state.insert(
+        "blocks".into(),
+        serde_json::to_value(blocks)
+            .map_err(|err| ArtifactServiceError::InvalidInput(err.to_string()))?,
+    );
     state.insert("pr".into(), Value::Object(obj.clone()));
 
     Ok((Value::Object(state), Some(validated_url)))
@@ -496,12 +440,12 @@ pub fn build_rich_state(
             "content for kind 'rich' must be a SchemaCard body object. Minimal valid example: {example}"
         ))
     })?;
-    let blocks = obj.get("blocks").and_then(Value::as_array).ok_or_else(|| {
+    let raw_blocks = obj.get("blocks").and_then(Value::as_array).ok_or_else(|| {
         ArtifactServiceError::InvalidInput(format!(
             "content for kind 'rich' must include a non-empty 'blocks' array. Minimal valid example: {example}"
         ))
     })?;
-    if blocks.is_empty() || !blocks.iter().all(Value::is_object) {
+    if raw_blocks.is_empty() || !raw_blocks.iter().all(Value::is_object) {
         return Err(ArtifactServiceError::InvalidInput(format!(
             "content.blocks for kind 'rich' must be a non-empty array of block objects. Minimal valid example: {example}"
         )));
@@ -528,12 +472,19 @@ pub fn build_rich_state(
             }
         }
     }
-    if let Some(normalized_blocks) = state.get_mut("blocks").and_then(Value::as_array_mut) {
-        for block in normalized_blocks.iter_mut() {
-            normalize_rich_block(block, 0)?;
-        }
-        assign_missing_sketch_block_ids(normalized_blocks);
+    let mut blocks = Vec::with_capacity(raw_blocks.len());
+    for (idx, raw_block) in raw_blocks.iter().enumerate() {
+        blocks.push(parse_and_validate_rich_block(
+            raw_block,
+            &format!("content.blocks[{idx}]"),
+        )?);
     }
+    assign_missing_sketch_block_ids(&mut blocks);
+    state.insert(
+        "blocks".into(),
+        serde_json::to_value(blocks)
+            .map_err(|err| ArtifactServiceError::InvalidInput(err.to_string()))?,
+    );
     state
         .entry("title".to_string())
         .or_insert_with(|| json!(title));

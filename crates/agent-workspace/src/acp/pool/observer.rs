@@ -4,13 +4,16 @@ use super::super::protocol::{detect_available_agents, resolve_agent_command_for_
 use super::super::session::AcpSessionClient;
 use super::super::types::{AcpClientOptions, AcpError, ACP_DRAWER_SESSION_ID};
 use super::AcpSessionPool;
-use crate::artifact::content::{fnv1a_64_hex, normalize_artifact_slug_lossy};
+use crate::artifact::content::{
+    fnv1a_64_hex, normalize_artifact_slug_lossy, parse_rich_blocks_lossy,
+};
 use core_bus::{normalize_engine_id, redact_sensitive_string, sanitize_context_value, EventBus};
 use hub_contracts::acp::{
     is_acp_observer_session_id, AcpPermissionMode, AcpSessionStatus, AcpTimelineEntry,
     AcpTimelineMessageKind, ACP_OBSERVER_SESSION_PREFIX,
 };
 use hub_contracts::artifact::WidgetArtifactKind;
+use hub_contracts::blocks::{RichBlock, RichSketchShapeKind};
 use hub_contracts::desktop::{CanvasObserverSettings, ResolvedLocale};
 use hub_contracts::ipc::{
     AcpEngineCapabilitiesProbe, AcpEvent, AcpObserverSessionStatusSnapshot, AcpSessionEvent,
@@ -49,7 +52,7 @@ const MAX_PERMISSION_CHARS: usize = 300;
 const OMITTED_ACTIVITY_MARKER: &str = "… earlier activity left out …";
 
 pub(crate) fn collect_sketch_summary_tags_recursive(
-    blocks: &[Value],
+    blocks: &[RichBlock],
     depth: usize,
     anon_idx: &mut usize,
     secret_plaintexts: &[String],
@@ -59,123 +62,101 @@ pub(crate) fn collect_sketch_summary_tags_recursive(
         return;
     }
     for block in blocks {
-        let Some(obj) = block.as_object() else {
-            continue;
-        };
-        let raw_block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
-        let block_type = hub_contracts::flow::normalize_rich_block_type_alias(raw_block_type);
-        if block_type == "sketch" {
-            let idx = *anon_idx;
-            *anon_idx += 1;
-            let raw_block_id = obj
-                .get("id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-                .unwrap_or_else(|| {
-                    if idx == 0 {
-                        "sketch-main".to_string()
-                    } else {
-                        format!("sketch-{}", idx + 1)
-                    }
-                });
-            let clean_block_id = redact_sensitive_string(&raw_block_id, secret_plaintexts);
+        match block {
+            RichBlock::Sketch(sketch) => {
+                let idx = *anon_idx;
+                *anon_idx += 1;
+                let raw_block_id = sketch
+                    .id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| {
+                        if idx == 0 {
+                            "sketch-main".to_string()
+                        } else {
+                            format!("sketch-{}", idx + 1)
+                        }
+                    });
+                let clean_block_id = redact_sensitive_string(&raw_block_id, secret_plaintexts);
 
-            let mut shape_ids: Vec<String> = Vec::new();
-            if let Some(shapes) = obj.get("shapes").and_then(Value::as_array) {
-                for shape in shapes {
-                    let Some(so) = shape.as_object() else {
-                        continue;
-                    };
-                    let kind = so
-                        .get("kind")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .map(str::to_ascii_lowercase)
-                        .unwrap_or_default();
-                    if matches!(kind.as_str(), "arrow" | "line" | "curve") {
+                let mut shape_ids: Vec<String> = Vec::new();
+                for shape in &sketch.shapes {
+                    if matches!(
+                        shape.kind,
+                        RichSketchShapeKind::Arrow
+                            | RichSketchShapeKind::Line
+                            | RichSketchShapeKind::Curve
+                    ) {
                         continue;
                     }
-                    if let Some(sid) = so
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
+                    let sid = shape.id.trim();
+                    if !sid.is_empty() {
                         shape_ids.push(redact_sensitive_string(sid, secret_plaintexts));
                     }
                 }
+                let start = shape_ids
+                    .len()
+                    .saturating_sub(MAX_OBSERVER_SKETCH_SHAPE_IDS);
+                let tail = &shape_ids[start..];
+                if tail.is_empty() {
+                    out.push(format!("[sketch blockId=\"{clean_block_id}\"]"));
+                } else {
+                    out.push(format!(
+                        "[sketch blockId=\"{clean_block_id}\" shapes=\"{}\"]",
+                        tail.join(",")
+                    ));
+                }
             }
-            let start = shape_ids
-                .len()
-                .saturating_sub(MAX_OBSERVER_SKETCH_SHAPE_IDS);
-            let tail = &shape_ids[start..];
-            if tail.is_empty() {
-                out.push(format!("[sketch blockId=\"{clean_block_id}\"]"));
-            } else {
-                out.push(format!(
-                    "[sketch blockId=\"{clean_block_id}\" shapes=\"{}\"]",
-                    tail.join(",")
-                ));
-            }
-            continue;
-        }
-        if block_type == "flow" {
-            let raw_block_id = obj
-                .get("id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("flow-main");
-            let clean_block_id = redact_sensitive_string(raw_block_id, secret_plaintexts);
-            let mut node_ids: Vec<String> = Vec::new();
-            if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
-                for node in nodes {
-                    if let Some(nid) = node
-                        .as_object()
-                        .and_then(|no| no.get("id"))
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
+            RichBlock::Flow(flow) => {
+                let raw_block_id = flow
+                    .id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("flow-main");
+                let clean_block_id = redact_sensitive_string(raw_block_id, secret_plaintexts);
+                let mut node_ids: Vec<String> = Vec::new();
+                for node in &flow.nodes {
+                    let nid = node.id.trim();
+                    if !nid.is_empty() {
                         node_ids.push(redact_sensitive_string(nid, secret_plaintexts));
                     }
                 }
+                let start = node_ids.len().saturating_sub(MAX_OBSERVER_FLOW_NODE_IDS);
+                let tail = &node_ids[start..];
+                if tail.is_empty() {
+                    out.push(format!("[flow blockId=\"{clean_block_id}\"]"));
+                } else {
+                    out.push(format!(
+                        "[flow blockId=\"{clean_block_id}\" nodeIds=\"{}\"]",
+                        tail.join(",")
+                    ));
+                }
             }
-            let start = node_ids.len().saturating_sub(MAX_OBSERVER_FLOW_NODE_IDS);
-            let tail = &node_ids[start..];
-            if tail.is_empty() {
-                out.push(format!("[flow blockId=\"{clean_block_id}\"]"));
-            } else {
-                out.push(format!(
-                    "[flow blockId=\"{clean_block_id}\" nodeIds=\"{}\"]",
-                    tail.join(",")
-                ));
-            }
-            continue;
-        }
-
-        for key in ["children", "blocks"] {
-            if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+            RichBlock::Row(row) => {
                 collect_sketch_summary_tags_recursive(
-                    arr,
+                    &row.children,
                     depth + 1,
                     anon_idx,
                     secret_plaintexts,
                     out,
                 );
             }
-        }
-        if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
-            for tab in tabs {
-                if let Some(tab_blocks) = tab
-                    .as_object()
-                    .and_then(|t| t.get("blocks"))
-                    .and_then(Value::as_array)
-                {
+            RichBlock::Grid(grid) => {
+                collect_sketch_summary_tags_recursive(
+                    &grid.children,
+                    depth + 1,
+                    anon_idx,
+                    secret_plaintexts,
+                    out,
+                );
+            }
+            RichBlock::Tabs(tabs) => {
+                for tab in &tabs.tabs {
                     collect_sketch_summary_tags_recursive(
-                        tab_blocks,
+                        &tab.blocks,
                         depth + 1,
                         anon_idx,
                         secret_plaintexts,
@@ -183,6 +164,7 @@ pub(crate) fn collect_sketch_summary_tags_recursive(
                     );
                 }
             }
+            _ => {}
         }
     }
 }
@@ -222,32 +204,18 @@ pub fn canonical_observer_graph_artifact_id(main_session_id: &str) -> String {
 /// Collect top-level block summaries (`fadeable` active blocks with IDs, plus already-`faded` IDs)
 /// for the canonical observer board so subsequent turns can precisely `update_block(faded: true)`.
 pub(crate) fn collect_top_level_fade_summary(
-    blocks: &[Value],
+    blocks: &[RichBlock],
     secret_plaintexts: &[String],
 ) -> (Vec<String>, Vec<String>) {
     let mut fadeable = Vec::new();
     let mut faded = Vec::new();
     for block in blocks {
-        let Some(obj) = block.as_object() else {
-            continue;
-        };
-        let Some(raw_id) = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
+        let Some(raw_id) = block.id() else {
             continue;
         };
         let clean_id = truncate_chars(&redact_sensitive_string(raw_id, secret_plaintexts), 40);
-        let btype = obj
-            .get("type")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("block");
-        let is_faded = obj.get("faded").and_then(Value::as_bool) == Some(true);
-        if is_faded {
+        let btype = block.block_type();
+        if block.faded() == Some(true) {
             faded.push(clean_id);
         } else {
             fadeable.push(format!("{clean_id}({btype})"));
@@ -297,10 +265,11 @@ pub fn build_existing_artifacts_summary_for_session(
         let mut fadeable_blocks = Vec::new();
         let mut faded_blocks = Vec::new();
         if let Ok(Some(st)) = store.get_widget_state(&pkg.manifest.id) {
-            if let Some(arr) = st.state.get("blocks").and_then(Value::as_array) {
+            let blocks = parse_rich_blocks_lossy(&st.state);
+            if !blocks.is_empty() {
                 let mut anon_idx = 0usize;
                 collect_sketch_summary_tags_recursive(
-                    arr,
+                    &blocks,
                     0,
                     &mut anon_idx,
                     secret_plaintexts,
@@ -308,7 +277,7 @@ pub fn build_existing_artifacts_summary_for_session(
                 );
                 if is_canonical_board {
                     (fadeable_blocks, faded_blocks) =
-                        collect_top_level_fade_summary(arr, secret_plaintexts);
+                        collect_top_level_fade_summary(&blocks, secret_plaintexts);
                 }
             }
         }

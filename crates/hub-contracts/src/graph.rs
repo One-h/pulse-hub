@@ -1,5 +1,6 @@
 use crate::acp::AcpSessionCardRecord;
 use crate::artifact::validate_artifact_source_url;
+use crate::blocks::RichBlock;
 use crate::error::ContractError;
 use crate::validation::contains_control_chars;
 use schemars::JsonSchema;
@@ -224,7 +225,7 @@ fn default_exploring_status() -> GraphNodeStatus {
     GraphNodeStatus::Exploring
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum GraphOp {
     #[serde(rename_all = "camelCase")]
@@ -255,7 +256,7 @@ pub enum GraphOp {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tags: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        blocks: Vec<serde_json::Value>,
+        blocks: Vec<RichBlock>,
     },
     #[serde(rename_all = "camelCase")]
     UpdateNode {
@@ -277,7 +278,7 @@ pub enum GraphOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        blocks: Option<Vec<serde_json::Value>>,
+        blocks: Option<Vec<RichBlock>>,
     },
     #[serde(rename_all = "camelCase")]
     AddEdge {
@@ -317,7 +318,7 @@ impl GraphOp {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphOpRecord {
     pub seq: u64,
@@ -361,7 +362,7 @@ pub struct GraphGroup {
     pub updated_seq: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphNodeHistoryEntry {
     pub seq: u64,
@@ -382,10 +383,10 @@ pub struct GraphNodeHistoryEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blocks: Option<Vec<serde_json::Value>>,
+    pub blocks: Option<Vec<RichBlock>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphNode {
     pub id: String,
@@ -406,7 +407,7 @@ pub struct GraphNode {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub blocks: Vec<serde_json::Value>,
+    pub blocks: Vec<RichBlock>,
     pub created_seq: u64,
     pub updated_seq: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -438,7 +439,7 @@ pub struct GraphMilestone {
     pub actor: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphProjection {
     pub artifact_id: String,
@@ -463,7 +464,7 @@ pub struct GraphProjection {
     pub changed_group_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphArtifactSnapshot {
     pub artifact_id: String,
@@ -781,36 +782,8 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Cont
     Ok(validated)
 }
 
-pub fn normalize_callout_block(block: &mut serde_json::Value) {
-    let Some(obj) = block.as_object_mut() else {
-        return;
-    };
-    if let Some(detail) = obj
-        .get("detail")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-    {
-        obj.insert("detail".into(), serde_json::Value::String(detail));
-        return;
-    }
-    for alias in ["text", "content", "body"] {
-        if let Some(val) = obj
-            .get(alias)
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-        {
-            obj.insert("detail".into(), serde_json::Value::String(val));
-            return;
-        }
-    }
-}
-
-fn validate_and_normalize_single_graph_block(
-    block: &mut serde_json::Value,
+fn validate_single_graph_block(
+    block: &mut RichBlock,
     context: &str,
     depth: usize,
     total_count: &mut usize,
@@ -827,38 +800,18 @@ fn validate_and_normalize_single_graph_block(
         )));
     }
 
-    let Some(obj) = block.as_object_mut() else {
+    if let RichBlock::Unknown { raw } = block {
+        let raw_type = raw
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown");
         return Err(ContractError::InvalidManifest(format!(
-            "{context} must be a JSON object"
-        )));
-    };
-
-    let raw_block_type = obj
-        .get("type")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            ContractError::InvalidManifest(format!("{context} missing non-empty 'type' string"))
-        })?;
-    let block_type = crate::flow::normalize_rich_block_type_alias(raw_block_type).to_string();
-
-    if !RICH_BLOCK_TYPES.contains(&block_type.as_str()) {
-        return Err(ContractError::InvalidManifest(format!(
-            "{context} has unsupported block type '{block_type}' (allowed: {})",
+            "{context} has unsupported block type '{raw_type}' (allowed: {})",
             RICH_BLOCK_TYPES.join(", ")
         )));
     }
-    obj.insert("type".into(), serde_json::Value::String(block_type.clone()));
 
-    if let Some(raw_id) = obj.get("id").filter(|v| !v.is_null()) {
-        let id = raw_id
-            .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                ContractError::InvalidManifest(format!("{context} 'id' must be a non-empty string"))
-            })?;
+    if let Some(id) = block.id() {
         if id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(id) {
             return Err(ContractError::InvalidManifest(format!(
                 "{context} 'id' exceeds {MAX_GRAPH_ID_LEN} chars or contains control characters"
@@ -866,143 +819,72 @@ fn validate_and_normalize_single_graph_block(
         }
     }
 
-    match block_type.as_str() {
-        "table" | "checklist" | "kpi" | "callout" => {
-            crate::rich::normalize_rich_block_fields(block);
+    match block {
+        RichBlock::Image(img) => {
+            img.src = validate_graph_media_url(&img.src, context)?;
         }
-        "image" => {
-            let src = obj
-                .get("src")
-                .and_then(serde_json::Value::as_str)
-                .ok_or_else(|| {
-                    ContractError::InvalidManifest(format!(
-                        "{context} (image) missing required string 'src'"
-                    ))
-                })?;
-            let clean_src = validate_graph_media_url(src, context)?;
-            obj.insert("src".into(), serde_json::Value::String(clean_src));
-        }
-        "media_compare" => {
-            for endpoint_key in ["before", "after"] {
-                if let Some(ep) = obj.get_mut(endpoint_key).filter(|v| !v.is_null()) {
-                    let ep_obj = ep.as_object_mut().ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context} (media_compare.{endpoint_key}) must be an object"
-                        ))
-                    })?;
-                    let src = ep_obj
-                        .get("src")
-                        .and_then(serde_json::Value::as_str)
-                        .ok_or_else(|| {
-                            ContractError::InvalidManifest(format!(
-                                "{context} (media_compare.{endpoint_key}) missing string 'src'"
-                            ))
-                        })?;
-                    let clean_src = validate_graph_media_url(
-                        src,
-                        &format!("{context}.media_compare.{endpoint_key}"),
-                    )?;
-                    ep_obj.insert("src".into(), serde_json::Value::String(clean_src));
-                }
+        RichBlock::MediaCompare(mc) => {
+            if let Some(ref mut before) = mc.before {
+                before.src = validate_graph_media_url(
+                    &before.src,
+                    &format!("{context}.media_compare.before"),
+                )?;
             }
-            if let Some(items_val) = obj.get_mut("items").filter(|v| !v.is_null()) {
-                let items = items_val.as_array_mut().ok_or_else(|| {
-                    ContractError::InvalidManifest(format!(
-                        "{context} (media_compare.items) must be an array"
-                    ))
-                })?;
+            if let Some(ref mut after) = mc.after {
+                after.src = validate_graph_media_url(
+                    &after.src,
+                    &format!("{context}.media_compare.after"),
+                )?;
+            }
+            if let Some(ref mut items) = mc.items {
                 for (idx, item) in items.iter_mut().enumerate() {
-                    let item_obj = item.as_object_mut().ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context}.items[{idx}] must be an object"
-                        ))
-                    })?;
-                    let src = item_obj
-                        .get("src")
-                        .and_then(serde_json::Value::as_str)
-                        .ok_or_else(|| {
-                            ContractError::InvalidManifest(format!(
-                                "{context}.items[{idx}] missing string 'src'"
-                            ))
-                        })?;
-                    let clean_src =
-                        validate_graph_media_url(src, &format!("{context}.items[{idx}]"))?;
-                    item_obj.insert("src".into(), serde_json::Value::String(clean_src));
+                    item.src =
+                        validate_graph_media_url(&item.src, &format!("{context}.items[{idx}]"))?;
                 }
             }
         }
-        "row" | "grid" => {
-            for key in ["children", "blocks"] {
-                if let Some(val) = obj.get_mut(key).filter(|v| !v.is_null()) {
-                    let arr = val.as_array_mut().ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context} ({block_type}.{key}) must be an array"
-                        ))
-                    })?;
-                    for (idx, child) in arr.iter_mut().enumerate() {
-                        validate_and_normalize_single_graph_block(
-                            child,
-                            &format!("{context}.{key}[{idx}]"),
-                            depth + 1,
-                            total_count,
-                        )?;
-                    }
-                }
+        RichBlock::Row(row) => {
+            for (idx, child) in row.children.iter_mut().enumerate() {
+                validate_single_graph_block(
+                    child,
+                    &format!("{context}.children[{idx}]"),
+                    depth + 1,
+                    total_count,
+                )?;
             }
         }
-        "tabs" => {
-            let tabs_val = obj.get_mut("tabs").ok_or_else(|| {
-                ContractError::InvalidManifest(format!("{context} (tabs) missing 'tabs' array"))
-            })?;
-            let tabs_arr = tabs_val.as_array_mut().ok_or_else(|| {
-                ContractError::InvalidManifest(format!("{context} (tabs) 'tabs' must be an array"))
-            })?;
-            for (t_idx, tab) in tabs_arr.iter_mut().enumerate() {
-                let tab_obj = tab.as_object_mut().ok_or_else(|| {
-                    ContractError::InvalidManifest(format!(
-                        "{context}.tabs[{t_idx}] must be an object"
-                    ))
-                })?;
-                let tab_id = tab_obj
-                    .get("id")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context}.tabs[{t_idx}] missing non-empty 'id'"
-                        ))
-                    })?;
-                if tab_id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(tab_id) {
+        RichBlock::Grid(grid) => {
+            for (idx, child) in grid.children.iter_mut().enumerate() {
+                validate_single_graph_block(
+                    child,
+                    &format!("{context}.children[{idx}]"),
+                    depth + 1,
+                    total_count,
+                )?;
+            }
+        }
+        RichBlock::Tabs(tabs) => {
+            for (t_idx, tab) in tabs.tabs.iter_mut().enumerate() {
+                let tab_id = tab.id.trim();
+                if tab_id.is_empty()
+                    || tab_id.len() > MAX_GRAPH_ID_LEN
+                    || contains_control_chars(tab_id)
+                {
                     return Err(ContractError::InvalidManifest(format!(
                         "{context}.tabs[{t_idx}] has invalid 'id'"
                     )));
                 }
-                let tab_label = tab_obj
-                    .get("label")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context}.tabs[{t_idx}] missing non-empty 'label'"
-                        ))
-                    })?;
-                if tab_label.len() > MAX_GRAPH_TITLE_LEN || contains_control_chars(tab_label) {
+                let tab_label = tab.label.trim();
+                if tab_label.is_empty()
+                    || tab_label.len() > MAX_GRAPH_TITLE_LEN
+                    || contains_control_chars(tab_label)
+                {
                     return Err(ContractError::InvalidManifest(format!(
                         "{context}.tabs[{t_idx}] has invalid 'label'"
                     )));
                 }
-                let tab_blocks = tab_obj
-                    .get_mut("blocks")
-                    .and_then(serde_json::Value::as_array_mut)
-                    .ok_or_else(|| {
-                        ContractError::InvalidManifest(format!(
-                            "{context}.tabs[{t_idx}] missing 'blocks' array"
-                        ))
-                    })?;
-                for (b_idx, child) in tab_blocks.iter_mut().enumerate() {
-                    validate_and_normalize_single_graph_block(
+                for (b_idx, child) in tab.blocks.iter_mut().enumerate() {
+                    validate_single_graph_block(
                         child,
                         &format!("{context}.tabs[{t_idx}].blocks[{b_idx}]"),
                         depth + 1,
@@ -1011,25 +893,18 @@ fn validate_and_normalize_single_graph_block(
                 }
             }
         }
-        "flow" => {
-            crate::flow::validate_and_normalize_flow_block(block, context)?;
-        }
-        "sketch" => {
-            crate::sketch::validate_and_normalize_sketch_block(block, context)?;
-        }
         _ => {}
     }
 
     Ok(())
 }
 
-/// Validate and normalize an array of SchemaCard `blocks` embedded inside a Living Graph node.
-/// Enforces block type allowlist, media URL safety, table column normalization, nesting depth,
-/// block count, and total payload byte size limits.
-pub fn validate_and_normalize_graph_node_blocks(
-    raw_blocks: &[serde_json::Value],
+/// Validate an array of strongly-typed `RichBlock`s embedded inside a Living Graph node.
+/// Enforces block type allowlist, media URL safety, nesting depth, block count, and total payload byte size limits.
+pub fn validate_graph_node_blocks(
+    raw_blocks: &[RichBlock],
     context: &str,
-) -> Result<Vec<serde_json::Value>, ContractError> {
+) -> Result<Vec<RichBlock>, ContractError> {
     if raw_blocks.is_empty() {
         return Ok(Vec::new());
     }
@@ -1040,10 +915,10 @@ pub fn validate_and_normalize_graph_node_blocks(
         )));
     }
 
-    let mut normalized = raw_blocks.to_vec();
+    let mut validated = raw_blocks.to_vec();
     let mut total_count = 0usize;
-    for (idx, block) in normalized.iter_mut().enumerate() {
-        validate_and_normalize_single_graph_block(
+    for (idx, block) in validated.iter_mut().enumerate() {
+        validate_single_graph_block(
             block,
             &format!("{context}.blocks[{idx}]"),
             0,
@@ -1051,7 +926,7 @@ pub fn validate_and_normalize_graph_node_blocks(
         )?;
     }
 
-    let serialized_bytes = serde_json::to_vec(&normalized)
+    let serialized_bytes = serde_json::to_vec(&validated)
         .map_err(|e| ContractError::InvalidManifest(format!("{context} serialization error: {e}")))?
         .len();
     if serialized_bytes > MAX_GRAPH_NODE_BLOCKS_BYTES {
@@ -1060,7 +935,7 @@ pub fn validate_and_normalize_graph_node_blocks(
         )));
     }
 
-    Ok(normalized)
+    Ok(validated)
 }
 
 pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, ContractError> {
@@ -1122,10 +997,8 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, Contract
                 None => None,
             };
             let clean_id = validate_graph_identifier(id, "node.id", MAX_GRAPH_ID_LEN)?;
-            let clean_blocks = validate_and_normalize_graph_node_blocks(
-                blocks,
-                &format!("graph node '{clean_id}'"),
-            )?;
+            let clean_blocks =
+                validate_graph_node_blocks(blocks, &format!("graph node '{clean_id}'"))?;
             Ok(GraphOp::AddNode {
                 id: clean_id,
                 title: validate_graph_text(title, "node.title", MAX_GRAPH_TITLE_LEN, false)?,
@@ -1212,7 +1085,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, Contract
                 true,
             )?;
             let clean_blocks = match blocks {
-                Some(raw_blocks) => Some(validate_and_normalize_graph_node_blocks(
+                Some(raw_blocks) => Some(validate_graph_node_blocks(
                     raw_blocks,
                     &format!("graph update_node '{clean_id}'"),
                 )?),
@@ -1660,11 +1533,7 @@ pub fn build_truncated_fork_context(
             desc.push_str(&format!(" | ref: {fr}"));
         }
         if !node.blocks.is_empty() {
-            let types: Vec<&str> = node
-                .blocks
-                .iter()
-                .filter_map(|b| b.get("type").and_then(serde_json::Value::as_str))
-                .collect();
+            let types: Vec<&str> = node.blocks.iter().map(RichBlock::block_type).collect();
             desc.push_str(&format!(
                 " | blocks: {} ({})",
                 node.blocks.len(),
