@@ -20,6 +20,7 @@ export {
 } from './transport';
 export * from './acp';
 export * from './artifacts';
+export * from './bus';
 export * from './canvas';
 export * from './desktop';
 export * from './graph';

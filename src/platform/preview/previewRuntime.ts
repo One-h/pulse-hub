@@ -983,3 +983,80 @@ export function buildSampleEventsForWidget(
       return [];
   }
 }
+
+/**
+ * Generates a batch of synthesized demo Bus events for browser preview mode.
+ * Never invoked under Tauri desktop transport.
+ */
+export function buildPreviewDemoBusEvents(
+  ts = Date.now(),
+  random: () => number = Math.random,
+): BusEvent[] {
+  const val = Math.floor(20 + random() * 75);
+  const remainingSec = Math.floor(300 + random() * 1100);
+
+  return [
+    {
+      topic: 'system.pulse',
+      payload: { value: val, cpuPercent: val, status: val >= 80 ? 'error' : 'ok' },
+      ts,
+      source: 'preview:push',
+    },
+    {
+      topic: 'system.metrics',
+      payload: {
+        service: 'Pulse Core',
+        status: val >= 80 ? 'degraded' : 'healthy',
+        latencyMs: Math.floor(4 + random() * 25),
+      },
+      ts,
+      source: 'preview:push',
+    },
+    {
+      topic: 'focus.timer',
+      payload: {
+        mode: val >= 75 ? 'break' : 'focus',
+        label: val >= 75 ? 'Short Break' : 'Deep Work',
+        remainingSec,
+        totalSec: 25 * 60,
+        cycle: 3,
+      },
+      ts,
+      source: 'preview:push',
+    },
+    {
+      topic: 'alerts.webhook',
+      payload: {
+        title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
+        detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
+        severity: val >= 80 ? 'warning' : 'ok',
+      },
+      ts,
+      source: 'preview:push',
+    },
+    {
+      topic: 'ops.cockpit',
+      payload: {
+        cpuPercent: val,
+        memoryUsedMb: 10240 + Math.round(val * 40),
+        memoryTotalMb: 16384,
+        latencyMs: Math.floor(8 + random() * 22),
+        rps: 400 + val * 6,
+      },
+      ts,
+      source: 'preview:push',
+    },
+    {
+      topic: 'agent.tasks.push',
+      payload: {
+        engine: val >= 60 ? 'opencode' : 'claude',
+        sessionId: 'preview-sim-1',
+        status: val >= 55 ? 'waiting' : 'running',
+        label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+        updatedAt: ts,
+      },
+      ts,
+      source: 'preview:push',
+    },
+  ];
+}

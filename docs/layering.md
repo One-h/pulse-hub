@@ -149,7 +149,7 @@ platform · shared · contracts
 **第三轮前端落位权威、积木块类型与演示事件隔离（第三轮迁移中，见 [§11.1](#111-内容模型强类型)、[§11.4](#114-落位权威在后端)）**：
 - 新卡片落位**只由后端** `CanvasService::place_card` 计算，前端通过命令请求落位结果，前端不得实现落位算法（`#428` 迁移中）；前后端共用的尺寸计算须有由 Rust 生成样例数据（`fixtures/geometry/*.json`）的一致性测试。
 - 前端积木块类型一律来自 `@contracts` 自动生成产物，渲染代码不再承担容错归一化（`#429` 迁移中）。
-- 演示事件生成（`simulateDemoBusPush`）须归入 `platform/preview`，不得留在 `app/` 层（`#427` 迁移中）。
+- 演示事件生成已归入 `platform/preview`，由 `previewTransport` 的事件通道发射，不得留在 `app/` 层（`#427` 已完成）。
 
 **端口与插槽（Ports & Frame Extensions）与注册式 Bus 事件处理器（`#407`）**：
 - **卡片框架扩展插槽（`frameExtensions`）**：`src/features/widgets/frame/frameExtensions.ts` 定义 `WidgetFrameExtension` 与 `registerWidgetFrameExtension`，提供头部徽标（`renderHeaderBadges`）、工具栏动作（`renderToolbarActions`）、副标题栏/来源条（`renderSubHeader`）、内容区覆写（`renderContent`）、底部栏（`renderFooter`）、导出项（`renderExportItems`）、语义摘要（`resolveSemanticModel`）、扩展高度与属性等插槽；`artifacts`（`createArtifactFrameExtension`）与 `notifications`（`createNotificationFrameExtension`）各自注册实现，并通过 `selectCardData` + `WidgetCardFrame` 的片区浅比较保持兄弟卡片 `React.memo` 渲染隔离。
@@ -390,7 +390,7 @@ flowchart LR
 | 内容模型 | `#426` | Rust 积木块强类型 `RichBlock` + 写入边界单点归一化 + 旧数据迁移 + 生成 TS 类型 | `#425` | 待开始 |
 | 内容模型 | `#429` | 前端积木块改用生成类型（`@contracts`），删除渲染侧容错归一化 | `#426` | 待开始 |
 | 内容模型 | `#430` | 全部 29 个 MCP tool 入参改为 Rust 结构体，`inputSchema` 由 `schemars` 生成并加快照测试 | `#426` | 待开始 |
-| 事件 | `#427` | 演示事件生成（`simulateDemoBusPush`）从 `app` 层迁入 `preview transport` | `#425` | 待开始 |
+| 事件 | `#427` | 演示事件生成（`simulateDemoBusPush`）从 `app` 层迁入 `preview transport` | `#425` | 已完成 |
 | 事件 | `#431` | `HubEvent` 强类型系统事件：发送方受约束，前端 topic 常量和联合类型由生成得到 | `#427` | 待开始 |
 | 落位 | `#428` | 落位权威收归后端：前端改为请求 `place_card`，删除前端落位算法，新增前后端几何一致性测试 | `#425` | 待开始 |
 | 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 待开始 |

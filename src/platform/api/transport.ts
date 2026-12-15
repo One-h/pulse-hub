@@ -494,6 +494,7 @@ export interface Transport {
   ): Promise<UnlistenFn>;
   getHostWindowControls(): HostWindowControls | null;
   publishLocalBusEvents(events: readonly BusEvent[]): void;
+  previewEmitDemoPulse(): Promise<void>;
 }
 
 export class PreviewUnsupportedError extends Error {
