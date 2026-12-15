@@ -131,12 +131,13 @@ async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neut
         .collect();
     assert_eq!(required_fields, vec!["artifactId"]);
 
-    let op_enum: Vec<&str> = input_schema
-        .pointer("/properties/ops/items/properties/op/enum")
+    let op_variants = input_schema
+        .pointer("/properties/ops/items/oneOf")
         .and_then(Value::as_array)
-        .expect("ops[].op enum")
+        .expect("ops[].oneOf");
+    let op_enum: Vec<&str> = op_variants
         .iter()
-        .filter_map(Value::as_str)
+        .filter_map(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str))
         .collect();
     assert_eq!(
         op_enum,
@@ -149,54 +150,67 @@ async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neut
         ]
     );
 
-    // Every flexible object node MUST explicitly set additionalProperties: true
-    for pointer in [
-        "/properties/ops/items/additionalProperties",
-        "/properties/ops/items/properties/patch/additionalProperties",
-        "/properties/ops/items/properties/block/additionalProperties",
-        "/properties/ops/items/properties/tab/additionalProperties",
-        "/properties/ops/items/properties/tab/properties/blocks/items/additionalProperties",
-    ] {
-        assert_eq!(
-            input_schema.pointer(pointer),
-            Some(&json!(true)),
-            "expected additionalProperties: true at {pointer}"
-        );
-    }
+    let find_op = |name: &str| {
+        op_variants
+            .iter()
+            .find(|v| v.pointer("/properties/op/enum/0").and_then(Value::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("missing RichPatchOp variant '{name}'"))
+    };
 
-    let append_item_branches = input_schema
-        .pointer("/properties/ops/items/properties/items/items/oneOf")
+    assert_eq!(
+        find_op("update_block").pointer("/properties/patch/additionalProperties"),
+        Some(&json!(true)),
+        "update_block.patch must set additionalProperties: true"
+    );
+    assert_eq!(
+        find_op("replace_block").pointer("/properties/block/$ref"),
+        Some(&json!("#/definitions/RichBlock")),
+        "replace_block.block must reference #/definitions/RichBlock"
+    );
+    assert_eq!(
+        find_op("append_block").pointer("/properties/block/$ref"),
+        Some(&json!("#/definitions/RichBlock")),
+        "append_block.block must reference #/definitions/RichBlock"
+    );
+    assert_eq!(
+        find_op("upsert_tab").pointer("/properties/tab/$ref"),
+        Some(&json!("#/definitions/RichTabItem")),
+        "upsert_tab.tab must reference #/definitions/RichTabItem"
+    );
+    assert_eq!(
+        input_schema.pointer("/definitions/RichTabItem/properties/blocks/items/$ref"),
+        Some(&json!("#/definitions/RichBlock")),
+        "RichTabItem.blocks.items must reference #/definitions/RichBlock"
+    );
+
+    let append_item_branches = find_op("append_items")
+        .pointer("/properties/items/items/anyOf")
         .and_then(Value::as_array)
-        .expect("append_items items.oneOf");
+        .expect("append_items items.anyOf");
     let append_obj_branch = append_item_branches
         .iter()
         .find(|b| b.get("type").and_then(Value::as_str) == Some("object"))
-        .expect("object branch in append_items items.oneOf");
+        .expect("object branch in append_items items.anyOf");
     assert_eq!(
         append_obj_branch.get("additionalProperties"),
         Some(&json!(true)),
         "append_items object branch must set additionalProperties: true"
     );
 
-    // Verify block type enums match all 17 Rich Blocks
+    // Verify RichBlock definition covers all 18 canonical Rich Blocks
     let expected_blocks: BTreeSet<String> = EXPECTED_RICH_BLOCKS
         .iter()
         .map(|s| (*s).to_string())
         .collect();
-    for enum_ptr in [
-        "/properties/ops/items/properties/block/properties/type/enum",
-        "/properties/ops/items/properties/tab/properties/blocks/items/properties/type/enum",
-    ] {
-        let actual: BTreeSet<String> = input_schema
-            .pointer(enum_ptr)
-            .and_then(Value::as_array)
-            .unwrap_or_else(|| panic!("missing enum at {enum_ptr}"))
-            .iter()
-            .filter_map(Value::as_str)
-            .map(ToString::to_string)
-            .collect();
-        assert_eq!(actual, expected_blocks, "block enum mismatch at {enum_ptr}");
-    }
+    let actual: BTreeSet<String> = input_schema
+        .pointer("/definitions/RichBlock/oneOf")
+        .and_then(Value::as_array)
+        .expect("definitions.RichBlock.oneOf")
+        .iter()
+        .filter_map(|v| v.pointer("/properties/type/enum/0").and_then(Value::as_str))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(actual, expected_blocks, "RichBlock variant enum mismatch");
 }
 
 #[tokio::test]

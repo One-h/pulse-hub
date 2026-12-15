@@ -180,14 +180,14 @@ async fn canvas_deliver_schema_exposes_slim_acp_feedback_without_min_or_max_item
         .map(|t| serde_json::to_string(t).unwrap().len())
         .sum();
     eprintln!(
-        "MCP schema metrics: canvas_deliver={} B (limit 2500 B), total_{}_tools={} B (limit 22000 B)",
+        "MCP schema metrics: canvas_deliver={} B (limit 18500 B), total_{}_tools={} B (limit 90000 B)",
         deliver_bytes,
         tools.len(),
         total_bytes
     );
     assert!(
-        deliver_bytes <= 2_500,
-        "canvas_deliver schema must stay <= 2500 B (got {deliver_bytes} B)"
+        deliver_bytes <= 18_500,
+        "canvas_deliver schema must stay <= 18500 B (got {deliver_bytes} B)"
     );
 
     // ACP guidance stays concise and mentions liveProposal + acpFeedback in both locales

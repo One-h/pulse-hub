@@ -1,0 +1,37 @@
+{
+  "properties": {
+    "prompt": {
+      "type": "string"
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Optional dispatch source (sessionId string or { sessionId?, label?, kind? })"
+    }
+  },
+  "required": [
+    "prompt",
+    "sessionId"
+  ],
+  "type": "object"
+}

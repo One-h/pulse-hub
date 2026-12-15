@@ -1,5 +1,6 @@
-import type {
-  AcpSessionCardRecord,
+import {
+  ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
+  type AcpSessionCardRecord,
   ActionSpec,
   ArtifactLiveProposal,
   ArtifactLiveStatus,
@@ -20,7 +21,7 @@ import { getCurrentLocale, getDictionary, type ResolvedLocale } from '@shared/i1
 import { getArtifactSessionPort, type ParentCardResolution } from './sessionPort';
 import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from '../graph/model/artifactGraph';
 
-export const ARTIFACT_SOURCE_BAR_HEIGHT = 26;
+export const ARTIFACT_SOURCE_BAR_HEIGHT = ARTIFACT_SOURCE_BAR_CHROME_HEIGHT;
 
 /**
  * Strictly allow only `http://` and `https://` external URLs (blocking `javascript:`,

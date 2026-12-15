@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PlaceCardArgs",
+  "type": "object",
+  "required": [
+    "kind",
+    "size"
+  ],
+  "properties": {
+    "canvasId": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "excludeWidgetId": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "extraChromeHeight": {
+      "default": null,
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "kind": {
+      "$ref": "#/definitions/CardPlacementKind"
+    },
+    "parentAnchor": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/CardParentAnchor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pinned": {
+      "default": false,
+      "type": "boolean"
+    },
+    "size": {
+      "$ref": "#/definitions/PlaceCardSize"
+    },
+    "viewportSize": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/PlaceCardViewportSize"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "viewportWorldRect": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/RenderedBox"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "CardParentAnchor": {
+      "description": "Optional parent card anchor used to place child cards (e.g., delivered artifacts or spawned child ACP sessions) adjacent to their originating card on the same canvas.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "sessionId"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "session"
+              ]
+            },
+            "sessionId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "widgetId"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "widget"
+              ]
+            },
+            "widgetId": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "CardPlacementKind": {
+      "description": "Kind of card being placed on a canvas via `place_card`.",
+      "type": "string",
+      "enum": [
+        "widget",
+        "artifact",
+        "acpSession"
+      ]
+    },
+    "PlaceCardSize": {
+      "type": "object",
+      "required": [
+        "h",
+        "w"
+      ],
+      "properties": {
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "PlaceCardViewportSize": {
+      "type": "object",
+      "required": [
+        "height",
+        "width"
+      ],
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "double"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "RenderedBox": {
+      "type": "object",
+      "required": [
+        "height",
+        "width",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "double"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    }
+  }
+}

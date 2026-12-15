@@ -116,6 +116,7 @@ fn main() {
             commands::set_widget_ai_readable,
             commands::execute_widget_action,
             commands::save_layout,
+            commands::place_card,
             commands::auto_layout_canvas,
             commands::install_widget_package,
             commands::get_recent_topic_events,

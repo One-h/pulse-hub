@@ -1,0 +1,29 @@
+{
+  "properties": {
+    "canvasId": {
+      "default": null,
+      "type": "string"
+    },
+    "columns": {
+      "default": null,
+      "format": "uint",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "gap": {
+      "default": null,
+      "format": "double",
+      "type": "number"
+    },
+    "strategy": {
+      "default": "grid",
+      "enum": [
+        "grid",
+        "masonry",
+        "focus"
+      ],
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

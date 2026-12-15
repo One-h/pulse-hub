@@ -476,7 +476,7 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
         .expect("pinned placement");
     assert_eq!(placed_2.canvas_id, DEFAULT_CANVAS_ID);
     assert!(placed_2.pinned);
-    assert_eq!(placed_2.x, 20.0);
+    assert_eq!((placed_2.x, placed_2.y), (942.0, 72.0));
 
     // save_layouts batch publishes hub.layout.updated with McpCanvasLayout origin
     let batch = canvas_svc

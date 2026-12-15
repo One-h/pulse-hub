@@ -1,0 +1,24 @@
+{
+  "properties": {
+    "canvasId": {
+      "default": null,
+      "type": "string"
+    },
+    "eventLimit": {
+      "default": null,
+      "format": "uint",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "type": "integer"
+    },
+    "includeRecentEvents": {
+      "default": false,
+      "type": "boolean"
+    },
+    "widgetId": {
+      "default": null,
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

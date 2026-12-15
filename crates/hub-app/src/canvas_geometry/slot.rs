@@ -7,8 +7,125 @@ use crate::error::AppError;
 use hub_contracts::canvas::{
     CanvasLayoutItem, RenderedBox, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_CANVAS_ID,
 };
+pub use hub_contracts::ipc::{
+    CardParentAnchor, CardPlacementKind, PlaceCardArgs, PlaceCardResult, PlaceCardViewportSize,
+};
 use hub_store::StateStore;
 use widget_pkg::{compute_rendered_box, WidgetPackage};
+
+pub const PINNED_SAFE_TOP: f64 = 72.0;
+pub const PINNED_SAFE_BOTTOM: f64 = 72.0;
+pub const PINNED_SAFE_LEFT: f64 = 16.0;
+pub const PINNED_SAFE_RIGHT: f64 = 16.0;
+const PINNED_MIN_WIDGET_WIDTH: f64 = 220.0;
+const PINNED_MIN_WIDGET_HEIGHT: f64 = 140.0;
+const PINNED_SLOT_GAP: f64 = 16.0;
+const PINNED_DEFAULT_VIEWPORT_WIDTH: f64 = 1280.0;
+const PINNED_DEFAULT_VIEWPORT_HEIGHT: f64 = 800.0;
+
+fn round_pinned_coord(value: f64) -> f64 {
+    let rounded = (value * 100.0).round() / 100.0;
+    if rounded == 0.0 {
+        0.0
+    } else {
+        rounded
+    }
+}
+
+fn clamp_pinned_position(
+    x: f64,
+    y: f64,
+    outer_w: f64,
+    outer_h: f64,
+    vp_w: f64,
+    vp_h: f64,
+) -> (f64, f64) {
+    let vp_w = if vp_w.is_finite() && vp_w > 0.0 {
+        vp_w
+    } else {
+        PINNED_DEFAULT_VIEWPORT_WIDTH
+    };
+    let vp_h = if vp_h.is_finite() && vp_h > 0.0 {
+        vp_h
+    } else {
+        PINNED_DEFAULT_VIEWPORT_HEIGHT
+    };
+    let card_w = if outer_w.is_finite() && outer_w > 0.0 {
+        outer_w
+    } else {
+        PINNED_MIN_WIDGET_WIDTH
+    };
+    let card_h = if outer_h.is_finite() && outer_h > 0.0 {
+        outer_h
+    } else {
+        PINNED_MIN_WIDGET_HEIGHT
+    };
+
+    let min_x = PINNED_SAFE_LEFT;
+    let max_x = min_x.max(vp_w - PINNED_SAFE_RIGHT - card_w);
+    let min_y = PINNED_SAFE_TOP;
+    let max_y = min_y.max(vp_h - PINNED_SAFE_BOTTOM - card_h);
+
+    let safe_x = if x.is_finite() { x } else { min_x };
+    let safe_y = if y.is_finite() { y } else { min_y };
+
+    (max_x.min(min_x.max(safe_x)), max_y.min(min_y.max(safe_y)))
+}
+
+/// Compute a safe, non-overlapping viewport slot `(x, y)` for a pinned card using
+/// existing pinned outer `RenderedBox`es and viewport pixel dimensions.
+pub fn compute_next_pinned_viewport_slot(
+    existing_pinned_boxes: &[RenderedBox],
+    cand_w: f64,
+    cand_h: f64,
+    viewport_size: Option<PlaceCardViewportSize>,
+) -> (f64, f64) {
+    let vp_w = viewport_size
+        .map(|v| v.width)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(PINNED_DEFAULT_VIEWPORT_WIDTH);
+    let vp_h = viewport_size
+        .map(|v| v.height)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(PINNED_DEFAULT_VIEWPORT_HEIGHT);
+
+    let right_x = PINNED_SAFE_LEFT.max(vp_w - PINNED_SAFE_RIGHT - cand_w);
+    let center_x = PINNED_SAFE_LEFT.max(((vp_w - cand_w) / 2.0).round());
+    let mut candidate_xs = vec![right_x];
+    if !candidate_xs.contains(&PINNED_SAFE_LEFT) {
+        candidate_xs.push(PINNED_SAFE_LEFT);
+    }
+    if !candidate_xs.contains(&center_x) {
+        candidate_xs.push(center_x);
+    }
+
+    for row in 0..8 {
+        let raw_y = PINNED_SAFE_TOP + f64::from(row) * 120.0;
+        for &raw_x in &candidate_xs {
+            let (cx, cy) = clamp_pinned_position(raw_x, raw_y, cand_w, cand_h, vp_w, vp_h);
+            let overlaps = existing_pinned_boxes.iter().any(|existing| {
+                !(cx + cand_w + PINNED_SLOT_GAP <= existing.x
+                    || existing.x + existing.width + PINNED_SLOT_GAP <= cx
+                    || cy + cand_h + PINNED_SLOT_GAP <= existing.y
+                    || existing.y + existing.height + PINNED_SLOT_GAP <= cy)
+            });
+            if !overlaps {
+                return (round_pinned_coord(cx), round_pinned_coord(cy));
+            }
+        }
+    }
+
+    let step = ((existing_pinned_boxes.len() % 4) as f64) * 24.0;
+    let (fx, fy) = clamp_pinned_position(
+        right_x - step,
+        PINNED_SAFE_TOP + step,
+        cand_w,
+        cand_h,
+        vp_w,
+        vp_h,
+    );
+    (round_pinned_coord(fx), round_pinned_coord(fy))
+}
 
 pub(crate) fn overlaps_with_gap(
     x: f64,
@@ -264,22 +381,6 @@ pub fn find_non_overlapping_child_card_slot(
     find_non_overlapping_card_slot(occupied, card_w, card_h, extra_chrome_height, Some(gap))
 }
 
-/// Kind of card being placed on a canvas via [`crate::CanvasService::place_card`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CardPlacementKind {
-    Widget,
-    Artifact,
-    AcpSession,
-}
-
-/// Optional parent card anchor used to place child cards (e.g., delivered artifacts or spawned
-/// child ACP sessions) adjacent to their originating card on the same canvas.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CardParentAnchor {
-    Session { session_id: String },
-    Widget { widget_id: String },
-}
-
 /// Unified placement request consumed by [`crate::CanvasService::place_card`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardPlacementRequest {
@@ -289,6 +390,8 @@ pub struct CardPlacementRequest {
     pub pinned: bool,
     pub extra_chrome_height: Option<f64>,
     pub exclude_widget_id: Option<String>,
+    pub viewport_size: Option<PlaceCardViewportSize>,
+    pub viewport_world_rect: Option<RenderedBox>,
 }
 
 impl Default for CardPlacementRequest {
@@ -300,22 +403,29 @@ impl Default for CardPlacementRequest {
             pinned: false,
             extra_chrome_height: None,
             exclude_widget_id: None,
+            viewport_size: None,
+            viewport_world_rect: None,
+        }
+    }
+}
+
+impl From<PlaceCardArgs> for CardPlacementRequest {
+    fn from(args: PlaceCardArgs) -> Self {
+        Self {
+            kind: args.kind,
+            size: (args.size.w, args.size.h),
+            parent_anchor: args.parent_anchor,
+            pinned: args.pinned,
+            extra_chrome_height: args.extra_chrome_height,
+            exclude_widget_id: args.exclude_widget_id,
+            viewport_size: args.viewport_size,
+            viewport_world_rect: args.viewport_world_rect,
         }
     }
 }
 
 /// Non-overlapping placement outcome returned by [`crate::CanvasService::place_card`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct CardPlacementResult {
-    pub canvas_id: String,
-    pub x: f64,
-    pub y: f64,
-    pub w: u32,
-    pub h: u32,
-    pub z_index: i32,
-    pub pinned: bool,
-    pub rendered_box: RenderedBox,
-}
+pub type CardPlacementResult = PlaceCardResult;
 
 /// Single authoritative card-placement routine backing [`crate::CanvasService::place_card`] and
 /// [`compute_restore_artifact_layout`].
@@ -351,6 +461,7 @@ pub(crate) fn place_card_in_store(
         .max(0.0);
 
     let mut occupied: Vec<RenderedBox> = Vec::new();
+    let mut pinned_boxes: Vec<RenderedBox> = Vec::new();
     let mut sibling_boxes: Vec<RenderedBox> = Vec::new();
     let mut resolved_parent: Option<(RenderedBox, bool)> = None;
     let mut max_z: i32 = 0;
@@ -375,17 +486,22 @@ pub(crate) fn place_card_in_store(
                 resolved_parent = Some((rbox, layout.pinned));
             }
             Some(CardParentAnchor::Session { session_id })
-                if existing_pkg
-                    .as_ref()
-                    .and_then(|p| p.manifest.artifact.as_ref())
-                    .and_then(|a| a.source_session_id.as_deref())
-                    == Some(session_id.as_str()) =>
+                if !layout.pinned
+                    && existing_pkg
+                        .as_ref()
+                        .and_then(|p| p.manifest.artifact.as_ref())
+                        .and_then(|a| a.source_session_id.as_deref())
+                        == Some(session_id.as_str()) =>
             {
                 sibling_boxes.push(rbox);
             }
             _ => {}
         }
-        occupied.push(rbox);
+        if layout.pinned {
+            pinned_boxes.push(rbox);
+        } else {
+            occupied.push(rbox);
+        }
         max_z = max_z.max(layout.z_index);
     }
 
@@ -401,16 +517,24 @@ pub(crate) fn place_card_in_store(
         if let Some(CardParentAnchor::Session { session_id }) = request.parent_anchor.as_ref() {
             if card.session_id == *session_id {
                 resolved_parent = Some((card_box, card.pinned));
-            } else if card.parent_session_id.as_deref() == Some(session_id.as_str()) {
+            } else if !card.pinned && card.parent_session_id.as_deref() == Some(session_id.as_str())
+            {
                 sibling_boxes.push(card_box);
             }
         }
-        occupied.push(card_box);
+        if card.pinned {
+            pinned_boxes.push(card_box);
+        } else {
+            occupied.push(card_box);
+        }
         max_z = max_z.max(card.z_index);
     }
 
+    let cand_w = f64::from(w) + CARD_FRAME_BORDER_PX;
+    let cand_h = f64::from(effective_h) + CARD_HEADER_HEIGHT + extra_chrome + CARD_FRAME_BORDER_PX;
+
     let (x, y) = if request.pinned {
-        (20.0, 80.0)
+        compute_next_pinned_viewport_slot(&pinned_boxes, cand_w, cand_h, request.viewport_size)
     } else if let Some((parent_box, parent_pinned)) = resolved_parent {
         find_non_overlapping_child_card_slot(
             &occupied,
@@ -431,8 +555,8 @@ pub(crate) fn place_card_in_store(
     let rendered_box = RenderedBox {
         x,
         y,
-        width: f64::from(w) + CARD_FRAME_BORDER_PX,
-        height: f64::from(effective_h) + CARD_HEADER_HEIGHT + extra_chrome + CARD_FRAME_BORDER_PX,
+        width: cand_w,
+        height: cand_h,
     };
 
     Ok(CardPlacementResult {
@@ -516,6 +640,7 @@ pub fn compute_restore_artifact_layout(
             pinned: false,
             extra_chrome_height,
             exclude_widget_id: Some(widget_id.clone()),
+            ..Default::default()
         },
     )?;
 

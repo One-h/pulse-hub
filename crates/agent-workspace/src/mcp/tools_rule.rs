@@ -1,8 +1,10 @@
-use super::{opt_bool_strict, req_trimmed_str, McpError, McpServer};
-use core_bus::notifications::topic_matches;
-use hub_app::{
-    reject_unknown_rule_keys, Origin, ALLOWED_RULE_DELETE_FIELDS, ALLOWED_RULE_LIST_FIELDS,
+use super::args::{
+    mcp_input_schema, parse_mcp_args, req_trimmed_field, RuleDeleteArgs, RuleListArgs,
+    RuleUpsertArgs,
 };
+use super::{McpError, McpServer};
+use core_bus::notifications::topic_matches;
+use hub_app::Origin;
 use hub_contracts::notifications::NotificationRule;
 use serde_json::{json, Value};
 
@@ -12,103 +14,26 @@ impl McpServer {
             json!({
                 "name": "rule_list",
                 "description": "List notification and event-routing rules with global mute/auto-routing state.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "topic": { "type": "string" },
-                        "targetSessionId": { "type": "string" }
-                    }
-                }
+                "inputSchema": mcp_input_schema::<RuleListArgs>()
             }),
             json!({
                 "name": "rule_upsert",
                 "description": "Create or update an Event Bus notification/routing rule and hot-reload the rule engine.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name", "topic"],
-                    "properties": {
-                        "id": { "type": "string" },
-                        "name": { "type": "string" },
-                        "enabled": { "type": "boolean", "default": true },
-                        "topic": { "type": "string" },
-                        "matchMode": { "type": "string", "enum": ["all", "any"], "default": "all" },
-                        "conditions": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "required": ["path", "op"],
-                                "properties": {
-                                    "path": { "type": "string" },
-                                    "op": { "type": "string", "enum": ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"] },
-                                    "value": {}
-                                }
-                            }
-                        },
-                        "forSec": { "type": "integer", "minimum": 0, "default": 0 },
-                        "cooldownSec": { "type": "integer", "minimum": 0, "default": 300 },
-                        "dedupKeyTemplate": { "type": "string" },
-                        "dedupTtlSec": { "type": "integer", "minimum": 0, "default": 0 },
-                        "actions": {
-                            "type": "object",
-                            "properties": {
-                                "osNotification": {
-                                    "type": "object",
-                                    "properties": {
-                                        "enabled": { "type": "boolean", "default": true },
-                                        "title": { "type": "string" },
-                                        "body": { "type": "string" }
-                                    }
-                                },
-                                "highlightWidgetId": { "type": "string" },
-                                "summonEdge": { "type": "string", "enum": ["left", "right", "top", "bottom"] },
-                                "routeToAcpSession": {
-                                    "type": "object",
-                                    "properties": {
-                                        "enabled": { "type": "boolean", "default": false },
-                                        "targetSessionId": { "type": "string" },
-                                        "promptTemplate": { "type": "string" }
-                                    }
-                                }
-                            }
-                        },
-                        "sourceWidgetId": { "type": "string" }
-                    }
-                }
+                "inputSchema": mcp_input_schema::<RuleUpsertArgs>()
             }),
             json!({
                 "name": "rule_delete",
                 "description": "Delete a notification/routing rule by id (requires confirmed=true).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id", "confirmed"],
-                    "properties": {
-                        "id": { "type": "string" },
-                        "confirmed": { "type": "boolean" }
-                    }
-                }
+                "inputSchema": mcp_input_schema::<RuleDeleteArgs>()
             }),
         ]
     }
 
     pub(super) fn tool_rule_list(&self, args: Value) -> Result<Value, McpError> {
-        let obj = match &args {
-            Value::Null => None,
-            Value::Object(map) => {
-                reject_unknown_rule_keys(map, ALLOWED_RULE_LIST_FIELDS, "rule_list")?;
-                Some(map)
-            }
-            _ => {
-                return Err(McpError::InvalidParams(
-                    "rule_list arguments must be a JSON object".into(),
-                ));
-            }
-        };
+        let parsed: RuleListArgs = parse_mcp_args(args)?;
 
-        let topic_filter = match obj.and_then(|m| m.get("topic")).filter(|v| !v.is_null()) {
-            Some(val) => {
-                let raw = val
-                    .as_str()
-                    .ok_or_else(|| McpError::InvalidParams("'topic' must be a string".into()))?;
+        let topic_filter = match parsed.topic {
+            Some(raw) => {
                 let trimmed = raw.trim();
                 if trimmed.is_empty() {
                     None
@@ -123,19 +48,10 @@ impl McpServer {
             None => None,
         };
 
-        let target_session_filter = match obj
-            .and_then(|m| m.get("targetSessionId"))
-            .filter(|v| !v.is_null())
-        {
-            Some(val) => {
-                let raw = val.as_str().ok_or_else(|| {
-                    McpError::InvalidParams("'targetSessionId' must be a string".into())
-                })?;
-                let trimmed = raw.trim();
-                (!trimmed.is_empty()).then(|| trimmed.to_string())
-            }
-            None => None,
-        };
+        let target_session_filter = parsed.target_session_id.and_then(|raw| {
+            let trimmed = raw.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        });
 
         let all_rules = self.services.settings.list_notification_rules()?;
         let settings = self.services.settings.get_notification_settings()?;
@@ -178,10 +94,12 @@ impl McpServer {
     }
 
     pub(super) fn tool_rule_upsert(&self, args: Value) -> Result<Value, McpError> {
+        let parsed: RuleUpsertArgs = parse_mcp_args(args)?;
+        let rule_val = serde_json::to_value(parsed)?;
         let outcome = self
             .services
             .settings
-            .upsert_notification_rule_from_json(args, Origin::McpRuleUpsert)?;
+            .upsert_notification_rule_from_json(rule_val, Origin::McpRuleUpsert)?;
 
         Ok(json!({
             "ok": true,
@@ -194,14 +112,9 @@ impl McpServer {
     }
 
     pub(super) fn tool_rule_delete(&self, args: Value) -> Result<Value, McpError> {
-        let obj = args.as_object().ok_or_else(|| {
-            McpError::InvalidParams("rule_delete arguments must be a JSON object".into())
-        })?;
-        reject_unknown_rule_keys(obj, ALLOWED_RULE_DELETE_FIELDS, "rule_delete")?;
-
-        let id = req_trimmed_str(&args, "id")?;
-        let confirmed = opt_bool_strict(&args, "confirmed")?.unwrap_or(false);
-        if !confirmed {
+        let parsed: RuleDeleteArgs = parse_mcp_args(args)?;
+        let id = req_trimmed_field(&parsed.id, "id")?;
+        if !parsed.confirmed.unwrap_or(false) {
             return Err(McpError::ConfirmationRequired(format!(
                 "rule_delete('{id}') requires explicit confirmed: true"
             )));
