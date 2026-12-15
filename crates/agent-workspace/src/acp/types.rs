@@ -363,3 +363,27 @@ pub struct AcpSessionConfigPatch {
     pub auto_deliver_artifacts: Option<bool>,
     pub observer_paused: Option<bool>,
 }
+
+pub fn extract_cwd_basename(cwd: &str) -> String {
+    let trimmed = cwd.trim().trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return cwd.trim().to_string();
+    }
+    trimmed
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or(trimmed)
+        .to_string()
+}
+
+pub fn derive_default_acp_title(engine: &str, cwd: &str) -> String {
+    let label = core_bus::normalize_engine_id(engine)
+        .map(core_bus::agent_monitor::engine_display_name)
+        .unwrap_or("Agent");
+    let base = extract_cwd_basename(cwd);
+    if base.is_empty() {
+        label.to_string()
+    } else {
+        format!("{label} · {base}")
+    }
+}

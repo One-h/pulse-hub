@@ -1,7 +1,7 @@
 use super::EventBus;
 use crate::agent_monitor::{sanitize_label, AgentTaskState, ACP_SESSION_STATUS_TOPIC};
 use crate::notifications::AcpRouteDeliverer;
-use hub_contracts::acp::{derive_default_acp_title, extract_cwd_basename, AcpSessionStatus};
+use hub_contracts::acp::AcpSessionStatus;
 use hub_contracts::events::{HubEvent, HubNotificationRoutedPayload};
 use hub_contracts::notifications::{AcpRouteDispatchEvent, AcpRouteStatus};
 use serde_json::json;
@@ -154,12 +154,15 @@ impl EventBus {
         self.scheduler.agent_notify.notify_waiters();
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn publish_acp_session_status(
         &self,
         session_id: &str,
         engine: &str,
         cwd: &str,
+        cwd_name: &str,
         title: &str,
+        fallback_title: &str,
         status: AcpSessionStatus,
         error_message: Option<&str>,
     ) {
@@ -169,11 +172,9 @@ impl EventBus {
             AcpSessionStatus::Waiting => AgentTaskState::Waiting,
             AcpSessionStatus::Done | AcpSessionStatus::Error => AgentTaskState::Done,
         };
-        let fallback = derive_default_acp_title(engine, cwd);
-        let label = sanitize_label(Some(title), &fallback);
+        let label = sanitize_label(Some(title), fallback_title);
         self.update_in_app_acp_session(engine, session_id, task_state, Some(&label));
 
-        let cwd_name = extract_cwd_basename(cwd);
         let now_ms = Self::now_ms();
         let mut payload = json!({
             "sessionId": session_id,

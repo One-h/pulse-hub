@@ -276,6 +276,45 @@ fn searches_markdown_rich_graph_html_and_skips_archived_artifacts() {
             2200,
         )
         .expect("append graph ops");
+    store
+        .save_widget_state(
+            graph_id,
+            &json!({
+                "title": "排查图谱",
+                "graph": {
+                    "artifactId": "graph-debug",
+                    "activeBranchId": "main",
+                    "projection": {
+                        "artifactId": "graph-debug",
+                        "branchId": "main",
+                        "stepSeq": 1,
+                        "totalSteps": 1,
+                        "groups": [],
+                        "nodes": [{
+                            "id": "n-root",
+                            "title": "Graph Root Cause",
+                            "summary": "Found no archived rollout fallback in router",
+                            "status": "verified",
+                            "evidence": "graph_evidence_trace_77",
+                            "fileRef": "crates/core-bus/src/router.rs",
+                            "tags": [],
+                            "blocks": [{
+                                "type": "callout",
+                                "title": "Node Embedded Block",
+                                "detail": "graph_node_block_signal"
+                            }],
+                            "createdSeq": 1,
+                            "updatedSeq": 1,
+                            "history": []
+                        }],
+                        "edges": [],
+                        "milestones": []
+                    }
+                }
+            }),
+            2200,
+        )
+        .expect("save graph widget state");
 
     // 4. HTML artifact (must strip <script>, <style>, and tags)
     let html_id = "com.pulsehub.artifact.html-proto";

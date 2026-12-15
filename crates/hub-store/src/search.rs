@@ -7,9 +7,7 @@ use hub_contracts::blocks::{
     RichBlock, RichLogEntry, RichScalarValue, RichTableCellValue, RichTableRow,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
-use hub_contracts::graph::{
-    project_graph_ops, GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID,
-};
+use hub_contracts::graph::{GraphOpRecord, GraphProjection, DEFAULT_GRAPH_BRANCH_ID};
 use hub_contracts::search::{
     WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
 };
@@ -29,6 +27,8 @@ const SNIPPET_CONTEXT_BEFORE_CHARS: usize = 35;
 const SNIPPET_CONTEXT_AFTER_CHARS: usize = 45;
 const SNIPPET_MAX_CHARS: usize = 128;
 
+type GraphProjectionResolver<'a> = &'a dyn Fn(&str, &str, &[GraphOpRecord]) -> GraphProjection;
+
 #[derive(Debug)]
 struct ScoredHit {
     score: u32,
@@ -45,6 +45,27 @@ impl StateStore {
         &self,
         query: &WorkspaceSearchQuery,
         secret_plaintexts: &[String],
+    ) -> Result<Vec<WorkspaceSearchHit>, StoreError> {
+        self.search_workspace_content_internal(query, secret_plaintexts, None)
+    }
+
+    pub fn search_workspace_content_with_graph_resolver<F>(
+        &self,
+        query: &WorkspaceSearchQuery,
+        secret_plaintexts: &[String],
+        resolve_graph: F,
+    ) -> Result<Vec<WorkspaceSearchHit>, StoreError>
+    where
+        F: Fn(&str, &str, &[GraphOpRecord]) -> GraphProjection,
+    {
+        self.search_workspace_content_internal(query, secret_plaintexts, Some(&resolve_graph))
+    }
+
+    fn search_workspace_content_internal(
+        &self,
+        query: &WorkspaceSearchQuery,
+        secret_plaintexts: &[String],
+        resolve_graph: Option<GraphProjectionResolver<'_>>,
     ) -> Result<Vec<WorkspaceSearchHit>, StoreError> {
         if !query.has_minimum_length() {
             return Ok(Vec::new());
@@ -76,6 +97,7 @@ impl StateStore {
             &tokens,
             secret_plaintexts,
             limit,
+            resolve_graph,
             &mut scored_hits,
         )?;
         collect_session_hits(
@@ -198,6 +220,7 @@ fn resolve_widget_canvas_id(
     Some(DEFAULT_CANVAS_ID.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_artifact_hits(
     conn: &Connection,
     canvas_names: &HashMap<String, String>,
@@ -205,6 +228,7 @@ fn collect_artifact_hits(
     tokens: &[String],
     secret_plaintexts: &[String],
     limit: usize,
+    resolve_graph: Option<GraphProjectionResolver<'_>>,
     out: &mut Vec<ScoredHit>,
 ) -> Result<(), StoreError> {
     let placements_map = load_widget_placements_map(conn)?;
@@ -274,6 +298,7 @@ fn collect_artifact_hits(
             &artifact_meta.artifact_id,
             state_val.as_ref(),
             view_html.as_deref(),
+            resolve_graph,
         )?;
         if raw_body.trim().is_empty() {
             continue;
@@ -290,8 +315,7 @@ fn collect_artifact_hits(
             continue;
         }
 
-        let Some((score, snippet, match_ranges)) = build_snippet_and_ranges(&clean_body, tokens)
-        else {
+        let Some((score, snippet, match_ranges)) = snippet_and_ranges(&clean_body, tokens) else {
             continue;
         };
 
@@ -349,6 +373,7 @@ fn extract_artifact_searchable_text(
     artifact_id: &str,
     state: Option<&Value>,
     view_html: Option<&str>,
+    resolve_graph: Option<GraphProjectionResolver<'_>>,
 ) -> Result<String, StoreError> {
     let mut parts: Vec<String> = Vec::new();
     match kind {
@@ -376,12 +401,22 @@ fn extract_artifact_searchable_text(
                 push_opt_str(&mut parts, state_obj.get("subtitle"));
                 push_opt_str(&mut parts, state_obj.get("summary"));
             }
-            if let Some(projection) =
-                StateStore::load_graph_projection_with_conn(conn, artifact_id)?
+            if let Some(proj_val) = state
+                .and_then(|v| v.get("graph"))
+                .and_then(|g| g.get("projection"))
             {
-                extract_graph_projection_text(&projection, &mut parts);
-            } else if let Some(graph_val) = state.and_then(|v| v.get("graph")) {
-                extract_fallback_graph_value_text(artifact_id, graph_val, &mut parts);
+                if let Ok(proj) = serde_json::from_value::<GraphProjection>(proj_val.clone()) {
+                    extract_graph_projection_text(&proj, &mut parts);
+                }
+            } else if let Some(resolver) = resolve_graph {
+                if let Some((active_branch, ops)) =
+                    StateStore::load_graph_active_ops_with_conn(conn, artifact_id)?
+                {
+                    let proj = resolver(artifact_id, &active_branch, &ops);
+                    extract_graph_projection_text(&proj, &mut parts);
+                } else if let Some(graph_val) = state.and_then(|v| v.get("graph")) {
+                    extract_fallback_graph_value_text(artifact_id, graph_val, resolver, &mut parts);
+                }
             }
         }
         WidgetArtifactKind::Html => {
@@ -737,7 +772,12 @@ fn extract_graph_projection_text(projection: &GraphProjection, out: &mut Vec<Str
     }
 }
 
-fn extract_fallback_graph_value_text(artifact_id: &str, graph_val: &Value, out: &mut Vec<String>) {
+fn extract_fallback_graph_value_text(
+    artifact_id: &str,
+    graph_val: &Value,
+    resolver: GraphProjectionResolver<'_>,
+    out: &mut Vec<String>,
+) {
     if let Some(proj_val) = graph_val.get("projection") {
         if let Ok(proj) = serde_json::from_value::<GraphProjection>(proj_val.clone()) {
             extract_graph_projection_text(&proj, out);
@@ -754,7 +794,7 @@ fn extract_fallback_graph_value_text(artifact_id: &str, graph_val: &Value, out: 
         .cloned()
     {
         if let Ok(ops) = serde_json::from_value::<Vec<GraphOpRecord>>(ops_val) {
-            let proj = project_graph_ops(artifact_id, active_branch, &ops, None);
+            let proj = resolver(artifact_id, active_branch, &ops);
             extract_graph_projection_text(&proj, out);
         }
     }
@@ -913,7 +953,7 @@ fn collect_session_hits(
         return Ok(());
     }
 
-    let like_patterns = build_safe_sql_like_patterns(tokens);
+    let like_patterns = safe_sql_like_patterns(tokens);
     let per_session_scan_limit: i64 =
         if like_patterns.is_empty() || tokens_overlap_json_keys(tokens) {
             1000
@@ -990,8 +1030,7 @@ fn collect_session_hits(
                 continue;
             }
 
-            let Some((score, snippet, match_ranges)) =
-                build_snippet_and_ranges(&clean_text, tokens)
+            let Some((score, snippet, match_ranges)) = snippet_and_ranges(&clean_text, tokens)
             else {
                 continue;
             };
@@ -1060,7 +1099,7 @@ fn resolve_session_title(session_id: &str, title: &str, cwd: &str) -> String {
     session_id.to_string()
 }
 
-fn build_safe_sql_like_patterns(tokens: &[String]) -> Vec<String> {
+fn safe_sql_like_patterns(tokens: &[String]) -> Vec<String> {
     let mut patterns = Vec::new();
     for token in tokens {
         if token.contains('"') || token.contains('\\') {
@@ -1154,7 +1193,7 @@ fn collapse_whitespace(input: &str) -> String {
 
 /// Case-insensitive multi-token matcher returning `(relevance_score, snippet, utf16_match_ranges)`.
 /// Strictly slices `text` on valid UTF-8 `char_indices` boundaries.
-fn build_snippet_and_ranges(
+fn snippet_and_ranges(
     text: &str,
     tokens: &[String],
 ) -> Option<(u32, String, Vec<WorkspaceSearchMatchRange>)> {
@@ -1202,7 +1241,7 @@ fn build_snippet_and_ranges(
 }
 
 fn find_token_occurrences(text: &str, tokens: &[String]) -> Option<Vec<(usize, usize)>> {
-    let (lower_chars, orig_spans) = build_lower_char_map(text);
+    let (lower_chars, orig_spans) = lower_char_map(text);
     if lower_chars.is_empty() {
         return None;
     }
@@ -1239,7 +1278,7 @@ fn find_token_occurrences(text: &str, tokens: &[String]) -> Option<Vec<(usize, u
 }
 
 fn find_snippet_highlight_spans(snippet: &str, tokens: &[String]) -> Vec<(usize, usize)> {
-    let (lower_chars, orig_spans) = build_lower_char_map(snippet);
+    let (lower_chars, orig_spans) = lower_char_map(snippet);
     if lower_chars.is_empty() {
         return Vec::new();
     }
@@ -1266,7 +1305,7 @@ fn find_snippet_highlight_spans(snippet: &str, tokens: &[String]) -> Vec<(usize,
     merge_byte_spans(raw_spans)
 }
 
-fn build_lower_char_map(text: &str) -> (Vec<char>, Vec<(usize, usize)>) {
+fn lower_char_map(text: &str) -> (Vec<char>, Vec<(usize, usize)>) {
     let mut lower_chars = Vec::with_capacity(text.len());
     let mut orig_spans = Vec::with_capacity(text.len());
     for (byte_start, ch) in text.char_indices() {

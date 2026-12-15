@@ -1,12 +1,46 @@
 use super::types::AcpError;
 use hub_contracts::acp::{
-    infer_attachment_mime_from_name, is_dangerous_image_type, is_safe_raster_image_mime,
-    validate_acp_prompt_attachments, AcpAttachmentKind, AcpPromptAttachment, AcpPromptCapabilities,
-    ACP_MAX_FILE_ATTACHMENT_BYTES, ACP_MAX_IMAGE_ATTACHMENT_BYTES, ACP_MAX_INLINE_TEXT_FILE_BYTES,
+    is_dangerous_image_type, is_safe_raster_image_mime, validate_acp_prompt_attachments,
+    AcpAttachmentKind, AcpPromptAttachment, AcpPromptCapabilities, ACP_MAX_FILE_ATTACHMENT_BYTES,
+    ACP_MAX_IMAGE_ATTACHMENT_BYTES, ACP_MAX_INLINE_TEXT_FILE_BYTES,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
+
+/// Infer a canonical MIME type from a filename extension.
+pub(crate) fn infer_attachment_mime_from_name(name: &str) -> String {
+    let ext = name
+        .rsplit('.')
+        .next()
+        .filter(|e| e.len() < name.len())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" | "svgz" => "image/svg+xml",
+        "html" | "htm" => "text/html",
+        "pdf" => "application/pdf",
+        "json" => "application/json",
+        "md" | "markdown" => "text/markdown",
+        "txt" | "log" | "env" | "gitignore" => "text/plain",
+        "csv" => "text/csv",
+        "xml" => "application/xml",
+        "yaml" | "yml" => "text/yaml",
+        "toml" => "text/plain",
+        "ts" | "tsx" => "text/typescript",
+        "js" | "jsx" | "mjs" | "cjs" => "text/javascript",
+        "css" => "text/css",
+        "rs" | "py" | "go" | "java" | "kt" | "swift" | "c" | "cc" | "cpp" | "h" | "hpp" | "sh"
+        | "zsh" | "bash" | "sql" => "text/plain",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
 
 const B64_ENCODE_TABLE: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

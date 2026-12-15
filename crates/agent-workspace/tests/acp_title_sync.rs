@@ -1,11 +1,11 @@
 use agent_workspace::{
-    extract_session_title_from_value, sanitize_acp_session_title, AcpSessionConfigPatch,
-    AcpSessionPool, AcpSessionSpec,
+    derive_default_acp_title, extract_session_title_from_value, sanitize_acp_session_title,
+    AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec,
 };
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
 use hub_contracts::acp::{
-    derive_default_acp_title, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::ipc::AcpEvent;

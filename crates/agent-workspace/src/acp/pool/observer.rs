@@ -708,7 +708,7 @@ fn format_observer_entry_item(
             let clean = entry
                 .text
                 .as_deref()
-                .map(hub_contracts::acp::strip_injected_acp_prompt_context)
+                .map(super::super::prompts::strip_injected_acp_prompt_context)
                 .unwrap_or_default();
             let trimmed = clean.trim();
             if trimmed.is_empty() {

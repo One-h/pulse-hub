@@ -1,15 +1,15 @@
 mod common;
 
 use agent_workspace::{
-    build_auto_deliver_artifacts_guidance_for_locale, JsonRpcRequest, McpServer,
+    build_auto_deliver_artifacts_guidance_for_locale, build_truncated_fork_context,
+    project_graph_at_step_via_ops, JsonRpcRequest, McpServer,
 };
 use common::test_mcp_server_with_store;
 use hub_contracts::blocks::RichBlock;
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::graph::{
-    build_truncated_fork_context, validate_graph_node_blocks, GraphNodeStatus, GraphOp,
-    MAX_GRAPH_NODE_BLOCKS, MAX_GRAPH_NODE_BLOCKS_BYTES, MAX_GRAPH_NODE_BLOCK_DEPTH,
-    MAX_GRAPH_NODE_TOTAL_BLOCKS,
+    validate_graph_node_blocks, GraphNodeStatus, GraphOp, MAX_GRAPH_NODE_BLOCKS,
+    MAX_GRAPH_NODE_BLOCKS_BYTES, MAX_GRAPH_NODE_BLOCK_DEPTH, MAX_GRAPH_NODE_TOTAL_BLOCKS,
 };
 use serde_json::{json, Value};
 
@@ -294,9 +294,9 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
         )
         .expect("create fork branch at step 3");
 
-    let fork_proj = store
-        .project_graph_at_step("tap-commission-graph", &fork_branch.branch_id, None)
-        .expect("project fork branch");
+    let fork_proj =
+        project_graph_at_step_via_ops(&store, "tap-commission-graph", &fork_branch.branch_id, None)
+            .expect("project fork branch");
     assert_eq!(fork_proj.nodes.len(), 1);
     assert_eq!(fork_proj.nodes[0].blocks.len(), 2);
     let fork_block_0 =
@@ -353,15 +353,14 @@ async fn graph_rich_nodes_deliver_patch_replay_and_fork_isolation() {
         )
         .expect("append op on fork");
 
-    let fork_after = store
-        .project_graph_at_step("tap-commission-graph", &fork_branch.branch_id, None)
-        .expect("project fork after append");
+    let fork_after =
+        project_graph_at_step_via_ops(&store, "tap-commission-graph", &fork_branch.branch_id, None)
+            .expect("project fork after append");
     assert_eq!(fork_after.nodes[0].blocks.len(), 1);
     assert_eq!(fork_after.nodes[0].blocks[0].block_type(), "kpi");
 
     // Main branch remains untouched
-    let main_after = store
-        .project_graph_at_step("tap-commission-graph", "main", None)
+    let main_after = project_graph_at_step_via_ops(&store, "tap-commission-graph", "main", None)
         .expect("project main after fork append");
     assert_eq!(main_after.nodes.len(), 2);
     assert_eq!(main_after.nodes[0].blocks[0].block_type(), "table");

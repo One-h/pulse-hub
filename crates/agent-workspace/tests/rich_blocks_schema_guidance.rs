@@ -3,10 +3,10 @@ mod common;
 use agent_workspace::{
     build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
     build_acp_initial_wire_prompt_with_options, build_auto_deliver_artifacts_guidance,
-    JsonRpcRequest, McpServer,
+    strip_injected_acp_prompt_context, JsonRpcRequest, McpServer,
 };
 use common::test_mcp_server;
-use hub_contracts::acp::{strip_injected_acp_prompt_context, AcpTimelineItem};
+use hub_contracts::acp::AcpTimelineItem;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::PathBuf;

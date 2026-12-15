@@ -1,6 +1,3 @@
-pub mod check;
-pub use check::*;
-
 pub const MAX_SKETCH_SHAPES: usize = 300;
 pub const MAX_SKETCH_POINTS_PER_SHAPE: usize = 128;
 pub const MAX_SKETCH_ID_LEN: usize = 128;
@@ -120,7 +117,7 @@ fn map_rgb_to_sketch_color(r: u8, g: u8, b: u8) -> &'static str {
     }
 }
 
-pub fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
+pub(crate) fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
     let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return "default";
     };
@@ -145,25 +142,56 @@ pub fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
     }
 }
 
-pub fn normalize_sketch_style(raw: Option<&str>) -> &'static str {
+pub(crate) fn normalize_sketch_style(raw: Option<&str>) -> &'static str {
     match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         Some("hand") => "hand",
         _ => "clean",
     }
 }
 
-pub fn normalize_sketch_layout(raw: Option<&str>) -> &'static str {
+pub(crate) fn normalize_sketch_layout(raw: Option<&str>) -> &'static str {
     match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         Some("stack") => "stack",
         _ => "free",
     }
 }
 
-pub fn normalize_sketch_align(raw: Option<&str>, default_align: &'static str) -> &'static str {
+pub(crate) fn normalize_sketch_align(
+    raw: Option<&str>,
+    default_align: &'static str,
+) -> &'static str {
     match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         Some("left") => "left",
         Some("center") => "center",
         Some("right") => "right",
         _ => default_align,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_sketch_color_aliases_and_hex() {
+        for canonical in SKETCH_COLORS {
+            assert_eq!(normalize_sketch_color(Some(canonical)), *canonical);
+        }
+        assert_eq!(normalize_sketch_color(Some("info")), "blue");
+        assert_eq!(normalize_sketch_color(Some("success")), "green");
+        assert_eq!(normalize_sketch_color(Some("warning")), "orange");
+        assert_eq!(normalize_sketch_color(Some("danger")), "red");
+        assert_eq!(normalize_sketch_color(Some("#3b82f6")), "blue");
+        assert_eq!(normalize_sketch_color(Some("unknown-color")), "default");
+        assert_eq!(normalize_sketch_color(None), "default");
+    }
+
+    #[test]
+    fn normalizes_sketch_layout_defaults_to_free_and_accepts_stack() {
+        assert_eq!(normalize_sketch_layout(None), "free");
+        assert_eq!(normalize_sketch_layout(Some("")), "free");
+        assert_eq!(normalize_sketch_layout(Some("free")), "free");
+        assert_eq!(normalize_sketch_layout(Some("  STACK ")), "stack");
+        assert_eq!(normalize_sketch_layout(Some("grid")), "free");
     }
 }

@@ -1,7 +1,7 @@
 mod deserialize;
-pub mod unescape;
+mod unescape;
 
-pub use unescape::unescape_double_escaped_newlines;
+pub(crate) use unescape::unescape_double_escaped_newlines;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

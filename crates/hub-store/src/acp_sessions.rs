@@ -1,10 +1,9 @@
 use crate::error::StoreError;
 use crate::StateStore;
 use hub_contracts::acp::{
-    record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
-    AcpPromptCapabilities, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
-    AcpTimelineEntry, AcpTimelineItem, AcpTimelinePage, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
-    MAX_RECENT_ACP_CWDS,
+    AcpModelOption, AcpPermissionMode, AcpPromptCapabilities, AcpSessionCardRecord,
+    AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineEntry, AcpTimelineItem, AcpTimelinePage,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
 };
 use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -1359,7 +1358,7 @@ impl StateStore {
         }
     }
 
-    fn save_acp_recent_cwds(&self, cwds: &[String], now_ms: i64) -> Result<(), StoreError> {
+    pub fn save_acp_recent_cwds(&self, cwds: &[String], now_ms: i64) -> Result<(), StoreError> {
         let value_json = serde_json::to_string(cwds)?;
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         conn.execute(
@@ -1371,19 +1370,5 @@ impl StateStore {
             params![ACP_RECENT_CWDS_KEY, value_json, now_ms],
         )?;
         Ok(())
-    }
-
-    pub fn record_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, StoreError> {
-        let existing = self.load_acp_recent_cwds()?;
-        let next = record_recent_cwd_list(existing, cwd, MAX_RECENT_ACP_CWDS);
-        self.save_acp_recent_cwds(&next, now_ms)?;
-        Ok(next)
-    }
-
-    pub fn remove_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, StoreError> {
-        let existing = self.load_acp_recent_cwds()?;
-        let next = remove_recent_cwd_list(existing, cwd);
-        self.save_acp_recent_cwds(&next, now_ms)?;
-        Ok(next)
     }
 }

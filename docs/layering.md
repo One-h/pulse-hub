@@ -30,9 +30,9 @@ flowchart BT
 
 | Crate | 职责（只做这些） | 允许依赖的本仓 crate | 明确禁止 |
 |---|---|---|---|
-| `hub-contracts` | 只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体，第三轮 `#426`/`#430`/`#431` 迁移中）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`） | 无 | 依赖任何本仓 crate；做 I/O；放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（第三轮迁移中，由 `#432` 迁出至所属领域模块，见 [§11.5](#115-hub-contracts-只放契约)） |
+| `hub-contracts` | 只允许放跨进程/跨边界数据类型（DTO、强类型积木块 `RichBlock`、系统事件 `HubEvent`、MCP 入参结构体，第三轮 `#426`/`#430` 迁移中）、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`） | 无 | 依赖任何本仓 crate；做 I/O；放置投影、diff、状态构造、列表维护、文案或标题推导等领域行为（已由 `#432` 迁出至所属领域模块并纳入 `pnpm contracts:purity-check` 门禁，见 [§11.5](#115-hub-contracts-只放契约)） |
 | `widget-pkg` | 卡片包规范：`manifest` / `sources` / `config` / `resolvers` / `package` 导入导出 / 沙箱静态扫描；以及依赖 `WidgetPackage` 的几何工具函数与包装消息（`SandboxVerifyRequest`、`ArtifactSourceReloadResult`） | `hub-contracts` | 放入其他领域的 DTO；代码生成；读取系统环境（原 6 个待迁出行为函数已由 `#369` 全部迁出；纯画布几何与唯一落位算法由第二轮 `#400` 统一收口至 `hub-app`，见 [§9.3](#93-画布几何单一归属)） |
-| `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排；领域计算（投影、diff、列表维护等，须由服务计算好后再交给存储；第三轮迁移中，由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)） |
+| `hub-store` | 单一 SQLite 连接管理、`user_version` 版本化迁移、按域划分的 Repository | `hub-contracts`、`widget-pkg` | 发布事件、调度、业务编排；领域计算（投影、diff、列表维护等由服务计算好后再交给存储；已由 `#432` 收口并纳入 `pnpm contracts:purity-check` 门禁，见 [§11.5](#115-hub-contracts-只放契约)） |
 | `core-bus` | `EventBus`（pub/sub + samples）、Push 网关、Pull / `local_command` / `agent_monitor` 调度、`proxy`、`secrets`、`resolvers`、通知规则引擎 | `hub-store`、`widget-pkg`、`hub-contracts` | 出现 `acp` / `artifact` / `hitl` / `analytics` / `search` 领域逻辑；对上层的需求一律通过 trait 注入（参照现有 `AcpRouteDeliverer`） |
 | `hub-app` | 非 Agent 域的用例服务：`WidgetService`、`CanvasService`（含 layout / zone / viewport / `canvas_geometry` 与统一 `place_card` 落位）、`SettingsService`、`SecretService` 等 | `core-bus` 及以下 | 依赖 `agent-workspace`；Agent 域对它的需求通过 hook trait 注入 |
 | `agent-workspace` | ACP host / pool / observer、`AcpSessionService`、artifact（`live`/`source`/`archive`/`graph`/`rich`）、HITL、`hub_analytics`、`workspace_search`，以及 MCP server（仅作为适配器） | `hub-app` 及以下 | MCP tool 直接访问 store；服务/领域模块 import 适配器模块（`crate::mcp::*`）；`McpServer` 持有 `StateStore` 或自行构造服务（见 [§9.1](#91-入口适配器从字面纯度升级为语义纯度)、[§9.4](#94-组合根唯一)） |
@@ -84,7 +84,7 @@ flowchart BT
 - **保持单库与按域 Repository**：`hub-store` 内按域划分 Repository：`widgets`、`canvases`（layouts / zones / viewports）、`notifications`、`secrets`、`acp_sessions`（含 timeline）、`artifacts`（graph / rich）、`analytics`、`search`。
 - **版本化迁移**：迁移使用 `PRAGMA user_version` 有序列表。第一个迁移是 **baseline**，必须能识别并接管现有用户库（不丢数据、不重建表）。之后**禁止**再写「按列探测」式迁移。
 - **连接模型不变**：本轮不更换连接或并发模型（仍是现有 `Mutex` 语义），只收口访问路径。
-- **不做领域计算（第三轮迁移中，由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)）**：`hub-store` 不做领域计算（投影、diff、列表维护等由服务计算好后再交给存储；`#432` 合入前存量代码允许暂留，新增或修改代码须严格遵守）。
+- **不做领域计算（已由 `#432` 收口，见 [§11.5](#115-hub-contracts-只放契约)）**：`hub-store` 不做领域计算（投影、diff、列表维护等由服务计算好后再交给存储，并由 `pnpm contracts:purity-check` 门禁强制校验）。
 
 ---
 
@@ -355,11 +355,12 @@ flowchart LR
 
 ### 11.5 `hub-contracts` 只放契约
 
-> 状态：**第三轮迁移中**（由 `#432` 落地）。
+> 状态：**已完成**（由 `#432` 落地）。
 
 - `hub-contracts` 只允许放数据类型、常量、与线格式相关的反序列化/序列化逻辑、对单个值的纯校验（`validate_*`）。
 - 投影、diff、状态构造、列表维护、文案或标题推导等**领域行为**归所属领域模块（`agent-workspace` 的 graph、rich、acp）。
-- **`hub-store` 不做领域计算**：投影、diff 等由服务计算好后再交给存储。
+- **`hub-store` 不做领域计算**：投影、diff、recent cwd 列表维护等由服务计算好后再交给存储。
+- **CI 门禁强制**：`pnpm contracts:purity-check`（`scripts/check-contracts-purity.mjs`）校验 `crates/hub-contracts/src` 仅保留 `validate_*`/`is_*`/`default_*` 前缀、`serde_helpers` 或显式白名单函数，并禁止 `crates/hub-store/src` 引入或调用 `project_*`、`compute_*`、`build_*`、`derive_*`、`summarize_*` 等领域计算函数。
 
 ### 11.6 全局约束（沿用 `#360` §7 与 `#397` §9.6）
 
@@ -393,4 +394,4 @@ flowchart LR
 | 事件 | `#427` | 演示事件生成（`simulateDemoBusPush`）从 `app` 层迁入 `preview transport` | `#425` | 已完成 |
 | 事件 | `#431` | `HubEvent` 强类型系统事件：发送方受约束，前端 topic 常量和联合类型由生成得到 | `#427` | 已完成 |
 | 落位 | `#428` | 落位权威收归后端：前端改为请求 `place_card`，删除前端落位算法，新增前后端几何一致性测试 | `#425` | 待开始 |
-| 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 待开始 |
+| 契约纯度 | `#432` | `hub-contracts` 迁出领域行为，`hub-store` 不做领域计算，新增 contracts 纯度门禁 | `#426`, `#431` | 已完成 |

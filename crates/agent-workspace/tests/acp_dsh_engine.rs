@@ -1,8 +1,8 @@
 mod common;
 
 use agent_workspace::{
-    build_mcp_router, detect_available_agents, infer_acp_engine, AcpAgentConfig, AcpClient,
-    AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
+    build_mcp_router, derive_default_acp_title, detect_available_agents, infer_acp_engine,
+    AcpAgentConfig, AcpClient, AcpSessionPool, AcpSessionSpec, JsonRpcRequest, McpServer,
 };
 use core_bus::agent_monitor::{
     classify_process, collect_agent_snapshot, engine_display_name, AgentMonitorRegistry,
@@ -12,7 +12,7 @@ use core_bus::{
     bind_local_listener, normalize_engine_id, AgentTaskState, EventBus, MemorySecretResolver,
     NetworkProxy, ProbeRoots,
 };
-use hub_contracts::acp::{acp_engine_display_label, derive_default_acp_title, AcpPermissionMode};
+use hub_contracts::acp::AcpPermissionMode;
 use hub_contracts::ipc::AcpEvent;
 use hub_store::StateStore;
 use serde_json::{json, Value};
@@ -31,7 +31,7 @@ fn dsh_engine_normalization_detection_title_and_agent_monitor_aggregation() {
         "dsh-cli",
     ] {
         assert_eq!(normalize_engine_id(alias), Some("dsh"));
-        assert_eq!(acp_engine_display_label(alias), "DSH");
+        assert_eq!(engine_display_name("dsh"), "DSH");
     }
     assert_eq!(engine_display_name("dsh"), "DSH");
     assert!(SUPPORTED_AGENT_MONITOR_ENGINES.contains(&"dsh"));

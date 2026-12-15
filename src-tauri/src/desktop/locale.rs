@@ -1,4 +1,13 @@
-use hub_contracts::desktop::{parse_locale_hint, ResolvedLocale};
+use hub_contracts::desktop::ResolvedLocale;
+
+pub(crate) fn parse_locale_hint(raw: &str) -> ResolvedLocale {
+    let normalized = raw.trim().replace('_', "-").to_ascii_lowercase();
+    if normalized.starts_with("zh") {
+        ResolvedLocale::ZhCn
+    } else {
+        ResolvedLocale::EnUs
+    }
+}
 
 fn is_neutral_posix_locale(raw: &str) -> bool {
     let lower = raw.trim().to_ascii_lowercase();
@@ -158,5 +167,14 @@ mod tests {
         // 4. Missing env vars + unavailable OS fallback safely degrade to en-US
         let resolved_default = detect_system_locale_with_sources(|_| None, || None);
         assert_eq!(resolved_default, ResolvedLocale::EnUs);
+    }
+
+    #[test]
+    fn parses_locale_hints_into_resolved_locale() {
+        assert_eq!(parse_locale_hint("zh"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("zh-Hans-CN"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("zh_TW.UTF-8"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("en-GB"), ResolvedLocale::EnUs);
+        assert_eq!(parse_locale_hint("fr-FR"), ResolvedLocale::EnUs);
     }
 }

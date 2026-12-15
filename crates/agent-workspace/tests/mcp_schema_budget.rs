@@ -1,6 +1,6 @@
 mod common;
 
-use agent_workspace::McpServer;
+use agent_workspace::{load_graph_snapshot_via_ops, McpServer};
 use serde_json::Value;
 
 const MAX_SINGLE_TOOL_BYTES: usize = 3_000;
@@ -321,9 +321,8 @@ async fn e2e_real_agy_loads_and_invokes_deliver_rich_patch_graph_patch_and_honor
         .expect("query graph widget")
         .expect("canvas_deliver(graph) must have created com.pulsehub.artifact.agy-e2e-graph");
     assert!(graph_pkg.manifest.artifact.is_some());
-    let graph_snap = store
-        .get_graph_snapshot("agy-e2e-graph", None)
-        .expect("query graph snapshot");
+    let graph_snap =
+        load_graph_snapshot_via_ops(&store, "agy-e2e-graph", None).expect("query graph snapshot");
     eprintln!(
         "E2E_GRAPH_RESULT nodes={} step_seq={}",
         graph_snap.projection.nodes.len(),

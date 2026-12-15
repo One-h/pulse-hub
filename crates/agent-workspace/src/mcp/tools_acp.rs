@@ -7,7 +7,7 @@ use crate::acp::{
 };
 use crate::services::resolve_target_canvas_for_caller;
 use core_bus::expand_tilde_path;
-use hub_contracts::acp::normalize_acp_permission_mode;
+use hub_contracts::acp::AcpPermissionMode;
 use hub_contracts::artifact::CascadeArtifactsPolicy;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -166,9 +166,11 @@ impl McpServer {
         let engine =
             AcpSessionService::resolve_spawn_engine(args.get("engine").and_then(Value::as_str))?;
         let permission_mode = match opt_trimmed_str(&args, "permissionMode") {
-            Some(raw_mode) => Some(normalize_acp_permission_mode(&raw_mode).ok_or_else(|| {
-                McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
-            })?),
+            Some(raw_mode) => {
+                Some(AcpPermissionMode::parse_flexible(&raw_mode).ok_or_else(|| {
+                    McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
+                })?)
+            }
             None => None,
         };
         let auto_deliver_artifacts = opt_bool_strict(&args, "autoDeliverArtifacts")?;

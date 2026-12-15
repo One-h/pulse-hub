@@ -68,7 +68,7 @@ pub(crate) fn round_pct(numerator: u64, denominator: u64) -> f64 {
     ((pct * 10.0).round() / 10.0).clamp(0.0, 100.0)
 }
 
-pub(crate) fn compute_median_u64(values: &mut [u64]) -> u64 {
+pub(crate) fn median_u64(values: &mut [u64]) -> u64 {
     if values.is_empty() {
         return 0;
     }
@@ -766,7 +766,7 @@ impl StateStore {
         };
         let hitl_handled = hitl_answered + hitl_dismissed;
         let hitl_wait_samples = hitl_wait_ms.len() as u64;
-        let hitl_median_wait_ms = compute_median_u64(&mut hitl_wait_ms);
+        let hitl_median_wait_ms = median_u64(&mut hitl_wait_ms);
 
         let overview = HubAnalyticsOverview {
             active_sessions: active_session_ids.len() as u64,

@@ -1,51 +1,68 @@
 use crate::error::StoreError;
 use crate::StateStore;
 use hub_contracts::rich::{
-    compute_rich_step_diff, sanitize_rich_step_note, RichArtifactHistoryMeta,
-    RichArtifactStepSnapshot, RichStepMeta, MAX_RICH_HISTORY_STEPS,
+    validate_rich_step_note, RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta,
+    MAX_RICH_HISTORY_STEPS,
 };
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 
 impl StateStore {
-    pub fn append_rich_step(
+    pub fn get_latest_rich_step_state(
         &self,
         artifact_id: &str,
-        note: Option<&str>,
-        next_state: &Value,
-        ts: i64,
-    ) -> Result<RichStepMeta, StoreError> {
-        let clean_note = sanitize_rich_step_note(note)?;
-        let state_json = serde_json::to_string(next_state)?;
-
-        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        let tx = conn.transaction()?;
-
-        let prev_row: Option<(i64, String)> = tx
+    ) -> Result<Option<Value>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let raw_json: Option<String> = conn
             .query_row(
-                "SELECT seq, state_json
+                "SELECT state_json
                  FROM artifact_rich_steps
                  WHERE artifact_id = ?1
                  ORDER BY seq DESC
                  LIMIT 1",
                 params![artifact_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| r.get(0),
+            )
+            .optional()?;
+        match raw_json {
+            Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn append_rich_step(
+        &self,
+        artifact_id: &str,
+        note: Option<&str>,
+        added_block_ids: &[String],
+        added_shape_ids: &[String],
+        next_state: &Value,
+        ts: i64,
+    ) -> Result<RichStepMeta, StoreError> {
+        let clean_note = validate_rich_step_note(note)?;
+        let state_json = serde_json::to_string(next_state)?;
+        let added_blocks_json = serde_json::to_string(added_block_ids)?;
+        let added_shapes_json = serde_json::to_string(added_shape_ids)?;
+
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let tx = conn.transaction()?;
+
+        let prev_seq_i64: Option<i64> = tx
+            .query_row(
+                "SELECT seq
+                 FROM artifact_rich_steps
+                 WHERE artifact_id = ?1
+                 ORDER BY seq DESC
+                 LIMIT 1",
+                params![artifact_id],
+                |r| r.get(0),
             )
             .optional()?;
 
-        let (prev_seq, prev_state): (u64, Option<Value>) = match prev_row {
-            Some((seq_i64, raw_json)) => {
-                let seq_u64 = u64::try_from(seq_i64).unwrap_or(0);
-                let parsed: Value = serde_json::from_str(&raw_json)?;
-                (seq_u64, Some(parsed))
-            }
-            None => (0, None),
-        };
-
+        let prev_seq = prev_seq_i64
+            .and_then(|v| u64::try_from(v).ok())
+            .unwrap_or(0);
         let next_seq = prev_seq.saturating_add(1);
-        let diff = compute_rich_step_diff(prev_state.as_ref(), next_state);
-        let added_blocks_json = serde_json::to_string(&diff.added_block_ids)?;
-        let added_shapes_json = serde_json::to_string(&diff.added_shape_ids)?;
         let seq_i64 = i64::try_from(next_seq).unwrap_or(i64::MAX);
 
         tx.execute(
@@ -82,8 +99,8 @@ impl StateStore {
             seq: next_seq,
             ts,
             note: clean_note,
-            added_block_ids: diff.added_block_ids,
-            added_shape_ids: diff.added_shape_ids,
+            added_block_ids: added_block_ids.to_vec(),
+            added_shape_ids: added_shape_ids.to_vec(),
         })
     }
 

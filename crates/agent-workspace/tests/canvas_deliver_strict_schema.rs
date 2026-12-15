@@ -1,6 +1,6 @@
 mod common;
 
-use agent_workspace::{JsonRpcRequest, JsonRpcResponse, McpServer};
+use agent_workspace::{load_graph_snapshot_via_ops, JsonRpcRequest, JsonRpcResponse, McpServer};
 use common::{test_mcp_server, test_mcp_server_with_store};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -701,8 +701,7 @@ async fn accepts_stringified_json_content_for_rich_pr_and_graph() {
         "stringified graph failed: {:?}",
         graph_resp.error
     );
-    let snapshot = store
-        .get_graph_snapshot("stringified-graph", None)
+    let snapshot = load_graph_snapshot_via_ops(&store, "stringified-graph", None)
         .expect("read graph snapshot");
     assert_eq!(snapshot.projection.nodes.len(), 1);
     assert_eq!(snapshot.projection.nodes[0].id, "n1");

@@ -194,6 +194,8 @@ async fn install_and_upsert_skip_disk_mirror_for_artifact_widgets() {
             rich_step: Some(RichStepInput {
                 artifact_id: "rich-brief".into(),
                 note: Some("initial".into()),
+                added_block_ids: vec![],
+                added_shape_ids: vec![],
             }),
             layout: Some(layout),
             source_sync: ArtifactSourceSync::Stop {

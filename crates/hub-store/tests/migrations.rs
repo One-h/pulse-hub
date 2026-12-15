@@ -288,11 +288,15 @@ fn legacy_main_44ce0ae_fixture_migrates_losslessly_and_sets_user_version_1() {
     );
 
     // Artifact graph & rich history
-    let graph = store
-        .get_graph_snapshot("graph-1", Some(DEFAULT_GRAPH_BRANCH_ID))
-        .expect("get graph snapshot");
-    assert_eq!(graph.projection.nodes.len(), 1);
-    assert_eq!(graph.projection.nodes[0].title, "Legacy Node");
+    let (branches, ops_by_branch) = store
+        .list_graph_ops_by_branch("graph-1")
+        .expect("list graph ops");
+    assert_eq!(branches.len(), 1);
+    assert_eq!(branches[0].branch_id, DEFAULT_GRAPH_BRANCH_ID);
+    let main_ops = ops_by_branch
+        .get(DEFAULT_GRAPH_BRANCH_ID)
+        .expect("main branch ops");
+    assert_eq!(main_ops.len(), 1);
 
     let rich_meta = store
         .get_rich_history_meta("rich-1", "com.pulsehub.artifact.rich-1")

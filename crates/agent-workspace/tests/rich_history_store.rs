@@ -1,15 +1,39 @@
 mod common;
 
-use agent_workspace::ArtifactService;
+use agent_workspace::{compute_rich_step_diff, ArtifactService};
 use common::{in_memory_bus, in_memory_store};
 use hub_app::AppPaths;
 use hub_contracts::artifact::{ArtifactLiveStatus, WidgetArtifactKind};
 use hub_contracts::canvas::CanvasLayoutItem;
-use hub_contracts::rich::MAX_RICH_HISTORY_STEPS;
-use serde_json::json;
+use hub_contracts::rich::{RichStepMeta, MAX_RICH_HISTORY_STEPS};
+use hub_store::StateStore;
+use serde_json::{json, Value};
 use widget_pkg::{
     RendererKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
 };
+
+fn append_step_via_diff(
+    store: &StateStore,
+    artifact_id: &str,
+    note: Option<&str>,
+    next_state: &Value,
+    ts: i64,
+) -> RichStepMeta {
+    let prev = store
+        .get_latest_rich_step_state(artifact_id)
+        .expect("read latest rich step");
+    let diff = compute_rich_step_diff(prev.as_ref(), next_state);
+    store
+        .append_rich_step(
+            artifact_id,
+            note,
+            &diff.added_block_ids,
+            &diff.added_shape_ids,
+            next_state,
+            ts,
+        )
+        .expect("append rich step")
+}
 
 fn sample_widget(id: &str, name: &str) -> WidgetPackage {
     WidgetPackage {
@@ -61,9 +85,13 @@ fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
             }
         ]
     });
-    let m1 = store
-        .append_rich_step(artifact_id, Some("Initial client & API"), &state_1, 1_000)
-        .expect("append step 1");
+    let m1 = append_step_via_diff(
+        &store,
+        artifact_id,
+        Some("Initial client & API"),
+        &state_1,
+        1_000,
+    );
     assert_eq!(m1.seq, 1);
     assert_eq!(m1.note.as_deref(), Some("Initial client & API"));
     assert_eq!(m1.added_block_ids, vec!["kpi-1", "sketch-1"]);
@@ -87,14 +115,13 @@ fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
             }
         ]
     });
-    let m2 = store
-        .append_rich_step(
-            artifact_id,
-            Some("Add arrow and SQLite node"),
-            &state_2,
-            2_000,
-        )
-        .expect("append step 2");
+    let m2 = append_step_via_diff(
+        &store,
+        artifact_id,
+        Some("Add arrow and SQLite node"),
+        &state_2,
+        2_000,
+    );
     assert_eq!(m2.seq, 2);
     assert_eq!(m2.added_block_ids, vec!["sketch-1"]);
     assert_eq!(m2.added_shape_ids, vec!["s-arrow1", "s-db"]);
@@ -124,9 +151,7 @@ fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
             }
         ]
     });
-    let m3 = store
-        .append_rich_step(artifact_id, None, &state_3, 3_000)
-        .expect("append step 3");
+    let m3 = append_step_via_diff(&store, artifact_id, None, &state_3, 3_000);
     assert_eq!(m3.seq, 3);
     assert_eq!(m3.note, None);
     assert_eq!(m3.added_block_ids, vec!["row-extra", "callout-1"]);
@@ -168,14 +193,13 @@ fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
                 { "id": "kpi-1", "type": "kpi", "label": "Steps", "value": format!("{idx}") }
             ]
         });
-        let step = store
-            .append_rich_step(
-                artifact_id,
-                Some(&format!("Step {idx}")),
-                &s,
-                idx as i64 * 1000,
-            )
-            .expect("append bulk step");
+        let step = append_step_via_diff(
+            &store,
+            artifact_id,
+            Some(&format!("Step {idx}")),
+            &s,
+            idx as i64 * 1000,
+        );
         assert_eq!(step.seq, idx);
     }
 
@@ -237,13 +261,9 @@ fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete()
         .expect("upsert layout");
 
     let s1 = json!({ "blocks": [{ "id": "k1", "type": "kpi", "label": "A", "value": "1" }] });
-    store
-        .append_rich_step(artifact_id, Some("Step 1"), &s1, 1_000)
-        .expect("step 1");
+    append_step_via_diff(&store, artifact_id, Some("Step 1"), &s1, 1_000);
     let s2 = json!({ "blocks": [{ "id": "k1", "type": "kpi", "label": "A", "value": "2" }] });
-    store
-        .append_rich_step(artifact_id, Some("Step 2"), &s2, 2_000)
-        .expect("step 2");
+    append_step_via_diff(&store, artifact_id, Some("Step 2"), &s2, 2_000);
 
     // Archive preserves rich step history
     let artifact_service = ArtifactService::new(
@@ -299,9 +319,7 @@ fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete()
             pinned: false,
         })
         .expect("upsert layout 2");
-    store
-        .append_rich_step(artifact_id_2, Some("Step 1"), &s1, 1_000)
-        .expect("step 1");
+    append_step_via_diff(&store, artifact_id_2, Some("Step 1"), &s1, 1_000);
     store.delete_canvas("ops").expect("delete canvas");
     let after_canvas_delete = store
         .get_rich_history_meta(artifact_id_2, &widget_id_2)

@@ -24,7 +24,8 @@ use super::host::AcpEngineHostPool;
 use super::live_state::AcpLiveStore;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
-    AcpAutoResumeCandidate, AcpError, AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
+    derive_default_acp_title, extract_cwd_basename, AcpAutoResumeCandidate, AcpError,
+    AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
 };
 use super::AcpLiveSessionMeta;
 use core_bus::{normalize_engine_id, EventBus};
@@ -279,11 +280,15 @@ impl AcpSessionPool {
         );
 
         if prev != status || prev_err != error_message {
+            let fallback_title = derive_default_acp_title(&engine, &cwd);
+            let cwd_name = extract_cwd_basename(&cwd);
             bus.publish_acp_session_status(
                 &session.session_id,
                 &engine,
                 &cwd,
+                &cwd_name,
                 &title,
+                &fallback_title,
                 status,
                 error_message.as_deref(),
             );

@@ -1,7 +1,6 @@
 use hub_contracts::desktop::{
-    normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
-    AppUpdateStatus, DesktopSettings, ResolvedLocale, DEFAULT_RELEASES_PAGE_URL,
-    DEFAULT_UPDATER_ENDPOINT,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
+    ResolvedLocale, DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT,
 };
 use serde_json::json;
 
@@ -45,9 +44,6 @@ fn desktop_settings_updater_fields_default_and_remain_backward_compatible() {
 
 #[test]
 fn app_update_state_roundtrips_camel_case_and_snake_case_status() {
-    assert_eq!(normalize_app_version(" v1.4.2 "), "1.4.2");
-    assert_eq!(normalize_app_version("V2.0.0-beta.1"), "2.0.0-beta.1");
-
     let state = AppUpdateState {
         current_version: "0.1.1".into(),
         status: AppUpdateStatus::ReadyToRestart,

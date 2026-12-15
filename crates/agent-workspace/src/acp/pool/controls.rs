@@ -1,13 +1,16 @@
 use super::super::attachments::remove_managed_session_attachments;
 use super::super::protocol::{sanitize_acp_session_title, MAX_TIMELINE_ITEMS};
-use super::super::types::{AcpError, AcpSessionConfigPatch, AcpSessionSpec, ACP_DRAWER_SESSION_ID};
+use super::super::service::record_recent_cwd_in_store;
+use super::super::types::{
+    derive_default_acp_title, extract_cwd_basename, AcpError, AcpSessionConfigPatch,
+    AcpSessionSpec, ACP_DRAWER_SESSION_ID,
+};
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
 use hub_contracts::acp::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, AcpPermissionDecision,
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
-    AcpTimelineItem,
+    AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
+    AcpThoughtLevelSetResult, AcpTimelineItem,
 };
 use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
 use hub_contracts::ipc::{AcpEvent, AcpModelSetResult};
@@ -541,7 +544,7 @@ impl AcpSessionPool {
             .upsert_acp_session(&updated)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         if cwd_changed {
-            let _ = self.store.record_acp_recent_cwd(&next_cwd, now);
+            let _ = record_recent_cwd_in_store(&self.store, &next_cwd, now);
         }
 
         if let Some(sess) = self.sessions.lock().await.get(session_id).cloned() {
@@ -554,9 +557,7 @@ impl AcpSessionPool {
                 args: next_args,
                 cwd: next_cwd,
                 system_prompt: updated.system_prompt.clone(),
-                interactive_permissions: acp_permission_mode_is_interactive(
-                    updated.permission_mode,
-                ),
+                interactive_permissions: updated.permission_mode.is_interactive(),
                 permission_mode: updated.permission_mode,
                 auto_deliver_artifacts: updated.auto_deliver_artifacts,
                 observer_paused: updated.observer_paused,
@@ -904,11 +905,15 @@ impl AcpSessionPool {
             h.client.detach().await;
         }
         let (engine, title, cwd) = session.snapshot_meta();
+        let fallback_title = derive_default_acp_title(&engine, &cwd);
+        let cwd_name = extract_cwd_basename(&cwd);
         self.bus.publish_acp_session_status(
             session_id,
             &engine,
             &cwd,
+            &cwd_name,
             &title,
+            &fallback_title,
             AcpSessionStatus::Done,
             None,
         );

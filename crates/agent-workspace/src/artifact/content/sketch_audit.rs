@@ -1,10 +1,10 @@
-use super::{
-    DEFAULT_SKETCH_HEIGHT, DEFAULT_SKETCH_WIDTH, MAX_SKETCH_FONT_SIZE, MAX_SKETCH_HEIGHT,
-    MAX_SKETCH_WIDTH, MIN_SKETCH_FONT_SIZE, MIN_SKETCH_HEIGHT, MIN_SKETCH_WIDTH,
-};
-use crate::blocks::{
+use hub_contracts::blocks::{
     RichBlock, RichSketchBlock, RichSketchLayout, RichSketchPoint, RichSketchShapeKind,
     RICH_BLOCK_MAX_NESTING_DEPTH,
+};
+use hub_contracts::sketch::{
+    DEFAULT_SKETCH_HEIGHT, DEFAULT_SKETCH_WIDTH, MAX_SKETCH_FONT_SIZE, MAX_SKETCH_HEIGHT,
+    MAX_SKETCH_WIDTH, MIN_SKETCH_FONT_SIZE, MIN_SKETCH_HEIGHT, MIN_SKETCH_WIDTH,
 };
 
 pub const MAX_SKETCH_LAYOUT_WARNINGS: usize = 24;
@@ -147,7 +147,7 @@ fn tokenize_mixed_paragraph(paragraph: &str) -> Vec<String> {
     tokens
 }
 
-pub fn wrap_sketch_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
+fn wrap_sketch_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
     if text.is_empty() {
         return Vec::new();
     }

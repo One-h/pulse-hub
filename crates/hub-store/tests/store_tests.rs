@@ -881,25 +881,18 @@ fn migrates_legacy_acp_sessions_and_persists_archive_restore_and_recent_cwds() {
     assert_eq!(restored.y, 120.0);
     assert_eq!(restored.timeline.len(), 2);
 
-    let cwds1 = store
-        .record_acp_recent_cwd("/tmp/repo-a/", 500)
-        .expect("record a");
-    let cwds2 = store
-        .record_acp_recent_cwd("/tmp/repo-b", 501)
-        .expect("record b");
-    let cwds3 = store
-        .record_acp_recent_cwd("/tmp/repo-a", 502)
-        .expect("re-record a");
-    assert_eq!(cwds1, vec!["/tmp/repo-a"]);
-    assert_eq!(cwds2, vec!["/tmp/repo-b", "/tmp/repo-a"]);
-    assert_eq!(cwds3, vec!["/tmp/repo-a", "/tmp/repo-b"]);
-
-    let cwds4 = store
-        .remove_acp_recent_cwd("/tmp/repo-b", 503)
-        .expect("remove b");
-    assert_eq!(cwds4, vec!["/tmp/repo-a"]);
+    store
+        .save_acp_recent_cwds(&["/tmp/repo-a".to_string(), "/tmp/repo-b".to_string()], 500)
+        .expect("save recent cwds");
     assert_eq!(
         store.load_acp_recent_cwds().expect("reload cwds"),
+        vec!["/tmp/repo-a", "/tmp/repo-b"]
+    );
+    store
+        .save_acp_recent_cwds(&["/tmp/repo-a".to_string()], 503)
+        .expect("overwrite recent cwds");
+    assert_eq!(
+        store.load_acp_recent_cwds().expect("reload updated cwds"),
         vec!["/tmp/repo-a"]
     );
 

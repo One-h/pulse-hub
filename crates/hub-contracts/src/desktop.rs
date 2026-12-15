@@ -1,4 +1,4 @@
-use crate::acp::{normalize_acp_permission_mode, AcpPermissionMode};
+use crate::acp::AcpPermissionMode;
 use crate::canvas::default_canvas_id;
 use crate::error::ContractError;
 use crate::validation::contains_control_chars;
@@ -94,8 +94,7 @@ pub struct AppUpdateState {
     pub endpoint: String,
 }
 
-/// Normalize an app version string (trims whitespace and strips an optional leading `v`/`V`).
-pub fn normalize_app_version(raw: &str) -> String {
+fn normalize_app_version_field(raw: &str) -> String {
     let trimmed = raw.trim();
     trimmed
         .strip_prefix('v')
@@ -319,15 +318,6 @@ impl ResolvedLocale {
     }
 }
 
-pub fn parse_locale_hint(raw: &str) -> ResolvedLocale {
-    let normalized = raw.trim().replace('_', "-").to_ascii_lowercase();
-    if normalized.starts_with("zh") {
-        ResolvedLocale::ZhCn
-    } else {
-        ResolvedLocale::EnUs
-    }
-}
-
 impl LocalePreference {
     pub fn resolve_with<F>(self, system_fallback: F) -> ResolvedLocale
     where
@@ -360,7 +350,7 @@ impl DefaultAcpPermissionMode {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        normalize_acp_permission_mode(raw).map(Self::from_acp_permission_mode)
+        AcpPermissionMode::parse_flexible(raw).map(Self::from_acp_permission_mode)
     }
 
     pub fn to_acp_permission_mode(self) -> AcpPermissionMode {
@@ -789,7 +779,7 @@ impl DesktopSettings {
                     "skippedUpdateVersion contains forbidden control characters".into(),
                 ));
             }
-            let normalized_ver = normalize_app_version(trimmed);
+            let normalized_ver = normalize_app_version_field(trimmed);
             if !normalized_ver.is_empty() {
                 self.skipped_update_version = Some(normalized_ver);
             }
@@ -923,12 +913,6 @@ mod tests {
             en.locale.resolve_with(|| ResolvedLocale::ZhCn),
             ResolvedLocale::EnUs
         );
-
-        assert_eq!(parse_locale_hint("zh"), ResolvedLocale::ZhCn);
-        assert_eq!(parse_locale_hint("zh-Hans-CN"), ResolvedLocale::ZhCn);
-        assert_eq!(parse_locale_hint("zh_TW.UTF-8"), ResolvedLocale::ZhCn);
-        assert_eq!(parse_locale_hint("en-GB"), ResolvedLocale::EnUs);
-        assert_eq!(parse_locale_hint("fr-FR"), ResolvedLocale::EnUs);
 
         let mut en_conflict = DesktopSettings {
             locale: LocalePreference::EnUs,

@@ -3,13 +3,13 @@ use super::{
     MergedAcpSession,
 };
 use crate::acp::live_state::AcpLiveSessionMeta;
+use crate::acp::prompts::{strip_injected_acp_prompt_context, summarize_acp_preview};
 use crate::acp::types::{AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID};
 use core_bus::{redact_sensitive_string, sanitize_context_value, EventBus};
 use hub_contracts::acp::{
-    is_acp_observer_session_id, strip_injected_acp_prompt_context, summarize_acp_preview,
-    AcpListResult, AcpMcpSessionSummary, AcpPendingPermissionInfo, AcpPermissionOption,
-    AcpReadResult, AcpReadTimelineMessage, AcpSessionCardRecord, AcpTimelineEntry,
-    AcpTimelineMessageKind, AcpTimelinePage,
+    is_acp_observer_session_id, AcpListResult, AcpMcpSessionSummary, AcpPendingPermissionInfo,
+    AcpPermissionOption, AcpReadResult, AcpReadTimelineMessage, AcpSessionCardRecord,
+    AcpTimelineEntry, AcpTimelineMessageKind, AcpTimelinePage,
 };
 use hub_contracts::canvas::{CanvasInfo, DEFAULT_CANVAS_ID};
 use hub_contracts::ipc::{AcpObserverSessionStatusSnapshot, AcpSessionTimelineSnapshot};

@@ -182,7 +182,7 @@ fn find_closing_backticks_run(input: &str, search_from: usize, tick_len: usize) 
 
 /// Safely restore double-escaped literal `\n` sequences (two-character backslash + `n`) into real
 /// newlines for natural prose and list breaks while protecting backtick code spans and Windows paths.
-pub fn unescape_double_escaped_newlines(raw: &str) -> String {
+pub(crate) fn unescape_double_escaped_newlines(raw: &str) -> String {
     if !raw.contains("\\n") {
         return raw.to_string();
     }

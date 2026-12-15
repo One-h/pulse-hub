@@ -1,10 +1,9 @@
 use crate::error::StoreError;
 use crate::StateStore;
 use hub_contracts::graph::{
-    project_graph_ops, validate_graph_branch_id, validate_graph_ops_batch, validate_graph_text,
-    GraphArtifactSnapshot, GraphBranchMeta, GraphOp, GraphOpRecord, GraphProjection,
-    DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ACTOR_LEN, MAX_GRAPH_BRANCH_TITLE_LEN, MAX_GRAPH_NOTE_LEN,
-    MAX_GRAPH_TOTAL_OPS,
+    validate_graph_branch_id, validate_graph_ops_batch, validate_graph_text, GraphBranchMeta,
+    GraphOp, GraphOpRecord, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ACTOR_LEN,
+    MAX_GRAPH_BRANCH_TITLE_LEN, MAX_GRAPH_NOTE_LEN, MAX_GRAPH_TOTAL_OPS,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
@@ -189,6 +188,8 @@ fn resolve_lineage_ops_with_conn(
     }
     Ok(combined)
 }
+
+type GraphBranchesAndOps = (Vec<GraphBranchMeta>, HashMap<String, Vec<GraphOpRecord>>);
 
 impl StateStore {
     pub fn ensure_graph_branch(
@@ -462,27 +463,10 @@ impl StateStore {
         resolve_lineage_ops_with_conn(&conn, artifact_id, branch_id, up_to_seq)
     }
 
-    pub fn project_graph_at_step(
+    pub fn list_graph_ops_by_branch(
         &self,
         artifact_id: &str,
-        branch_id: &str,
-        up_to_seq: Option<u64>,
-    ) -> Result<GraphProjection, StoreError> {
-        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        let full_ops = resolve_lineage_ops_with_conn(&conn, artifact_id, branch_id, None)?;
-        Ok(project_graph_ops(
-            artifact_id,
-            branch_id,
-            &full_ops,
-            up_to_seq,
-        ))
-    }
-
-    pub fn get_graph_snapshot(
-        &self,
-        artifact_id: &str,
-        active_branch_id: Option<&str>,
-    ) -> Result<GraphArtifactSnapshot, StoreError> {
+    ) -> Result<GraphBranchesAndOps, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         let branches = list_branch_rows(&conn, artifact_id)?;
         let mut ops_by_branch: HashMap<String, Vec<GraphOpRecord>> = HashMap::new();
@@ -490,54 +474,27 @@ impl StateStore {
             let raw_ops = load_raw_ops_for_branch(&conn, artifact_id, &branch.branch_id, None)?;
             ops_by_branch.insert(branch.branch_id.clone(), raw_ops);
         }
-
-        let resolved_active = active_branch_id
-            .filter(|bid| branches.iter().any(|b| b.branch_id == *bid))
-            .or_else(|| {
-                branches
-                    .iter()
-                    .find(|b| b.branch_id == DEFAULT_GRAPH_BRANCH_ID)
-                    .map(|b| b.branch_id.as_str())
-            })
-            .or_else(|| branches.first().map(|b| b.branch_id.as_str()))
-            .unwrap_or(DEFAULT_GRAPH_BRANCH_ID)
-            .to_string();
-
-        let full_active_ops =
-            resolve_lineage_ops_with_conn(&conn, artifact_id, &resolved_active, None)?;
-        let projection = project_graph_ops(artifact_id, &resolved_active, &full_active_ops, None);
-
-        Ok(GraphArtifactSnapshot {
-            artifact_id: artifact_id.to_string(),
-            active_branch_id: resolved_active,
-            branches,
-            ops_by_branch,
-            projection,
-        })
+        Ok((branches, ops_by_branch))
     }
 
-    pub(crate) fn load_graph_projection_with_conn(
+    pub(crate) fn load_graph_active_ops_with_conn(
         conn: &Connection,
         artifact_id: &str,
-    ) -> Result<Option<GraphProjection>, StoreError> {
+    ) -> Result<Option<(String, Vec<GraphOpRecord>)>, StoreError> {
         let branches = list_branch_rows(conn, artifact_id)?;
         let resolved_active = branches
             .iter()
             .find(|b| b.branch_id == DEFAULT_GRAPH_BRANCH_ID)
             .or_else(|| branches.first())
             .map(|b| b.branch_id.as_str())
-            .unwrap_or(DEFAULT_GRAPH_BRANCH_ID);
+            .unwrap_or(DEFAULT_GRAPH_BRANCH_ID)
+            .to_string();
         let full_active_ops =
-            resolve_lineage_ops_with_conn(conn, artifact_id, resolved_active, None)?;
+            resolve_lineage_ops_with_conn(conn, artifact_id, &resolved_active, None)?;
         if branches.is_empty() && full_active_ops.is_empty() {
             return Ok(None);
         }
-        Ok(Some(project_graph_ops(
-            artifact_id,
-            resolved_active,
-            &full_active_ops,
-            None,
-        )))
+        Ok(Some((resolved_active, full_active_ops)))
     }
 
     pub fn delete_artifact_graph(&self, artifact_id: &str) -> Result<(), StoreError> {

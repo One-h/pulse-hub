@@ -19,8 +19,9 @@ pub use deliver::{
     DeliverOutcome, DeliverRequest, DeliverService, RichPatchOutcome, RichPatchRequest,
 };
 pub use graph::{
-    fork_artifact_graph, resolve_graph_artifact_widget, ArtifactGraphForkParams,
-    GraphMcpReadOutcome, GraphPatchInput, GraphPatchOutcome, GraphService,
+    fork_artifact_graph, load_graph_snapshot_via_ops, project_graph_at_step_via_ops,
+    resolve_graph_artifact_widget, ArtifactGraphForkParams, GraphMcpReadOutcome, GraphPatchInput,
+    GraphPatchOutcome, GraphService,
 };
 pub use rich::{resolve_rich_artifact_widget, RichPatchInput, RichService};
 pub use search::SearchService;

@@ -9,10 +9,11 @@ use crate::acp::{AcpSessionPool, ACP_DRAWER_SESSION_ID, OBSERVER_DELIVER_AUTHOR}
 use crate::artifact::content::{
     build_canvas_deliver_reply_hint, build_html_view_and_state, build_markdown_state,
     build_pr_state, build_rich_state, collect_flow_block_ids, collect_flow_block_summaries,
-    collect_sketch_block_ids, default_artifact_size, minimal_content_example,
-    normalize_structured_content, parse_initial_graph_ops, parse_rich_blocks_lossy,
-    sanitize_artifact_slug, validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX,
-    MAX_ARTIFACT_HEIGHT, MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
+    collect_sketch_block_ids, collect_sketch_layout_warnings_in_blocks, compute_rich_step_diff,
+    default_artifact_size, minimal_content_example, normalize_structured_content,
+    parse_initial_graph_ops, parse_rich_blocks_lossy, sanitize_artifact_slug,
+    validate_optional_trimmed_string, ARTIFACT_WIDGET_ID_PREFIX, MAX_ARTIFACT_HEIGHT,
+    MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
 };
 use crate::artifact::error::ArtifactServiceError;
 use crate::artifact::source::{
@@ -220,7 +221,7 @@ impl DeliverService {
                 None => match content.get("note") {
                     None | Some(Value::Null) => None,
                     Some(Value::String(ref raw)) => {
-                        hub_contracts::rich::sanitize_rich_step_note(Some(raw))?
+                        hub_contracts::rich::validate_rich_step_note(Some(raw))?
                     }
                     Some(_) => {
                         return Err(ArtifactServiceError::InvalidInput(
@@ -620,8 +621,7 @@ impl DeliverService {
             )?
         } else {
             let rich_blocks = parse_rich_blocks_lossy(&initial_state);
-            let rich_warnings =
-                hub_contracts::sketch::collect_sketch_layout_warnings_in_blocks(&rich_blocks);
+            let rich_warnings = collect_sketch_layout_warnings_in_blocks(&rich_blocks);
             (initial_state, rich_warnings)
         };
 
@@ -663,9 +663,15 @@ impl DeliverService {
             }
         };
         let rich_step = if kind == WidgetArtifactKind::Rich {
+            let prev_state = self
+                .store
+                .get_latest_rich_step_state(&effective_artifact_id)?;
+            let diff = compute_rich_step_diff(prev_state.as_ref(), &final_state);
             Some(RichStepInput {
                 artifact_id: effective_artifact_id.clone(),
                 note: rich_step_note.clone(),
+                added_block_ids: diff.added_block_ids,
+                added_shape_ids: diff.added_shape_ids,
             })
         } else {
             None

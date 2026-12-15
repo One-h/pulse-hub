@@ -2,8 +2,8 @@ use crate::desktop;
 use crate::state::AppContext;
 use core_bus::EventBus;
 use hub_contracts::desktop::{
-    normalize_app_version, AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState,
-    AppUpdateStatus, DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus,
+    DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT,
 };
 use serde::Deserialize;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -17,6 +17,17 @@ use url::Url;
 pub const APP_UPDATE_STATE_EVENT: &str = "app-update-state-changed";
 pub const APP_UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
 pub const APP_UPDATE_OPEN_MODAL_EVENT: &str = "open-app-update-modal";
+
+/// Normalize an app version string (trims whitespace and strips an optional leading `v`/`V`).
+pub(crate) fn normalize_app_version(raw: &str) -> String {
+    let trimmed = raw.trim();
+    trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed)
+        .trim()
+        .to_string()
+}
 
 /// Cold-start delay before the first silent update check so startup stays well within ≤ 1.2s.
 pub const INITIAL_CHECK_DELAY_SECS: u64 = 15;

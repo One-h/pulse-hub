@@ -45,8 +45,8 @@ pub use prompts::{
     build_mcp_external_instructions, build_mcp_generic_instructions,
     build_mcp_observer_instructions, build_mcp_session_instructions,
     build_observer_incremental_prompt, build_observer_system_prompt, build_restored_context_prompt,
-    extract_structured_json, run_acp_prompt_once, AcpContextDeltaFlags,
-    AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    extract_structured_json, run_acp_prompt_once, strip_injected_acp_prompt_context,
+    summarize_acp_preview, AcpContextDeltaFlags, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 pub use protocol::{
     detect_available_agents, extract_session_title_from_value, infer_acp_engine,
@@ -54,16 +54,18 @@ pub use protocol::{
     resolve_command_path, sanitize_acp_session_title, ParsedThoughtLevelSnapshot,
 };
 pub use service::{
-    default_acp_cwd, resolve_acp_cwd, AcpArchiveOutcome, AcpArchiveSessionParams,
-    AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams,
-    AcpListForMcpParams, AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError,
-    AcpSessionService, AcpSessionStatusSnapshot, AcpUpdateSessionLayoutParams, MergedAcpSession,
+    default_acp_cwd, normalize_cwd_for_history, record_recent_cwd_list, remove_recent_cwd_list,
+    resolve_acp_cwd, AcpArchiveOutcome, AcpArchiveSessionParams, AcpConnectSessionParams,
+    AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams, AcpListForMcpParams,
+    AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError, AcpSessionService,
+    AcpSessionStatusSnapshot, AcpUpdateSessionLayoutParams, MergedAcpSession,
 };
 pub use session::AcpSessionClient;
 pub use types::{
-    AcpAgentConfig, AcpAutoResumeCandidate, AcpClientOptions, AcpDrawerEnsureParams, AcpError,
-    AcpModeOption, AcpPromptRunOutput, AcpRunOutcome, AcpSessionCapabilitiesSnapshot,
-    AcpSessionConfigPatch, AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnParams,
-    ACP_DRAWER_SESSION_ID, MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER,
-    MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER,
+    derive_default_acp_title, extract_cwd_basename, AcpAgentConfig, AcpAutoResumeCandidate,
+    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpModeOption, AcpPromptRunOutput,
+    AcpRunOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionSpec,
+    AcpSessionStatusInfo, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+    MCP_OBSERVER_TARGET_SESSION_ID_HEADER, MCP_ROLE_HEADER, MCP_ROLE_OBSERVER,
+    MCP_SESSION_ID_HEADER,
 };
