@@ -1,0 +1,1073 @@
+{
+  "definitions": {
+    "ActionSpec": {
+      "properties": {
+        "body": {
+          "default": null
+        },
+        "contentType": {
+          "enum": [
+            "json",
+            "form",
+            "raw"
+          ],
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "invalidateOn": {
+          "items": {
+            "properties": {
+              "jsonEquals": {
+                "items": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "resolverId": {
+                "type": "string"
+              },
+              "statuses": {
+                "items": {
+                  "format": "uint16",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "resolverId"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "method": {
+          "default": "POST",
+          "type": "string"
+        },
+        "promptTemplate": {
+          "type": "string"
+        },
+        "requiresConfirm": {
+          "default": true,
+          "type": "boolean"
+        },
+        "resultTarget": {
+          "type": "string"
+        },
+        "resultTopic": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "DataSourceSpec": {
+      "properties": {
+        "args": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "body": {},
+        "canvasId": {
+          "type": "string"
+        },
+        "command": {
+          "default": null,
+          "type": "string"
+        },
+        "contentType": {
+          "enum": [
+            "json",
+            "form",
+            "raw"
+          ],
+          "type": "string"
+        },
+        "engines": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "intervalMs": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "intervalSec": {
+          "anyOf": [
+            {
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "Refresh interval in seconds for a declarative data source: either a fixed positive integer or a `{{config:<key>}}` template placeholder."
+        },
+        "invalidateOn": {
+          "items": {
+            "properties": {
+              "jsonEquals": {
+                "items": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "resolverId": {
+                "type": "string"
+              },
+              "statuses": {
+                "items": {
+                  "format": "uint16",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "resolverId"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "metrics": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "priority": {
+          "default": null,
+          "type": "string"
+        },
+        "staleTtlSec": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "timeoutSec": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "type": "string"
+        },
+        "windowDays": {
+          "anyOf": [
+            {
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Time window specification for a declarative `hub_analytics` data source: either a positive integer or a `{{config:<key>}}` template placeholder (which may resolve to an integer or duration presets such as `\"24h\"`, `\"7d\"`, or `\"30d\"`)."
+        },
+        "windowHours": {
+          "anyOf": [
+            {
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Time window specification for a declarative `hub_analytics` data source: either a positive integer or a `{{config:<key>}}` template placeholder (which may resolve to an integer or duration presets such as `\"24h\"`, `\"7d\"`, or `\"30d\"`)."
+        }
+      },
+      "required": [
+        "id",
+        "topic",
+        "type"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "package": {
+      "properties": {
+        "logicJs": {
+          "default": null,
+          "type": "string"
+        },
+        "manifest": {
+          "properties": {
+            "actions": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/ActionSpec"
+              },
+              "type": "array"
+            },
+            "allowAiRead": {
+              "default": true,
+              "type": "boolean"
+            },
+            "artifact": {
+              "properties": {
+                "archivedAt": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "archivedFromCanvasId": {
+                  "type": "string"
+                },
+                "artifactId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "markdown",
+                    "html",
+                    "pr",
+                    "rich",
+                    "graph"
+                  ],
+                  "type": "string"
+                },
+                "liveProposal": {
+                  "properties": {
+                    "acpFeedback": {
+                      "items": {
+                        "properties": {
+                          "conditions": {
+                            "default": [],
+                            "items": {
+                              "properties": {
+                                "op": {
+                                  "enum": [
+                                    "eq",
+                                    "neq",
+                                    "gt",
+                                    "gte",
+                                    "lt",
+                                    "lte",
+                                    "contains",
+                                    "exists"
+                                  ],
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "value": {}
+                              },
+                              "required": [
+                                "op",
+                                "path"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "cooldownSec": {
+                            "default": 60,
+                            "format": "uint64",
+                            "minimum": 0.0,
+                            "type": "integer"
+                          },
+                          "dedupKeyTemplate": {
+                            "type": "string"
+                          },
+                          "dedupTtlSec": {
+                            "default": 0,
+                            "format": "uint64",
+                            "minimum": 0.0,
+                            "type": "integer"
+                          },
+                          "matchMode": {
+                            "default": "all",
+                            "enum": [
+                              "all",
+                              "any"
+                            ],
+                            "type": "string"
+                          },
+                          "promptTemplate": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "targetSessionId": {
+                            "type": "string"
+                          },
+                          "topic": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "actions": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/definitions/ActionSpec"
+                      },
+                      "type": "array"
+                    },
+                    "logicJs": {
+                      "type": "string"
+                    },
+                    "permissions": {
+                      "default": {
+                        "commands": [],
+                        "network": []
+                      },
+                      "properties": {
+                        "commands": {
+                          "default": [],
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "network": {
+                          "default": [],
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "resolvers": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "resolvers": {
+                      "items": {
+                        "properties": {
+                          "cacheTtlSec": {
+                            "format": "uint64",
+                            "minimum": 0.0,
+                            "type": "integer"
+                          },
+                          "failureThreshold": {
+                            "format": "uint32",
+                            "minimum": 0.0,
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "refreshSkewSec": {
+                            "format": "uint64",
+                            "minimum": 0.0,
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "default": [],
+                            "items": {
+                              "properties": {
+                                "args": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "body": {},
+                                "command": {
+                                  "type": "string"
+                                },
+                                "contentType": {
+                                  "enum": [
+                                    "json",
+                                    "form",
+                                    "raw"
+                                  ],
+                                  "type": "string"
+                                },
+                                "extract": {
+                                  "default": [],
+                                  "items": {
+                                    "properties": {
+                                      "cookieName": {
+                                        "type": "string"
+                                      },
+                                      "from": {
+                                        "enum": [
+                                          "json",
+                                          "header",
+                                          "cookie",
+                                          "stdout"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "sensitive": {
+                                        "default": true,
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "name"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "headers": {
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "default": "GET",
+                                  "type": "string"
+                                },
+                                "timeoutSec": {
+                                  "format": "uint64",
+                                  "minimum": 0.0,
+                                  "type": "integer"
+                                },
+                                "ttlFrom": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "http",
+                                    "local_command"
+                                  ],
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "ttlFrom": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "sources": {
+                      "default": [],
+                      "items": {
+                        "$ref": "#/definitions/DataSourceSpec"
+                      },
+                      "type": "array"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "topics": {
+                      "default": [],
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "liveStatus": {
+                  "enum": [
+                    "static",
+                    "pending_approval",
+                    "active"
+                  ],
+                  "type": "string"
+                },
+                "sourceHash": {
+                  "type": "string"
+                },
+                "sourceManaged": {
+                  "type": "boolean"
+                },
+                "sourceMtimeMs": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "sourcePath": {
+                  "type": "string"
+                },
+                "sourceSessionId": {
+                  "type": "string"
+                },
+                "sourceUrl": {
+                  "type": "string"
+                },
+                "version": {
+                  "default": 1,
+                  "format": "uint32",
+                  "minimum": 0.0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artifactId",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "author": {
+              "type": "string"
+            },
+            "configSchema": {
+              "default": null
+            },
+            "defaultPinned": {
+              "type": "boolean"
+            },
+            "defaultSize": {
+              "properties": {
+                "h": {
+                  "format": "uint32",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "w": {
+                  "format": "uint32",
+                  "minimum": 0.0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "h",
+                "w"
+              ],
+              "type": "object"
+            },
+            "i18n": {
+              "additionalProperties": {
+                "properties": {
+                  "actions": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "configSchema": {
+                    "additionalProperties": {
+                      "properties": {
+                        "description": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "placeholder": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "notificationPresets": {
+                    "additionalProperties": {
+                      "properties": {
+                        "body": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "notificationPresets": {
+              "items": {
+                "properties": {
+                  "actions": {
+                    "default": {},
+                    "properties": {
+                      "highlightWidgetId": {
+                        "type": "string"
+                      },
+                      "osNotification": {
+                        "properties": {
+                          "body": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "body",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      "routeToAcpSession": {
+                        "properties": {
+                          "enabled": {
+                            "default": false,
+                            "type": "boolean"
+                          },
+                          "promptTemplate": {
+                            "default": "",
+                            "type": "string"
+                          },
+                          "targetSessionId": {
+                            "default": "",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "summonEdge": {
+                        "enum": [
+                          "left",
+                          "right",
+                          "top",
+                          "bottom"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "conditions": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "contains",
+                            "exists"
+                          ],
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "value": {}
+                      },
+                      "required": [
+                        "op",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "cooldownSec": {
+                    "default": 300,
+                    "format": "uint64",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "dedupKeyTemplate": {
+                    "type": "string"
+                  },
+                  "dedupTtlSec": {
+                    "default": 0,
+                    "format": "uint64",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "forSec": {
+                    "default": 0,
+                    "format": "uint64",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "matchMode": {
+                    "default": "all",
+                    "enum": [
+                      "all",
+                      "any"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "topic": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "topic"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "permissions": {
+              "default": {
+                "commands": [],
+                "network": []
+              },
+              "properties": {
+                "commands": {
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "network": {
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "resolvers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "renderer": {
+              "enum": [
+                "schema",
+                "svg",
+                "canvas-worker",
+                "html-sandbox"
+              ],
+              "type": "string"
+            },
+            "resolvers": {
+              "items": {
+                "properties": {
+                  "cacheTtlSec": {
+                    "format": "uint64",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "failureThreshold": {
+                    "format": "uint32",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "refreshSkewSec": {
+                    "format": "uint64",
+                    "minimum": 0.0,
+                    "type": "integer"
+                  },
+                  "steps": {
+                    "default": [],
+                    "items": {
+                      "properties": {
+                        "args": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "body": {},
+                        "command": {
+                          "type": "string"
+                        },
+                        "contentType": {
+                          "enum": [
+                            "json",
+                            "form",
+                            "raw"
+                          ],
+                          "type": "string"
+                        },
+                        "extract": {
+                          "default": [],
+                          "items": {
+                            "properties": {
+                              "cookieName": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "enum": [
+                                  "json",
+                                  "header",
+                                  "cookie",
+                                  "stdout"
+                                ],
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "sensitive": {
+                                "default": true,
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "headers": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "method": {
+                          "default": "GET",
+                          "type": "string"
+                        },
+                        "timeoutSec": {
+                          "format": "uint64",
+                          "minimum": 0.0,
+                          "type": "integer"
+                        },
+                        "ttlFrom": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "http",
+                            "local_command"
+                          ],
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "ttlFrom": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "schemaVersion": {
+              "type": "string"
+            },
+            "sources": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/DataSourceSpec"
+              },
+              "type": "array"
+            },
+            "topics": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "author",
+            "defaultSize",
+            "id",
+            "name",
+            "renderer",
+            "schemaVersion",
+            "version"
+          ],
+          "type": "object"
+        },
+        "viewHtml": {
+          "type": "string"
+        },
+        "viewJs": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "manifest"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "package"
+  ],
+  "type": "object"
+}

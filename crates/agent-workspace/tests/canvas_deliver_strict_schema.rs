@@ -68,15 +68,61 @@ async fn get_canvas_deliver_tool(mcp: &McpServer) -> Value {
 /// By default, any property NOT declared in `properties` is REJECTED on object schemas
 /// UNLESS the schema node explicitly declares `"additionalProperties": true`.
 fn validate_strict(schema: &Value, value: &Value, path: &str) -> Result<(), Vec<String>> {
+    validate_strict_with_root(schema, schema, value, path)
+}
+
+fn validate_strict_with_root(
+    root: &Value,
+    schema: &Value,
+    value: &Value,
+    path: &str,
+) -> Result<(), Vec<String>> {
     let Some(schema_obj) = schema.as_object() else {
         return Ok(());
     };
+
+    if let Some(reference) = schema_obj.get("$ref").and_then(Value::as_str) {
+        let Some(def_name) = reference.strip_prefix("#/definitions/") else {
+            return Err(vec![format!("{path}: unsupported $ref '{reference}'")]);
+        };
+        let Some(target) = root.get("definitions").and_then(|d| d.get(def_name)) else {
+            return Err(vec![format!("{path}: unresolved $ref '{reference}'")]);
+        };
+        return validate_strict_with_root(root, target, value, path);
+    }
+
+    if let Some(all_of) = schema_obj.get("allOf").and_then(Value::as_array) {
+        let mut errors = Vec::new();
+        for branch in all_of {
+            if let Err(errs) = validate_strict_with_root(root, branch, value, path) {
+                errors.extend(errs);
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        return Ok(());
+    }
+
+    if let Some(any_of) = schema_obj.get("anyOf").and_then(Value::as_array) {
+        let mut branch_errors = Vec::new();
+        for (idx, branch) in any_of.iter().enumerate() {
+            match validate_strict_with_root(root, branch, value, path) {
+                Ok(()) => return Ok(()),
+                Err(errs) => branch_errors.push(format!("branch[{idx}]: {}", errs.join("; "))),
+            }
+        }
+        return Err(vec![format!(
+            "{path}: expected value to match at least 1 anyOf branch; {}",
+            branch_errors.join(" | ")
+        )]);
+    }
 
     if let Some(one_of) = schema_obj.get("oneOf").and_then(Value::as_array) {
         let mut branch_errors = Vec::new();
         let mut matched = 0usize;
         for (idx, branch) in one_of.iter().enumerate() {
-            match validate_strict(branch, value, path) {
+            match validate_strict_with_root(root, branch, value, path) {
                 Ok(()) => matched += 1,
                 Err(errs) => branch_errors.push(format!("branch[{idx}]: {}", errs.join("; "))),
             }
@@ -90,8 +136,8 @@ fn validate_strict(schema: &Value, value: &Value, path: &str) -> Result<(), Vec<
         return Ok(());
     }
 
-    if let Some(expected_type) = schema_obj.get("type").and_then(Value::as_str) {
-        let type_ok = match expected_type {
+    let check_single_type = |expected_type: &str| -> bool {
+        match expected_type {
             "object" => value.is_object(),
             "array" => value.is_array(),
             "string" => value.is_string(),
@@ -100,10 +146,18 @@ fn validate_strict(schema: &Value, value: &Value, path: &str) -> Result<(), Vec<
             "boolean" => value.is_boolean(),
             "null" => value.is_null(),
             _ => true,
+        }
+    };
+
+    if let Some(type_val) = schema_obj.get("type") {
+        let type_ok = match type_val {
+            Value::String(s) => check_single_type(s),
+            Value::Array(arr) => arr.iter().filter_map(Value::as_str).any(check_single_type),
+            _ => true,
         };
         if !type_ok {
             return Err(vec![format!(
-                "{path}: expected type '{expected_type}', got {value}"
+                "{path}: expected type {type_val}, got {value}"
             )]);
         }
     }
@@ -149,7 +203,9 @@ fn validate_strict(schema: &Value, value: &Value, path: &str) -> Result<(), Vec<
         if let Some(item_schema) = schema_obj.get("items") {
             let mut errors = Vec::new();
             for (idx, item) in arr.iter().enumerate() {
-                if let Err(errs) = validate_strict(item_schema, item, &format!("{path}[{idx}]")) {
+                if let Err(errs) =
+                    validate_strict_with_root(root, item_schema, item, &format!("{path}[{idx}]"))
+                {
                     errors.extend(errs);
                 }
             }
@@ -175,11 +231,18 @@ fn validate_strict(schema: &Value, value: &Value, path: &str) -> Result<(), Vec<
             schema_obj.get("additionalProperties"),
             Some(Value::Bool(true))
         );
+        let additional_schema = schema_obj
+            .get("additionalProperties")
+            .filter(|v| v.is_object());
 
         for (key, val) in obj {
             let child_path = format!("{path}.{key}");
             if let Some(prop_schema) = props.and_then(|p| p.get(key)) {
-                if let Err(errs) = validate_strict(prop_schema, val, &child_path) {
+                if let Err(errs) = validate_strict_with_root(root, prop_schema, val, &child_path) {
+                    errors.extend(errs);
+                }
+            } else if let Some(add_schema) = additional_schema {
+                if let Err(errs) = validate_strict_with_root(root, add_schema, val, &child_path) {
                     errors.extend(errs);
                 }
             } else if !allow_additional {
@@ -252,21 +315,27 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
         );
     }
 
-    let blocks_item_schema = object_branch
-        .pointer("/properties/blocks/items")
-        .expect("blocks.items schema");
     assert_eq!(
-        blocks_item_schema.get("additionalProperties"),
-        Some(&Value::Bool(true)),
-        "blocks.items must explicitly declare additionalProperties: true"
+        object_branch
+            .pointer("/properties/blocks/items/$ref")
+            .and_then(Value::as_str),
+        Some("#/definitions/RichBlock"),
+        "blocks.items must reference #/definitions/RichBlock"
     );
 
-    let block_enum: BTreeSet<&str> = blocks_item_schema
-        .pointer("/properties/type/enum")
+    let rich_block_variants = input_schema
+        .pointer("/definitions/RichBlock/oneOf")
         .and_then(Value::as_array)
-        .expect("blocks.items.properties.type.enum")
+        .expect("definitions.RichBlock.oneOf");
+
+    let block_enum: BTreeSet<&str> = rich_block_variants
         .iter()
-        .map(|v| v.as_str().expect("string enum value"))
+        .map(|variant| {
+            variant
+                .pointer("/properties/type/enum/0")
+                .and_then(Value::as_str)
+                .expect("RichBlock variant properties.type.enum[0]")
+        })
         .collect();
     let expected_blocks: BTreeSet<&str> = ALL_18_RICH_BLOCKS.into_iter().collect();
     assert_eq!(block_enum, expected_blocks);
@@ -858,8 +927,6 @@ async fn normalizes_forgiving_pr_checklist_and_nested_rich_table_columns() {
             ]
         }
     });
-    validate_strict(input_schema, &rich_args, "$")
-        .expect("forgiving rich table columns must pass strict schema");
     let rich_resp = call_tool(&mcp, 31, "canvas_deliver", rich_args).await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
 

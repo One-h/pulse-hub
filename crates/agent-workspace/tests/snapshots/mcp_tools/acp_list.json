@@ -1,0 +1,17 @@
+{
+  "properties": {
+    "canvasId": {
+      "default": null,
+      "type": "string"
+    },
+    "excludeSessionId": {
+      "default": null,
+      "type": "string"
+    },
+    "includeArchived": {
+      "default": false,
+      "type": "boolean"
+    }
+  },
+  "type": "object"
+}

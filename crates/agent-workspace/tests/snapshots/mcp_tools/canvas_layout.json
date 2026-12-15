@@ -1,0 +1,60 @@
+{
+  "properties": {
+    "canvasId": {
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "properties": {
+          "canvasId": {
+            "type": "string"
+          },
+          "h": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "w": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "widgetId": {
+            "type": "string"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          },
+          "zIndex": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "h",
+          "w",
+          "widgetId",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "type": "object"
+}
