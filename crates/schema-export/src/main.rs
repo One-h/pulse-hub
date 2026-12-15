@@ -15,8 +15,8 @@ use hub_contracts::artifact::{
 };
 use hub_contracts::blocks::RichBlock;
 use hub_contracts::bus::{
-    BusEvent, SandboxContextRequest, SandboxContextResult, WidgetConfigRecord, WidgetStateRecord,
-    WidgetVerifyResult,
+    BusEvent, BusTestPushResult, SandboxContextRequest, SandboxContextResult, WidgetConfigRecord,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 use hub_contracts::canvas::{
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor,
@@ -202,6 +202,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "bus-event.schema.json",
             serde_json::to_string_pretty(&schema_for!(BusEvent))?,
+        ),
+        (
+            "bus-test-push-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(BusTestPushResult))?,
         ),
         (
             "canvas-info.schema.json",

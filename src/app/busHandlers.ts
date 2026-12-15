@@ -20,7 +20,7 @@ import {
   type RuntimeInfo,
   type WidgetBundle,
 } from '@contracts';
-import { isPreviewUnsupportedError, previewEmitDemoPulse } from '@platform/api';
+import { isPreviewUnsupportedError, sendTestPush } from '@platform/api';
 import { detectAcpAgents } from '@platform/api/acp';
 import { listCanvasViewports } from '@platform/api/canvas';
 import { getRuntimeInfo } from '@platform/api/desktop';
@@ -593,63 +593,9 @@ export async function sendTestBusPush(params: {
   locale: ResolvedLocale;
   showToast: ShowToastFn;
 }): Promise<void> {
-  const { runtime, locale, showToast } = params;
-  try {
-    await previewEmitDemoPulse();
-    showToast(getDictionary(locale).toasts.sentTestPushPreview);
-    return;
-  } catch (err) {
-    if (!isPreviewUnsupportedError(err)) {
-      throw err;
-    }
-  }
-  if (!runtime) {
-    return;
-  }
-
-  const val = Math.floor(20 + Math.random() * 75);
-  const remainingSec = Math.floor(300 + Math.random() * 1100);
-  const headers = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${runtime.token}`,
-  };
-  await Promise.all([
-    fetch(`${runtime.baseUrl}/api/v1/push/system.pulse`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ value: val, status: val >= 80 ? 'error' : 'ok' }),
-    }),
-    fetch(`${runtime.baseUrl}/api/v1/push/system.metrics`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        service: 'Pulse Core',
-        status: val >= 80 ? 'degraded' : 'healthy',
-        latencyMs: Math.floor(4 + Math.random() * 25),
-      }),
-    }),
-    fetch(`${runtime.baseUrl}/api/v1/push/focus.timer`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        mode: val >= 75 ? 'break' : 'focus',
-        label: val >= 75 ? 'Short Break' : 'Deep Work',
-        remainingSec,
-        totalSec: 25 * 60,
-        cycle: 3,
-      }),
-    }),
-    fetch(`${runtime.baseUrl}/api/v1/push/alerts.webhook`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
-        detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
-        severity: val >= 80 ? 'warning' : 'ok',
-      }),
-    }),
-  ]);
-  showToast(getDictionary(locale).toasts.sentTestPush);
+  await sendTestPush();
+  const toasts = getDictionary(params.locale).toasts;
+  params.showToast(params.runtime ? toasts.sentTestPush : toasts.sentTestPushPreview);
 }
 
 export interface StartAppBusLifecycleParams {

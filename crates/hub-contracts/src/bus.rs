@@ -13,6 +13,13 @@ pub struct BusEvent {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct BusTestPushResult {
+    pub sent_count: usize,
+    pub events: Vec<BusEvent>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct WidgetStateRecord {
     pub widget_id: String,
     pub state: Value,

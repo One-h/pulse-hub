@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BusEvent, RuntimeInfo } from '@contracts';
-import { isPreviewUnsupportedError, previewEmitDemoPulse } from '@platform/api';
+import type { BusEvent, BusTestPushResult, RuntimeInfo } from '@contracts';
+import { TAURI_COMMANDS, sendTestPush } from '@platform/api';
 import { tauriTransport } from '@platform/api/tauriTransport';
 import { buildPreviewDemoBusEvents } from '@platform/preview/previewRuntime';
 import { previewTransport } from '@platform/preview/previewTransport';
@@ -22,7 +22,7 @@ function collectTsFiles(dir: string): string[] {
   return out;
 }
 
-describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
+describe('L1: Unified Test Bus Push & Preview Isolation (Issue #427 / #442)', () => {
   const originalWindow = globalThis.window;
   const originalFetch = globalThis.fetch;
 
@@ -112,7 +112,7 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
     });
   });
 
-  it('emits demo bus events through previewTransport bus socket and rejects on tauriTransport', async () => {
+  it('emits demo bus events through previewTransport bus_send_test_push and routes tauriTransport via IPC', async () => {
     const received: BusEvent[] = [];
     const conn = previewTransport.connectBusSocket('', {
       onWidgetVerifyRequest: vi.fn(),
@@ -125,7 +125,9 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
     });
 
     try {
-      await previewTransport.previewEmitDemoPulse();
+      const result = await previewTransport.invoke(TAURI_COMMANDS.busSendTestPush);
+      expect(result.sentCount).toBe(6);
+      expect(result.events).toHaveLength(6);
       expect(received.map((e) => e.topic)).toEqual([
         'system.pulse',
         'system.metrics',
@@ -141,12 +143,25 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
       conn.close();
     }
 
-    await expect(tauriTransport.previewEmitDemoPulse()).rejects.toSatisfy((err: unknown) =>
-      isPreviewUnsupportedError(err),
-    );
+    const tauriInvokeMock = vi.fn(async (cmd: string) => {
+      if (cmd === TAURI_COMMANDS.busSendTestPush) {
+        return { sentCount: 4, events: [] };
+      }
+      return null;
+    });
+    Object.defineProperty(globalThis, 'window', {
+      value: { __TAURI_INTERNALS__: { invoke: tauriInvokeMock } },
+      configurable: true,
+      writable: true,
+    });
+
+    const tauriResult = await tauriTransport.invoke(TAURI_COMMANDS.busSendTestPush);
+    expect(tauriResult.sentCount).toBe(4);
+    expect(tauriInvokeMock).toHaveBeenCalledTimes(1);
+    expect(tauriInvokeMock.mock.calls[0]?.[0]).toBe(TAURI_COMMANDS.busSendTestPush);
   });
 
-  it('routes sendTestBusPush via previewEmitDemoPulse in preview and via Core Bus HTTP in Tauri without emitting demo events', async () => {
+  it('routes sendTestBusPush via sendTestPush in both preview and Tauri modes without calling fetch', async () => {
     const received: BusEvent[] = [];
     const conn = previewTransport.connectBusSocket('', {
       onWidgetVerifyRequest: vi.fn(),
@@ -176,16 +191,17 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
       conn.close();
     }
 
-    // Switch runtime detection to Tauri mode -> previewEmitDemoPulse must reject and emit 0 demo events
+    const tauriInvokeMock = vi.fn<(cmd: string) => Promise<BusTestPushResult>>(async () => ({
+      sentCount: 4,
+      events: [
+        { topic: 'system.pulse', payload: { value: 42, status: 'ok' }, ts: 1, source: 'ui:test_push' },
+      ],
+    }));
     Object.defineProperty(globalThis, 'window', {
-      value: { __TAURI_INTERNALS__: {} },
+      value: { __TAURI_INTERNALS__: { invoke: tauriInvokeMock } },
       configurable: true,
       writable: true,
     });
-
-    await expect(previewEmitDemoPulse()).rejects.toSatisfy((err: unknown) =>
-      isPreviewUnsupportedError(err),
-    );
 
     const previewEventsDuringTauri: BusEvent[] = [];
     const previewConn = previewTransport.connectBusSocket('', {
@@ -198,15 +214,9 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
       },
     });
     try {
-      const showToastEarly = vi.fn();
-      await sendTestBusPush({
-        runtime: null,
-        locale: 'zh-CN',
-        showToast: showToastEarly,
-      });
-      expect(previewEventsDuringTauri).toHaveLength(0);
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(showToastEarly).not.toHaveBeenCalled();
+      await sendTestPush();
+      expect(tauriInvokeMock).toHaveBeenCalledTimes(1);
+      expect(tauriInvokeMock.mock.calls[0]?.[0]).toBe(TAURI_COMMANDS.busSendTestPush);
 
       const runtime: RuntimeInfo = {
         baseUrl: 'http://127.0.0.1:4820',
@@ -220,15 +230,16 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
         locale: 'zh-CN',
         showToast: showToastTauri,
       });
+      expect(tauriInvokeMock).toHaveBeenCalledTimes(2);
       expect(previewEventsDuringTauri).toHaveLength(0);
-      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock).not.toHaveBeenCalled();
       expect(showToastTauri).toHaveBeenCalledWith(getDictionary('zh-CN').toasts.sentTestPush);
     } finally {
       previewConn.close();
     }
   });
 
-  it('keeps simulateDemoBusPush and demo event generation out of src/app and src/features', () => {
+  it('keeps demo event generation, raw fetch, and preview:push source out of src/app and src/features', () => {
     const root = process.cwd();
     const appAndFeatureFiles = [
       ...collectTsFiles(path.join(root, 'src', 'app')),
@@ -242,6 +253,10 @@ describe('L1: Preview Demo Bus Push Isolation (Issue #427)', () => {
       );
       expect(content, `${rel} must not contain preview:push demo source`).not.toContain(
         'preview:push',
+      );
+      expect(content, `${rel} must not call fetch() directly`).not.toMatch(/\bfetch\s*\(/);
+      expect(content, `${rel} must not construct WebSocket directly`).not.toMatch(
+        /\bnew\s+WebSocket\s*\(/,
       );
     }
   });
