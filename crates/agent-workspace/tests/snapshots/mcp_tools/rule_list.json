@@ -1,0 +1,14 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "targetSessionId": {
+      "default": null,
+      "type": "string"
+    },
+    "topic": {
+      "default": null,
+      "type": "string"
+    }
+  },
+  "type": "object"
+}

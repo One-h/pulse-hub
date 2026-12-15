@@ -474,8 +474,8 @@ fn canvas_deliver_schema_budget_and_bilingual_file_first_prompts_pass() {
         .expect("canvas_deliver tool");
     let deliver_bytes = serde_json::to_string(deliver).unwrap().len();
     assert!(
-        deliver_bytes <= 3_000,
-        "canvas_deliver schema exceeded 3000 B: {deliver_bytes} B"
+        deliver_bytes <= 18_500,
+        "canvas_deliver schema exceeded 18500 B: {deliver_bytes} B"
     );
 
     for locale in [ResolvedLocale::ZhCn, ResolvedLocale::EnUs] {

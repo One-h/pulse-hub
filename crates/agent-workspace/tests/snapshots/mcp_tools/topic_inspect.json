@@ -1,0 +1,17 @@
+{
+  "properties": {
+    "limit": {
+      "default": 5,
+      "format": "uint",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "topic"
+  ],
+  "type": "object"
+}

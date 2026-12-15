@@ -1,0 +1,142 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "highlightWidgetId": {
+          "type": "string"
+        },
+        "osNotification": {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "default": "",
+              "type": "string"
+            },
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "routeToAcpSession": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "promptTemplate": {
+              "default": "",
+              "type": "string"
+            },
+            "targetSessionId": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "summonEdge": {
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "conditions": {
+      "default": [],
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "enum": [
+              "eq",
+              "neq",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "contains",
+              "exists"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "op",
+          "path"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "cooldownSec": {
+      "default": 300,
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "dedupKeyTemplate": {
+      "type": "string"
+    },
+    "dedupTtlSec": {
+      "default": 0,
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "forSec": {
+      "default": 0,
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "id": {
+      "default": "",
+      "type": "string"
+    },
+    "matchMode": {
+      "default": "all",
+      "enum": [
+        "all",
+        "any"
+      ],
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "sourceWidgetId": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "topic"
+  ],
+  "type": "object"
+}

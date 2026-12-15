@@ -1,0 +1,48 @@
+{
+  "properties": {
+    "body": {
+      "additionalProperties": true,
+      "description": "SchemaCard payload ({ blocks, subtitle?, badge?, footer? })",
+      "type": "object"
+    },
+    "cardId": {
+      "default": "",
+      "type": "string"
+    },
+    "dismissible": {
+      "default": true,
+      "type": "boolean"
+    },
+    "sourceAgent": {
+      "default": "external-agent",
+      "description": "Originating agent (claude-code, codex, agy, opencode, dsh)",
+      "type": "string"
+    },
+    "status": {
+      "default": "running",
+      "enum": [
+        "running",
+        "success",
+        "warning",
+        "error"
+      ],
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "urgency": {
+      "default": "normal",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "type": "object"
+}

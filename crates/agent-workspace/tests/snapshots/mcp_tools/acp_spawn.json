@@ -1,0 +1,52 @@
+{
+  "properties": {
+    "autoDeliverArtifacts": {
+      "type": "boolean"
+    },
+    "canvasId": {
+      "type": "string"
+    },
+    "cwd": {
+      "description": "Existing local working directory",
+      "type": "string"
+    },
+    "engine": {
+      "enum": [
+        "claude",
+        "codex",
+        "agy",
+        "opencode",
+        "dsh"
+      ],
+      "type": "string"
+    },
+    "initialPrompt": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "parentSessionId": {
+      "type": "string"
+    },
+    "permissionMode": {
+      "enum": [
+        "ask",
+        "auto_allow",
+        "plan"
+      ],
+      "type": "string"
+    },
+    "systemPrompt": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "cwd",
+    "title"
+  ],
+  "type": "object"
+}
