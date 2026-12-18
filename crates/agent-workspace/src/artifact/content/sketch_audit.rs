@@ -21,6 +21,8 @@ struct AuditShapeBox {
     size: f64,
     text: Option<String>,
     label: Option<String>,
+    group: Option<String>,
+    fill: bool,
     is_closed: bool,
 }
 
@@ -372,16 +374,49 @@ fn parse_points_bbox(pts: &[RichSketchPoint]) -> Option<(f64, f64, f64, f64)> {
     ))
 }
 
-fn strictly_inside(inner: &AuditShapeBox, outer: &AuditShapeBox) -> bool {
+fn is_explicit_group_pair(a: &AuditShapeBox, b: &AuditShapeBox) -> bool {
+    a.group.as_deref() == Some(b.id.as_str()) || b.group.as_deref() == Some(a.id.as_str())
+}
+
+fn is_implicit_container(inner: &AuditShapeBox, outer: &AuditShapeBox) -> bool {
+    if outer.kind != "rect" || outer.text.is_some() || outer.fill {
+        return false;
+    }
+    if inner
+        .group
+        .as_deref()
+        .is_some_and(|gid| gid != outer.id.as_str())
+    {
+        return false;
+    }
     let inner_area = inner.w * inner.h;
     let outer_area = outer.w * outer.h;
     if outer_area <= inner_area * 1.05 {
         return false;
     }
-    inner.x >= outer.x - 1.0
-        && inner.y >= outer.y - 1.0
-        && inner.x + inner.w <= outer.x + outer.w + 1.0
-        && inner.y + inner.h <= outer.y + outer.h + 1.0
+    inner.x >= outer.x + 4.0
+        && inner.y >= outer.y + 12.0
+        && inner.x + inner.w <= outer.x + outer.w - 4.0
+        && inner.y + inner.h <= outer.y + outer.h - 4.0
+}
+
+fn all_spatial_shapes_lack_coords(block: &RichSketchBlock) -> bool {
+    let mut has_spatial = false;
+    for s in &block.shapes {
+        if matches!(
+            s.kind,
+            RichSketchShapeKind::Arrow | RichSketchShapeKind::Line | RichSketchShapeKind::Curve
+        ) {
+            continue;
+        }
+        has_spatial = true;
+        let has_coords =
+            s.x.is_some() || s.y.is_some() || s.points.as_ref().is_some_and(|pts| !pts.is_empty());
+        if has_coords {
+            return false;
+        }
+    }
+    has_spatial
 }
 
 fn push_warning(warnings: &mut Vec<String>, msg: String) {
@@ -397,7 +432,7 @@ fn push_warning(warnings: &mut Vec<String>, msg: String) {
 /// - Shapes extending outside `[0..width, 0..height]` canvas bounds
 pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
     let mut warnings = Vec::new();
-    if block.layout == RichSketchLayout::Stack {
+    if block.layout == RichSketchLayout::Stack || all_spatial_shapes_lack_coords(block) {
         return warnings;
     }
     let canvas_w = block
@@ -439,6 +474,13 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
             .map(str::trim)
             .filter(|v| !v.is_empty())
             .map(ToString::to_string);
+        let group = s
+            .group
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(ToString::to_string);
+        let fill = s.fill == Some(true);
 
         let is_closed = matches!(
             s.kind,
@@ -464,6 +506,8 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
                         size,
                         text,
                         label,
+                        group,
+                        fill,
                         is_closed,
                     });
                     continue;
@@ -529,6 +573,8 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
                 size,
                 text,
                 label,
+                group,
+                fill,
                 is_closed: true,
             });
         } else if s.kind == RichSketchShapeKind::Text {
@@ -552,6 +598,8 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
                 size,
                 text,
                 label,
+                group,
+                fill,
                 is_closed: false,
             });
         } else {
@@ -567,6 +615,8 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
                 size,
                 text,
                 label,
+                group,
+                fill,
                 is_closed,
             });
         }
@@ -602,7 +652,10 @@ pub fn audit_sketch_block(block: &RichSketchBlock) -> Vec<String> {
         for j in (i + 1)..closed.len() {
             let a = closed[i];
             let b = closed[j];
-            if strictly_inside(a, b) || strictly_inside(b, a) {
+            if is_explicit_group_pair(a, b)
+                || is_implicit_container(a, b)
+                || is_implicit_container(b, a)
+            {
                 continue;
             }
             let intersect_w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
