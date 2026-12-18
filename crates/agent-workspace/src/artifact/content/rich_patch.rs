@@ -5,13 +5,15 @@ use super::blocks::{
 };
 use super::flow::merge_flow_items;
 use super::sketch::merge_sketch_shapes;
+use super::sketch_audit::all_spatial_shapes_lack_coords;
 use super::state::validate_block_faded;
 use super::RICH_PATCH_OP_NAMES;
 use crate::artifact::error::ArtifactServiceError;
 use hub_contracts::blocks::{
-    RichBarChartItem, RichBlock, RichChecklistItem, RichLogEntry, RichStatusGridItem, RichTabItem,
-    RichTableRow, RichTimelineItem,
+    RichBarChartItem, RichBlock, RichChecklistItem, RichLogEntry, RichSketchLayout,
+    RichStatusGridItem, RichTabItem, RichTableRow, RichTimelineItem,
 };
+use hub_contracts::sketch::MAX_SKETCH_HEIGHT;
 use hub_contracts::validation::contains_control_chars;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -176,6 +178,18 @@ pub fn apply_single_rich_op(
                         shapes_to_merge,
                         &format!("rich patch op[{op_idx}] (update_block)"),
                     )?;
+                    if all_spatial_shapes_lack_coords(sketch) {
+                        sketch.layout = RichSketchLayout::Stack;
+                    } else if patch
+                        .get("layout")
+                        .and_then(Value::as_str)
+                        .is_some_and(|raw| raw.trim().eq_ignore_ascii_case("free"))
+                    {
+                        sketch.layout = RichSketchLayout::Free;
+                        if let Some(h) = sketch.height.as_mut() {
+                            *h = (*h).min(MAX_SKETCH_HEIGHT);
+                        }
+                    }
                 }
             }
 

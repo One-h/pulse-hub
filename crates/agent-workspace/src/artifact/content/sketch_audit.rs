@@ -400,7 +400,7 @@ fn is_implicit_container(inner: &AuditShapeBox, outer: &AuditShapeBox) -> bool {
         && inner.y + inner.h <= outer.y + outer.h - 4.0
 }
 
-fn all_spatial_shapes_lack_coords(block: &RichSketchBlock) -> bool {
+pub(crate) fn all_spatial_shapes_lack_coords(block: &RichSketchBlock) -> bool {
     let mut has_spatial = false;
     for s in &block.shapes {
         if matches!(
