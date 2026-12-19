@@ -12,6 +12,7 @@ import type {
   RichSketchStyle,
   RichTone,
 } from '@contracts';
+import { unescapeDoubleEscapedNewlines } from '../richTextUtils';
 import { hashSketchSeed, roundedRectSvgPath } from './sketchLayout';
 
 export type FlowEdgeRouteKind = 'forward' | 'forward-skip' | 'back' | 'self';
@@ -222,16 +223,12 @@ export function estimateFlowTextWidth(text: string, fontSize: number): number {
   return width;
 }
 
-/**
- * Wrap short node labels into up to `maxLines` readable lines without collapsing font size.
- */
-export function wrapFlowText(
-  text: string,
+function wrapSingleFlowParagraph(
+  clean: string,
   maxWidthPx: number,
   fontSize: number,
-  maxLines = 2,
+  maxLines: number,
 ): string[] {
-  const clean = text.trim();
   if (!clean) return [];
   if (estimateFlowTextWidth(clean, fontSize) <= maxWidthPx || maxLines <= 1) {
     return [truncateFlowLine(clean, maxWidthPx, fontSize)];
@@ -272,6 +269,36 @@ export function wrapFlowText(
   }
 
   return lines.length > 0 ? lines : [clean];
+}
+
+/**
+ * Wrap short node labels into up to `maxLines` readable lines without collapsing font size.
+ * Preserves explicit newline breaks (including unescaped `\n`) as distinct paragraphs.
+ */
+export function wrapFlowText(
+  text: string,
+  maxWidthPx: number,
+  fontSize: number,
+  maxLines = 2,
+): string[] {
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const rawParagraphs = normalized
+    .split('\n')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (rawParagraphs.length === 0) return [];
+  if (rawParagraphs.length === 1) {
+    return wrapSingleFlowParagraph(rawParagraphs[0], maxWidthPx, fontSize, maxLines);
+  }
+
+  const effectiveMaxLines = Math.max(maxLines, Math.min(6, rawParagraphs.length * 2));
+  const lines: string[] = [];
+  for (let idx = 0; idx < rawParagraphs.length && lines.length < effectiveMaxLines; idx += 1) {
+    const remainingBudget = effectiveMaxLines - lines.length;
+    const perParaMax = Math.max(1, remainingBudget - (rawParagraphs.length - 1 - idx));
+    lines.push(...wrapSingleFlowParagraph(rawParagraphs[idx], maxWidthPx, fontSize, perParaMax));
+  }
+  return lines;
 }
 
 function truncateFlowLine(text: string, maxWidthPx: number, fontSize: number): string {
@@ -688,7 +715,7 @@ function resolveFlowInputs(block: RichFlowBlock): {
   for (const entry of block.nodes ?? []) {
     if (!entry || typeof entry.id !== 'string' || typeof entry.label !== 'string') continue;
     const nid = entry.id.trim();
-    const nodeLabel = entry.label.trim();
+    const nodeLabel = trimOpt(unescapeDoubleEscapedNewlines(entry.label));
     if (!nid || !nodeLabel || seenNodeIds.has(nid)) continue;
     seenNodeIds.add(nid);
 
@@ -732,7 +759,10 @@ function resolveFlowInputs(block: RichFlowBlock): {
     nodes.push({
       id: nid,
       label: nodeLabel,
-      sublabel: trimOpt(entry.sublabel),
+      sublabel:
+        typeof entry.sublabel === 'string'
+          ? trimOpt(unescapeDoubleEscapedNewlines(entry.sublabel))
+          : undefined,
       shape,
       color,
       hasExplicitColor: Boolean(explicitColor) || Boolean(state && color !== 'default') || hasExplicitTone,

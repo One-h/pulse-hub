@@ -182,7 +182,8 @@ function sanitizeSingleLine(raw: unknown, maxLen: number): string | undefined {
 
 function sanitizeMultilineText(raw: unknown, maxLen: number): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const norm = raw.replace(/\r\n?/g, '\n');
+  const unescaped = unescapeDoubleEscapedNewlines(raw);
+  const norm = unescaped.replace(/\r\n?/g, '\n');
   let cleaned = '';
   for (let i = 0; i < norm.length; i += 1) {
     const code = norm.charCodeAt(i);
@@ -635,16 +636,16 @@ function coerceFlowBlock(rec: Record<string, unknown>): RichFlowBlock & { type: 
       if (seenNodeIds.has(nid)) continue;
       seenNodeIds.add(nid);
       const label =
-        sanitizeSingleLine(n.label, MAX_FLOW_LABEL_LEN) ??
-        sanitizeSingleLine(n.text, MAX_FLOW_LABEL_LEN) ??
-        sanitizeSingleLine(n.title, MAX_FLOW_LABEL_LEN) ??
+        sanitizeMultilineText(n.label, MAX_FLOW_LABEL_LEN) ??
+        sanitizeMultilineText(n.text, MAX_FLOW_LABEL_LEN) ??
+        sanitizeMultilineText(n.title, MAX_FLOW_LABEL_LEN) ??
         nid;
       nodes.push({
         id: nid,
         label,
         sublabel:
-          sanitizeSingleLine(n.sublabel, MAX_FLOW_SUBLABEL_LEN) ??
-          sanitizeSingleLine(n.sub, MAX_FLOW_SUBLABEL_LEN),
+          sanitizeMultilineText(n.sublabel, MAX_FLOW_SUBLABEL_LEN) ??
+          sanitizeMultilineText(n.sub, MAX_FLOW_SUBLABEL_LEN),
         shape: typeof n.shape === 'string' ? coerceFlowShape(n.shape) : undefined,
         color: typeof n.color === 'string' ? coerceSketchColor(n.color) : undefined,
         state: coerceFlowState(n.state),
@@ -708,19 +709,19 @@ function coercePoint(raw: unknown): [number, number] | null {
   return null;
 }
 
-function coerceSketchBlock(rec: Record<string, unknown>): RichSketchBlock & { type: 'sketch' } {
-  const layout = coerceSketchLayout(rec.layout);
-  const maxH = layout === 'stack' ? MAX_SKETCH_DIM : MAX_SKETCH_HEIGHT;
-  const width =
-    rec.width === undefined || rec.width === null
-      ? undefined
-      : (clampFiniteNumber(rec.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH) ?? DEFAULT_SKETCH_WIDTH);
-  const height =
-    rec.height === undefined || rec.height === null
-      ? undefined
-      : (clampFiniteNumber(rec.height, MIN_SKETCH_HEIGHT, maxH) ??
-        (layout === 'free' ? DEFAULT_SKETCH_HEIGHT : undefined));
+function shouldAutoStackCoercedShapes(shapes: readonly RichSketchShape[]): boolean {
+  let hasSpatial = false;
+  for (const s of shapes) {
+    if (s.kind === 'arrow' || s.kind === 'line' || s.kind === 'curve') continue;
+    hasSpatial = true;
+    const hasCoords =
+      s.x !== undefined || s.y !== undefined || (Array.isArray(s.points) && s.points.length > 0);
+    if (hasCoords) return false;
+  }
+  return hasSpatial;
+}
 
+function coerceSketchBlock(rec: Record<string, unknown>): RichSketchBlock & { type: 'sketch' } {
   const shapes: RichSketchShape[] = [];
   if (Array.isArray(rec.shapes)) {
     const rawShapes = rec.shapes.slice(0, MAX_SKETCH_SHAPES);
@@ -772,6 +773,21 @@ function coerceSketchBlock(rec: Record<string, unknown>): RichSketchBlock & { ty
       });
     }
   }
+
+  const layout: RichSketchLayout =
+    coerceSketchLayout(rec.layout) === 'stack' || shouldAutoStackCoercedShapes(shapes)
+      ? 'stack'
+      : 'free';
+  const maxH = layout === 'stack' ? MAX_SKETCH_DIM : MAX_SKETCH_HEIGHT;
+  const width =
+    rec.width === undefined || rec.width === null
+      ? undefined
+      : (clampFiniteNumber(rec.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH) ?? DEFAULT_SKETCH_WIDTH);
+  const height =
+    rec.height === undefined || rec.height === null
+      ? undefined
+      : (clampFiniteNumber(rec.height, MIN_SKETCH_HEIGHT, maxH) ??
+        (layout === 'free' ? DEFAULT_SKETCH_HEIGHT : undefined));
 
   return {
     type: 'sketch',
