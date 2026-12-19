@@ -55,6 +55,10 @@ export const WEBCODECS_H264_CODECS_SD: ReadonlyArray<string> = [
 const WEBCODECS_YIELD_INTERVAL_FRAMES = 4;
 const WEBCODECS_MAX_QUEUE_SIZE = 8;
 const DEFAULT_VIDEO_BITRATE = 5_000_000;
+const WEBCODECS_PROBE_TIMEOUT_MS = 3_000;
+const WEBCODECS_QUEUE_STALL_TIMEOUT_MS = 6_000;
+const WEBCODECS_FLUSH_TIMEOUT_MS = 10_000;
+const MEDIA_RECORDER_STOP_TIMEOUT_MS = 8_000;
 
 interface WebCodecsEncoderConfigLike {
   codec: string;
@@ -62,6 +66,7 @@ interface WebCodecsEncoderConfigLike {
   height: number;
   bitrate?: number;
   framerate?: number;
+  hardwareAcceleration?: 'no-preference' | 'prefer-hardware' | 'prefer-software';
   avc?: { format: 'avc' | 'annexb' };
 }
 
@@ -124,6 +129,8 @@ export interface ProbeWebCodecsMp4Options {
   height?: number;
   fps?: number;
   bitrate?: number;
+  hardwareAcceleration?: 'no-preference' | 'prefer-hardware' | 'prefer-software';
+  probeTimeoutMs?: number;
   env?: WebCodecsProbeEnv;
 }
 
@@ -182,6 +189,28 @@ export function pickSupportedVideoMimeType(
   return null;
 }
 
+function withBoundedTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      reject(new Error(timeoutMessage));
+    }, Math.max(1, timeoutMs));
+    promise.then(
+      (value) => {
+        globalThis.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        globalThis.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * Probe whether the current runtime supports offline WebCodecs H.264 MP4 encoding.
  * Pure & testable via injectable `env` (`VideoEncoder` + `VideoFrame`).
@@ -205,6 +234,7 @@ export async function probeWebCodecsMp4Support(
   const height = toEvenDimension(options.height ?? DEFAULT_VIDEO_LOGICAL_HEIGHT * DEFAULT_VIDEO_PIXEL_RATIO);
   const framerate = Math.max(12, Math.min(60, Math.round(options.fps ?? DEFAULT_VIDEO_FPS)));
   const bitrate = options.bitrate ?? DEFAULT_VIDEO_BITRATE;
+  const probeTimeoutMs = options.probeTimeoutMs ?? WEBCODECS_PROBE_TIMEOUT_MS;
 
   const codecs =
     width * height > 1280 * 720 ? WEBCODECS_H264_CODECS_HD : WEBCODECS_H264_CODECS_SD;
@@ -212,37 +242,63 @@ export async function probeWebCodecsMp4Support(
   // Prefer AVCC format first (gives ready-to-mux length-prefixed NALUs + avcC description),
   // then fall back to default/Annex-B (our pure JS muxer handles Annex-B cleanly too).
   const formats: ReadonlyArray<'avc' | 'annexb'> = ['avc', 'annexb'];
+  const accelCandidates: ReadonlyArray<'no-preference' | 'prefer-hardware' | 'prefer-software' | undefined> =
+    options.hardwareAcceleration !== undefined
+      ? [options.hardwareAcceleration]
+      : [undefined, 'prefer-software'];
 
-  for (const codec of codecs) {
-    for (const avcFormat of formats) {
-      const config: WebCodecsEncoderConfigLike = {
-        codec,
-        width,
-        height,
-        bitrate,
-        framerate,
-        avc: { format: avcFormat },
-      };
-      try {
-        const res = await VideoEncoderCtor.isConfigSupported(config);
-        if (res?.supported) {
-          return {
-            supported: true,
-            codec,
-            width,
-            height,
-            framerate,
-            bitrate,
-            avcFormat,
-          };
+  let sawTimeout = false;
+
+  for (const hardwareAcceleration of accelCandidates) {
+    let timedOutInPass = false;
+    for (const codec of codecs) {
+      for (const avcFormat of formats) {
+        const config: WebCodecsEncoderConfigLike = {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate,
+          ...(hardwareAcceleration ? { hardwareAcceleration } : {}),
+          avc: { format: avcFormat },
+        };
+        try {
+          const res = await withBoundedTimeout(
+            VideoEncoderCtor.isConfigSupported(config),
+            probeTimeoutMs,
+            `VideoEncoder.isConfigSupported timed out after ${probeTimeoutMs}ms`,
+          );
+          if (res?.supported) {
+            return {
+              supported: true,
+              codec,
+              width,
+              height,
+              framerate,
+              bitrate,
+              avcFormat,
+              ...(hardwareAcceleration ? { hardwareAcceleration } : {}),
+            };
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('timed out')) {
+            sawTimeout = true;
+            timedOutInPass = true;
+            break;
+          }
+          // Continue trying next candidate codec/format
         }
-      } catch {
-        // Continue trying next candidate codec/format
+      }
+      if (timedOutInPass) {
+        break;
       }
     }
   }
 
-  return { supported: false, reason: 'no-supported-h264-config' };
+  return {
+    supported: false,
+    reason: sawTimeout ? 'webcodecs-probe-timeout' : 'no-supported-h264-config',
+  };
 }
 
 /**
@@ -429,16 +485,42 @@ function copyDescriptionBytes(
   return null;
 }
 
-async function waitForEncoderQueueRoom(
-  encoder: WebCodecsEncoderLike,
-  signal?: AbortSignal,
-): Promise<void> {
-  let guard = 0;
-  while (encoder.encodeQueueSize >= WEBCODECS_MAX_QUEUE_SIZE && guard < 120) {
+async function waitForEncoderQueueRoom(params: {
+  encoder: WebCodecsEncoderLike;
+  getFatalError: () => Error | null;
+  getLastOutputAt: () => number;
+  stallTimeoutMs: number;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { encoder, getFatalError, getLastOutputAt, stallTimeoutMs, signal } = params;
+  let lastProgressAt = Math.max(Date.now(), getLastOutputAt());
+  let lastQueueSize = encoder.encodeQueueSize;
+
+  while (encoder.encodeQueueSize >= WEBCODECS_MAX_QUEUE_SIZE) {
     if (signal?.aborted) {
       throw new GraphVideoExportCancelledError();
     }
-    guard += 1;
+    const fatal = getFatalError();
+    if (fatal) {
+      throw fatal;
+    }
+    if (encoder.state === 'closed') {
+      throw new Error('VideoEncoder closed unexpectedly while draining encode queue');
+    }
+
+    const now = Date.now();
+    const latestOutputAt = getLastOutputAt();
+    if (latestOutputAt > lastProgressAt) {
+      lastProgressAt = latestOutputAt;
+    }
+    if (encoder.encodeQueueSize < lastQueueSize) {
+      lastQueueSize = encoder.encodeQueueSize;
+      lastProgressAt = now;
+    }
+    if (now - lastProgressAt >= stallTimeoutMs) {
+      throw new Error(`VideoEncoder stalled while draining encode queue after ${stallTimeoutMs}ms`);
+    }
+
     await new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         globalThis.clearTimeout(timer);
@@ -460,6 +542,69 @@ async function waitForEncoderQueueRoom(
   }
 }
 
+async function flushEncoderWithInactivityTimeout(params: {
+  encoder: WebCodecsEncoderLike;
+  getFatalError: () => Error | null;
+  getLastOutputAt: () => number;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { encoder, getFatalError, getLastOutputAt, timeoutMs, signal } = params;
+  if (signal?.aborted) {
+    throw new GraphVideoExportCancelledError();
+  }
+  const existingFatal = getFatalError();
+  if (existingFatal) {
+    throw existingFatal;
+  }
+
+  let flushStartedAt = Math.max(Date.now(), getLastOutputAt());
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      globalThis.clearInterval(watchdog);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+    const onAbort = () => {
+      finish(() => reject(new GraphVideoExportCancelledError()));
+    };
+    const pollMs = Math.max(20, Math.min(200, Math.floor(timeoutMs / 4)));
+    const watchdog = globalThis.setInterval(() => {
+      if (signal?.aborted) {
+        finish(() => reject(new GraphVideoExportCancelledError()));
+        return;
+      }
+      const fatal = getFatalError();
+      if (fatal) {
+        finish(() => reject(fatal));
+        return;
+      }
+      const latestOutputAt = getLastOutputAt();
+      if (latestOutputAt > flushStartedAt) {
+        flushStartedAt = latestOutputAt;
+      }
+      if (Date.now() - flushStartedAt >= timeoutMs) {
+        finish(() =>
+          reject(new Error(`VideoEncoder.flush() stalled without output after ${timeoutMs}ms`)),
+        );
+      }
+    }, pollMs);
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    encoder.flush().then(
+      () => finish(resolve),
+      (err) => finish(() => reject(err instanceof Error ? err : new Error(String(err)))),
+    );
+  });
+}
+
 export interface EncodeScheduleVideoOptions<TFrame extends VideoScheduleFrameBase> {
   schedule: readonly TFrame[];
   totalKeyframes: number;
@@ -473,6 +618,10 @@ export interface EncodeScheduleVideoOptions<TFrame extends VideoScheduleFrameBas
   encoderPreference?: GraphVideoEncoderPreference;
   formatOverride?: SupportedVideoFormat;
   webCodecsProbeOverride?: () => Promise<WebCodecsProbeResult>;
+  webCodecsEnvOverride?: WebCodecsProbeEnv;
+  webCodecsQueueStallTimeoutMs?: number;
+  webCodecsFlushTimeoutMs?: number;
+  mediaRecorderStopTimeoutMs?: number;
   renderFrame: (
     ctx: CanvasRenderingContext2D,
     frame: TFrame,
@@ -498,6 +647,9 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
   probe: WebCodecsProbeResult;
   fps: number;
   signal?: AbortSignal;
+  env?: WebCodecsProbeEnv;
+  queueStallTimeoutMs?: number;
+  flushTimeoutMs?: number;
   renderFrame: (frame: TFrame) => void;
   reportProgress: (progress: ExportGraphVideoProgress) => void;
 }): Promise<{ blob: Blob; mimeType: string; extension: 'mp4' }> {
@@ -509,10 +661,13 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
     probe,
     fps,
     signal,
+    env: envOverride,
+    queueStallTimeoutMs = WEBCODECS_QUEUE_STALL_TIMEOUT_MS,
+    flushTimeoutMs = WEBCODECS_FLUSH_TIMEOUT_MS,
     renderFrame,
     reportProgress,
   } = params;
-  const env = getDefaultWebCodecsEnv();
+  const env = envOverride ?? getDefaultWebCodecsEnv();
   const VideoEncoderCtor = env.VideoEncoder;
   const VideoFrameCtor = env.VideoFrame;
 
@@ -525,6 +680,7 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
   const muxer = new MinimalMp4Muxer({ width, height });
 
   let encoderFatalError: Error | null = null;
+  let lastOutputAt = Date.now();
   let encoder: WebCodecsEncoderLike | null = null;
 
   const cleanupEncoder = () => {
@@ -549,6 +705,7 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
   try {
     encoder = new VideoEncoderCtor({
       output: (chunk, metadata) => {
+        lastOutputAt = Date.now();
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
         const avcDecoderConfig = copyDescriptionBytes(metadata?.decoderConfig?.description);
@@ -571,6 +728,7 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
       height,
       bitrate: probe.bitrate ?? DEFAULT_VIDEO_BITRATE,
       framerate: probe.framerate ?? fps,
+      ...(probe.hardwareAcceleration ? { hardwareAcceleration: probe.hardwareAcceleration } : {}),
       avc: { format: probe.avcFormat ?? 'avc' },
     });
 
@@ -594,7 +752,13 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
           : new Error('VideoEncoder closed unexpectedly');
       }
 
-      await waitForEncoderQueueRoom(encoder, signal);
+      await waitForEncoderQueueRoom({
+        encoder,
+        getFatalError: () => encoderFatalError,
+        getLastOutputAt: () => lastOutputAt,
+        stallTimeoutMs: queueStallTimeoutMs,
+        signal,
+      });
 
       const videoFrame = new VideoFrameCtor(canvas, {
         timestamp: frameDesc.timestampUs,
@@ -652,7 +816,13 @@ async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(par
       encoder: 'webcodecs',
     });
 
-    await encoder.flush();
+    await flushEncoderWithInactivityTimeout({
+      encoder,
+      getFatalError: () => encoderFatalError,
+      getLastOutputAt: () => lastOutputAt,
+      timeoutMs: flushTimeoutMs,
+      signal,
+    });
 
     if (signal?.aborted) {
       throw new GraphVideoExportCancelledError();
@@ -684,6 +854,7 @@ async function encodeWithMediaRecorder<TFrame extends VideoScheduleFrameBase>(pa
   fps: number;
   videoBitsPerSecond: number;
   signal?: AbortSignal;
+  stopTimeoutMs?: number;
   renderFrame: (frame: TFrame) => void;
   reportProgress: (progress: ExportGraphVideoProgress) => void;
 }): Promise<{ blob: Blob; mimeType: string; extension: 'mp4' | 'webm' }> {
@@ -696,6 +867,7 @@ async function encodeWithMediaRecorder<TFrame extends VideoScheduleFrameBase>(pa
     fps,
     videoBitsPerSecond,
     signal,
+    stopTimeoutMs = MEDIA_RECORDER_STOP_TIMEOUT_MS,
     renderFrame,
     reportProgress,
   } = params;
@@ -815,10 +987,18 @@ async function encodeWithMediaRecorder<TFrame extends VideoScheduleFrameBase>(pa
         recorder.stop();
       }
 
-      await stoppedPromise;
+      await withBoundedTimeout(
+        stoppedPromise,
+        stopTimeoutMs,
+        `MediaRecorder.stop() timed out after ${stopTimeoutMs}ms`,
+      );
 
       if (signal?.aborted) {
         throw new GraphVideoExportCancelledError();
+      }
+
+      if (chunks.length === 0) {
+        throw new Error('MediaRecorder finished without producing video data');
       }
 
       return {
@@ -875,7 +1055,18 @@ export async function encodeScheduleToVideoBlob<TFrame extends VideoScheduleFram
     height: physicalH,
     fps,
     bitrate: videoBitsPerSecond,
-    webCodecsProbe: options.webCodecsProbeOverride,
+    webCodecsProbe:
+      options.webCodecsProbeOverride ??
+      (options.webCodecsEnvOverride
+        ? () =>
+            probeWebCodecsMp4Support({
+              width: physicalW,
+              height: physicalH,
+              fps,
+              bitrate: videoBitsPerSecond,
+              env: options.webCodecsEnvOverride,
+            })
+        : undefined),
   });
 
   if (!strategy) {
@@ -923,6 +1114,9 @@ export async function encodeScheduleToVideoBlob<TFrame extends VideoScheduleFram
           probe: strategy.webCodecs,
           fps,
           signal,
+          env: options.webCodecsEnvOverride,
+          queueStallTimeoutMs: options.webCodecsQueueStallTimeoutMs,
+          flushTimeoutMs: options.webCodecsFlushTimeoutMs,
           renderFrame,
           reportProgress,
         });
@@ -931,26 +1125,65 @@ export async function encodeScheduleToVideoBlob<TFrame extends VideoScheduleFram
         if (err instanceof GraphVideoExportCancelledError || signal?.aborted) {
           throw new GraphVideoExportCancelledError();
         }
-        if ((options.encoderPreference ?? 'auto') === 'webcodecs') {
-          throw err;
+        // If hardware/default WebCodecs failed or stalled, attempt a software WebCodecs retry before MediaRecorder fallback.
+        let softwareRecovered: { blob: Blob; mimeType: string; extension: 'mp4' } | null = null;
+        if (strategy.webCodecs.hardwareAcceleration !== 'prefer-software') {
+          const swProbe = await probeWebCodecsMp4Support({
+            width: physicalW,
+            height: physicalH,
+            fps,
+            bitrate: videoBitsPerSecond,
+            hardwareAcceleration: 'prefer-software',
+            env: options.webCodecsEnvOverride,
+          });
+          if (swProbe.supported && !signal?.aborted) {
+            try {
+              softwareRecovered = await encodeWithWebCodecsMp4({
+                totalKeyframes,
+                totalSteps,
+                schedule,
+                canvas,
+                probe: swProbe,
+                fps,
+                signal,
+                env: options.webCodecsEnvOverride,
+                queueStallTimeoutMs: options.webCodecsQueueStallTimeoutMs,
+                flushTimeoutMs: options.webCodecsFlushTimeoutMs,
+                renderFrame,
+                reportProgress,
+              });
+            } catch (swErr) {
+              if (swErr instanceof GraphVideoExportCancelledError || signal?.aborted) {
+                throw new GraphVideoExportCancelledError();
+              }
+            }
+          }
         }
-        const fallbackFormat = options.formatOverride ?? pickSupportedVideoMimeType();
-        if (!fallbackFormat) {
-          throw err;
+        if (softwareRecovered) {
+          encoded = { ...softwareRecovered, encoder: 'webcodecs' };
+        } else {
+          if ((options.encoderPreference ?? 'auto') === 'webcodecs') {
+            throw err;
+          }
+          const fallbackFormat = options.formatOverride ?? pickSupportedVideoMimeType();
+          if (!fallbackFormat) {
+            throw err;
+          }
+          const res = await encodeWithMediaRecorder({
+            totalKeyframes,
+            totalSteps,
+            schedule,
+            canvas,
+            format: fallbackFormat,
+            fps,
+            videoBitsPerSecond,
+            signal,
+            stopTimeoutMs: options.mediaRecorderStopTimeoutMs,
+            renderFrame,
+            reportProgress,
+          });
+          encoded = { ...res, encoder: 'mediarecorder' };
         }
-        const res = await encodeWithMediaRecorder({
-          totalKeyframes,
-          totalSteps,
-          schedule,
-          canvas,
-          format: fallbackFormat,
-          fps,
-          videoBitsPerSecond,
-          signal,
-          renderFrame,
-          reportProgress,
-        });
-        encoded = { ...res, encoder: 'mediarecorder' };
       }
     } else {
       const format = strategy.mediaRecorderFormat ?? options.formatOverride ?? pickSupportedVideoMimeType();
@@ -966,6 +1199,7 @@ export async function encodeScheduleToVideoBlob<TFrame extends VideoScheduleFram
         fps,
         videoBitsPerSecond,
         signal,
+        stopTimeoutMs: options.mediaRecorderStopTimeoutMs,
         renderFrame,
         reportProgress,
       });

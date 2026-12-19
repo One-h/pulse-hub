@@ -8,6 +8,7 @@ import {
   DEFAULT_CDP_TIMEOUT_MS,
   DEFAULT_CHROME_STARTUP_TIMEOUT_MS,
   findChromeExecutable,
+  readChromeStderrTail,
   safeRemoveDir,
 } from './helpers/headlessChrome';
 
@@ -42,6 +43,40 @@ describe('L1: Unified Headless Chrome Helper Contract', () => {
     expect(args).toContain('--window-size=1440,900');
     expect(args).toContain('--mute-audio');
     expect(args[args.length - 1]).toBe('about:blank');
+
+    const linuxArgs = buildHeadlessChromeArgs({
+      cdpPort: 9222,
+      userDataDir: '/tmp/pulse-hub-test-profile',
+      platform: 'linux',
+    });
+    expect(linuxArgs).toContain('--disable-accelerated-video-encode');
+    expect(linuxArgs).toContain('--disable-accelerated-video-decode');
+    expect(linuxArgs).toContain(
+      '--disable-features=VaapiVideoEncoder,VaapiVideoDecoder,AcceleratedVideoEncoder',
+    );
+
+    const macArgs = buildHeadlessChromeArgs({
+      cdpPort: 9222,
+      userDataDir: '/tmp/pulse-hub-test-profile',
+      platform: 'darwin',
+    });
+    expect(macArgs).not.toContain('--disable-accelerated-video-encode');
+    expect(macArgs).not.toContain('--disable-accelerated-video-decode');
+  });
+
+  it('reads bounded Chrome stderr tail safely when log file exists or is missing', () => {
+    expect(readChromeStderrTail('/tmp/pulse-hub-nonexistent-stderr.log')).toBe('');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-stderr-tail-'));
+    const logPath = path.join(tmpDir, 'chrome-stderr.log');
+    try {
+      const lines = Array.from({ length: 40 }, (_, i) => `line-${i + 1}`);
+      fs.writeFileSync(logPath, lines.join('\n'), 'utf8');
+      const tail = readChromeStderrTail(logPath, 5);
+      expect(tail.split('\n')).toEqual(['line-36', 'line-37', 'line-38', 'line-39', 'line-40']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it('honors valid CHROME_PATH overrides and ignores nonexistent overrides', () => {
