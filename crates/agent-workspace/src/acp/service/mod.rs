@@ -134,6 +134,13 @@ pub struct AcpArchiveSessionParams {
 }
 
 #[derive(Debug, Clone)]
+pub struct AcpArchiveBatchParams {
+    pub session_ids: Vec<String>,
+    pub cascade_artifacts: CascadeArtifactsPolicy,
+    pub origin: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct AcpArchiveOutcome {
     pub record: AcpSessionCardRecord,
     pub already_archived: bool,

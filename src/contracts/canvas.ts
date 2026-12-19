@@ -3,7 +3,13 @@
 export interface AutoLayoutCanvasResult {
   acpSessions: CanvasLayoutItem[];
   widgets: CanvasLayoutItem[];
+  zones?: CanvasZone[];
 }
+
+/**
+ * Supported automatic layout strategies for a canvas.
+ */
+export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus' | 'cluster';
 
 export interface CanvasGeometry {
   defaultActionBarHeight: number;
@@ -78,6 +84,13 @@ export type CardParentAnchor =
  * Kind of card being placed on a canvas via `place_card`.
  */
 export type CardPlacementKind = 'widget' | 'artifact' | 'acpSession';
+
+export interface GatherSessionArtifactsResult {
+  canvasId: string;
+  sessionId: string;
+  widgets: CanvasLayoutItem[];
+  zones?: CanvasZone[];
+}
 
 export interface PlaceCardArgs {
   canvasId?: string | null;

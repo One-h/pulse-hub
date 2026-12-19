@@ -5,7 +5,7 @@ use crate::acp::{
 };
 use crate::artifact::CascadeArtifactsPolicy;
 use crate::bus::BusEvent;
-use crate::canvas::{CanvasLayoutItem, RenderedBox};
+use crate::canvas::{CanvasLayoutItem, CanvasZone, RenderedBox};
 use crate::desktop::{DesktopSettings, EdgeDirection};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,18 @@ pub struct EdgeDrawerResizeDto {
 pub struct AutoLayoutCanvasResult {
     pub widgets: Vec<CanvasLayoutItem>,
     pub acp_sessions: Vec<CanvasLayoutItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<CanvasZone>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GatherSessionArtifactsResult {
+    pub canvas_id: String,
+    pub session_id: String,
+    pub widgets: Vec<CanvasLayoutItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<CanvasZone>,
 }
 
 /// Kind of card being placed on a canvas via `place_card`.
@@ -424,6 +436,29 @@ pub struct AcpArchiveSessionArgs {
     pub timeline: Option<Vec<AcpTimelineItem>>,
     #[serde(default)]
     pub cascade_artifacts: Option<CascadeArtifactsPolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpArchiveBatchArgs {
+    pub session_ids: Vec<String>,
+    #[serde(default)]
+    pub cascade_artifacts: Option<CascadeArtifactsPolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpArchiveBatchResult {
+    #[serde(default)]
+    pub archived_session_ids: Vec<String>,
+    #[serde(default)]
+    pub archived_artifact_ids: Vec<String>,
+    #[serde(default)]
+    pub skipped_running_ids: Vec<String>,
+    #[serde(default)]
+    pub skipped_session_ids: Vec<String>,
+    #[serde(default)]
+    pub removed_zone_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

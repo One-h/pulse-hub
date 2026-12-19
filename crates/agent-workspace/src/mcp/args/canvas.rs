@@ -42,6 +42,7 @@ pub enum AutoLayoutStrategyArg {
     Grid,
     Masonry,
     Focus,
+    Cluster,
 }
 
 impl From<AutoLayoutStrategyArg> for AutoLayoutStrategy {
@@ -50,6 +51,7 @@ impl From<AutoLayoutStrategyArg> for AutoLayoutStrategy {
             AutoLayoutStrategyArg::Grid => Self::Grid,
             AutoLayoutStrategyArg::Masonry => Self::Masonry,
             AutoLayoutStrategyArg::Focus => Self::Focus,
+            AutoLayoutStrategyArg::Cluster => Self::Cluster,
         }
     }
 }
@@ -62,6 +64,7 @@ pub struct CanvasAutoLayoutArgs {
     pub strategy: AutoLayoutStrategyArg,
     pub columns: Option<usize>,
     pub gap: Option<f64>,
+    pub sync_zones: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]

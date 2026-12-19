@@ -124,6 +124,19 @@ export const zhCNToasts: ToastsLocaleMessages = {
         ? `已删除「${title}」，并将 ${count} 张关联产物收起至已归档`
         : `已彻底删除「${title}」及 ${count} 张关联产物`,
     acpSessionRestored: (title) => `已将「${title}」还原到画布`,
+    acpBatchArchived: (sessions, artifacts) =>
+      artifacts > 0
+        ? `已归档 ${sessions} 个已完成会话及 ${artifacts} 张关联产物`
+        : `已归档 ${sessions} 个已完成会话`,
+    acpBatchArchivedWithSkipped: (sessions, artifacts, skippedRunning) =>
+      artifacts > 0
+        ? `已归档 ${sessions} 个会话及 ${artifacts} 张产物（安全跳过 ${skippedRunning} 个活跃任务）`
+        : `已归档 ${sessions} 个会话（安全跳过 ${skippedRunning} 个活跃任务）`,
+    acpBatchArchiveEmpty: '未找到可归档的已完成会话（活跃任务已安全保留）',
+    acpBatchArchiveFailed: '批量结案失败，请稍后重试',
+    acpSessionArtifactsGathered: (count) => `已将 ${count} 张关联产物收拢到卡片右侧`,
+    acpSessionArtifactsGatherEmpty: '当前画布没有可收拢的关联产物卡片',
+    acpSessionArtifactsGatherFailed: '收拢关联产物失败，请稍后重试',
     artifactArchived: (title) => `已将「${title}」收起至已归档产物`,
     artifactArchiveFailed: '归档交付产物失败',
     artifactRestored: (title) => `已将「${title}」恢复到画布`,

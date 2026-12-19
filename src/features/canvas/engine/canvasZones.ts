@@ -1,8 +1,9 @@
-import type {
-  CanvasLayoutItem,
-  CanvasZone,
-  CanvasZoneColor,
-  RenderedBox,
+import {
+  TASK_ZONE_ID_PREFIX,
+  type CanvasLayoutItem,
+  type CanvasZone,
+  type CanvasZoneColor,
+  type RenderedBox,
 } from '@contracts';
 import type { CardDescriptor } from '../model/cardRegistry';
 import {
@@ -231,6 +232,59 @@ export function computeZoneBoundsFromBoxes(
     w: Math.max(ZONE_MIN_WIDTH, right - x),
     h: Math.max(ZONE_MIN_HEIGHT, bottom - y),
   };
+}
+
+export function isTaskZoneId(zoneId: string): boolean {
+  return zoneId.trim().startsWith(TASK_ZONE_ID_PREFIX);
+}
+
+export interface AutoTaskZoneSpec {
+  id: string;
+  title: string;
+  color: CanvasZoneColor;
+  boxes: readonly RenderedBox[];
+}
+
+/**
+ * Pure reconciler for auto-managed task cluster zones (`zone-task-*`).
+ * Preserves all manually created user zones untouched, creates or updates
+ * matching auto task zones (preserving `collapsed` and `zIndex`), and drops
+ * stale empty auto task zones.
+ */
+export function reconcileAutoTaskZones(params: {
+  canvasId: string;
+  existingZones: readonly CanvasZone[];
+  specs: readonly AutoTaskZoneSpec[];
+  nowMs?: number;
+}): CanvasZone[] {
+  const { canvasId, existingZones, specs, nowMs = Date.now() } = params;
+  const manualZones = existingZones.filter((z) => !isTaskZoneId(z.id));
+  const existingById = new Map(existingZones.map((z) => [z.id, z]));
+  let nextZ = computeNextZoneZIndex(existingZones);
+  const nextTaskZones: CanvasZone[] = [];
+
+  for (const spec of specs) {
+    if (!isTaskZoneId(spec.id) || spec.boxes.length === 0) continue;
+    const bounds = computeZoneBoundsFromBoxes(spec.boxes);
+    if (!bounds) continue;
+    const prev = existingById.get(spec.id);
+    const zIndex = prev ? prev.zIndex : nextZ++;
+    nextTaskZones.push({
+      id: spec.id,
+      canvasId,
+      title: spec.title.trim() || spec.id,
+      color: normalizeCanvasZoneColor(spec.color),
+      x: bounds.x,
+      y: bounds.y,
+      w: bounds.w,
+      h: bounds.h,
+      zIndex,
+      collapsed: prev ? Boolean(prev.collapsed) : false,
+      updatedAt: nowMs,
+    });
+  }
+
+  return [...manualZones, ...nextTaskZones];
 }
 
 export function createZoneId(): string {

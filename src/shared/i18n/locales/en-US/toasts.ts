@@ -143,6 +143,22 @@ export const enUSToasts: ToastsLocaleMessages = {
           ? `Deleted "${title}" and 1 linked deliverable`
           : `Deleted "${title}" and ${count} linked deliverables`,
     acpSessionRestored: (title) => `Restored "${title}" to canvas`,
+    acpBatchArchived: (sessions, artifacts) =>
+      artifacts > 0
+        ? `Archived ${sessions} completed sessions and ${artifacts} linked cards`
+        : `Archived ${sessions} completed sessions`,
+    acpBatchArchivedWithSkipped: (sessions, artifacts, skippedRunning) =>
+      artifacts > 0
+        ? `Archived ${sessions} sessions & ${artifacts} cards (safely skipped ${skippedRunning} active)`
+        : `Archived ${sessions} sessions (safely skipped ${skippedRunning} active)`,
+    acpBatchArchiveEmpty: 'No completed sessions archived (active tasks were kept safely)',
+    acpBatchArchiveFailed: 'Failed to batch archive sessions',
+    acpSessionArtifactsGathered: (count) =>
+      count === 1
+        ? 'Gathered 1 linked card beside this session'
+        : `Gathered ${count} linked cards beside this session`,
+    acpSessionArtifactsGatherEmpty: 'No visible linked cards to gather on this canvas',
+    acpSessionArtifactsGatherFailed: 'Failed to gather linked cards',
     artifactArchived: (title) => `Archived "${title}"`,
     artifactArchiveFailed: 'Failed to archive deliverable',
     artifactRestored: (title) => `Restored "${title}" to canvas`,

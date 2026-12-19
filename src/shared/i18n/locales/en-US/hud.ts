@@ -29,5 +29,7 @@ export const enUSHud: HudLocaleMessages = {
     emptySummaryFallback: 'Ready for instructions',
     permissionSummaryPrefix: (title) => `Approval needed: ${title}`,
     toolSummaryPrefix: (title) => `Running: ${title}`,
+    batchArchiveActionLabel: (count) => `Archive Completed (${count})`,
+    batchArchiveActionTitle: 'Batch archive finished or idle sessions on the current canvas',
   },
 };

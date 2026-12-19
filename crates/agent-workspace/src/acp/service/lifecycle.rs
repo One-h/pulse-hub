@@ -1,5 +1,5 @@
 use super::{
-    record_recent_cwd_in_store, AcpArchiveOutcome, AcpArchiveSessionParams,
+    record_recent_cwd_in_store, AcpArchiveBatchParams, AcpArchiveOutcome, AcpArchiveSessionParams,
     AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams,
     AcpRestoreSessionParams, AcpSessionError, AcpSessionService, AcpSessionStatusSnapshot,
     CardRecordSeed,
@@ -11,14 +11,18 @@ use crate::acp::types::{
     AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use core_bus::{expand_tilde_path, normalize_engine_id, EventBus};
+use hub_app::task_zone_id_for_session;
 use hub_contracts::acp::{
     is_acp_observer_session_id, AcpSessionCardRecord, AcpSessionStatus, DEFAULT_ACP_CARD_HEIGHT,
     DEFAULT_ACP_CARD_WIDTH,
 };
 use hub_contracts::artifact::{AffectedArtifactsSummary, CascadeArtifactsPolicy};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
-use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent};
-use hub_contracts::ipc::{AcpAutoResumeNotice, AcpEngineCapabilitiesProbe, AcpSpawnOutcome};
+use hub_contracts::events::{HubAcpUpdatedPayload, HubEvent, HubZonesUpdatedPayload};
+use hub_contracts::ipc::{
+    AcpArchiveBatchResult, AcpAutoResumeNotice, AcpEngineCapabilitiesProbe, AcpSpawnOutcome,
+};
+use std::collections::HashSet;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -343,6 +347,159 @@ impl AcpSessionService {
             already_archived: false,
             affected_artifacts,
         })
+    }
+
+    /// Batch-archive completed/idle ACP sessions with strict active-session guardrails
+    /// (skips `running` / `waiting` sessions without interrupting them) and optional
+    /// linked-artifact cascade + empty auto-managed `zone-task-<sessionId>` cleanup.
+    pub async fn archive_batch(
+        &self,
+        params: AcpArchiveBatchParams,
+    ) -> Result<AcpArchiveBatchResult, AcpSessionError> {
+        if params.cascade_artifacts == CascadeArtifactsPolicy::Delete {
+            return Err(AcpSessionError::InvalidParams(
+                "cascadeArtifacts 'delete' is not supported when archiving sessions".into(),
+            ));
+        }
+
+        let mut seen = HashSet::new();
+        let mut archived_session_ids = Vec::new();
+        let mut archived_artifact_set = HashSet::new();
+        let mut archived_artifact_ids = Vec::new();
+        let mut skipped_running_ids = Vec::new();
+        let mut skipped_session_ids = Vec::new();
+        let mut removed_zone_ids = Vec::new();
+        let mut last_canvas_id: Option<String> = None;
+
+        for raw_id in params.session_ids {
+            let sid = raw_id.trim().to_string();
+            if sid.is_empty() || !seen.insert(sid.clone()) {
+                continue;
+            }
+            if sid == ACP_DRAWER_SESSION_ID || is_acp_observer_session_id(&sid) {
+                skipped_session_ids.push(sid);
+                continue;
+            }
+
+            match self
+                .archive(AcpArchiveSessionParams {
+                    session_id: sid.clone(),
+                    timeline: None,
+                    cascade_artifacts: params.cascade_artifacts,
+                    force: false,
+                    origin: params.origin.clone(),
+                })
+                .await
+            {
+                Ok(outcome) => {
+                    if outcome.already_archived {
+                        skipped_session_ids.push(sid);
+                        continue;
+                    }
+                    last_canvas_id = Some(outcome.record.canvas_id.clone());
+                    archived_session_ids.push(outcome.record.session_id.clone());
+                    for wid in outcome.affected_artifacts.widget_ids {
+                        if archived_artifact_set.insert(wid.clone()) {
+                            archived_artifact_ids.push(wid);
+                        }
+                    }
+                    if let Some(removed_zone_id) = self.cleanup_empty_task_zone(
+                        &outcome.record.session_id,
+                        params.cascade_artifacts,
+                        &params.origin,
+                    )? {
+                        removed_zone_ids.push(removed_zone_id);
+                    }
+                }
+                Err(AcpSessionError::ActiveSessionRequiresForce { .. }) => {
+                    skipped_running_ids.push(sid.clone());
+                    skipped_session_ids.push(sid);
+                }
+                Err(AcpSessionError::SessionNotFound(_)) => {
+                    skipped_session_ids.push(sid);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+
+        if !archived_session_ids.is_empty() {
+            self.bus.publish_hub(
+                HubEvent::AcpUpdated(HubAcpUpdatedPayload {
+                    action: Some("batch_archived".to_string()),
+                    canvas_id: last_canvas_id,
+                    session_ids: Some(archived_session_ids.clone()),
+                    ..Default::default()
+                }),
+                params.origin.clone(),
+            );
+            tracing::info!(
+                archived_sessions = archived_session_ids.len(),
+                archived_artifacts = archived_artifact_ids.len(),
+                skipped_running = skipped_running_ids.len(),
+                removed_zones = removed_zone_ids.len(),
+                cascade_artifacts = %params.cascade_artifacts.as_str(),
+                origin = %params.origin,
+                "batch archived ACP sessions"
+            );
+        }
+
+        Ok(AcpArchiveBatchResult {
+            archived_session_ids,
+            archived_artifact_ids,
+            skipped_running_ids,
+            skipped_session_ids,
+            removed_zone_ids,
+        })
+    }
+
+    fn cleanup_empty_task_zone(
+        &self,
+        session_id: &str,
+        cascade_artifacts: CascadeArtifactsPolicy,
+        origin: &str,
+    ) -> Result<Option<String>, AcpSessionError> {
+        let zone_id = task_zone_id_for_session(session_id);
+        let Some(zone) = self.store.get_canvas_zone(&zone_id)? else {
+            return Ok(None);
+        };
+
+        let has_remaining_active_artifact = if cascade_artifacts == CascadeArtifactsPolicy::Archive
+        {
+            false
+        } else {
+            let layouts = self.store.list_layouts_for_canvas(&zone.canvas_id)?;
+            let visible_ids: HashSet<&str> = layouts
+                .iter()
+                .filter(|l| l.visible && !l.pinned)
+                .map(|l| l.widget_id.as_str())
+                .collect();
+            self.store.list_widgets()?.into_iter().any(|pkg| {
+                let Some(art) = pkg.manifest.artifact.as_ref() else {
+                    return false;
+                };
+                art.archived_at.is_none()
+                    && art.source_session_id.as_deref().map(str::trim) == Some(session_id)
+                    && visible_ids.contains(pkg.manifest.id.as_str())
+            })
+        };
+
+        if has_remaining_active_artifact {
+            return Ok(None);
+        }
+
+        if self.store.delete_canvas_zone(&zone_id)? {
+            self.bus.publish_hub(
+                HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                    canvas_id: zone.canvas_id,
+                    zone: None,
+                    deleted_id: Some(zone_id.clone()),
+                }),
+                origin.to_string(),
+            );
+            return Ok(Some(zone_id));
+        }
+
+        Ok(None)
     }
 
     pub async fn restore(

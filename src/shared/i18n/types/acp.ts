@@ -165,6 +165,31 @@ export interface AcpLocaleMessages {
       cancelBtn: string;
       closeAria: string;
     };
+    batchArchiveModal: {
+      title: string;
+      subtitle: (canvasName: string, count: number) => string;
+      selectAllBtn: string;
+      deselectAllBtn: string;
+      selectedSummary: (selected: number, total: number) => string;
+      statusDone: string;
+      statusIdle: string;
+      linkedArtifactsCount: (count: number) => string;
+      noLinkedArtifacts: string;
+      optionArchiveTitle: string;
+      optionArchiveDesc: string;
+      optionKeepTitle: string;
+      optionKeepDesc: string;
+      rearrangeAfterLabel: string;
+      rearrangeAfterHint: string;
+      emptyTitle: string;
+      emptyHint: string;
+      confirmBtn: (count: number) => string;
+      busyBtn: string;
+      cancelBtn: string;
+      closeAria: string;
+    };
+    gatherArtifactsLabel: string;
+    gatherArtifactsTitle: string;
     resizeTitle: string;
     permissionDecisions: Record<'allow_once' | 'allow_session' | 'reject', string>;
     toolStepStatuses: {

@@ -1,4 +1,6 @@
 import type {
+  AcpArchiveBatchArgs,
+  AcpArchiveBatchResult,
   AcpArchiveSessionArgs,
   AcpCreateSessionArgs,
   AcpEnsureDrawerArgs,
@@ -72,6 +74,9 @@ import {
   type PreviewAcpTimelineItem,
 } from './previewHelpers';
 import { registerPreviewAcpRouteHandler } from './previewNotificationHandlers';
+import { previewTaskZoneIdForSession } from './previewClusterLayout';
+
+const PREVIEW_ZONES_BY_CANVAS_KEY = 'pulse-hub:preview:zones-by-canvas';
 
 const PREVIEW_ACP_ATTACHMENT_THUMBS_KEY = 'pulse-hub:preview:acp-attachment-thumbs';
 const MAX_RECENT_CWDS = 15;
@@ -418,20 +423,22 @@ function loadCustomWidgets(): WidgetPackage[] {
   }
 }
 
-function applyArtifactCascade(sessionId: string, policy: CascadeArtifactsPolicy): void {
-  if (policy === 'keep') return;
+function applyArtifactCascade(sessionId: string, policy: CascadeArtifactsPolicy): string[] {
+  if (policy === 'keep') return [];
   const pkgs = loadCustomWidgets();
   const linked = pkgs.filter((p) => {
     const art = p.manifest.artifact;
     if (!art || art.sourceSessionId?.trim() !== sessionId) return false;
     return policy === 'delete' ? true : !(art.archivedAt != null && art.archivedAt > 0);
   });
-  if (linked.length === 0) return;
+  if (linked.length === 0) return [];
   const layouts = loadPreviewLayoutsByCanvas();
   const nextLayouts = { ...layouts };
+  const affectedIds: string[] = [];
 
   for (const pkg of linked) {
     const wid = pkg.manifest.id;
+    affectedIds.push(wid);
     if (policy === 'delete') {
       removePreviewCustomPackage(wid);
       for (const cid of Object.keys(nextLayouts)) {
@@ -461,6 +468,7 @@ function applyArtifactCascade(sessionId: string, policy: CascadeArtifactsPolicy)
     }
   }
   savePreviewLayoutsByCanvas(nextLayouts);
+  return affectedIds;
 }
 
 registerPreviewAcpRouteHandler(async (dispatch) => {
@@ -976,6 +984,117 @@ export function previewAcpArchiveSession(
     timeline: args.timeline ?? cur.timeline,
     updatedAt: archivedAt,
   }));
+}
+
+function removeEmptyPreviewTaskZone(
+  sessionId: string,
+  cascade: CascadeArtifactsPolicy,
+): string | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  const zoneId = previewTaskZoneIdForSession(sessionId);
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_ZONES_BY_CANVAS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, Array<{ id: string; canvasId?: string }>>;
+    if (!map || typeof map !== 'object') return null;
+    let targetCanvas: string | null = null;
+    for (const [cid, list] of Object.entries(map)) {
+      if (Array.isArray(list) && list.some((z) => z.id === zoneId)) {
+        targetCanvas = cid;
+        break;
+      }
+    }
+    if (!targetCanvas) return null;
+    if (cascade !== 'archive') {
+      const layouts = loadPreviewLayoutsByCanvas()[targetCanvas] ?? [];
+      const visibleIds = new Set(
+        layouts.filter((l) => l.visible && !l.pinned).map((l) => l.widgetId),
+      );
+      const hasRemaining = loadCustomWidgets().some((pkg) => {
+        const art = pkg.manifest.artifact;
+        return (
+          art &&
+          art.archivedAt == null &&
+          art.sourceSessionId?.trim() === sessionId &&
+          visibleIds.has(pkg.manifest.id)
+        );
+      });
+      if (hasRemaining) return null;
+    }
+    map[targetCanvas] = (map[targetCanvas] ?? []).filter((z) => z.id !== zoneId);
+    window.localStorage.setItem(PREVIEW_ZONES_BY_CANVAS_KEY, JSON.stringify(map));
+    return zoneId;
+  } catch {
+    return null;
+  }
+}
+
+export function previewAcpArchiveSessionsBatch(
+  args: AcpArchiveBatchArgs,
+): AcpArchiveBatchResult {
+  const cascade: CascadeArtifactsPolicy =
+    args.cascadeArtifacts === 'keep' ? 'keep' : 'archive';
+  const seen = new Set<string>();
+  const archivedSessionIds: string[] = [];
+  const archivedArtifactSet = new Set<string>();
+  const archivedArtifactIds: string[] = [];
+  const skippedRunningIds: string[] = [];
+  const skippedSessionIds: string[] = [];
+  const removedZoneIds: string[] = [];
+
+  for (const rawId of args.sessionIds ?? []) {
+    const sid = rawId.trim();
+    if (!sid || seen.has(sid)) continue;
+    seen.add(sid);
+    if (sid === PREVIEW_ACP_DRAWER_SESSION_ID || isPreviewAcpObserverSessionId(sid)) {
+      skippedSessionIds.push(sid);
+      continue;
+    }
+    const existing = findSessionRecord(sid);
+    if (!existing || existing.archived || existing.archivedAt != null) {
+      skippedSessionIds.push(sid);
+      continue;
+    }
+    const rt = turnRuntimes.get(sid);
+    const effectiveStatus = rt?.status ?? existing.status;
+    if (effectiveStatus === 'running' || effectiveStatus === 'waiting') {
+      skippedRunningIds.push(sid);
+      skippedSessionIds.push(sid);
+      continue;
+    }
+
+    clearTimers(sid);
+    const affectedArtifacts = applyArtifactCascade(sid, cascade);
+    for (const wid of affectedArtifacts) {
+      if (!archivedArtifactSet.has(wid)) {
+        archivedArtifactSet.add(wid);
+        archivedArtifactIds.push(wid);
+      }
+    }
+    const archivedAt = Date.now();
+    updateSessionRecord(sid, (cur) => ({
+      ...cur,
+      visible: false,
+      archived: true,
+      status: 'idle',
+      archivedAt,
+      updatedAt: archivedAt,
+    }));
+    archivedSessionIds.push(sid);
+
+    const removedZone = removeEmptyPreviewTaskZone(sid, cascade);
+    if (removedZone) {
+      removedZoneIds.push(removedZone);
+    }
+  }
+
+  return {
+    archivedSessionIds,
+    archivedArtifactIds,
+    skippedRunningIds,
+    skippedSessionIds,
+    removedZoneIds,
+  };
 }
 
 export function previewAcpRestoreSession(

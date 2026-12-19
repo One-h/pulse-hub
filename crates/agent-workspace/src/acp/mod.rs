@@ -55,10 +55,10 @@ pub use protocol::{
 };
 pub use service::{
     default_acp_cwd, normalize_cwd_for_history, record_recent_cwd_list, remove_recent_cwd_list,
-    resolve_acp_cwd, AcpArchiveOutcome, AcpArchiveSessionParams, AcpConnectSessionParams,
-    AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams, AcpListForMcpParams,
-    AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError, AcpSessionService,
-    AcpSessionStatusSnapshot, AcpUpdateSessionLayoutParams, MergedAcpSession,
+    resolve_acp_cwd, AcpArchiveBatchParams, AcpArchiveOutcome, AcpArchiveSessionParams,
+    AcpConnectSessionParams, AcpCreateSessionParams, AcpDeleteOutcome, AcpDeleteSessionParams,
+    AcpListForMcpParams, AcpReadForMcpParams, AcpRestoreSessionParams, AcpSessionError,
+    AcpSessionService, AcpSessionStatusSnapshot, AcpUpdateSessionLayoutParams, MergedAcpSession,
 };
 pub use session::AcpSessionClient;
 pub use types::{

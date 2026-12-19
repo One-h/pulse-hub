@@ -19,10 +19,11 @@ use hub_contracts::bus::{
     WidgetStateRecord, WidgetVerifyResult,
 };
 use hub_contracts::canvas::{
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, CanvasZoneColor,
-    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
-    CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP,
-    CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
+    AutoLayoutStrategy, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone,
+    CanvasZoneColor, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+    ARTIFACT_SOURCE_BAR_CHROME_HEIGHT, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y,
+    CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
+    DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID, TASK_ZONE_ID_PREFIX,
 };
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
@@ -48,22 +49,23 @@ use hub_contracts::hitl::{
     HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
 };
 use hub_contracts::ipc::{
-    AcpArchiveSessionArgs, AcpAutoResumeNotice, AcpCancelOutcome, AcpConnectArgs,
-    AcpCreateSessionArgs, AcpEngineCapabilitiesProbe, AcpEnsureDrawerArgs, AcpEvent,
-    AcpListTimelinePageArgs, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
-    AcpPickAttachmentsArgs, AcpPickDirectoryArgs, AcpPrepareAttachmentPathsArgs,
-    AcpProbeEngineCapabilitiesArgs, AcpQueuedPromptItem, AcpReadAttachmentPreviewArgs,
-    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
-    AcpSendOutcome, AcpSessionEvent, AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs,
-    AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpSpawnLayout, AcpSpawnOutcome,
-    AcpStatusDto, AcpSyncSessionTimelineArgs, AcpTimelineItemRecord, AcpUpdateSessionConfigArgs,
+    AcpArchiveBatchArgs, AcpArchiveBatchResult, AcpArchiveSessionArgs, AcpAutoResumeNotice,
+    AcpCancelOutcome, AcpConnectArgs, AcpCreateSessionArgs, AcpEngineCapabilitiesProbe,
+    AcpEnsureDrawerArgs, AcpEvent, AcpListTimelinePageArgs, AcpModelSetResult,
+    AcpObserverSessionStatusSnapshot, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
+    AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpQueuedPromptItem,
+    AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs,
+    AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs, AcpSendOutcome, AcpSessionEvent,
+    AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs, AcpSetSessionModelArgs,
+    AcpSetSessionThoughtLevelArgs, AcpSpawnLayout, AcpSpawnOutcome, AcpStatusDto,
+    AcpSyncSessionTimelineArgs, AcpTimelineItemRecord, AcpUpdateSessionConfigArgs,
     AcpUpdateSessionLayoutArgs, ActionExecutionResult, AdoptWidgetAiActionArgs,
     AiActionBackfillOutcome, ArtifactGraphForkArgs, ArtifactGraphReadArgs,
     ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
     DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
-    ExportedMediaFileResult, HotkeyRuntimeStatus, PlaceCardArgs, PlaceCardResult, RuntimeInfo,
-    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
-    WidgetAiActionStreamEventKind,
+    ExportedMediaFileResult, GatherSessionArtifactsResult, HotkeyRuntimeStatus, PlaceCardArgs,
+    PlaceCardResult, RuntimeInfo, StartWidgetAiActionArgs, StartWidgetAiActionOutcome,
+    WidgetAiActionStreamEvent, WidgetAiActionStreamEventKind,
 };
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -572,8 +574,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_string_pretty(&schema_for!(WidgetBundle))?,
         ),
         (
+            "auto-layout-strategy.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AutoLayoutStrategy))?,
+        ),
+        (
             "auto-layout-canvas-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(AutoLayoutCanvasResult))?,
+        ),
+        (
+            "gather-session-artifacts-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GatherSessionArtifactsResult))?,
         ),
         (
             "action-execution-result.schema.json",
@@ -666,6 +676,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-archive-session-args.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpArchiveSessionArgs))?,
+        ),
+        (
+            "acp-archive-batch-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpArchiveBatchArgs))?,
+        ),
+        (
+            "acp-archive-batch-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpArchiveBatchResult))?,
         ),
         (
             "acp-restore-session-args.schema.json",
@@ -894,6 +912,7 @@ fn exported_constants() -> serde_json::Value {
         "HUB_TOPIC_PREFIX": HUB_TOPIC_PREFIX,
         "HUB_TOPIC_WILDCARD": HUB_TOPIC_WILDCARD,
         "MAX_RECENT_ACP_CWDS": MAX_RECENT_ACP_CWDS,
+        "TASK_ZONE_ID_PREFIX": TASK_ZONE_ID_PREFIX,
     })
 }
 

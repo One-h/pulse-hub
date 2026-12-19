@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import type React from 'react';
 import type {
+  agentHelpers,
+  BatchArchiveConfirmOptions,
   useAcpFocusNavigation,
   useAcpSessions,
   useAgentSession,
@@ -46,6 +48,14 @@ export interface CanvasWorkspaceValue {
   acpFocus: ReturnType<typeof useAcpFocusNavigation>;
   graphFork: ReturnType<typeof useArtifactGraphFork>;
   sessionCascade: ReturnType<typeof useSessionCascadeDialog>;
+  batchArchive: {
+    open: boolean;
+    busy: boolean;
+    candidates: ReturnType<typeof agentHelpers.selectArchivableCompletedSessions>;
+    openModal: () => void;
+    closeModal: () => void;
+    confirmBatchArchive: (options: BatchArchiveConfirmOptions) => Promise<void>;
+  };
   minimap: ReturnType<typeof useCanvasMinimap>;
   locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
   revealWidget: ReturnType<typeof useOffscreenArtifactLocate>['revealWidget'];

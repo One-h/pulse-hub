@@ -548,6 +548,7 @@ async fn layouts_place_widget_remove_widget_and_auto_layout_work_end_to_end() {
             strategy: AutoLayoutStrategy::Grid,
             columns: Some(2),
             gap: None,
+            sync_zones: false,
             origin: Origin::UiAutoLayout,
         })
         .expect("auto_layout");

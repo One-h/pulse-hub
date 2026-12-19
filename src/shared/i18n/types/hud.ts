@@ -26,5 +26,7 @@ export interface HudLocaleMessages {
     emptySummaryFallback: string;
     permissionSummaryPrefix: (title: string) => string;
     toolSummaryPrefix: (title: string) => string;
+    batchArchiveActionLabel: (count: number) => string;
+    batchArchiveActionTitle: string;
   };
 }

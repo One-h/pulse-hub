@@ -118,6 +118,13 @@ export interface ToastsLocaleMessages {
       count: number,
     ) => string;
     acpSessionRestored: (title: string) => string;
+    acpBatchArchived: (sessions: number, artifacts: number) => string;
+    acpBatchArchivedWithSkipped: (sessions: number, artifacts: number, skippedRunning: number) => string;
+    acpBatchArchiveEmpty: string;
+    acpBatchArchiveFailed: string;
+    acpSessionArtifactsGathered: (count: number) => string;
+    acpSessionArtifactsGatherEmpty: string;
+    acpSessionArtifactsGatherFailed: string;
     artifactArchived: (title: string) => string;
     artifactArchiveFailed: string;
     artifactRestored: (title: string) => string;

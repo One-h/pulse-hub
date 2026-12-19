@@ -12,9 +12,11 @@ import {
 } from '@features/canvas';
 import { useDesktopSettings } from '@features/settings';
 import type { SettingsTab } from '@shared/ui/settings-kit';
+import { archiveAcpSessionsBatch } from '@platform/api/acp';
 import type {
   CanvasInfo,
   CanvasLayoutItem,
+  CanvasZone,
   EdgeDirection,
   LocalePreference,
 } from '@contracts';
@@ -22,9 +24,11 @@ import {
   agentHelpers,
   useAcpFocusNavigation,
   useAcpSessions,
+  useAcpStatusVersion,
   useAgentSession,
   useSessionCascadeDialog,
   useTimelineArtifactLocate,
+  type BatchArchiveConfirmOptions,
 } from '@features/agent';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater, useEdgeSummon } from '@features/desktop';
@@ -83,6 +87,14 @@ export interface AppWorkspaceValue {
   graphFork: ReturnType<typeof useArtifactGraphFork>;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
   sessionCascade: ReturnType<typeof useSessionCascadeDialog>;
+  batchArchive: {
+    open: boolean;
+    busy: boolean;
+    candidates: ReturnType<typeof agentHelpers.selectArchivableCompletedSessions>;
+    openModal: () => void;
+    closeModal: () => void;
+    confirmBatchArchive: (options: BatchArchiveConfirmOptions) => Promise<void>;
+  };
   commandPalette: ReturnType<typeof useCommandPalette>;
   minimap: ReturnType<typeof useCanvasMinimap>;
   locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
@@ -133,6 +145,12 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   const [focusArtifactWidgetId, setFocusArtifactWidgetId] = useState<string | null>(null);
   const [addCardOpen, setAddCardOpenState] = useState(false);
   const [addCardFocusSeq, setAddCardFocusSeq] = useState(0);
+  const [batchArchiveOpen, setBatchArchiveOpen] = useState(false);
+  const [batchArchiveBusy, setBatchArchiveBusy] = useState(false);
+  const onZonesUpdatedRef = useRef<
+    ((zones: readonly CanvasZone[], canvasId?: string) => void) | null
+  >(null);
+  const loadZonesRef = useRef<((canvasId?: string) => Promise<void>) | null>(null);
   const addCardOpenRef = useRef(addCardOpen);
   addCardOpenRef.current = addCardOpen;
 
@@ -187,6 +205,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     coordinator,
     requestConfirm: confirmDialog.requestConfirm,
     focusArtifactWidgetId,
+    onZonesUpdatedRef,
     showToast,
   });
 
@@ -353,6 +372,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     loadAcpSessions: acpSessions.loadSessions,
+    loadZones: (cid) => loadZonesRef.current?.(cid) ?? Promise.resolve(),
     applyWidgetPatch: canvas.applyHubWidgetPatch,
     applyLayoutPatch: canvas.applyHubLayoutPatch,
     applyLayoutRemoval: canvas.applyHubLayoutRemoval,
@@ -475,6 +495,99 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     coordinator,
     showToast,
   });
+
+  onZonesUpdatedRef.current = canvasZones.replaceZones;
+  loadZonesRef.current = canvasZones.loadZones;
+
+  const acpStatusVersion = useAcpStatusVersion(true, acpRuntimeStore);
+  const archivableCompletedSessions = useMemo(() => {
+    void acpStatusVersion;
+    return agentHelpers.selectArchivableCompletedSessions({
+      sessions: acpSessions.sessions,
+      runtimeById: acpRuntimeStore.getSnapshot(),
+      bundles: canvas.bundles,
+      activeCanvasId: desktop.activeCanvasId,
+      locale: desktop.resolvedLocale,
+    });
+  }, [
+    acpRuntimeStore,
+    acpSessions.sessions,
+    acpStatusVersion,
+    canvas.bundles,
+    desktop.activeCanvasId,
+    desktop.resolvedLocale,
+  ]);
+
+  const openBatchArchiveModal = useCallback(() => {
+    setBatchArchiveOpen(true);
+  }, []);
+
+  const closeBatchArchiveModal = useCallback(() => {
+    if (!batchArchiveBusy) {
+      setBatchArchiveOpen(false);
+    }
+  }, [batchArchiveBusy]);
+
+  const confirmBatchArchive = useCallback(
+    async (options: BatchArchiveConfirmOptions) => {
+      if (batchArchiveBusy || options.sessionIds.length === 0) return;
+      setBatchArchiveBusy(true);
+      try {
+        const res = await archiveAcpSessionsBatch({
+          sessionIds: options.sessionIds,
+          cascadeArtifacts: options.cascadeArtifacts,
+        });
+        await Promise.all([
+          acpSessions.loadSessions(),
+          canvas.loadWidgets(),
+          canvasZones.loadZones(),
+        ]);
+        if (options.rearrangeAfter) {
+          await canvas.handleAutoLayout('cluster', { syncZones: true });
+          canvas.handleFitToView();
+        }
+        setBatchArchiveOpen(false);
+        const toasts = getDictionary().toasts;
+        const archivedCount = (res.archivedSessionIds ?? []).length;
+        const artifactCount = (res.archivedArtifactIds ?? []).length;
+        const skippedRunning = (res.skippedRunningIds ?? []).length;
+        if (archivedCount === 0) {
+          showToast(toasts.acpBatchArchiveEmpty, 'info');
+        } else if (skippedRunning > 0) {
+          showToast(
+            toasts.acpBatchArchivedWithSkipped(archivedCount, artifactCount, skippedRunning),
+            'success',
+          );
+        } else {
+          showToast(toasts.acpBatchArchived(archivedCount, artifactCount), 'success');
+        }
+      } catch (err) {
+        showToast(getDictionary().toasts.acpBatchArchiveFailed, 'error', { details: err });
+      } finally {
+        setBatchArchiveBusy(false);
+      }
+    },
+    [acpSessions, batchArchiveBusy, canvas, canvasZones, showToast],
+  );
+
+  const batchArchive = useMemo(
+    () => ({
+      open: batchArchiveOpen,
+      busy: batchArchiveBusy,
+      candidates: archivableCompletedSessions,
+      openModal: openBatchArchiveModal,
+      closeModal: closeBatchArchiveModal,
+      confirmBatchArchive,
+    }),
+    [
+      archivableCompletedSessions,
+      batchArchiveBusy,
+      batchArchiveOpen,
+      closeBatchArchiveModal,
+      confirmBatchArchive,
+      openBatchArchiveModal,
+    ],
+  );
 
   const commandPalette = useCommandPalette({
     canvases: canvas.canvases,
@@ -675,6 +788,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       graphFork,
       confirmDialog,
       sessionCascade,
+      batchArchive,
       commandPalette: coordinatedCommandPalette,
       minimap,
       locateWidget: artifactLocate.locateArtifact,
@@ -691,6 +805,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       agent,
       artifactLocate.locateArtifact,
       artifactLocate.revealWidget,
+      batchArchive,
       bus,
       canvas,
       canvasZones,

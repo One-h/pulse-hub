@@ -21,6 +21,7 @@ import {
   EdgeDirection,
   EdgeDrawerResizeDto,
   ExportedMediaFileResult,
+  GatherSessionArtifactsResult,
   GraphArtifactSnapshot,
   GraphBranchMeta,
   GraphForkResult,
@@ -101,6 +102,13 @@ import {
 } from './previewNotificationHandlers';
 import { buildSampleEventsForWidget } from './previewRuntime';
 import { placeCardInPreviewSnapshot } from './previewPlacement';
+import {
+  computePreviewClusterLayout,
+  computePreviewGatherSessionArtifacts,
+  isPreviewTaskZoneId,
+  previewTaskZoneIdForSession,
+  previewZoneBoundsFromBoxes,
+} from './previewClusterLayout';
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -617,91 +625,147 @@ export function previewAutoLayoutCanvas(args: {
   strategy: string;
   columns?: number | null;
   canvasId?: string | null;
+  syncZones?: boolean | null;
 }): AutoLayoutCanvasResult {
   const cid = args.canvasId?.trim() || loadDesktopSettings().activeCanvasId || 'default';
   const bundles = previewListWidgetsWithState(cid);
   const sessions = loadPreviewSessions();
   const layoutsByCanvas = loadPreviewLayoutsByCanvas();
 
-  interface Cand {
-    kind: 'widget' | 'acp';
-    id: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    boxW: number;
-    boxH: number;
-  }
-  const cands: Cand[] = [];
   const pinnedWidgets: CanvasLayoutItem[] = [];
   for (const b of bundles) {
     if (!b.layout || !b.layout.visible || (b.layout.canvasId ?? cid) !== cid) continue;
     if (b.layout.pinned) {
       pinnedWidgets.push(b.layout);
-      continue;
     }
-    const bar = (b.package.manifest.actions ?? []).length > 0 ? 40 : 0;
-    cands.push({
-      kind: 'widget',
-      id: b.package.manifest.id,
-      x: b.layout.x,
-      y: b.layout.y,
-      w: b.layout.w,
-      h: b.layout.h,
-      boxW: b.layout.w + 2,
-      boxH: b.layout.h + 32 + bar,
-    });
   }
-  for (const s of sessions) {
-    if (!s.visible || s.archivedAt != null || (s.canvasId || 'default') !== cid) continue;
-    if (s.pinned) continue;
-    cands.push({
-      kind: 'acp',
-      id: s.sessionId,
-      x: s.x,
-      y: s.y,
-      w: s.w,
-      h: s.h,
-      boxW: s.w + 2,
-      boxH: Math.max(140, s.h) + 32,
-    });
-  }
-  cands.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
-  const cols = Math.max(1, args.columns ?? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(cands.length)))));
-  const colWidths = new Array<number>(cols).fill(0);
-  const rowHeights = new Array<number>(Math.ceil(cands.length / cols)).fill(0);
-  cands.forEach((c, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    colWidths[col] = Math.max(colWidths[col], c.boxW);
-    rowHeights[row] = Math.max(rowHeights[row], c.boxH);
-  });
-  const snap = (v: number) => Math.ceil(v / 20) * 20;
-  const colX = new Array<number>(cols).fill(60);
-  for (let i = 1; i < cols; i += 1) colX[i] = snap(colX[i - 1] + colWidths[i - 1] + 24);
-  const rowY = new Array<number>(rowHeights.length).fill(80);
-  for (let i = 1; i < rowHeights.length; i += 1) rowY[i] = snap(rowY[i - 1] + rowHeights[i - 1] + 24);
 
-  const widgets: CanvasLayoutItem[] = [];
-  const acpSessions: CanvasLayoutItem[] = [];
-  cands.forEach((c, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const item: CanvasLayoutItem = {
+  let widgets: CanvasLayoutItem[] = [];
+  let acpSessions: CanvasLayoutItem[] = [];
+  let zones: CanvasZone[] = [];
+
+  if (args.strategy.trim().toLowerCase() === 'cluster') {
+    const syncZones = Boolean(args.syncZones);
+    const clusterOutcome = computePreviewClusterLayout({
       canvasId: cid,
-      widgetId: c.id,
-      x: colX[col],
-      y: rowY[row],
-      w: c.w,
-      h: c.h,
-      visible: true,
-      zIndex: idx + 1,
-      pinned: false,
-    };
-    if (c.kind === 'acp') acpSessions.push(item);
-    else widgets.push(item);
-  });
+      bundles,
+      sessions,
+      columns: args.columns,
+      syncZones,
+    });
+    widgets = clusterOutcome.widgets;
+    acpSessions = clusterOutcome.acpSessions;
+
+    if (syncZones) {
+      const zonesMap = loadZonesMap();
+      const existingZones = zonesMap[cid] ?? [];
+      const existingById = new Map(existingZones.map((z) => [z.id, z]));
+      let nextZ = existingZones.reduce((m, z) => Math.max(m, z.zIndex ?? 0), 0);
+      const plannedIds = new Set<string>();
+      const nowMs = Date.now();
+      const keptManualZones = existingZones.filter((z) => !isPreviewTaskZoneId(z.id));
+      const nextTaskZones: CanvasZone[] = [];
+
+      for (const plan of clusterOutcome.taskZones) {
+        plannedIds.add(plan.id);
+        const prev = existingById.get(plan.id);
+        const zIndex = prev ? prev.zIndex : ++nextZ;
+        nextTaskZones.push({
+          id: plan.id,
+          canvasId: cid,
+          title: plan.title,
+          color: plan.color,
+          x: plan.x,
+          y: plan.y,
+          w: plan.w,
+          h: plan.h,
+          zIndex,
+          collapsed: prev ? Boolean(prev.collapsed) : false,
+          updatedAt: nowMs,
+        });
+      }
+
+      const nextAllZones = [...keptManualZones, ...nextTaskZones];
+      zonesMap[cid] = nextAllZones;
+      saveZonesMap(zonesMap);
+      zones = nextAllZones;
+      void plannedIds;
+    }
+  } else {
+    interface Cand {
+      kind: 'widget' | 'acp';
+      id: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      boxW: number;
+      boxH: number;
+    }
+    const cands: Cand[] = [];
+    for (const b of bundles) {
+      if (!b.layout || !b.layout.visible || (b.layout.canvasId ?? cid) !== cid) continue;
+      if (b.layout.pinned) continue;
+      const bar = (b.package.manifest.actions ?? []).length > 0 ? 40 : 0;
+      cands.push({
+        kind: 'widget',
+        id: b.package.manifest.id,
+        x: b.layout.x,
+        y: b.layout.y,
+        w: b.layout.w,
+        h: b.layout.h,
+        boxW: b.layout.w + 2,
+        boxH: b.layout.h + 32 + bar,
+      });
+    }
+    for (const s of sessions) {
+      if (!s.visible || s.archivedAt != null || (s.canvasId || 'default') !== cid) continue;
+      if (s.pinned) continue;
+      cands.push({
+        kind: 'acp',
+        id: s.sessionId,
+        x: s.x,
+        y: s.y,
+        w: s.w,
+        h: s.h,
+        boxW: s.w + 2,
+        boxH: Math.max(140, s.h) + 32,
+      });
+    }
+    cands.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
+    const cols = Math.max(1, args.columns ?? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(cands.length)))));
+    const colWidths = new Array<number>(cols).fill(0);
+    const rowHeights = new Array<number>(Math.ceil(cands.length / cols)).fill(0);
+    cands.forEach((c, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      colWidths[col] = Math.max(colWidths[col], c.boxW);
+      rowHeights[row] = Math.max(rowHeights[row], c.boxH);
+    });
+    const snap = (v: number) => Math.ceil(v / 20) * 20;
+    const colX = new Array<number>(cols).fill(60);
+    for (let i = 1; i < cols; i += 1) colX[i] = snap(colX[i - 1] + colWidths[i - 1] + 24);
+    const rowY = new Array<number>(rowHeights.length).fill(80);
+    for (let i = 1; i < rowHeights.length; i += 1) rowY[i] = snap(rowY[i - 1] + rowHeights[i - 1] + 24);
+
+    cands.forEach((c, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const item: CanvasLayoutItem = {
+        canvasId: cid,
+        widgetId: c.id,
+        x: colX[col],
+        y: rowY[row],
+        w: c.w,
+        h: c.h,
+        visible: true,
+        zIndex: idx + 1,
+        pinned: false,
+      };
+      if (c.kind === 'acp') acpSessions.push(item);
+      else widgets.push(item);
+    });
+  }
 
   const replacedIds = new Set([...pinnedWidgets.map((i) => i.widgetId), ...widgets.map((i) => i.widgetId)]);
   const preservedHidden = (layoutsByCanvas[cid] ?? []).filter(
@@ -720,7 +784,65 @@ export function previewAutoLayoutCanvas(args: {
     });
     savePreviewSessions(updatedSessions);
   }
-  return { widgets, acpSessions };
+  return { widgets, acpSessions, zones };
+}
+
+export function previewGatherSessionArtifacts(args: {
+  sessionId: string;
+  canvasId?: string | null;
+}): GatherSessionArtifactsResult {
+  const cleanSid = args.sessionId.trim();
+  const sessions = loadPreviewSessions();
+  const target = sessions.find((s) => s.sessionId === cleanSid);
+  const cid =
+    args.canvasId?.trim() || target?.canvasId?.trim() || loadDesktopSettings().activeCanvasId || 'default';
+  if (!target || target.archived || target.archivedAt != null) {
+    return { canvasId: cid, sessionId: cleanSid, widgets: [], zones: [] };
+  }
+  const bundles = previewListWidgetsWithState(cid);
+  const { movedWidgets, clusterBoxes } = computePreviewGatherSessionArtifacts({
+    canvasId: cid,
+    session: target,
+    bundles,
+    sessions,
+  });
+
+  let updatedZones: CanvasZone[] = [];
+  if (movedWidgets.length > 0) {
+    const layoutsByCanvas = loadPreviewLayoutsByCanvas();
+    const movedById = new Map(movedWidgets.map((item) => [item.widgetId, item]));
+    const existingList = layoutsByCanvas[cid] ?? [];
+    const nextList = existingList.map((item) => movedById.get(item.widgetId) ?? item);
+    for (const item of movedWidgets) {
+      if (!nextList.some((x) => x.widgetId === item.widgetId)) {
+        nextList.push(item);
+      }
+    }
+    savePreviewLayoutsByCanvas({ ...layoutsByCanvas, [cid]: nextList });
+
+    const zoneId = previewTaskZoneIdForSession(cleanSid);
+    const zonesMap = loadZonesMap();
+    const canvasZones = zonesMap[cid] ?? [];
+    const existingZone = canvasZones.find((z) => z.id === zoneId);
+    if (existingZone) {
+      const bounds = previewZoneBoundsFromBoxes(clusterBoxes);
+      if (bounds) {
+        const nextZones = canvasZones.map((z) =>
+          z.id === zoneId ? { ...z, ...bounds, updatedAt: Date.now() } : z,
+        );
+        zonesMap[cid] = nextZones;
+        saveZonesMap(zonesMap);
+        updatedZones = nextZones;
+      }
+    }
+  }
+
+  return {
+    canvasId: cid,
+    sessionId: cleanSid,
+    widgets: movedWidgets,
+    zones: updatedZones,
+  };
 }
 
 export function previewSaveWidgetConfig(widgetId: string, config: unknown): WidgetConfigRecord {

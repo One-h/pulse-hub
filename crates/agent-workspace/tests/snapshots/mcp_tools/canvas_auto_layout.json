@@ -20,9 +20,14 @@
       "enum": [
         "grid",
         "masonry",
-        "focus"
+        "focus",
+        "cluster"
       ],
       "type": "string"
+    },
+    "syncZones": {
+      "default": null,
+      "type": "boolean"
     }
   },
   "type": "object"

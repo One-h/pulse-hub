@@ -1,9 +1,9 @@
 use crate::platform;
 use crate::state::AppContext;
 use agent_workspace::{
-    default_acp_cwd, detect_available_agents, AcpArchiveSessionParams, AcpConnectSessionParams,
-    AcpDeleteSessionParams, AcpRestoreSessionParams, AcpSessionConfigPatch, AcpSessionError,
-    ACP_DRAWER_SESSION_ID,
+    default_acp_cwd, detect_available_agents, AcpArchiveBatchParams, AcpArchiveSessionParams,
+    AcpConnectSessionParams, AcpDeleteSessionParams, AcpRestoreSessionParams,
+    AcpSessionConfigPatch, AcpSessionError, ACP_DRAWER_SESSION_ID,
 };
 use hub_contracts::acp::{
     AcpPromptAttachment, AcpSessionCardRecord, AcpThoughtLevelSetResult, AcpTimelineEntry,
@@ -11,12 +11,13 @@ use hub_contracts::acp::{
 };
 use hub_contracts::artifact::CascadeArtifactsPolicy;
 use hub_contracts::ipc::{
-    AcpArchiveSessionArgs, AcpAutoResumeNotice, AcpConnectArgs, AcpCreateSessionArgs,
-    AcpEngineCapabilitiesProbe, AcpEnsureDrawerArgs, AcpListTimelinePageArgs, AcpModelSetResult,
-    AcpObserverSessionStatusSnapshot, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
-    AcpPrepareAttachmentPathsArgs, AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs,
-    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
-    AcpSendOutcome, AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs, AcpSetSessionModelArgs,
+    AcpArchiveBatchArgs, AcpArchiveBatchResult, AcpArchiveSessionArgs, AcpAutoResumeNotice,
+    AcpConnectArgs, AcpCreateSessionArgs, AcpEngineCapabilitiesProbe, AcpEnsureDrawerArgs,
+    AcpListTimelinePageArgs, AcpModelSetResult, AcpObserverSessionStatusSnapshot,
+    AcpPickAttachmentsArgs, AcpPickDirectoryArgs, AcpPrepareAttachmentPathsArgs,
+    AcpProbeEngineCapabilitiesArgs, AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs,
+    AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs, AcpSendOutcome,
+    AcpSessionTimelineSnapshot, AcpSetPermissionModeArgs, AcpSetSessionModelArgs,
     AcpSetSessionThoughtLevelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs,
     AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, DetectedAcpAgent,
 };
@@ -365,6 +366,24 @@ pub async fn acp_archive_session(
         .await
         .map_err(map_acp_session_error)?;
     Ok(Some(outcome.record))
+}
+
+#[tauri::command]
+pub async fn acp_archive_sessions_batch(
+    ctx: State<'_, AppContext>,
+    args: AcpArchiveBatchArgs,
+) -> Result<AcpArchiveBatchResult, String> {
+    ctx.services
+        .acp_session
+        .archive_batch(AcpArchiveBatchParams {
+            session_ids: args.session_ids,
+            cascade_artifacts: args
+                .cascade_artifacts
+                .unwrap_or(CascadeArtifactsPolicy::Archive),
+            origin: "ui:acp_archive_batch".to_string(),
+        })
+        .await
+        .map_err(map_acp_session_error)
 }
 
 #[tauri::command]

@@ -43,5 +43,6 @@
   },
   "HUB_TOPIC_PREFIX": "hub.",
   "HUB_TOPIC_WILDCARD": "hub.*",
-  "MAX_RECENT_ACP_CWDS": 15
+  "MAX_RECENT_ACP_CWDS": 15,
+  "TASK_ZONE_ID_PREFIX": "zone-task-"
 }

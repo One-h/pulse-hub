@@ -1,7 +1,10 @@
 use crate::canvas_geometry::{
-    compute_acp_card_chrome, compute_acp_card_rendered_box_from_size,
-    compute_auto_layout_for_canvas, compute_card_chrome, compute_rendered_layout_entry,
-    compute_restore_artifact_layout, place_card_in_store, AutoLayoutStrategy, CardPlacementKind,
+    compute_acp_card_chrome, compute_acp_card_rendered_box,
+    compute_acp_card_rendered_box_from_size, compute_artifact_card_rendered_box,
+    compute_auto_layout_for_canvas, compute_card_chrome, compute_cluster_layout_for_canvas,
+    compute_gather_session_artifacts_layout, compute_rendered_layout_entry,
+    compute_restore_artifact_layout, compute_zone_bounds_from_boxes, place_card_in_store,
+    task_zone_id_for_session, AutoLayoutOutcome, AutoLayoutStrategy, CardPlacementKind,
     CardPlacementRequest, CardPlacementResult, ACP_DRAWER_SESSION_ID,
     ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
 };
@@ -13,7 +16,7 @@ use async_trait::async_trait;
 use core_bus::EventBus;
 use hub_contracts::acp::is_acp_observer_session_id;
 use hub_contracts::canvas::{
-    CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, RenderedLayoutEntry,
+    is_task_zone_id, CanvasInfo, CanvasLayoutItem, CanvasViewport, CanvasZone, RenderedLayoutEntry,
     DEFAULT_CANVAS_ID,
 };
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection};
@@ -21,8 +24,9 @@ use hub_contracts::events::{
     HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent, HubLayoutUpdatedPayload,
     HubWidgetDeletedPayload, HubZonesUpdatedPayload,
 };
+use hub_contracts::ipc::GatherSessionArtifactsResult;
 use hub_store::{CanvasDeleteOutcome, StateStore};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 use widget_pkg::WidgetPackage;
@@ -80,6 +84,7 @@ pub struct AutoLayoutInput {
     pub strategy: AutoLayoutStrategy,
     pub columns: Option<usize>,
     pub gap: Option<f64>,
+    pub sync_zones: bool,
     pub origin: Origin,
 }
 
@@ -90,6 +95,7 @@ pub struct AutoLayoutResult {
     pub strategy: AutoLayoutStrategy,
     pub widgets: Vec<CanvasLayoutItem>,
     pub acp_sessions: Vec<CanvasLayoutItem>,
+    pub zones: Vec<CanvasZone>,
     pub rendered_boxes: Vec<RenderedLayoutEntry>,
 }
 
@@ -361,14 +367,35 @@ impl CanvasService {
                 .collect()
         };
 
-        let mut outcome = compute_auto_layout_for_canvas(
-            &target_widgets,
-            &existing_layouts,
-            &acp_sessions,
-            input.strategy,
-            input.columns,
-            input.gap,
-        );
+        let (mut outcome, planned_task_zones) = if input.strategy == AutoLayoutStrategy::Cluster {
+            let cluster = compute_cluster_layout_for_canvas(
+                &target_widgets,
+                &existing_layouts,
+                &acp_sessions,
+                input.columns,
+                input.gap,
+                input.sync_zones,
+            );
+            (
+                AutoLayoutOutcome {
+                    widgets: cluster.widgets,
+                    acp_sessions: cluster.acp_sessions,
+                },
+                cluster.task_zones,
+            )
+        } else {
+            (
+                compute_auto_layout_for_canvas(
+                    &target_widgets,
+                    &existing_layouts,
+                    &acp_sessions,
+                    input.strategy,
+                    input.columns,
+                    input.gap,
+                ),
+                Vec::new(),
+            )
+        };
 
         let widget_map: HashMap<&str, &WidgetPackage> = all_widgets
             .iter()
@@ -402,6 +429,72 @@ impl CanvasService {
             });
         }
 
+        let zones = if input.strategy == AutoLayoutStrategy::Cluster && input.sync_zones {
+            let existing_zones = self.store.list_canvas_zones(&cid)?;
+            let existing_by_id: HashMap<String, CanvasZone> = existing_zones
+                .iter()
+                .cloned()
+                .map(|z| (z.id.clone(), z))
+                .collect();
+            let mut next_z = existing_zones.iter().map(|z| z.z_index).max().unwrap_or(0);
+            let mut planned_ids: HashSet<String> = HashSet::new();
+
+            for plan in planned_task_zones {
+                planned_ids.insert(plan.id.clone());
+                let (collapsed, z_index) = match existing_by_id.get(&plan.id) {
+                    Some(prev) => (prev.collapsed, prev.z_index),
+                    None => {
+                        next_z += 1;
+                        (false, next_z)
+                    }
+                };
+                let zone = CanvasZone {
+                    id: plan.id,
+                    canvas_id: cid.clone(),
+                    title: plan.title,
+                    color: plan.color,
+                    x: plan.x,
+                    y: plan.y,
+                    w: plan.w,
+                    h: plan.h,
+                    z_index,
+                    collapsed,
+                    updated_at: now_ms,
+                };
+                let saved = self.store.upsert_canvas_zone(&zone, now_ms)?;
+                self.bus.publish_hub(
+                    HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                        canvas_id: cid.clone(),
+                        zone: Some(saved),
+                        deleted_id: None,
+                    }),
+                    input.origin.as_str(),
+                );
+            }
+
+            // Clean up stale auto-managed `zone-task-*` frames on this canvas whose session is
+            // no longer an active multi-card task cluster; never touch manual user zones.
+            for existing in &existing_zones {
+                if is_task_zone_id(&existing.id)
+                    && !planned_ids.contains(&existing.id)
+                    && self.store.delete_canvas_zone(&existing.id)?
+                {
+                    self.bus.publish_hub(
+                        HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                            canvas_id: cid.clone(),
+                            zone: None,
+                            deleted_id: Some(existing.id.clone()),
+                        }),
+                        input.origin.as_str(),
+                    );
+                }
+            }
+
+            self.store.list_canvas_zones(&cid)?
+        } else {
+            Vec::new()
+        };
+
         self.bus.publish_hub(
             HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
                 canvas_id: Some(cid.clone()),
@@ -429,7 +522,123 @@ impl CanvasService {
             strategy: input.strategy,
             widgets: outcome.widgets,
             acp_sessions: outcome.acp_sessions,
+            zones,
             rendered_boxes,
+        })
+    }
+
+    /// Gather all visible, unpinned artifact cards produced by `session_id` on the session's canvas
+    /// and align them neatly to the right of the session card without disturbing other cards.
+    pub fn gather_session_artifacts(
+        &self,
+        canvas_id: Option<&str>,
+        session_id: &str,
+        origin: Origin,
+    ) -> Result<GatherSessionArtifactsResult, AppError> {
+        let clean_sid = session_id.trim();
+        if clean_sid.is_empty() {
+            return Err(AppError::InvalidInput("missing 'sessionId'".into()));
+        }
+        let target_session = self
+            .store
+            .get_acp_session_with_timeline_limit(clean_sid, 0)?
+            .ok_or_else(|| AppError::InvalidInput(format!("unknown sessionId '{clean_sid}'")))?;
+        if target_session.archived || target_session.archived_at.is_some() {
+            return Err(AppError::InvalidInput(format!(
+                "cannot gather artifacts for archived session '{clean_sid}'"
+            )));
+        }
+
+        let cid = canvas_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(target_session.canvas_id.as_str())
+            .to_string();
+
+        let all_widgets = self.store.list_widgets()?;
+        let existing_layouts = self.store.list_layouts_for_canvas(&cid)?;
+        let mut acp_sessions = self.store.list_acp_sessions(Some(&cid))?;
+        acp_sessions.retain(|s| {
+            s.session_id != ACP_DRAWER_SESSION_ID && !is_acp_observer_session_id(&s.session_id)
+        });
+
+        let target_widgets: Vec<WidgetPackage> = all_widgets
+            .iter()
+            .filter(|w| {
+                existing_layouts
+                    .iter()
+                    .any(|l| l.widget_id == w.manifest.id && l.visible)
+            })
+            .cloned()
+            .collect();
+
+        let mut moved = compute_gather_session_artifacts_layout(
+            &target_session,
+            &target_widgets,
+            &existing_layouts,
+            &acp_sessions,
+            None,
+        );
+
+        let widget_map: HashMap<&str, &WidgetPackage> = all_widgets
+            .iter()
+            .map(|pkg| (pkg.manifest.id.as_str(), pkg))
+            .collect();
+        for item in &mut moved {
+            item.canvas_id = cid.clone();
+            self.store.upsert_layout(item)?;
+        }
+
+        let mut updated_zones = Vec::new();
+        if !moved.is_empty() {
+            self.bus.publish_hub(
+                HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
+                    canvas_id: Some(cid.clone()),
+                    items: Some(moved.clone()),
+                    ..Default::default()
+                }),
+                origin.as_str(),
+            );
+
+            // If an auto-managed task zone already exists for this session, refit its bounds.
+            let zone_id = task_zone_id_for_session(clean_sid);
+            if let Some(existing_zone) = self.store.get_canvas_zone(&zone_id)? {
+                if existing_zone.canvas_id == cid {
+                    let mut boxes = vec![compute_acp_card_rendered_box(&target_session)];
+                    for item in &moved {
+                        let pkg = widget_map.get(item.widget_id.as_str()).copied();
+                        boxes.push(compute_artifact_card_rendered_box(item, pkg));
+                    }
+                    if let Some((zx, zy, zw, zh)) = compute_zone_bounds_from_boxes(&boxes) {
+                        let now_ms = EventBus::now_ms();
+                        let updated = CanvasZone {
+                            x: zx,
+                            y: zy,
+                            w: zw,
+                            h: zh,
+                            updated_at: now_ms,
+                            ..existing_zone
+                        };
+                        let saved = self.store.upsert_canvas_zone(&updated, now_ms)?;
+                        self.bus.publish_hub(
+                            HubEvent::ZonesUpdated(HubZonesUpdatedPayload {
+                                canvas_id: cid.clone(),
+                                zone: Some(saved),
+                                deleted_id: None,
+                            }),
+                            origin.as_str(),
+                        );
+                        updated_zones = self.store.list_canvas_zones(&cid)?;
+                    }
+                }
+            }
+        }
+
+        Ok(GatherSessionArtifactsResult {
+            canvas_id: cid,
+            session_id: clean_sid.to_string(),
+            widgets: moved,
+            zones: updated_zones,
         })
     }
 

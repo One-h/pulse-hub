@@ -264,7 +264,7 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
-  width: 178px;
+  width: 248px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -274,6 +274,64 @@
   border: 1px solid var(--ph-border-strong);
   box-shadow: var(--ph-shadow-floating);
   backdrop-filter: blur(18px);
+}
+
+.layout-menu-sync-zones-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 6px 10px;
+  font-size: 11px;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.layout-menu-sync-zones-toggle input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--ph-accent);
+}
+
+.layout-menu-divider {
+  height: 1px;
+  background: var(--ph-border-subtle);
+  margin: 3px 2px;
+}
+
+.layout-menu-batch-archive-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 12%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.layout-menu-batch-archive-btn:hover {
+  background: color-mix(in srgb, var(--ph-accent) 20%, var(--ph-surface-elevated));
+  border-color: color-mix(in srgb, var(--ph-accent) 68%, var(--ph-border));
+}
+
+.layout-menu-archivable-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-accent) 22%, transparent);
+  color: var(--ph-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .layout-menu-header {

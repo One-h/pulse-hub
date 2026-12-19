@@ -31,6 +31,11 @@ import {
   shouldBlurCanvasCardControlOnEscape,
 } from './engine/canvasInteraction';
 import {
+  isCardCenterInZone,
+  isTaskZoneId,
+  reconcileAutoTaskZones,
+} from './engine/canvasZones';
+import {
   CanvasSyncCoordinator,
   cleanupDeletedCanvasSettings,
   isLayoutVisibleOnCanvas,
@@ -126,6 +131,9 @@ export const canvasGeometry = {
   computeEdgeAdaptedDescriptorLayout,
   measureViewportSafeMetrics,
   parseColorToRgb,
+  isCardCenterInZone,
+  isTaskZoneId,
+  reconcileAutoTaskZones,
 } as const;
 
 export const canvasShortcuts = {

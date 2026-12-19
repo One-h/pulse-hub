@@ -330,10 +330,22 @@ export function useCanvasZones({
     [commitMixedLayouts, desktopSettingsRef, showToast, upsertZone],
   );
 
+  const replaceZones = useCallback(
+    (nextZones: readonly CanvasZone[], canvasId?: string) => {
+      const cid = (canvasId ?? desktopSettingsRef.current.activeCanvasId ?? 'default').trim() || 'default';
+      if ((desktopSettingsRef.current.activeCanvasId ?? 'default') !== cid) return;
+      const normalized = normalizeCanvasZoneList(nextZones, cid);
+      zonesRef.current = normalized;
+      setZones(normalized);
+    },
+    [desktopSettingsRef],
+  );
+
   return {
     zones,
     zonesRef,
     loadZones,
+    replaceZones,
     upsertZone,
     deleteZone,
     createZoneFromSelection,

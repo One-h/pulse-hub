@@ -45,6 +45,7 @@ export const HUB_TOPICS = {
 export const HUB_TOPIC_PREFIX = 'hub.';
 export const HUB_TOPIC_WILDCARD = 'hub.*';
 export const MAX_RECENT_ACP_CWDS = 15;
+export const TASK_ZONE_ID_PREFIX = 'zone-task-';
 
 // Frontend naming aliases mapped 1:1 from Rust contract constants
 export const CANVAS_SAFE_ORIGIN_X = CANVAS_DEFAULT_ORIGIN_X;

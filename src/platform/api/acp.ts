@@ -1,5 +1,7 @@
 import { invokeTransport } from '../runtime';
 import type {
+  AcpArchiveBatchArgs,
+  AcpArchiveBatchResult,
   AcpArchiveSessionArgs,
   AcpAutoResumeNotice,
   AcpConnectArgs,
@@ -167,6 +169,12 @@ export function archiveAcpSession(
   args: AcpArchiveSessionArgs,
 ): Promise<AcpSessionCardRecord | null> {
   return invokeTransport(TAURI_COMMANDS.acpArchiveSession, { args });
+}
+
+export function archiveAcpSessionsBatch(
+  args: AcpArchiveBatchArgs,
+): Promise<AcpArchiveBatchResult> {
+  return invokeTransport(TAURI_COMMANDS.acpArchiveSessionsBatch, { args });
 }
 
 export function restoreAcpSession(

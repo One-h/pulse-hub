@@ -185,6 +185,7 @@ export interface HybridCanvasProps {
   onExportArtifactFile?: (widgetId: string) => void;
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
+  onGatherSessionArtifacts?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
   composerFocusRequest?: AcpComposerFocusRequest | null;
   onDeleteAcpSession?: (sessionId: string) => void | Promise<void>;
@@ -310,6 +311,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onExportArtifactFile,
   onFocusParentAcpSession,
   onFocusAcpFamily,
+  onGatherSessionArtifacts,
   focusSelectRequest = null,
   composerFocusRequest = null,
   onDeleteAcpSession,
@@ -482,6 +484,34 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     [onAcpBatchLayoutChange, onAcpLayoutChange, onBatchLayoutChange, onLayoutChange],
   );
 
+  const collapsedZones = useMemo(
+    () => zones.filter((z) => z.collapsed && (z.canvasId || 'default') === activeCanvasId),
+    [activeCanvasId, zones],
+  );
+
+  const visibleAcpSessionsForLineage = useMemo(() => {
+    if (collapsedZones.length === 0) return visibleAcpSessions;
+    return visibleAcpSessions.filter((s) => {
+      if (s.pinned) return true;
+      const box = { x: s.x, y: s.y, width: s.w, height: Math.max(140, s.h) };
+      return !collapsedZones.some((z) => canvasGeometry.isCardCenterInZone(box, z));
+    });
+  }, [collapsedZones, visibleAcpSessions]);
+
+  const visibleBundlesForLineage = useMemo(() => {
+    if (collapsedZones.length === 0) return visibleBundles;
+    return visibleBundles.filter((b) => {
+      if (b.layout.pinned) return true;
+      const box = {
+        x: b.layout.x,
+        y: b.layout.y,
+        width: b.layout.w,
+        height: b.layout.h,
+      };
+      return !collapsedZones.some((z) => canvasGeometry.isCardCenterInZone(box, z));
+    });
+  }, [collapsedZones, visibleBundles]);
+
   const {
     acpLineageGraph,
     childCountByParentId,
@@ -494,8 +524,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   } = useAcpLineageEffects({
     activeCanvasId,
     acpSessions,
-    visibleAcpSessions,
-    visibleBundles,
+    visibleAcpSessions: visibleAcpSessionsForLineage,
+    visibleBundles: visibleBundlesForLineage,
     canvases,
     resolvedLocale,
     hoveredCardId,
@@ -841,6 +871,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onFocusParentSession: onFocusParentAcpSession,
       onFocusFamily: onFocusAcpFamily,
       onToggleArtifactsCollapse: handleToggleSessionArtifactsCollapse,
+      onGatherLinkedArtifacts: onGatherSessionArtifacts,
       onOpenFocus: onOpenAcpFocus,
       onRenameTitle: onRenameAcpSession,
       onMarkRead: onMarkAcpSessionRead,
@@ -894,6 +925,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onExportWidget,
       onFocusAcpFamily,
       onFocusParentAcpSession,
+      onGatherSessionArtifacts,
       onLoadEarlierAcpHistory,
       onLocateTimelineArtifact,
       onMarkAcpSessionRead,

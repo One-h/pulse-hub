@@ -3,6 +3,19 @@
 import type { RenderedBox } from './canvas';
 import type { CascadeArtifactsPolicy } from './widget';
 
+export interface AcpArchiveBatchArgs {
+  cascadeArtifacts?: CascadeArtifactsPolicy | null;
+  sessionIds: string[];
+}
+
+export interface AcpArchiveBatchResult {
+  archivedArtifactIds?: string[];
+  archivedSessionIds?: string[];
+  removedZoneIds?: string[];
+  skippedRunningIds?: string[];
+  skippedSessionIds?: string[];
+}
+
 export interface AcpArchiveSessionArgs {
   cascadeArtifacts?: CascadeArtifactsPolicy | null;
   sessionId: string;
