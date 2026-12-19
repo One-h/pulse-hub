@@ -16,8 +16,11 @@ export const DEFAULT_VIEWPORT = {
 
 export const SHARED_CHROME_URL_ENV = 'PULSE_HUB_SHARED_CHROME_URL';
 export const SHARED_CHROME_WS_ENV = 'PULSE_HUB_SHARED_CHROME_WS';
+export const SHARED_CHROME_STDERR_LOG_ENV = 'PULSE_HUB_SHARED_CHROME_STDERR_LOG';
 export const SHARED_VITE_CACHE_DIR_ENV = 'PULSE_HUB_VITE_CACHE_DIR';
 export const REQUIRE_CHROME_ENV = 'PULSE_HUB_REQUIRE_CHROME';
+
+const MAX_STDERR_LOG_BYTES = 64 * 1024;
 
 export interface WindowSize {
   width: number;
@@ -35,6 +38,7 @@ export interface BuildChromeArgsOptions {
   userDataDir: string;
   windowSize?: WindowSize;
   extraArgs?: readonly string[];
+  platform?: NodeJS.Platform;
 }
 
 export interface HeadlessChromeLaunchOptions {
@@ -49,6 +53,8 @@ export interface HeadlessBrowserHandle {
   cdpHttpUrl: string;
   browserWsUrl: string;
   userDataDir: string;
+  stderrLogPath: string;
+  launchArgs: readonly string[];
   close(): Promise<void>;
 }
 
@@ -180,10 +186,22 @@ export function findChromeExecutable(): string | null {
 
 /**
  * Build CI-safe Chrome launch flags with explicit headless, sandbox, and /dev/shm settings.
+ * On Linux, disables hardware VA-API/accelerated video encode & decode so headless Chrome 159+
+ * with `--disable-gpu` routes WebCodecs/MediaRecorder/<video> cleanly through software codecs
+ * instead of stalling or crashing on missing native GPU handles.
  */
 export function buildHeadlessChromeArgs(options: BuildChromeArgsOptions): string[] {
   const width = options.windowSize?.width ?? DEFAULT_VIEWPORT.width;
   const height = options.windowSize?.height ?? DEFAULT_VIEWPORT.height;
+  const platform = options.platform ?? process.platform;
+  const linuxMediaArgs =
+    platform === 'linux'
+      ? [
+          '--disable-accelerated-video-encode',
+          '--disable-accelerated-video-decode',
+          '--disable-features=VaapiVideoEncoder,VaapiVideoDecoder,AcceleratedVideoEncoder',
+        ]
+      : [];
   return [
     '--headless=new',
     '--no-sandbox',
@@ -193,6 +211,7 @@ export function buildHeadlessChromeArgs(options: BuildChromeArgsOptions): string
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-background-networking',
+    ...linuxMediaArgs,
     `--remote-debugging-port=${options.cdpPort ?? 0}`,
     `--user-data-dir=${options.userDataDir}`,
     `--window-size=${width},${height}`,
@@ -257,6 +276,30 @@ export async function safeRemoveDir(
   }
 }
 
+export function readChromeStderrTail(
+  logPath = process.env[SHARED_CHROME_STDERR_LOG_ENV],
+  maxLines = 25,
+): string {
+  if (!logPath || !fs.existsSync(logPath)) {
+    return '';
+  }
+  try {
+    const raw = fs.readFileSync(logPath, 'utf8').trim();
+    if (!raw) {
+      return '';
+    }
+    const lines = raw.split(/\r?\n/);
+    return lines.slice(-maxLines).join('\n');
+  } catch {
+    return '';
+  }
+}
+
+export type CdpTimeoutDetailProvider = (
+  method: string,
+  params: Record<string, unknown>,
+) => string | null;
+
 /**
  * Lightweight WebSocket CDP client with per-command timeouts and safe disconnect cleanup.
  */
@@ -270,6 +313,7 @@ export class CdpClient {
   constructor(
     private readonly wsUrl: string,
     private readonly defaultTimeoutMs = DEFAULT_CDP_TIMEOUT_MS,
+    private readonly onTimeoutDetail?: CdpTimeoutDetailProvider,
   ) {}
 
   connect(timeoutMs = this.defaultTimeoutMs): Promise<void> {
@@ -372,7 +416,17 @@ export class CdpClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`CDP timeout on ${method} after ${timeoutMs}ms`));
+        let detail = '';
+        try {
+          detail = this.onTimeoutDetail?.(method, params) ?? '';
+        } catch {
+          detail = '';
+        }
+        reject(
+          new Error(
+            `CDP timeout on ${method} after ${timeoutMs}ms${detail ? `\n${detail}` : ''}`,
+          ),
+        );
       }, timeoutMs);
 
       this.pending.set(id, {
@@ -389,6 +443,10 @@ export class CdpClient {
         reject(err instanceof Error ? err : new Error(String(err)));
       }
     });
+  }
+
+  abortPending(err: Error): void {
+    this.rejectAllPending(err);
   }
 
   close(): void {
@@ -581,10 +639,41 @@ async function waitForChromeEndpoint(
     );
   } finally {
     proc.stderr?.off('data', onStderrData);
-    proc.stderr?.destroy();
     proc.off('exit', onEarlyExit);
     proc.off('error', onProcError);
   }
+}
+
+function attachChromeStderrRecorder(
+  proc: ChildProcess,
+  stderrLogPath: string,
+  initialChunks: readonly string[],
+): () => void {
+  let buffer = initialChunks.join('');
+  if (buffer.length > MAX_STDERR_LOG_BYTES) {
+    buffer = buffer.slice(-MAX_STDERR_LOG_BYTES);
+  }
+  const flush = () => {
+    try {
+      fs.writeFileSync(stderrLogPath, buffer, 'utf8');
+    } catch {
+      // Ignore transient write failures during teardown
+    }
+  };
+  if (buffer) {
+    flush();
+  }
+  const onData = (chunk: Buffer | string) => {
+    buffer += String(chunk);
+    if (buffer.length > MAX_STDERR_LOG_BYTES) {
+      buffer = buffer.slice(-MAX_STDERR_LOG_BYTES);
+    }
+    flush();
+  };
+  proc.stderr?.on('data', onData);
+  return () => {
+    proc.stderr?.off('data', onData);
+  };
 }
 
 /**
@@ -600,6 +689,7 @@ export async function launchHeadlessChrome(
 
   const startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_CHROME_STARTUP_TIMEOUT_MS;
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-chrome-'));
+  const stderrLogPath = path.join(userDataDir, 'chrome-stderr.log');
   const args = buildHeadlessChromeArgs({
     cdpPort: 0,
     userDataDir,
@@ -623,13 +713,18 @@ export async function launchHeadlessChrome(
     throw err;
   }
 
+  const detachStderrRecorder = attachChromeStderrRecorder(proc, stderrLogPath, stderrChunks);
+
   let closePromise: Promise<void> | null = null;
   return {
     cdpHttpUrl,
     browserWsUrl,
     userDataDir,
+    stderrLogPath,
+    launchArgs: args,
     close(): Promise<void> {
       if (!closePromise) {
+        detachStderrRecorder();
         closePromise = terminateChromeProcess(proc, browserWsUrl, userDataDir);
       }
       return closePromise;
@@ -659,10 +754,17 @@ async function ensureSharedBrowserEndpoint(
   }
 
   if (!localSharedBrowserPromise) {
-    localSharedBrowserPromise = launchHeadlessChrome({ startupTimeoutMs }).catch((err) => {
-      localSharedBrowserPromise = null;
-      throw err;
-    });
+    localSharedBrowserPromise = launchHeadlessChrome({ startupTimeoutMs })
+      .then((handle) => {
+        if (!process.env[SHARED_CHROME_STDERR_LOG_ENV]) {
+          process.env[SHARED_CHROME_STDERR_LOG_ENV] = handle.stderrLogPath;
+        }
+        return handle;
+      })
+      .catch((err) => {
+        localSharedBrowserPromise = null;
+        throw err;
+      });
   }
   const handle = await localSharedBrowserPromise;
   return { cdpHttpUrl: handle.cdpHttpUrl, browserWsUrl: handle.browserWsUrl };
@@ -737,11 +839,27 @@ export async function openHeadlessPage(
 
     const parsedBrowserWs = new URL(browserWsUrl);
     const pageWsUrl = `${parsedBrowserWs.protocol}//${parsedBrowserWs.host}/devtools/page/${targetId}`;
-    pageCdp = new CdpClient(pageWsUrl, cdpTimeoutMs);
+    const errors: string[] = [];
+    pageCdp = new CdpClient(pageWsUrl, cdpTimeoutMs, (method, params) => {
+      const parts: string[] = [];
+      if (method === 'Runtime.evaluate' && typeof params.expression === 'string') {
+        const compact = params.expression.replace(/\s+/g, ' ').trim();
+        parts.push(`expression: ${compact.slice(0, 220)}${compact.length > 220 ? '…' : ''}`);
+      }
+      if (errors.length > 0) {
+        parts.push(`pageErrors (${errors.length}): ${errors.slice(-5).join(' | ')}`);
+      }
+      const stderrTail = readChromeStderrTail();
+      if (stderrTail) {
+        parts.push(`chromeStderrTail:\n${stderrTail}`);
+      }
+      return parts.length > 0 ? parts.join('\n') : null;
+    });
     await pageCdp.connect(cdpTimeoutMs);
 
     await pageCdp.send('Page.enable');
     await pageCdp.send('Runtime.enable');
+    await pageCdp.send('Inspector.enable').catch(() => {});
     const overrideLocale = process.env.PULSE_HUB_BROWSER_TEST_LOCALE?.trim();
     if (overrideLocale) {
       await pageCdp.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -763,141 +881,146 @@ export async function openHeadlessPage(
       deviceScaleFactor: viewport.deviceScaleFactor,
       mobile: false,
     });
+    const activePageCdp = pageCdp;
+
+    activePageCdp.on('Inspector.targetCrashed', () => {
+      const stderrTail = readChromeStderrTail();
+      const message = `Headless Chrome page target crashed${stderrTail ? `\nchromeStderrTail:\n${stderrTail}` : ''}`;
+      errors.push(`targetCrashed: ${message}`);
+      activePageCdp.abortPending(new Error(message));
+    });
+
+    activePageCdp.on('Runtime.exceptionThrown', (params) => {
+      const p = params as {
+        exceptionDetails?: { text?: string; exception?: { description?: string } };
+      };
+      const detail =
+        p.exceptionDetails?.exception?.description ||
+        p.exceptionDetails?.text ||
+        'Uncaught exception';
+      errors.push(`exception: ${detail}`);
+    });
+
+    activePageCdp.on('Runtime.consoleAPICalled', (params) => {
+      const p = params as {
+        type?: string;
+        args?: Array<{ value?: unknown; description?: string }>;
+      };
+      if (p.type === 'error') {
+        const text = (p.args ?? [])
+          .map((arg) => String(arg.value ?? arg.description ?? ''))
+          .join(' ');
+        errors.push(`console.error: ${text}`);
+      }
+    });
+
+    const waitForLoadCommand = async (
+      command: () => Promise<void>,
+      navOpts: NavigateOptions = {},
+    ): Promise<void> => {
+      const timeoutMs = navOpts.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let unsubscribe = () => {};
+
+      const loadDone = new Promise<void>((resolve) => {
+        unsubscribe = activePageCdp.once('Page.loadEventFired', () => resolve());
+        timer = setTimeout(resolve, timeoutMs);
+      });
+
+      try {
+        await command();
+        await loadDone;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        unsubscribe();
+      }
+
+      if (navOpts.waitAfterLoadMs && navOpts.waitAfterLoadMs > 0) {
+        await sleep(navOpts.waitAfterLoadMs);
+      }
+    };
+
+    const navigate = (url: string, navOptions: NavigateOptions = {}): Promise<void> =>
+      waitForLoadCommand(async () => {
+        const timeoutMs = navOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
+        const navRes = await activePageCdp.send<{ errorText?: string }>(
+          'Page.navigate',
+          { url },
+          timeoutMs,
+        );
+        if (navRes?.errorText) {
+          throw new Error(`Navigation failed for ${url}: ${navRes.errorText}`);
+        }
+      }, navOptions);
+
+    const reload = (reloadOptions: ReloadOptions = {}): Promise<void> =>
+      waitForLoadCommand(async () => {
+        const timeoutMs = reloadOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
+        await activePageCdp.send(
+          'Page.reload',
+          { ignoreCache: reloadOptions.ignoreCache ?? true },
+          timeoutMs,
+        );
+      }, reloadOptions);
+
+    const evalJson = async <T>(expression: string, timeoutMs = cdpTimeoutMs): Promise<T> => {
+      const res = await activePageCdp.send<{
+        result?: { value?: T };
+        exceptionDetails?: { text?: string; exception?: { description?: string } };
+      }>(
+        'Runtime.evaluate',
+        {
+          expression,
+          awaitPromise: true,
+          returnByValue: true,
+        },
+        timeoutMs,
+      );
+      if (res.exceptionDetails) {
+        throw new Error(
+          res.exceptionDetails.exception?.description ||
+            res.exceptionDetails.text ||
+            'Page evaluation failed',
+        );
+      }
+      return res.result?.value as T;
+    };
+
+    const waitFor = async <T>(
+      expression: string,
+      timeoutMs = DEFAULT_PAGE_LOAD_TIMEOUT_MS,
+      intervalMs = 80,
+    ): Promise<T> => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = await evalJson<T>(expression, timeoutMs);
+        if (val) {
+          return val;
+        }
+        await sleep(intervalMs);
+      }
+      throw new Error(`Timed out waiting for browser condition after ${timeoutMs}ms: ${expression}`);
+    };
+
+    let closePromise: Promise<void> | null = null;
+    return {
+      cdp: activePageCdp,
+      errors,
+      navigate,
+      reload,
+      evalJson,
+      waitFor,
+      close(): Promise<void> {
+        if (!closePromise) {
+          closePromise = cleanupResources();
+        }
+        return closePromise;
+      },
+    };
   } catch (err) {
     await cleanupResources();
     throw err;
   }
-
-  const activePageCdp = pageCdp;
-  const errors: string[] = [];
-
-  activePageCdp.on('Runtime.exceptionThrown', (params) => {
-    const p = params as {
-      exceptionDetails?: { text?: string; exception?: { description?: string } };
-    };
-    const detail =
-      p.exceptionDetails?.exception?.description ||
-      p.exceptionDetails?.text ||
-      'Uncaught exception';
-    errors.push(`exception: ${detail}`);
-  });
-
-  activePageCdp.on('Runtime.consoleAPICalled', (params) => {
-    const p = params as {
-      type?: string;
-      args?: Array<{ value?: unknown; description?: string }>;
-    };
-    if (p.type === 'error') {
-      const text = (p.args ?? [])
-        .map((arg) => String(arg.value ?? arg.description ?? ''))
-        .join(' ');
-      errors.push(`console.error: ${text}`);
-    }
-  });
-
-  const waitForLoadCommand = async (
-    command: () => Promise<void>,
-    options: NavigateOptions = {},
-  ): Promise<void> => {
-    const timeoutMs = options.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let unsubscribe = () => {};
-
-    const loadDone = new Promise<void>((resolve) => {
-      unsubscribe = activePageCdp.once('Page.loadEventFired', () => resolve());
-      timer = setTimeout(resolve, timeoutMs);
-    });
-
-    try {
-      await command();
-      await loadDone;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-      unsubscribe();
-    }
-
-    if (options.waitAfterLoadMs && options.waitAfterLoadMs > 0) {
-      await sleep(options.waitAfterLoadMs);
-    }
-  };
-
-  const navigate = (url: string, navOptions: NavigateOptions = {}): Promise<void> =>
-    waitForLoadCommand(async () => {
-      const timeoutMs = navOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
-      const navRes = await activePageCdp.send<{ errorText?: string }>(
-        'Page.navigate',
-        { url },
-        timeoutMs,
-      );
-      if (navRes?.errorText) {
-        throw new Error(`Navigation failed for ${url}: ${navRes.errorText}`);
-      }
-    }, navOptions);
-
-  const reload = (reloadOptions: ReloadOptions = {}): Promise<void> =>
-    waitForLoadCommand(async () => {
-      const timeoutMs = reloadOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
-      await activePageCdp.send(
-        'Page.reload',
-        { ignoreCache: reloadOptions.ignoreCache ?? true },
-        timeoutMs,
-      );
-    }, reloadOptions);
-
-  const evalJson = async <T>(expression: string, timeoutMs = cdpTimeoutMs): Promise<T> => {
-    const res = await activePageCdp.send<{
-      result?: { value?: T };
-      exceptionDetails?: { text?: string; exception?: { description?: string } };
-    }>(
-      'Runtime.evaluate',
-      {
-        expression,
-        awaitPromise: true,
-        returnByValue: true,
-      },
-      timeoutMs,
-    );
-    if (res.exceptionDetails) {
-      throw new Error(
-        res.exceptionDetails.exception?.description ||
-          res.exceptionDetails.text ||
-          'Page evaluation failed',
-      );
-    }
-    return res.result?.value as T;
-  };
-
-  const waitFor = async <T>(
-    expression: string,
-    timeoutMs = DEFAULT_PAGE_LOAD_TIMEOUT_MS,
-    intervalMs = 80,
-  ): Promise<T> => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const val = await evalJson<T>(expression, timeoutMs);
-      if (val) {
-        return val;
-      }
-      await sleep(intervalMs);
-    }
-    throw new Error(`Timed out waiting for browser condition after ${timeoutMs}ms: ${expression}`);
-  };
-
-  let closePromise: Promise<void> | null = null;
-  return {
-    cdp: activePageCdp,
-    errors,
-    navigate,
-    reload,
-    evalJson,
-    waitFor,
-    close(): Promise<void> {
-      if (!closePromise) {
-        closePromise = cleanupResources();
-      }
-      return closePromise;
-    },
-  };
 }
 
 /**

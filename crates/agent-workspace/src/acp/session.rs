@@ -5,7 +5,8 @@ use super::permissions::{
     select_permission_outcome,
 };
 use super::protocol::{
-    extract_session_title_from_value, is_method_unsupported_error, parse_thought_level_snapshot,
+    extract_session_title_from_value, is_method_unsupported_error, parse_models_snapshot,
+    parse_thought_level_snapshot,
 };
 use super::types::{
     AcpClientOptions, AcpError, AcpSessionCapabilitiesSnapshot,
@@ -471,6 +472,26 @@ impl AcpSessionClient {
         Ok(self.record_session_response(&sid, &result))
     }
 
+    fn apply_model_set_response(&self, res_val: &Value, clean_model: &str) -> AcpModelSetResult {
+        let parsed_resp = parse_models_snapshot(res_val);
+        let _ = self.route.apply_capabilities_payload(res_val);
+        let final_model = parsed_resp
+            .and_then(|s| s.current_model_id)
+            .unwrap_or_else(|| clean_model.to_string());
+        if let Ok(mut guard) = self.route.capabilities.lock() {
+            guard.current_model_id = Some(final_model.clone());
+        }
+        if let Ok(mut guard) = self.route.model.lock() {
+            *guard = Some(final_model.clone());
+        }
+        AcpModelSetResult {
+            supported: true,
+            applied_live: true,
+            current_model_id: Some(final_model),
+            message: None,
+        }
+    }
+
     pub async fn set_model(&self, model_id: &str) -> Result<AcpModelSetResult, AcpError> {
         let clean_model = model_id.trim();
         if clean_model.is_empty() {
@@ -480,6 +501,28 @@ impl AcpSessionClient {
             .remote_session_id()
             .ok_or_else(|| AcpError::Rpc("session not started".into()))?;
         let caps = self.capabilities_snapshot();
+
+        // When the engine advertises a `configOptions` model option, prefer the standard
+        // `session/set_config_option` RPC first so updated configOptions (including per-model
+        // thought_level options) are returned synchronously before subsequent handshake steps.
+        if let Some(config_id) = caps.model_config_id {
+            match self
+                .host
+                .call(
+                    "session/set_config_option",
+                    json!({
+                        "sessionId": sid,
+                        "configId": config_id,
+                        "value": clean_model
+                    }),
+                )
+                .await
+            {
+                Ok(res_val) => return Ok(self.apply_model_set_response(&res_val, clean_model)),
+                Err(cfg_err) if is_method_unsupported_error(&cfg_err) => {}
+                Err(cfg_err) => return Err(cfg_err),
+            }
+        }
 
         match self
             .host
@@ -492,61 +535,13 @@ impl AcpSessionClient {
             )
             .await
         {
-            Ok(res_val) => {
-                self.route.apply_capabilities_payload(&res_val);
-                if let Ok(mut guard) = self.route.capabilities.lock() {
-                    guard.current_model_id = Some(clean_model.to_string());
-                }
-                if let Ok(mut guard) = self.route.model.lock() {
-                    *guard = Some(clean_model.to_string());
-                }
-                Ok(AcpModelSetResult {
-                    supported: true,
-                    applied_live: true,
-                    current_model_id: Some(clean_model.to_string()),
-                    message: None,
-                })
-            }
-            Err(err) if is_method_unsupported_error(&err) => {
-                if let Some(config_id) = caps.model_config_id {
-                    match self
-                        .host
-                        .call(
-                            "session/set_config_option",
-                            json!({
-                                "sessionId": sid,
-                                "configId": config_id,
-                                "value": clean_model
-                            }),
-                        )
-                        .await
-                    {
-                        Ok(res_val) => {
-                            self.route.apply_capabilities_payload(&res_val);
-                            if let Ok(mut guard) = self.route.capabilities.lock() {
-                                guard.current_model_id = Some(clean_model.to_string());
-                            }
-                            if let Ok(mut guard) = self.route.model.lock() {
-                                *guard = Some(clean_model.to_string());
-                            }
-                            return Ok(AcpModelSetResult {
-                                supported: true,
-                                applied_live: true,
-                                current_model_id: Some(clean_model.to_string()),
-                                message: None,
-                            });
-                        }
-                        Err(cfg_err) if is_method_unsupported_error(&cfg_err) => {}
-                        Err(cfg_err) => return Err(cfg_err),
-                    }
-                }
-                Ok(AcpModelSetResult {
-                    supported: false,
-                    applied_live: false,
-                    current_model_id: caps.current_model_id,
-                    message: Some(err.to_string()),
-                })
-            }
+            Ok(res_val) => Ok(self.apply_model_set_response(&res_val, clean_model)),
+            Err(err) if is_method_unsupported_error(&err) => Ok(AcpModelSetResult {
+                supported: false,
+                applied_live: false,
+                current_model_id: caps.current_model_id,
+                message: Some(err.to_string()),
+            }),
             Err(err) => Err(err),
         }
     }

@@ -68,6 +68,8 @@ pub struct AcpSpawnArgs {
     pub permission_mode: Option<AcpPermissionModeArg>,
     pub auto_deliver_artifacts: Option<bool>,
     pub model: Option<String>,
+    /// Optional reasoning/thought depth (e.g. "low", "medium", "high", "xhigh"); applied on initial handshake when advertised by the ACP engine, otherwise uses the engine default
+    pub thought_level: Option<String>,
     pub parent_session_id: Option<String>,
 }
 
