@@ -117,6 +117,7 @@ impl McpServer {
                 permission_mode,
                 auto_deliver_artifacts: parsed.auto_deliver_artifacts,
                 model: opt_trimmed_field(parsed.model),
+                thought_level: opt_trimmed_field(parsed.thought_level),
                 parent_session_id,
                 parent_label: None,
             })

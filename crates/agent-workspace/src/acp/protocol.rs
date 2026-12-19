@@ -312,20 +312,6 @@ fn non_empty_str(val: Option<&Value>) -> Option<String> {
 }
 
 pub(super) fn extract_model_from_value(value: &Value) -> Option<String> {
-    for ptr in [
-        "/modelId",
-        "/currentModelId",
-        "/model/id",
-        "/model/modelId",
-        "/model/name",
-        "/model",
-        "/models/currentModelId",
-        "/agentInfo/model",
-    ] {
-        if let Some(m) = non_empty_str(value.pointer(ptr)) {
-            return Some(m);
-        }
-    }
     if let Some(opts) = value.get("configOptions").and_then(Value::as_array) {
         for opt in opts {
             let category = opt
@@ -343,6 +329,20 @@ pub(super) fn extract_model_from_value(value: &Value) -> Option<String> {
                     return Some(m);
                 }
             }
+        }
+    }
+    for ptr in [
+        "/modelId",
+        "/currentModelId",
+        "/model/id",
+        "/model/modelId",
+        "/model/name",
+        "/model",
+        "/models/currentModelId",
+        "/agentInfo/model",
+    ] {
+        if let Some(m) = non_empty_str(value.pointer(ptr)) {
+            return Some(m);
         }
     }
     None
@@ -479,35 +479,15 @@ pub(super) struct ParsedModelSnapshot {
 pub(super) fn parse_models_snapshot(val: &Value) -> Option<ParsedModelSnapshot> {
     let mut snapshot = ParsedModelSnapshot::default();
     let mut found = false;
-
     let model_root = val.get("models").unwrap_or(val);
-    if let Some(cur) = model_root
-        .get("currentModelId")
-        .or_else(|| model_root.get("modelId"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        snapshot.current_model_id = Some(cur.to_string());
-        found = true;
-    }
+    let has_legacy_available = model_root
+        .get("availableModels")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| !arr.is_empty());
 
-    if let Some(arr) = model_root.get("availableModels").and_then(Value::as_array) {
-        let mut parsed = Vec::new();
-        for item in arr {
-            if let Some(opt) = parse_model_option_value(item) {
-                if !parsed
-                    .iter()
-                    .any(|existing: &AcpModelOption| existing.model_id == opt.model_id)
-                {
-                    parsed.push(opt);
-                }
-            }
-        }
-        snapshot.available_models = Some(parsed);
-        found = true;
-    }
-
+    // Prefer modern `configOptions` (category = "model") over legacy `models` when both are
+    // returned (e.g. engines that keep legacy flattened `<model>-<thought>` IDs in `models` for
+    // older clients while advertising canonical model + thought_level in `configOptions`).
     if let Some(cfg) = find_config_option(val, "model") {
         found = true;
         if let Some(id) = cfg
@@ -518,31 +498,62 @@ pub(super) fn parse_models_snapshot(val: &Value) -> Option<ParsedModelSnapshot> 
         {
             snapshot.model_config_id = Some(id.to_string());
         }
-        if snapshot.current_model_id.is_none() {
-            if let Some(cur) = cfg
-                .get("currentValue")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                snapshot.current_model_id = Some(cur.to_string());
-            }
+        if let Some(cur) = cfg
+            .get("currentValue")
+            .or_else(|| cfg.get("value"))
+            .or_else(|| cfg.get("current"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_model_id = Some(cur.to_string());
         }
-        if snapshot.available_models.is_none() {
-            if let Some(opts) = cfg.get("options") {
-                let mut parsed = Vec::new();
-                for item in flatten_config_option_entries(opts) {
-                    if let Some(opt) = parse_model_option_value(item) {
-                        if !parsed
-                            .iter()
-                            .any(|existing: &AcpModelOption| existing.model_id == opt.model_id)
-                        {
-                            parsed.push(opt);
-                        }
+        if let Some(opts) = cfg.get("options") {
+            let mut parsed = Vec::new();
+            for item in flatten_config_option_entries(opts) {
+                if let Some(opt) = parse_model_option_value(item) {
+                    if !parsed
+                        .iter()
+                        .any(|existing: &AcpModelOption| existing.model_id == opt.model_id)
+                    {
+                        parsed.push(opt);
                     }
                 }
+            }
+            if !parsed.is_empty() || !has_legacy_available {
                 snapshot.available_models = Some(parsed);
             }
+        }
+    }
+
+    if snapshot.current_model_id.is_none() {
+        if let Some(cur) = model_root
+            .get("currentModelId")
+            .or_else(|| model_root.get("modelId"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_model_id = Some(cur.to_string());
+            found = true;
+        }
+    }
+
+    if snapshot.available_models.is_none() {
+        if let Some(arr) = model_root.get("availableModels").and_then(Value::as_array) {
+            let mut parsed = Vec::new();
+            for item in arr {
+                if let Some(opt) = parse_model_option_value(item) {
+                    if !parsed
+                        .iter()
+                        .any(|existing: &AcpModelOption| existing.model_id == opt.model_id)
+                    {
+                        parsed.push(opt);
+                    }
+                }
+            }
+            snapshot.available_models = Some(parsed);
+            found = true;
         }
     }
 
@@ -589,34 +600,11 @@ fn parse_mode_option_value(item: &Value) -> Option<AcpModeOption> {
 pub(super) fn parse_modes_snapshot(val: &Value) -> Option<ParsedModeSnapshot> {
     let mut snapshot = ParsedModeSnapshot::default();
     let mut found = false;
-
     let mode_root = val.get("modes").unwrap_or(val);
-    if let Some(cur) = mode_root
-        .get("currentModeId")
-        .or_else(|| mode_root.get("modeId"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        snapshot.current_mode_id = Some(cur.to_string());
-        found = true;
-    }
-
-    if let Some(arr) = mode_root.get("availableModes").and_then(Value::as_array) {
-        let mut parsed = Vec::new();
-        for item in arr {
-            if let Some(opt) = parse_mode_option_value(item) {
-                if !parsed
-                    .iter()
-                    .any(|existing: &AcpModeOption| existing.mode_id == opt.mode_id)
-                {
-                    parsed.push(opt);
-                }
-            }
-        }
-        snapshot.available_modes = Some(parsed);
-        found = true;
-    }
+    let has_legacy_available = mode_root
+        .get("availableModes")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| !arr.is_empty());
 
     if let Some(cfg) = find_config_option(val, "mode") {
         found = true;
@@ -628,31 +616,62 @@ pub(super) fn parse_modes_snapshot(val: &Value) -> Option<ParsedModeSnapshot> {
         {
             snapshot.mode_config_id = Some(id.to_string());
         }
-        if snapshot.current_mode_id.is_none() {
-            if let Some(cur) = cfg
-                .get("currentValue")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                snapshot.current_mode_id = Some(cur.to_string());
-            }
+        if let Some(cur) = cfg
+            .get("currentValue")
+            .or_else(|| cfg.get("value"))
+            .or_else(|| cfg.get("current"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_mode_id = Some(cur.to_string());
         }
-        if snapshot.available_modes.is_none() {
-            if let Some(opts) = cfg.get("options") {
-                let mut parsed = Vec::new();
-                for item in flatten_config_option_entries(opts) {
-                    if let Some(opt) = parse_mode_option_value(item) {
-                        if !parsed
-                            .iter()
-                            .any(|existing: &AcpModeOption| existing.mode_id == opt.mode_id)
-                        {
-                            parsed.push(opt);
-                        }
+        if let Some(opts) = cfg.get("options") {
+            let mut parsed = Vec::new();
+            for item in flatten_config_option_entries(opts) {
+                if let Some(opt) = parse_mode_option_value(item) {
+                    if !parsed
+                        .iter()
+                        .any(|existing: &AcpModeOption| existing.mode_id == opt.mode_id)
+                    {
+                        parsed.push(opt);
                     }
                 }
+            }
+            if !parsed.is_empty() || !has_legacy_available {
                 snapshot.available_modes = Some(parsed);
             }
+        }
+    }
+
+    if snapshot.current_mode_id.is_none() {
+        if let Some(cur) = mode_root
+            .get("currentModeId")
+            .or_else(|| mode_root.get("modeId"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_mode_id = Some(cur.to_string());
+            found = true;
+        }
+    }
+
+    if snapshot.available_modes.is_none() {
+        if let Some(arr) = mode_root.get("availableModes").and_then(Value::as_array) {
+            let mut parsed = Vec::new();
+            for item in arr {
+                if let Some(opt) = parse_mode_option_value(item) {
+                    if !parsed
+                        .iter()
+                        .any(|existing: &AcpModeOption| existing.mode_id == opt.mode_id)
+                    {
+                        parsed.push(opt);
+                    }
+                }
+            }
+            snapshot.available_modes = Some(parsed);
+            found = true;
         }
     }
 
@@ -1086,6 +1105,58 @@ mod tests {
         assert_eq!(
             permission_mode_for_acp_mode_id("agent-full-access"),
             Some(AcpPermissionMode::AutoSession)
+        );
+    }
+
+    #[test]
+    fn parse_models_snapshot_prefers_config_options_over_legacy_flattened_models() {
+        let dual_payload = json!({
+            "sessionId": "s-dual",
+            "models": {
+                "currentModelId": "gemini-4-neon-high",
+                "availableModels": [
+                    { "modelId": "gemini-4-neon-high", "name": "Gemini Neon (High)" },
+                    { "modelId": "gemini-helium-high", "name": "Gemini Helium (High)" },
+                    { "modelId": "gemini-helium-xhigh", "name": "Gemini Helium (XHigh)" }
+                ]
+            },
+            "configOptions": [
+                {
+                    "id": "model",
+                    "category": "model",
+                    "currentValue": "gemini-4-neon",
+                    "options": [
+                        { "value": "gemini-4-neon", "name": "Gemini Neon" },
+                        { "value": "gemini-helium", "name": "Gemini Helium" }
+                    ]
+                },
+                {
+                    "id": "thought_level",
+                    "category": "thought_level",
+                    "currentValue": "high",
+                    "options": [
+                        { "value": "low", "name": "Low" },
+                        { "value": "high", "name": "High" },
+                        { "value": "xhigh", "name": "Extra" }
+                    ]
+                }
+            ]
+        });
+
+        let parsed = parse_models_snapshot(&dual_payload).expect("models snapshot");
+        assert_eq!(parsed.model_config_id.as_deref(), Some("model"));
+        assert_eq!(parsed.current_model_id.as_deref(), Some("gemini-4-neon"));
+        let ids: Vec<&str> = parsed
+            .available_models
+            .as_ref()
+            .expect("available models")
+            .iter()
+            .map(|m| m.model_id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["gemini-4-neon", "gemini-helium"]);
+        assert_eq!(
+            extract_model_from_value(&dual_payload).as_deref(),
+            Some("gemini-4-neon")
         );
     }
 }

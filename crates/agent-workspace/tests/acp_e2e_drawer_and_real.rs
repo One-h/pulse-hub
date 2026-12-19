@@ -196,6 +196,7 @@ rl.on('line', (line) => {
             permission_mode: None,
             auto_deliver_artifacts: None,
             model: None,
+            thought_level: None,
             parent_session_id: None,
             parent_label: None,
         })
