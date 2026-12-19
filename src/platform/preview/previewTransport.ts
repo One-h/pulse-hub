@@ -18,6 +18,7 @@ import {
 } from './browserPreview';
 import {
   previewAcpArchiveSession,
+  previewAcpArchiveSessionsBatch,
   previewAcpCancelSession,
   previewAcpCreateSession,
   previewAcpDestroySession,
@@ -77,6 +78,7 @@ import {
   previewArtifactGraphFork,
   previewArtifactGraphRead,
   previewAutoLayoutCanvas,
+  previewGatherSessionArtifacts,
   previewCancelWidgetAiAction,
   previewClearAllPresentCards,
   previewClearArchivedArtifacts,
@@ -241,6 +243,10 @@ async function dispatchPreviewCommand<C extends CommandName>(
     case TAURI_COMMANDS.autoLayoutCanvas: {
       const a = args as CommandArgs<'auto_layout_canvas'>;
       return previewAutoLayoutCanvas(a) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.gatherSessionArtifacts: {
+      const a = args as CommandArgs<'gather_session_artifacts'>;
+      return previewGatherSessionArtifacts(a) as CommandResult<C>;
     }
 
     // Widgets & Secrets & AI Actions & Media Export
@@ -465,6 +471,10 @@ async function dispatchPreviewCommand<C extends CommandName>(
     case TAURI_COMMANDS.acpArchiveSession: {
       const a = args as CommandArgs<'acp_archive_session'>;
       return previewAcpArchiveSession(a.args) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.acpArchiveSessionsBatch: {
+      const a = args as CommandArgs<'acp_archive_sessions_batch'>;
+      return previewAcpArchiveSessionsBatch(a.args) as CommandResult<C>;
     }
     case TAURI_COMMANDS.acpRestoreSession: {
       const a = args as CommandArgs<'acp_restore_session'>;

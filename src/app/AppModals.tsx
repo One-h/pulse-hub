@@ -4,7 +4,12 @@ import { artifactHelpers } from '@features/artifacts';
 import type { WidgetBundle } from '@contracts';
 import { resolveWidgetName } from '@shared/i18n';
 import { useAppWorkspace } from './AppWorkspaceContext';
-import { AcpDrawer, AcpFocusModal, SessionCascadeModal } from '@features/agent';
+import {
+  AcpDrawer,
+  AcpFocusModal,
+  BatchArchiveSessionsModal,
+  SessionCascadeModal,
+} from '@features/agent';
 import { ActionConfirmModal, WidgetConfigModal } from '@features/widgets';
 import { AppUpdateModal } from '@features/desktop';
 import {
@@ -39,6 +44,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     graphFork,
     confirmDialog,
     sessionCascade,
+    batchArchive,
     commandPalette,
     locateWidget,
     timelineArtifactLocate,
@@ -503,6 +509,15 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         busy={sessionCascade.submitting}
         onConfirm={sessionCascade.confirmCascade}
         onCancel={sessionCascade.cancelCascade}
+      />
+
+      <BatchArchiveSessionsModal
+        open={batchArchive.open}
+        canvasName={activeCanvasDisplayName}
+        candidates={batchArchive.candidates}
+        busy={batchArchive.busy}
+        onConfirm={batchArchive.confirmBatchArchive}
+        onCancel={batchArchive.closeModal}
       />
     </>
   );

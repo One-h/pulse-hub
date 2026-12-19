@@ -3,6 +3,7 @@ import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   WIDGET_FRAME_BORDER_PX,
+  type AutoLayoutStrategy,
   type CanvasLayoutItem,
   type CardChromeMetrics,
   type EdgeDirection,
@@ -11,7 +12,7 @@ import type { CardDescriptor } from '../model/cardRegistry';
 import { totalChromeHeight } from './cardGeometry';
 import { GRID_SIZE, snapToGrid } from './Viewport';
 
-export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
+export type { AutoLayoutStrategy };
 
 export interface DescriptorAutoLayoutEntry {
   kind: string;

@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { isPreviewUnsupportedError } from '@platform/api';
 import {
   autoLayoutCanvas,
+  gatherSessionArtifacts,
   placeCard,
   removeWidgetFromCanvas,
   saveLayout,
@@ -24,6 +25,7 @@ import {
   ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
   WIDGET_ACTION_BAR_HEIGHT,
   type CanvasLayoutItem,
+  type CanvasZone,
   type DesktopSettings,
   type RenderedBox,
   type WidgetBundle,
@@ -52,6 +54,9 @@ export interface UseWidgetLayoutsParams {
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadWidgets: (canvasId?: string) => Promise<void>;
   getViewportWorldRect?: () => RenderedBox | null;
+  onZonesUpdatedRef?: React.MutableRefObject<
+    ((zones: readonly CanvasZone[], canvasId?: string) => void) | null
+  >;
   coordinator: WidgetLayoutsCoordinatorPort;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
@@ -83,6 +88,7 @@ export function useWidgetLayouts({
   cancelPendingWidgetState,
   loadWidgets,
   getViewportWorldRect,
+  onZonesUpdatedRef,
   coordinator,
   requestConfirm,
   showToast,
@@ -380,12 +386,15 @@ export function useWidgetLayouts({
   );
 
   const handleAutoLayout = useCallback(
-    async (strategy: AutoLayoutStrategy) => {
+    async (strategy: AutoLayoutStrategy, options?: { syncZones?: boolean }) => {
       const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
+      const syncZones =
+        options?.syncZones !== undefined ? options.syncZones : strategy === 'cluster';
       try {
         const result = await autoLayoutCanvas({
           strategy,
           canvasId: cid,
+          syncZones,
         });
         if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
           applyBundles((prev) =>
@@ -397,8 +406,13 @@ export function useWidgetLayouts({
           if (result.acpSessions.length > 0) {
             coordinator.applyAcpLayouts(result.acpSessions, false);
           }
+          if (strategy === 'cluster' && syncZones && Array.isArray(result.zones)) {
+            onZonesUpdatedRef?.current?.(result.zones, cid);
+          }
         }
-        showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
+        const dict = getDictionary();
+        const layoutLabel = dict.dock.layouts[strategy]?.label ?? strategy;
+        showToast(dict.toasts.arrangedLayout(layoutLabel), 'success');
       } catch (err) {
         showToast(getDictionary().toasts.arrangeLayoutFailed, 'error', { details: err });
       }
@@ -408,8 +422,44 @@ export function useWidgetLayouts({
       canvasSyncRef,
       coordinator,
       desktopSettingsRef,
+      onZonesUpdatedRef,
       showToast,
     ],
+  );
+
+  const handleGatherSessionArtifacts = useCallback(
+    async (sessionId: string) => {
+      const cid = desktopSettingsRef.current.activeCanvasId ?? 'default';
+      try {
+        const result = await gatherSessionArtifacts({
+          sessionId,
+          canvasId: cid,
+        });
+        const dict = getDictionary();
+        if (result.widgets.length === 0) {
+          showToast(dict.toasts.acpSessionArtifactsGatherEmpty, 'info');
+          return;
+        }
+        if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
+          const movedById = new Map(result.widgets.map((i) => [i.widgetId, i]));
+          applyBundles((prev) =>
+            prev.map((b) => {
+              const match = movedById.get(b.package.manifest.id);
+              return match ? { ...b, layout: match } : b;
+            }),
+          );
+          if (Array.isArray(result.zones) && result.zones.length > 0) {
+            onZonesUpdatedRef?.current?.(result.zones, cid);
+          }
+        }
+        showToast(dict.toasts.acpSessionArtifactsGathered(result.widgets.length), 'success');
+      } catch (err) {
+        showToast(getDictionary().toasts.acpSessionArtifactsGatherFailed, 'error', {
+          details: err,
+        });
+      }
+    },
+    [applyBundles, canvasSyncRef, desktopSettingsRef, onZonesUpdatedRef, showToast],
   );
 
   const handleExportWidget = useCallback(
@@ -483,6 +533,7 @@ export function useWidgetLayouts({
     handleInstallBuiltinWidget,
     handleInstallAllBuiltinWidgets,
     handleAutoLayout,
+    handleGatherSessionArtifacts,
     handleExportWidget,
     handleDeleteWidget,
     handleRemoveBuiltinWidget,

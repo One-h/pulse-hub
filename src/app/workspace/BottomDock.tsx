@@ -34,7 +34,7 @@ import { widgetHelpers } from '@features/widgets';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
-const LAYOUT_STRATEGIES: readonly AutoLayoutStrategy[] = ['grid', 'masonry', 'focus'];
+const LAYOUT_STRATEGIES: readonly AutoLayoutStrategy[] = ['cluster', 'grid', 'masonry', 'focus'];
 
 const FitToViewIcon: React.FC = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -109,7 +109,9 @@ interface BottomDockProps {
   onToggleMarqueeMode: () => void;
   onResetViewport: () => void;
   onFitToView?: () => void;
-  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
+  onAutoLayout: (strategy: AutoLayoutStrategy, options?: { syncZones?: boolean }) => void;
+  archivableCompletedCount?: number;
+  onOpenBatchArchive?: () => void;
   onTogglePulseTopology?: () => void;
   onSelectCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
@@ -163,6 +165,8 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   onResetViewport,
   onFitToView,
   onAutoLayout,
+  archivableCompletedCount = 0,
+  onOpenBatchArchive,
   onTogglePulseTopology,
   onSelectCanvas,
   onCreateCanvas,
@@ -204,7 +208,8 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   const subscribedZoomPercent = useViewportZoomPercent(viewportProp?.scale);
   const displayZoomPercent = zoomPercentProp ?? subscribedZoomPercent;
   const [internalPopover, setInternalPopover] = useState<BottomPopover>(null);
-  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
+  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('cluster');
+  const [clusterSyncZones, setClusterSyncZones] = useState(true);
   const dockRef = useRef<HTMLDivElement | null>(null);
   const addCardPopoverRef = useRef<HTMLDivElement | null>(null);
   const newAcpShortcutHint = useMemo(() => agentHelpers.getNewAcpSessionShortcutHint(isMacPlatform()), []);
@@ -321,24 +326,65 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
               const opt = dk.layouts[strategy];
               const isSelected = layoutStrategy === strategy;
               return (
-                <button
-                  key={strategy}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={isSelected}
-                  className={`layout-menu-item ${isSelected ? 'active' : ''}`}
-                  onClick={() => {
-                    setLayoutStrategy(strategy);
-                    onAutoLayout(strategy);
-                    onResetViewport();
-                    setOpenPopover(null);
-                  }}
-                >
-                  <span className="layout-menu-label">{opt.label}</span>
-                  <span className="layout-menu-hint">{opt.hint}</span>
-                </button>
+                <React.Fragment key={strategy}>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    data-testid={`layout-strategy-${strategy}`}
+                    aria-checked={isSelected}
+                    className={`layout-menu-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      setLayoutStrategy(strategy);
+                      onAutoLayout(
+                        strategy,
+                        strategy === 'cluster' ? { syncZones: clusterSyncZones } : undefined,
+                      );
+                      onResetViewport();
+                      setOpenPopover(null);
+                    }}
+                  >
+                    <span className="layout-menu-label">{opt.label}</span>
+                    <span className="layout-menu-hint">{opt.hint}</span>
+                  </button>
+                  {strategy === 'cluster' && (
+                    <label
+                      className="layout-menu-sync-zones-toggle"
+                      title={dk.clusterSyncZonesHint}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid="layout-cluster-sync-zones-checkbox"
+                        checked={clusterSyncZones}
+                        onChange={(e) => setClusterSyncZones(e.target.checked)}
+                      />
+                      <span>{dk.clusterSyncZonesLabel}</span>
+                    </label>
+                  )}
+                </React.Fragment>
               );
             })}
+            {archivableCompletedCount > 0 && onOpenBatchArchive && (
+              <>
+                <div className="layout-menu-divider" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="layout-menu-batch-archive-btn"
+                  data-testid="dock-batch-archive-btn"
+                  data-archivable-count={archivableCompletedCount}
+                  title={dk.batchArchiveEntryHint}
+                  onClick={() => {
+                    setOpenPopover(null);
+                    onOpenBatchArchive();
+                  }}
+                >
+                  <span className="layout-menu-label">
+                    {dk.batchArchiveEntryLabel(archivableCompletedCount)}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -412,6 +458,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
         <span className="zoom-sep" />
         <button
           type="button"
+          data-testid="canvas-arrange-menu-trigger"
           className={`zoom-btn layout-menu-trigger ${openPopover === 'layout' ? 'active' : ''}`}
           title={dk.arrangeMenuTitle}
           aria-haspopup="menu"
@@ -419,6 +466,15 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
           onClick={() => togglePopover('layout')}
         >
           <span>{dk.arrangeLabel}</span>
+          {archivableCompletedCount > 0 && (
+            <span
+              className="layout-menu-archivable-dot"
+              data-testid="dock-arrange-archivable-count"
+              title={dk.batchArchiveEntryLabel(archivableCompletedCount)}
+            >
+              {archivableCompletedCount}
+            </span>
+          )}
           <span className="layout-menu-caret" aria-hidden="true">
             ▾
           </span>

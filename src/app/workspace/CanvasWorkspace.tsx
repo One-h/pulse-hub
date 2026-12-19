@@ -53,6 +53,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     acpFocus,
     graphFork,
     sessionCascade,
+    batchArchive,
     minimap,
     locateWidget,
     revealWidget,
@@ -81,6 +82,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     handleArchiveArtifact,
     handleFitToView,
     handleAutoLayout,
+    handleGatherSessionArtifacts,
     handleSwitchCanvas,
     handleCreateCanvas,
     handleRenameCanvas,
@@ -498,10 +500,17 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   }, [handleFitToView]);
 
   const handleDockAutoLayout = useCallback(
-    (strategy: AutoLayoutStrategy) => {
-      void handleAutoLayout(strategy);
+    (strategy: AutoLayoutStrategy, options?: { syncZones?: boolean }) => {
+      void handleAutoLayout(strategy, options);
     },
     [handleAutoLayout],
+  );
+
+  const handleGatherSessionArtifactsSync = useCallback(
+    (sessionId: string) => {
+      void handleGatherSessionArtifacts(sessionId);
+    },
+    [handleGatherSessionArtifacts],
   );
 
   const handleTogglePulseTopology = useCallback(() => {
@@ -699,6 +708,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onExportArtifactFile={handleExportFileSync}
         onFocusParentAcpSession={handleFocusParentAcp}
         onFocusAcpFamily={onFocusAcpFamily}
+        onGatherSessionArtifacts={handleGatherSessionArtifactsSync}
         focusSelectRequest={focusSelectRequest}
         composerFocusRequest={composerFocusRequest}
         onDeleteAcpSession={handleArchiveAcpSession}
@@ -760,6 +770,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onResetViewport={canvas.handleResetViewport}
         onFitToView={handleDockFitToView}
         onAutoLayout={handleDockAutoLayout}
+        archivableCompletedCount={batchArchive.candidates.length}
+        onOpenBatchArchive={batchArchive.openModal}
         onTogglePulseTopology={handleTogglePulseTopology}
         onSelectCanvas={handleDockSelectCanvas}
         onCreateCanvas={handleDockCreateCanvas}

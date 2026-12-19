@@ -75,6 +75,7 @@ export interface UseBusEventsParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: (canvasId?: string) => Promise<void>;
+  loadZones?: (canvasId?: string) => Promise<void>;
   applyWidgetPatch?: (
     widgetId: string,
     nextState: Record<string, unknown>,
@@ -226,6 +227,7 @@ export function useBusEvents(params: UseBusEventsParams) {
       loadCanvases: p.loadCanvases,
       loadWidgets: p.loadWidgets,
       getLoadAcpSessions: () => latestParamsRef.current.loadAcpSessions,
+      getLoadZones: () => latestParamsRef.current.loadZones,
       getApplyWidgetPatch: () => latestParamsRef.current.applyWidgetPatch,
       getApplyLayoutPatch: () => latestParamsRef.current.applyLayoutPatch,
       getApplyLayoutRemoval: () => latestParamsRef.current.applyLayoutRemoval,

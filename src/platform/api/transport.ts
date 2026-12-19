@@ -1,4 +1,6 @@
 import type {
+  AcpArchiveBatchArgs,
+  AcpArchiveBatchResult,
   AcpArchiveSessionArgs,
   AcpAutoResumeNotice,
   AcpConnectArgs,
@@ -57,6 +59,7 @@ import type {
   EdgeDrawerResizeDto,
   EdgeModeChangedPayload,
   ExportedMediaFileResult,
+  GatherSessionArtifactsResult,
   GraphArtifactSnapshot,
   GraphForkResult,
   HitlAskResult,
@@ -216,8 +219,17 @@ export interface CommandSpecMap {
   save_layout: { args: { item: CanvasLayoutItem }; result: void };
   place_card: { args: { args: PlaceCardArgs }; result: PlaceCardResult };
   auto_layout_canvas: {
-    args: { strategy: string; columns?: number | null; canvasId?: string | null };
+    args: {
+      strategy: string;
+      columns?: number | null;
+      canvasId?: string | null;
+      syncZones?: boolean | null;
+    };
     result: AutoLayoutCanvasResult;
+  };
+  gather_session_artifacts: {
+    args: { sessionId: string; canvasId?: string | null };
+    result: GatherSessionArtifactsResult;
   };
 
   // Widgets & Secrets & AI Actions & Media Export
@@ -378,6 +390,10 @@ export interface CommandSpecMap {
   acp_archive_session: {
     args: { args: AcpArchiveSessionArgs };
     result: AcpSessionCardRecord | null;
+  };
+  acp_archive_sessions_batch: {
+    args: { args: AcpArchiveBatchArgs };
+    result: AcpArchiveBatchResult;
   };
   acp_restore_session: {
     args: { args: AcpRestoreSessionArgs };

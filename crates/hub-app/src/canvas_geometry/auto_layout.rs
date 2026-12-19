@@ -1,37 +1,14 @@
 use super::chrome::compute_acp_card_chrome;
+use super::cluster_layout::compute_cluster_layout_for_canvas;
 use super::{
     snap, snap_after, ACP_DRAWER_SESSION_ID, DEFAULT_GAP, DEFAULT_ORIGIN_X, DEFAULT_ORIGIN_Y,
 };
 use hub_contracts::acp::AcpSessionCardRecord;
+pub use hub_contracts::canvas::AutoLayoutStrategy;
 use hub_contracts::canvas::{
     CanvasLayoutItem, CardChromeMetrics, CARD_FRAME_BORDER_PX, DEFAULT_CANVAS_ID,
 };
 use widget_pkg::{compute_card_chrome, WidgetPackage};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutoLayoutStrategy {
-    Grid,
-    Masonry,
-    Focus,
-}
-
-impl AutoLayoutStrategy {
-    pub fn parse(raw: Option<&str>) -> Self {
-        match raw.unwrap_or("grid").to_ascii_lowercase().as_str() {
-            "masonry" => Self::Masonry,
-            "focus" => Self::Focus,
-            _ => Self::Grid,
-        }
-    }
-
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Grid => "grid",
-            Self::Masonry => "masonry",
-            Self::Focus => "focus",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AutoLayoutOutcome {
@@ -109,6 +86,21 @@ pub fn compute_auto_layout_for_canvas(
     columns: Option<usize>,
     gap: Option<f64>,
 ) -> AutoLayoutOutcome {
+    if strategy == AutoLayoutStrategy::Cluster {
+        let cluster = compute_cluster_layout_for_canvas(
+            widgets,
+            existing_layouts,
+            acp_sessions,
+            columns,
+            gap,
+            false,
+        );
+        return AutoLayoutOutcome {
+            widgets: cluster.widgets,
+            acp_sessions: cluster.acp_sessions,
+        };
+    }
+
     let mut candidates = collect_widget_candidates(widgets, existing_layouts);
 
     for session in acp_sessions {
@@ -175,7 +167,9 @@ fn layout_candidates(
     let cols = cols.max(1);
 
     let placed = match strategy {
-        AutoLayoutStrategy::Grid => layout_grid(candidates, cols, gap),
+        AutoLayoutStrategy::Grid | AutoLayoutStrategy::Cluster => {
+            layout_grid(candidates, cols, gap)
+        }
         AutoLayoutStrategy::Masonry => layout_masonry(candidates, cols, gap),
         AutoLayoutStrategy::Focus => layout_focus(candidates, gap),
     };

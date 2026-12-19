@@ -18,6 +18,12 @@
       "items": {
         "$ref": "#/definitions/CanvasLayoutItem"
       }
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CanvasZone"
+      }
     }
   },
   "definitions": {
@@ -70,6 +76,78 @@
           "format": "int32"
         }
       }
+    },
+    "CanvasZone": {
+      "type": "object",
+      "required": [
+        "h",
+        "id",
+        "title",
+        "w",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "collapsed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "color": {
+          "default": "blue",
+          "allOf": [
+            {
+              "$ref": "#/definitions/CanvasZoneColor"
+            }
+          ]
+        },
+        "h": {
+          "type": "number",
+          "format": "double"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "default": 0,
+          "type": "integer",
+          "format": "int64"
+        },
+        "w": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "zIndex": {
+          "default": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "CanvasZoneColor": {
+      "type": "string",
+      "enum": [
+        "blue",
+        "teal",
+        "green",
+        "orange",
+        "violet",
+        "gray"
+      ]
     }
   }
 }

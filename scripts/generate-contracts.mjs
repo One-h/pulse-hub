@@ -22,6 +22,8 @@ export const CONTRACT_DOMAINS = Object.freeze([
 ]);
 
 const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
+  'acp-archive-batch-args.schema.json': 'acp',
+  'acp-archive-batch-result.schema.json': 'acp',
   'acp-archive-session-args.schema.json': 'acp',
   'acp-attachment-kind.schema.json': 'acp',
   'acp-auto-resume-notice.schema.json': 'acp',
@@ -95,6 +97,7 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'widget-verify-result.schema.json': 'bus',
 
   'auto-layout-canvas-result.schema.json': 'canvas',
+  'auto-layout-strategy.schema.json': 'canvas',
   'canvas-geometry.schema.json': 'canvas',
   'canvas-info.schema.json': 'canvas',
   'canvas-layout-item.schema.json': 'canvas',
@@ -102,6 +105,7 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'canvas-zone-color.schema.json': 'canvas',
   'canvas-zone.schema.json': 'canvas',
   'card-chrome-metrics.schema.json': 'canvas',
+  'gather-session-artifacts-result.schema.json': 'canvas',
   'place-card-args.schema.json': 'canvas',
   'place-card-result.schema.json': 'canvas',
   'rendered-box.schema.json': 'canvas',

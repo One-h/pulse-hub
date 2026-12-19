@@ -286,6 +286,7 @@ const RegisteredAcpSessionCard: React.FC<CardRenderProps<AcpSessionCardRecord>> 
         onFocusParentSession={ctx.onFocusParentSession}
         onFocusFamily={ctx.onFocusFamily}
         onToggleArtifactsCollapse={ctx.onToggleArtifactsCollapse}
+        onGatherLinkedArtifacts={ctx.onGatherLinkedArtifacts}
         onShiftSelectPointerDown={props.onShiftSelectPointerDown}
         onDragStart={props.onDragStart}
         onResizeStart={handleResizeStart}

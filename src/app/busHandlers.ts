@@ -189,6 +189,7 @@ export interface HubSystemEventHandlers {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: (canvasId?: string) => Promise<void>;
+  loadZones?: (canvasId?: string) => Promise<void>;
   onAcpAutoResumed?: (sessionIds: string[]) => void;
   refreshNotificationData: () => Promise<void>;
 }
@@ -221,6 +222,16 @@ export const SYSTEM_HUB_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<HubSyst
       handle: wrapHubHandler(
         HUB_TOPICS.canvasUpdated,
         canvasBusHandlers[HUB_TOPICS.canvasUpdated],
+      ),
+    },
+    {
+      id: `canvas:${HUB_TOPICS.zonesUpdated}`,
+      feature: 'canvas',
+      pattern: HUB_TOPICS.zonesUpdated,
+      order: 21,
+      handle: wrapHubHandler(
+        HUB_TOPICS.zonesUpdated,
+        canvasBusHandlers[HUB_TOPICS.zonesUpdated],
       ),
     },
     {
@@ -624,6 +635,7 @@ export interface StartAppBusLifecycleParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   getLoadAcpSessions: () => ((canvasId?: string) => Promise<void>) | undefined;
+  getLoadZones?: () => ((canvasId?: string) => Promise<void>) | undefined;
   getApplyWidgetPatch: () =>
     | ((
         widgetId: string,
@@ -687,6 +699,7 @@ export function startAppBusLifecycle(params: StartAppBusLifecycleParams): () => 
     loadCanvases: params.loadCanvases,
     loadWidgets: params.loadWidgets,
     loadAcpSessions: () => params.getLoadAcpSessions()?.() ?? Promise.resolve(),
+    loadZones: () => params.getLoadZones?.()?.() ?? Promise.resolve(),
     onAcpAutoResumed: (ids) => params.getOnAcpAutoResumed()?.(ids),
     refreshNotificationData: params.refreshNotificationData,
   });

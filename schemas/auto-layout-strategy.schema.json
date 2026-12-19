@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AutoLayoutStrategy",
+  "description": "Supported automatic layout strategies for a canvas.",
+  "type": "string",
+  "enum": [
+    "grid",
+    "masonry",
+    "focus",
+    "cluster"
+  ]
+}

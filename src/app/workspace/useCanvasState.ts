@@ -17,7 +17,13 @@ import {
   widgetHelpers,
   type WidgetRuntimeStore,
 } from '@features/widgets';
-import type { CanvasInfo, CanvasLayoutItem, DesktopSettings, DesktopStateDto } from '@contracts';
+import type {
+  CanvasInfo,
+  CanvasLayoutItem,
+  CanvasZone,
+  DesktopSettings,
+  DesktopStateDto,
+} from '@contracts';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
 import {
@@ -40,6 +46,9 @@ export interface UseCanvasStateParams {
   coordinator: CanvasCoordinatorPort;
   requestConfirm: RequestConfirmFn;
   focusArtifactWidgetId?: string | null;
+  onZonesUpdatedRef?: React.MutableRefObject<
+    ((zones: readonly CanvasZone[], canvasId?: string) => void) | null
+  >;
   showToast: ShowToastFn;
 }
 
@@ -55,6 +64,7 @@ export function useCanvasState({
   coordinator,
   requestConfirm,
   focusArtifactWidgetId = null,
+  onZonesUpdatedRef,
   showToast,
 }: UseCanvasStateParams) {
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>({});
@@ -186,6 +196,7 @@ export function useCanvasState({
     cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     loadWidgets: widgetStore.loadWidgets,
     getViewportWorldRect: viewportState.getViewportWorldRect,
+    onZonesUpdatedRef,
     coordinator,
     requestConfirm,
     showToast,
@@ -260,6 +271,7 @@ export function useCanvasState({
     handleInstallBuiltinWidget: widgetLayouts.handleInstallBuiltinWidget,
     handleInstallAllBuiltinWidgets: widgetLayouts.handleInstallAllBuiltinWidgets,
     handleAutoLayout: widgetLayouts.handleAutoLayout,
+    handleGatherSessionArtifacts: widgetLayouts.handleGatherSessionArtifacts,
     handleSaveWidgetConfig: widgetActions.handleSaveWidgetConfig,
     handleToggleWidgetAiRead: widgetActions.handleToggleWidgetAiRead,
     executeWidgetAction: widgetActions.executeWidgetAction,

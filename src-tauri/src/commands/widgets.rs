@@ -122,6 +122,7 @@ pub fn auto_layout_canvas(
     strategy: String,
     columns: Option<usize>,
     canvas_id: Option<String>,
+    sync_zones: Option<bool>,
 ) -> Result<AutoLayoutCanvasResult, String> {
     let outcome = ctx
         .services
@@ -131,12 +132,14 @@ pub fn auto_layout_canvas(
             strategy: AutoLayoutStrategy::parse(Some(&strategy)),
             columns,
             gap: None,
+            sync_zones: sync_zones.unwrap_or(false),
             origin: Origin::UiAutoLayout,
         })
         .map_err(|e| e.to_string())?;
     Ok(AutoLayoutCanvasResult {
         widgets: outcome.widgets,
         acp_sessions: outcome.acp_sessions,
+        zones: outcome.zones,
     })
 }
 

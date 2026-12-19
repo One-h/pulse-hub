@@ -31,7 +31,7 @@ impl McpServer {
             }),
             json!({
                 "name": "canvas_auto_layout",
-                "description": "Auto-layout visible unpinned widgets and active ACP cards (grid, masonry, or focus).",
+                "description": "Auto-layout visible unpinned widgets and active ACP cards (grid, masonry, focus, or cluster; optional syncZones for cluster).",
                 "inputSchema": mcp_input_schema::<CanvasAutoLayoutArgs>()
             }),
         ]
@@ -103,6 +103,7 @@ impl McpServer {
             strategy: parsed.strategy.into(),
             columns: parsed.columns,
             gap: parsed.gap,
+            sync_zones: parsed.sync_zones.unwrap_or(false),
             origin: Origin::McpCanvasAutoLayout,
         })?;
         let count = outcome.widgets.len() + outcome.acp_sessions.len();
@@ -113,6 +114,7 @@ impl McpServer {
             "count": count,
             "items": outcome.widgets,
             "acpItems": outcome.acp_sessions,
+            "zones": outcome.zones,
             "renderedBoxes": outcome.rendered_boxes
         }))
     }

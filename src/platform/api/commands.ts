@@ -25,6 +25,7 @@ export const TAURI_COMMANDS = {
   saveLayout: 'save_layout',
   placeCard: 'place_card',
   autoLayoutCanvas: 'auto_layout_canvas',
+  gatherSessionArtifacts: 'gather_session_artifacts',
 
   // Widgets & Secrets & AI Actions & Media Export
   listWidgetsWithState: 'list_widgets_with_state',
@@ -96,6 +97,7 @@ export const TAURI_COMMANDS = {
   acpSetSessionPermissionMode: 'acp_set_session_permission_mode',
   acpSyncSessionTimeline: 'acp_sync_session_timeline',
   acpArchiveSession: 'acp_archive_session',
+  acpArchiveSessionsBatch: 'acp_archive_sessions_batch',
   acpRestoreSession: 'acp_restore_session',
   acpListRecentCwds: 'acp_list_recent_cwds',
   acpRemoveRecentCwd: 'acp_remove_recent_cwd',

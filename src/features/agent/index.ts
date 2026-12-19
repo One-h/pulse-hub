@@ -25,6 +25,7 @@ import {
 } from './timeline/model/acp-timeline/metadata';
 import { isAcpObserverSessionId } from './timeline/model/acp-timeline/types';
 import { resolveTimelineArtifact } from './timeline/model/acpTimelineArtifactLink';
+import { selectArchivableCompletedSessions } from './session/model/batchArchive';
 
 // 1-7: Components
 export { AcpDrawer } from './drawer/components/AcpDrawer';
@@ -32,6 +33,10 @@ export { AcpFocusModal } from './focus/components/AcpFocusModal';
 export { AddAcpSessionSection } from './session/components/AddAcpSessionSection';
 export { AgentTab } from './settings/components/AgentTab';
 export { ArchivedAcpSessionsSection } from './session/components/ArchivedAcpSessionsSection';
+export {
+  BatchArchiveSessionsModal,
+  type BatchArchiveConfirmOptions,
+} from './session/components/BatchArchiveSessionsModal';
 export { HudAcpStatusMenu } from './hud/components/HudAcpStatusMenu';
 export { SessionCascadeModal } from './session/components/SessionCascadeModal';
 
@@ -69,6 +74,7 @@ export const agentHelpers = {
   resolveActiveAgentSpec,
   resolveInitialAcpCreateFormValues,
   resolveTimelineArtifact,
+  selectArchivableCompletedSessions,
 } as const;
 
 // 22-31: Public Types

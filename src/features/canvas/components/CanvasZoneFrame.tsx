@@ -15,7 +15,12 @@ import {
   type ResizeCorner,
   type ViewportState,
 } from '../engine/Viewport';
-import type { CanvasZone, CanvasZoneColor, RenderedBox } from '@contracts';
+import {
+  TASK_ZONE_ID_PREFIX,
+  type CanvasZone,
+  type CanvasZoneColor,
+  type RenderedBox,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
 import './canvas-zones.css';
 
@@ -493,13 +498,21 @@ export const CanvasZoneFrame: React.FC<CanvasZoneFrameProps> = React.memo(functi
 
   const displayWidth = zone.collapsed ? Math.min(zone.w, 360) : zone.w;
   const displayHeight = zone.collapsed ? ZONE_COLLAPSED_HEIGHT : zone.h;
+  const isTaskZone = zone.id.startsWith(TASK_ZONE_ID_PREFIX);
 
   return (
     <div
       ref={frameRef}
-      className={['canvas-zone-frame', zone.collapsed ? 'is-collapsed' : ''].filter(Boolean).join(' ')}
+      className={[
+        'canvas-zone-frame',
+        zone.collapsed ? 'is-collapsed' : '',
+        isTaskZone ? 'is-task-zone' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-testid="canvas-zone-frame"
       data-zone-id={zone.id}
+      data-task-zone={isTaskZone ? 'true' : undefined}
       data-zone-color={zone.color}
       data-collapsed={zone.collapsed ? 'true' : 'false'}
       data-zoom-lod={zoomLod}

@@ -28,5 +28,7 @@ export const zhCNHud: HudLocaleMessages = {
     emptySummaryFallback: '待命中，等待发送指令',
     permissionSummaryPrefix: (title) => `待审批：${title}`,
     toolSummaryPrefix: (title) => `正在执行：${title}`,
+    batchArchiveActionLabel: (count) => `结案已完成 (${count})`,
+    batchArchiveActionTitle: '一键批量归档当前画布已完成或空闲的对话及其关联产物',
   },
 };

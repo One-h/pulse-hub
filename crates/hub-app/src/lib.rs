@@ -12,11 +12,15 @@ pub mod widget_service;
 pub use canvas_geometry::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_artifact_card_rendered_box,
     compute_auto_layout, compute_auto_layout_for_canvas, compute_auto_layout_for_layouts,
-    compute_card_chrome, compute_next_pinned_viewport_slot, compute_rendered_box,
-    compute_rendered_layout_entry, compute_restore_artifact_layout, find_non_overlapping_card_slot,
-    find_non_overlapping_child_card_slot, AutoLayoutOutcome, AutoLayoutStrategy, CardParentAnchor,
+    compute_card_chrome, compute_cluster_layout_for_canvas,
+    compute_gather_session_artifacts_layout, compute_next_pinned_viewport_slot,
+    compute_rendered_box, compute_rendered_layout_entry, compute_restore_artifact_layout,
+    compute_zone_bounds_from_boxes, find_non_overlapping_card_slot,
+    find_non_overlapping_child_card_slot, is_observer_artifact, map_session_status_to_zone_color,
+    task_zone_id_for_session, AutoLayoutOutcome, AutoLayoutStrategy, CardParentAnchor,
     CardPlacementKind, CardPlacementRequest, CardPlacementResult, ChildSlotParentAnchor,
-    PlaceCardViewportSize, ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
+    ClusterLayoutOutcome, PlaceCardViewportSize, TaskClusterZonePlan,
+    ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
 };
 pub use canvas_service::{
     AutoLayoutInput, AutoLayoutResult, CanvasDeleteResult, CanvasDeletionHook, CanvasService,

@@ -75,10 +75,15 @@ export interface CanvasLocaleMessages {
     arrangeMenuHeader: string;
     arrangeLabel: string;
     layouts: {
+      cluster: { label: string; hint: string };
       grid: { label: string; hint: string };
       masonry: { label: string; hint: string };
       focus: { label: string; hint: string };
     };
+    clusterSyncZonesLabel: string;
+    clusterSyncZonesHint: string;
+    batchArchiveEntryLabel: (count: number) => string;
+    batchArchiveEntryHint: string;
     pulseOnTitle: string;
     pulseOffTitle: string;
     pulseLabel: string;

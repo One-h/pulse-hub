@@ -28,6 +28,52 @@ pub const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 pub const CANVAS_ZONE_MIN_WIDTH: f64 = 280.0;
 /// Minimum semantic zone frame height in logical px.
 pub const CANVAS_ZONE_MIN_HEIGHT: f64 = 180.0;
+/// Semantic zone header height in logical px.
+pub const CANVAS_ZONE_HEADER_HEIGHT: f64 = 38.0;
+/// Horizontal padding inside a semantic zone frame in logical px.
+pub const CANVAS_ZONE_PADDING_X: f64 = 24.0;
+/// Top padding below zone header in logical px.
+pub const CANVAS_ZONE_PADDING_TOP: f64 = 16.0;
+/// Bottom padding inside a semantic zone frame in logical px.
+pub const CANVAS_ZONE_PADDING_BOTTOM: f64 = 24.0;
+/// Deterministic ID prefix for auto-managed task cluster zones.
+pub const TASK_ZONE_ID_PREFIX: &str = "zone-task-";
+
+/// Returns whether a canvas zone ID belongs to an auto-managed task cluster zone.
+pub fn is_task_zone_id(id: &str) -> bool {
+    id.trim().starts_with(TASK_ZONE_ID_PREFIX)
+}
+
+/// Supported automatic layout strategies for a canvas.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoLayoutStrategy {
+    #[default]
+    Grid,
+    Masonry,
+    Focus,
+    Cluster,
+}
+
+impl AutoLayoutStrategy {
+    pub fn parse(raw: Option<&str>) -> Self {
+        match raw.unwrap_or("grid").trim().to_ascii_lowercase().as_str() {
+            "masonry" => Self::Masonry,
+            "focus" => Self::Focus,
+            "cluster" => Self::Cluster,
+            _ => Self::Grid,
+        }
+    }
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Grid => "grid",
+            Self::Masonry => "masonry",
+            Self::Focus => "focus",
+            Self::Cluster => "cluster",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]

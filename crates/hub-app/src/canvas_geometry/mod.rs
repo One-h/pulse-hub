@@ -8,6 +8,7 @@
 
 mod auto_layout;
 mod chrome;
+mod cluster_layout;
 mod slot;
 #[cfg(test)]
 mod tests;
@@ -19,6 +20,11 @@ pub use auto_layout::{
 pub use chrome::{
     compute_acp_card_chrome, compute_acp_card_rendered_box,
     compute_acp_card_rendered_box_from_size, compute_artifact_card_rendered_box,
+};
+pub use cluster_layout::{
+    compute_cluster_layout_for_canvas, compute_gather_session_artifacts_layout,
+    compute_zone_bounds_from_boxes, is_observer_artifact, map_session_status_to_zone_color,
+    task_zone_id_for_session, ClusterLayoutOutcome, TaskClusterZonePlan,
 };
 pub(crate) use slot::place_card_in_store;
 pub use slot::{

@@ -36,6 +36,8 @@ export interface HudAcpStatusMenuProps {
   settingsOpen?: boolean;
   defaultOpen?: boolean;
   defaultScope?: HudAcpScope;
+  archivableCompletedCount?: number;
+  onOpenBatchArchive?: () => void;
 }
 
 export const HudAcpStatusMenu: React.FC<HudAcpStatusMenuProps> = React.memo(
@@ -52,6 +54,8 @@ export const HudAcpStatusMenu: React.FC<HudAcpStatusMenuProps> = React.memo(
     const developerMode = props.developerMode ?? false;
     const commandPaletteOpen = props.commandPaletteOpen ?? false;
     const settingsOpen = props.settingsOpen ?? false;
+    const archivableCompletedCount = props.archivableCompletedCount ?? 0;
+    const onOpenBatchArchive = props.onOpenBatchArchive;
 
     const [open, setOpen] = useState(Boolean(props.defaultOpen));
     const [scope, setScope] = useState<HudAcpScope>(props.defaultScope ?? 'all');
@@ -364,6 +368,25 @@ export const HudAcpStatusMenu: React.FC<HudAcpStatusMenuProps> = React.memo(
                 </>
               )}
             </div>
+
+            {archivableCompletedCount > 0 && onOpenBatchArchive && (
+              <div className="hud-acp-popover-footer">
+                <button
+                  type="button"
+                  className="hud-acp-batch-archive-btn"
+                  data-testid="hud-acp-batch-archive-btn"
+                  data-archivable-count={archivableCompletedCount}
+                  title={copy.batchArchiveActionTitle}
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenBatchArchive();
+                  }}
+                >
+                  <span aria-hidden="true">✓</span>
+                  <span>{copy.batchArchiveActionLabel(archivableCompletedCount)}</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

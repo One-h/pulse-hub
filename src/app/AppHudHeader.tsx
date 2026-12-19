@@ -156,6 +156,8 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
             developerMode={workspace?.overlays.developerMode}
             commandPaletteOpen={commandPaletteOpen}
             settingsOpen={workspace?.overlays.settingsOpen}
+            archivableCompletedCount={workspace?.batchArchive.candidates.length ?? 0}
+            onOpenBatchArchive={workspace?.batchArchive.openModal}
           />
           <button
             type="button"

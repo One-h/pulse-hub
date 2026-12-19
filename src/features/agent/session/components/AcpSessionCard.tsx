@@ -73,6 +73,7 @@ export interface AcpSessionCardProps {
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onFocusFamily?: (sessionId: string) => void;
   onToggleArtifactsCollapse?: (sessionId: string) => void;
+  onGatherLinkedArtifacts?: (sessionId: string) => void;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (
@@ -161,6 +162,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onFocusParentSession,
   onFocusFamily,
   onToggleArtifactsCollapse,
+  onGatherLinkedArtifacts,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -551,6 +553,23 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
                     }}
                   >
                     {s.childSessionsCount(childCount)}
+                  </button>
+                )}
+                {hasLinkedArtifacts && linkedArtifactsVisible > 0 && onGatherLinkedArtifacts && (
+                  <button
+                    type="button"
+                    className="acp-lineage-artifacts-toggle"
+                    data-testid="acp-gather-artifacts-btn"
+                    data-session-id={session.sessionId}
+                    title={s.gatherArtifactsTitle}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onGatherLinkedArtifacts(session.sessionId);
+                    }}
+                  >
+                    <span>{s.gatherArtifactsLabel}</span>
                   </button>
                 )}
                 {hasLinkedArtifacts && (

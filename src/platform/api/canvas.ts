@@ -6,6 +6,7 @@ import type {
   CanvasViewport,
   CanvasZone,
   DesktopSettings,
+  GatherSessionArtifactsResult,
   PlaceCardArgs,
   PlaceCardResult,
 } from '@contracts';
@@ -73,6 +74,14 @@ export function autoLayoutCanvas(args: {
   strategy: string;
   columns?: number | null;
   canvasId?: string | null;
+  syncZones?: boolean | null;
 }): Promise<AutoLayoutCanvasResult> {
   return invokeTransport(TAURI_COMMANDS.autoLayoutCanvas, args);
+}
+
+export function gatherSessionArtifacts(args: {
+  sessionId: string;
+  canvasId?: string | null;
+}): Promise<GatherSessionArtifactsResult> {
+  return invokeTransport(TAURI_COMMANDS.gatherSessionArtifacts, args);
 }

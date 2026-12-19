@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpArchiveBatchArgs",
+  "type": "object",
+  "required": [
+    "sessionIds"
+  ],
+  "properties": {
+    "cascadeArtifacts": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/CascadeArtifactsPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sessionIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "definitions": {
+    "CascadeArtifactsPolicy": {
+      "type": "string",
+      "enum": [
+        "keep",
+        "archive",
+        "delete"
+      ]
+    }
+  }
+}
