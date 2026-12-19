@@ -145,6 +145,7 @@ export interface WebCodecsProbeResult {
   framerate?: number;
   bitrate?: number;
   avcFormat?: 'avc' | 'annexb';
+  hardwareAcceleration?: 'no-preference' | 'prefer-hardware' | 'prefer-software';
   reason?: string;
 }
 
