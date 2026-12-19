@@ -271,7 +271,7 @@
       "expected": {
         "type": "sketch",
         "style": "clean",
-        "layout": "free",
+        "layout": "stack",
         "shapes": [
           { "id": "c-default", "kind": "rect", "color": "default" },
           { "id": "c-gray", "kind": "rect", "color": "gray" },
@@ -440,13 +440,133 @@
             ]
           },
           {
-            "id": "future",
+              "id": "future",
             "label": "Future",
             "blocks": [
               { "type": "future_widget", "hello": "world" }
             ]
           }
         ]
+      }
+    },
+    {
+      "name": "issue_447_observer_74cfec10_hypothesis_shift_sketch",
+      "input": {
+        "type": "sketch",
+        "id": "hypothesis-shift-sketch",
+        "columns": 2,
+        "layout": "free",
+        "shapes": [
+          {
+            "id": "old-hyp-router",
+            "kind": "rect",
+            "label": "旧假设（已推翻）",
+            "text": "路由器配置异常或上游网络故障导致断网",
+            "color": "gray",
+            "fill": true
+          },
+          {
+            "id": "new-hyp-local",
+            "kind": "rect",
+            "label": "新方向（本机隔离）",
+            "text": "1. 本地 IP 冲突 / 网络栈状态损坏\\n2. Wi-Fi 驱动/芯片静默丢包（WoW 切换吻合恢复时间）\\n3. utun 虚拟网卡路由劫持/环路或资源耗尽",
+            "color": "teal",
+            "fill": true
+          }
+        ],
+        "style": "clean"
+      },
+      "expected": {
+        "type": "sketch",
+        "id": "hypothesis-shift-sketch",
+        "style": "clean",
+        "layout": "stack",
+        "columns": 2,
+        "shapes": [
+          {
+            "id": "old-hyp-router",
+            "kind": "rect",
+            "label": "旧假设（已推翻）",
+            "text": "路由器配置异常或上游网络故障导致断网",
+            "color": "gray",
+            "fill": true
+          },
+          {
+            "id": "new-hyp-local",
+            "kind": "rect",
+            "label": "新方向（本机隔离）",
+            "text": "1. 本地 IP 冲突 / 网络栈状态损坏\n2. Wi-Fi 驱动/芯片静默丢包（WoW 切换吻合恢复时间）\n3. utun 虚拟网卡路由劫持/环路或资源耗尽",
+            "color": "teal",
+            "fill": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "issue_447_free_sketch_with_explicit_coords_remains_free",
+      "input": {
+        "type": "sketch",
+        "id": "explicit-free-sketch",
+        "layout": "free",
+        "shapes": [
+          {
+            "id": "box-a",
+            "kind": "rect",
+            "x": 16,
+            "y": 16,
+            "w": 260,
+            "h": 70,
+            "text": "1. Check\\n2. Verify",
+            "fill": true
+          }
+        ]
+      },
+      "expected": {
+        "type": "sketch",
+        "id": "explicit-free-sketch",
+        "style": "clean",
+        "layout": "free",
+        "shapes": [
+          {
+            "id": "box-a",
+            "kind": "rect",
+            "x": 16,
+            "y": 16,
+            "w": 260,
+            "h": 70,
+            "text": "1. Check\n2. Verify",
+            "color": "default",
+            "fill": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "issue_447_flow_node_double_escaped_newlines",
+      "input": {
+        "type": "flow",
+        "id": "flow-447",
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "1. Scan `\\n`\\n2. Check C:\\new\\file.ts",
+            "sub": "Phase A\\nPhase B"
+          }
+        ],
+        "edges": []
+      },
+      "expected": {
+        "type": "flow",
+        "id": "flow-447",
+        "direction": "LR",
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "1. Scan `\\n`\n2. Check C:\\new\\file.ts",
+            "sublabel": "Phase A\nPhase B"
+          }
+        ],
+        "edges": []
       }
     }
   ]

@@ -804,16 +804,23 @@ fn parse_flow_node<E: de::Error>(
         .or_else(|| obj.get("text"))
         .or_else(|| obj.get("title"))
         .and_then(Value::as_str)
-        .and_then(|s| sanitize_single_line_str(s, MAX_FLOW_LABEL_LEN))
+        .and_then(|s| {
+            let unescaped = unescape_double_escaped_newlines(s);
+            sanitize_multiline_text(&unescaped, MAX_FLOW_LABEL_LEN)
+        })
         .unwrap_or_else(|| id.clone());
     let sublabel = obj
         .get("sublabel")
         .and_then(Value::as_str)
-        .and_then(|s| sanitize_single_line_str(s, MAX_FLOW_SUBLABEL_LEN))
+        .and_then(|s| {
+            let unescaped = unescape_double_escaped_newlines(s);
+            sanitize_multiline_text(&unescaped, MAX_FLOW_SUBLABEL_LEN)
+        })
         .or_else(|| {
-            obj.get("sub")
-                .and_then(Value::as_str)
-                .and_then(|s| sanitize_single_line_str(s, MAX_FLOW_SUBLABEL_LEN))
+            obj.get("sub").and_then(Value::as_str).and_then(|s| {
+                let unescaped = unescape_double_escaped_newlines(s);
+                sanitize_multiline_text(&unescaped, MAX_FLOW_SUBLABEL_LEN)
+            })
         });
     let shape =
         obj.get("shape")
@@ -1106,16 +1113,20 @@ fn parse_sketch_shape<E: de::Error>(raw: &Value, idx: usize) -> Result<RichSketc
     let text = obj
         .get("text")
         .and_then(Value::as_str)
-        .and_then(|s| sanitize_multiline_text(s, MAX_SKETCH_TEXT_LEN))
+        .and_then(|s| {
+            let unescaped = unescape_double_escaped_newlines(s);
+            sanitize_multiline_text(&unescaped, MAX_SKETCH_TEXT_LEN)
+        })
         .or_else(|| {
-            obj.get("content")
-                .and_then(Value::as_str)
-                .and_then(|s| sanitize_multiline_text(s, MAX_SKETCH_TEXT_LEN))
+            obj.get("content").and_then(Value::as_str).and_then(|s| {
+                let unescaped = unescape_double_escaped_newlines(s);
+                sanitize_multiline_text(&unescaped, MAX_SKETCH_TEXT_LEN)
+            })
         });
-    let label = obj
-        .get("label")
-        .and_then(Value::as_str)
-        .and_then(|s| sanitize_multiline_text(s, MAX_SKETCH_LABEL_LEN));
+    let label = obj.get("label").and_then(Value::as_str).and_then(|s| {
+        let unescaped = unescape_double_escaped_newlines(s);
+        sanitize_multiline_text(&unescaped, MAX_SKETCH_LABEL_LEN)
+    });
     let size = obj
         .get("size")
         .and_then(|v| clamp_finite_f64(v, MIN_SKETCH_FONT_SIZE, MAX_SKETCH_FONT_SIZE));
@@ -1166,6 +1177,26 @@ impl<'de> Deserialize<'de> for RichSketchShape {
     }
 }
 
+fn should_auto_stack_sketch_shapes(shapes: &[RichSketchShape]) -> bool {
+    let mut has_spatial = false;
+    for shape in shapes {
+        if matches!(
+            shape.kind,
+            RichSketchShapeKind::Arrow | RichSketchShapeKind::Line | RichSketchShapeKind::Curve
+        ) {
+            continue;
+        }
+        has_spatial = true;
+        let has_coords = shape.x.is_some()
+            || shape.y.is_some()
+            || shape.points.as_ref().is_some_and(|pts| !pts.is_empty());
+        if has_coords {
+            return false;
+        }
+    }
+    has_spatial
+}
+
 impl<'de> Deserialize<'de> for RichSketchBlock {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let val = Value::deserialize(deserializer)?;
@@ -1182,8 +1213,18 @@ impl<'de> Deserialize<'de> for RichSketchBlock {
             .get("subtitle")
             .and_then(Value::as_str)
             .and_then(|s| sanitize_single_line_str(s, MAX_SKETCH_SUBTITLE_LEN));
+        let raw_shapes = obj
+            .get("shapes")
+            .and_then(Value::as_array)
+            .ok_or_else(|| de::Error::custom("sketch block missing required 'shapes' array"))?;
+        let mut shapes = Vec::with_capacity(raw_shapes.len().min(MAX_SKETCH_SHAPES));
+        for (idx, raw_shape) in raw_shapes.iter().take(MAX_SKETCH_SHAPES).enumerate() {
+            shapes.push(parse_sketch_shape(raw_shape, idx)?);
+        }
+        let auto_stack = should_auto_stack_sketch_shapes(&shapes);
         let layout = match normalize_sketch_layout(obj.get("layout").and_then(Value::as_str)) {
             "stack" => RichSketchLayout::Stack,
+            _ if auto_stack => RichSketchLayout::Stack,
             _ => RichSketchLayout::Free,
         };
         let columns = parse_opt_u32_clamped(obj.get("columns"), 1, 2);
@@ -1211,14 +1252,6 @@ impl<'de> Deserialize<'de> for RichSketchBlock {
             "hand" => RichSketchStyle::Hand,
             _ => RichSketchStyle::Clean,
         };
-        let raw_shapes = obj
-            .get("shapes")
-            .and_then(Value::as_array)
-            .ok_or_else(|| de::Error::custom("sketch block missing required 'shapes' array"))?;
-        let mut shapes = Vec::with_capacity(raw_shapes.len().min(MAX_SKETCH_SHAPES));
-        for (idx, raw_shape) in raw_shapes.iter().take(MAX_SKETCH_SHAPES).enumerate() {
-            shapes.push(parse_sketch_shape(raw_shape, idx)?);
-        }
         Ok(RichSketchBlock {
             id,
             faded,

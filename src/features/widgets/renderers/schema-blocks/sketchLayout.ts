@@ -9,6 +9,7 @@ import type {
   RichSketchShapeKind,
   RichSketchStyle,
 } from '@contracts';
+import { unescapeDoubleEscapedNewlines } from '../richTextUtils';
 
 export type SketchPoint = [number, number];
 
@@ -80,7 +81,8 @@ function sanitizeSingleLine(raw: unknown, maxLen: number): string | undefined {
 
 function sanitizeMultilineText(raw: unknown, maxLen: number): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const norm = raw.replace(/\r\n?/g, '\n');
+  const unescaped = unescapeDoubleEscapedNewlines(raw);
+  const norm = unescaped.replace(/\r\n?/g, '\n');
   let cleaned = '';
   for (let i = 0; i < norm.length; i += 1) {
     const code = norm.charCodeAt(i);
@@ -269,8 +271,35 @@ function estimateAutoShapeDims(
   return { w, h };
 }
 
+function hasValidRawPoint(rawPoints: unknown): boolean {
+  if (!Array.isArray(rawPoints)) return false;
+  for (const pt of rawPoints.slice(0, MAX_SKETCH_POINTS_PER_SHAPE)) {
+    if (clampPoint(pt)) return true;
+  }
+  return false;
+}
+
+function shouldAutoStackRawShapes(rawShapes: readonly unknown[]): boolean {
+  let hasSpatial = false;
+  for (const entry of rawShapes) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.kind !== 'string' || !SKETCH_KIND_SET.has(rec.kind)) continue;
+    if (rec.kind === 'arrow' || rec.kind === 'line' || rec.kind === 'curve') continue;
+    hasSpatial = true;
+    const hasCoords =
+      resolveFiniteNumber(rec.x) !== undefined ||
+      resolveFiniteNumber(rec.y) !== undefined ||
+      hasValidRawPoint(rec.points);
+    if (hasCoords) return false;
+  }
+  return hasSpatial;
+}
+
 export function layoutSketchBlock(block: RichSketchBlock): NormalizedSketchBlock {
-  const layout: RichSketchLayout = block.layout === 'stack' ? 'stack' : 'free';
+  const rawShapes = Array.isArray(block.shapes) ? block.shapes.slice(0, MAX_SKETCH_SHAPES) : [];
+  const layout: RichSketchLayout =
+    block.layout === 'stack' || shouldAutoStackRawShapes(rawShapes) ? 'stack' : 'free';
   const blockColumns = clampSketchColumns(block.columns);
   const width = Math.round(
     clampFinite(block.width, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH, DEFAULT_SKETCH_WIDTH),
@@ -287,7 +316,6 @@ export function layoutSketchBlock(block: RichSketchBlock): NormalizedSketchBlock
   const title = sanitizeSingleLine(block.title, 200);
   const subtitle = sanitizeSingleLine(block.subtitle, 400);
 
-  const rawShapes = Array.isArray(block.shapes) ? block.shapes.slice(0, MAX_SKETCH_SHAPES) : [];
   const parsedEntries: ParsedSketchShapeEntry[] = [];
   const usedIds = new Set<string>();
 
@@ -1460,7 +1488,7 @@ function layoutFreeSketch(
       for (const candidate of spatialShapes) {
         if (candidate.id === node.id || candidate.kind !== 'rect') continue;
         const candBox = origBoxById.get(candidate.id)!;
-        if (isBoxStrictlyInside(nodeBox, candBox)) {
+        if (isImplicitContainerBox(nodeBox, candBox, candidate, node)) {
           const area = candBox.w * candBox.h;
           if (area < bestArea && !wouldCreateCycle(node.id, candidate.id)) {
             bestArea = area;
@@ -1618,7 +1646,13 @@ function layoutFreeSketch(
           const targetBox = curBoxById.get(target.id)!;
           const origTarget = origBoxById.get(target.id)!;
 
-          if (isBoxStrictlyInside(anchorBox, targetBox) || isBoxStrictlyInside(targetBox, anchorBox)) {
+          const isExplicitGroupPair =
+            anchor.group === target.id || target.group === anchor.id;
+          if (
+            isExplicitGroupPair ||
+            isImplicitContainerBox(anchorBox, targetBox, target, anchor) ||
+            isImplicitContainerBox(targetBox, anchorBox, anchor, target)
+          ) {
             continue;
           }
           const ratio = computeBoxOverlapRatio(anchorBox, targetBox);
@@ -1953,25 +1987,37 @@ export interface SketchRenderScene {
   shapes: RenderedSketchShape[];
 }
 
-function isBoxStrictlyInside(inner: ShapeBox, outer: ShapeBox): boolean {
+function isImplicitContainerBox(
+  inner: ShapeBox,
+  outer: ShapeBox,
+  outerShape: Pick<NormalizedSketchShape, 'kind' | 'text' | 'fill'>,
+  innerShape?: Pick<NormalizedSketchShape, 'group'>,
+): boolean {
+  if (outerShape.kind !== 'rect') return false;
+  if (outerShape.text || outerShape.fill) return false;
+  if (innerShape?.group && innerShape.group !== outer.id) return false;
   const innerArea = inner.w * inner.h;
   const outerArea = outer.w * outer.h;
   if (outerArea <= innerArea * 1.05) return false;
   return (
-    inner.x >= outer.x - 1 &&
-    inner.y >= outer.y - 1 &&
-    inner.x + inner.w <= outer.x + outer.w + 1 &&
-    inner.y + inner.h <= outer.y + outer.h + 1
+    inner.x >= outer.x + 4 &&
+    inner.y >= outer.y + 12 &&
+    inner.x + inner.w <= outer.x + outer.w - 4 &&
+    inner.y + inner.h <= outer.y + outer.h - 4
   );
 }
 
 function hasNestedChildShape(
+  parentShape: NormalizedSketchShape,
   parentBox: ShapeBox,
+  shapeById: ReadonlyMap<string, NormalizedSketchShape>,
   boxById: ReadonlyMap<string, ShapeBox>,
 ): boolean {
   for (const candidate of boxById.values()) {
     if (candidate.id === parentBox.id) continue;
-    if (isBoxStrictlyInside(candidate, parentBox)) return true;
+    const candidateShape = shapeById.get(candidate.id);
+    if (candidateShape?.group === parentShape.id) return true;
+    if (isImplicitContainerBox(candidate, parentBox, parentShape, candidateShape)) return true;
   }
   return false;
 }
@@ -2060,13 +2106,14 @@ function computeClosedShapeTextLayout(
 function resolveClosedShapeTextAndLabel(
   shape: NormalizedSketchShape,
   box: ShapeBox,
+  shapeById: ReadonlyMap<string, NormalizedSketchShape>,
   boxById: ReadonlyMap<string, ShapeBox>,
 ): { labelLayout: SketchLabelLayout | null; textLayout: SketchTextLayout | null } {
   // When both `label` (short title) and `text` (body) exist, OR when a parent container
   // encloses child shapes, render `label` as a multi-line top header without truncation.
   // Otherwise, when only `label` is provided on a leaf closed shape, render it as centered
   // multi-line body text inside the shape so nothing is ever truncated or drifts outside.
-  if (shape.label && (shape.text || hasNestedChildShape(box, boxById))) {
+  if (shape.label && (shape.text || hasNestedChildShape(shape, box, shapeById, boxById))) {
     const { labelLayout, topReserve } = computeClosedShapeLabelLayout(shape, box);
     const compactTopAlign = shape.kind === 'rect' && Boolean(shape.text);
     const textLayout = computeClosedShapeTextLayout(
@@ -2121,8 +2168,10 @@ export function buildSketchRenderScene(
   const gen = rough.generator();
 
   const boxById = new Map<string, ShapeBox>();
+  const shapeById = new Map<string, NormalizedSketchShape>();
   const referencedGroupIds = new Set<string>();
   for (const shape of normalized.shapes) {
+    shapeById.set(shape.id, shape);
     if (shape.group && shape.group !== shape.id) {
       referencedGroupIds.add(shape.group);
     }
@@ -2141,7 +2190,7 @@ export function buildSketchRenderScene(
         : null;
     const isGroupContainer =
       shapeBox !== null &&
-      (referencedGroupIds.has(shape.id) || hasNestedChildShape(shapeBox, boxById));
+      (referencedGroupIds.has(shape.id) || hasNestedChildShape(shape, shapeBox, shapeById, boxById));
     const fillMode: SketchFillMode = shape.fill
       ? 'solid'
       : (shape.kind === 'rect' || shape.kind === 'ellipse') && !isGroupContainer
@@ -2197,7 +2246,7 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, shapeById, boxById);
       labelLayout = resolved.labelLayout;
       textLayout = resolved.textLayout;
     } else if (shape.kind === 'ellipse') {
@@ -2207,7 +2256,7 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, shapeById, boxById);
       labelLayout = resolved.labelLayout;
       textLayout = resolved.textLayout;
     } else if (shape.kind === 'polygon') {
@@ -2226,7 +2275,7 @@ export function buildSketchRenderScene(
         if (p.fill && p.fill !== 'none') fillPaths.push(p.d);
         if (p.stroke && p.stroke !== 'none') strokePaths.push(p.d);
       }
-      const resolved = resolveClosedShapeTextAndLabel(shape, box, boxById);
+      const resolved = resolveClosedShapeTextAndLabel(shape, box, shapeById, boxById);
       labelLayout = resolved.labelLayout;
       textLayout = resolved.textLayout;
     } else if (shape.kind === 'curve') {
