@@ -611,6 +611,7 @@ pub async fn fork_artifact_graph(
             permission_mode,
             auto_deliver_artifacts: None,
             model: None,
+            thought_level: None,
             parent_session_id: parent_session_id.clone(),
             parent_label,
         })

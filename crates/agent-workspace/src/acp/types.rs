@@ -195,6 +195,7 @@ pub struct AcpSpawnParams {
     pub permission_mode: Option<AcpPermissionMode>,
     pub auto_deliver_artifacts: Option<bool>,
     pub model: Option<String>,
+    pub thought_level: Option<String>,
     pub parent_session_id: Option<String>,
     pub parent_label: Option<String>,
 }

@@ -1010,6 +1010,18 @@ impl AcpSessionPool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
+        let model = params
+            .model
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let thought_level = params
+            .thought_level
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         let initial_status = if initial_prompt.is_some() {
             AcpSessionStatus::Running
         } else {
@@ -1035,7 +1047,7 @@ impl AcpSessionPool {
             args: Vec::new(),
             cwd: params.cwd.clone(),
             remote_session_id: None,
-            model: params.model.clone(),
+            model: model.clone(),
             system_prompt: system_prompt.clone(),
             parent_session_id: params.parent_session_id.clone(),
             archived: false,
@@ -1048,10 +1060,10 @@ impl AcpSessionPool {
             pinned: false,
             status: initial_status,
             last_error: None,
-            model_id: params.model.clone(),
+            model_id: model.clone(),
             available_models: Vec::new(),
             model_switch_supported: true,
-            thought_level: None,
+            thought_level: thought_level.clone(),
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: false,
             permission_mode: perm_mode,
@@ -1087,10 +1099,10 @@ impl AcpSessionPool {
             permission_mode: perm_mode,
             auto_deliver_artifacts,
             observer_paused: false,
-            model_id: params.model.clone(),
+            model_id: model,
             available_models: Vec::new(),
             model_switch_supported: None,
-            thought_level: None,
+            thought_level,
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: None,
             remote_session_id: None,

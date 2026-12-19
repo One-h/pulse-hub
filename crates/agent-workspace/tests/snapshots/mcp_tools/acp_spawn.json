@@ -40,6 +40,10 @@
     "systemPrompt": {
       "type": "string"
     },
+    "thoughtLevel": {
+      "description": "Optional reasoning/thought depth (e.g. \"low\", \"medium\", \"high\", \"xhigh\"); applied on initial handshake when advertised by the ACP engine, otherwise uses the engine default",
+      "type": "string"
+    },
     "title": {
       "type": "string"
     }
