@@ -5,6 +5,8 @@ import type {
   EdgeDirection,
   EdgeDrawerResizeDto,
   RuntimeInfo,
+  StorageCompactResultDto,
+  StorageStatsDto,
 } from '@contracts';
 import { TAURI_COMMANDS } from './commands';
 
@@ -47,4 +49,12 @@ export function setWindowHidden(hidden: boolean): Promise<void> {
 
 export function openExternalUrlCommand(url: string): Promise<void> {
   return invokeTransport(TAURI_COMMANDS.openExternalUrl, { url });
+}
+
+export function getStorageStats(): Promise<StorageStatsDto> {
+  return invokeTransport(TAURI_COMMANDS.getStorageStats);
+}
+
+export function compactToolHistory(): Promise<StorageCompactResultDto> {
+  return invokeTransport(TAURI_COMMANDS.compactToolHistory);
 }

@@ -9,6 +9,8 @@ export const TAURI_COMMANDS = {
   resizeEdgeDrawer: 'resize_edge_drawer',
   setWindowHidden: 'set_window_hidden',
   openExternalUrl: 'open_external_url',
+  getStorageStats: 'get_storage_stats',
+  compactToolHistory: 'compact_tool_history',
 
   // Quick Capture
   quickCaptureSummon: 'quick_capture_summon',

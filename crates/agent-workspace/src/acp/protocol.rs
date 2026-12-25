@@ -1,7 +1,8 @@
 use super::types::{AcpError, AcpModeOption};
 use core_bus::normalize_engine_id;
 use hub_contracts::acp::{
-    AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
+    truncate_tool_detail_for_storage, AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption,
+    AcpTimelineItem, DEFAULT_TOOL_DETAIL_MAX_BYTES,
 };
 use hub_contracts::ipc::{AcpEvent, DetectedAcpAgent};
 use serde_json::Value;
@@ -295,13 +296,7 @@ pub(super) fn format_tool_detail(update: &Value) -> Option<String> {
         return None;
     }
     let joined = parts.join("\n---\n");
-    const MAX_DETAIL_CHARS: usize = 1200;
-    if joined.chars().count() <= MAX_DETAIL_CHARS {
-        Some(joined)
-    } else {
-        let truncated: String = joined.chars().take(MAX_DETAIL_CHARS - 1).collect();
-        Some(format!("{truncated}…"))
-    }
+    Some(truncate_tool_detail_for_storage(&joined, DEFAULT_TOOL_DETAIL_MAX_BYTES).unwrap_or(joined))
 }
 
 fn non_empty_str(val: Option<&Value>) -> Option<String> {
@@ -928,11 +923,18 @@ pub(super) fn apply_event_to_timeline(
                         *cur_kind = tool_kind.clone();
                     }
                     if let Some(d) = detail {
-                        *cur_detail = Some(d.clone());
+                        let bounded =
+                            truncate_tool_detail_for_storage(d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                                .unwrap_or_else(|| d.clone());
+                        *cur_detail = Some(bounded);
                     }
                     return;
                 }
             }
+            let bounded_detail = detail.as_deref().map(|d| {
+                truncate_tool_detail_for_storage(d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                    .unwrap_or_else(|| d.to_string())
+            });
             push_timeline_item(
                 timeline,
                 AcpTimelineItem::Tool {
@@ -941,7 +943,7 @@ pub(super) fn apply_event_to_timeline(
                     title: title.clone(),
                     status: status.clone(),
                     tool_kind: tool_kind.clone(),
-                    detail: detail.clone(),
+                    detail: bounded_detail,
                     ts,
                 },
             );
@@ -1158,5 +1160,110 @@ mod tests {
             extract_model_from_value(&dual_payload).as_deref(),
             Some("gemini-4-neon")
         );
+    }
+
+    #[test]
+    fn format_tool_detail_and_apply_event_bound_only_tool_items() {
+        let huge_output = format!("BEGIN_{}_END", "日志".repeat(20_000));
+        let formatted = format_tool_detail(&json!({
+            "rawInput": { "cmd": "cargo test" },
+            "rawOutput": huge_output,
+        }))
+        .expect("formatted tool detail");
+        assert!(formatted.len() <= DEFAULT_TOOL_DETAIL_MAX_BYTES);
+        assert!(formatted.contains("cargo test"));
+        assert!(formatted.contains("已省略中间"));
+        assert!(formatted.ends_with("_END"));
+
+        let mut timeline = Vec::new();
+        let huge_detail_1 = format!("TOOL1_HEAD_{}_TOOL1_TAIL", "a".repeat(30_000));
+        apply_event_to_timeline(
+            &mut timeline,
+            "s1",
+            &AcpEvent::ToolCall {
+                tool_call_id: Some("tc-1".into()),
+                title: "Build".into(),
+                status: "running".into(),
+                tool_kind: Some("execute".into()),
+                detail: Some(huge_detail_1),
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+            },
+            1,
+            100,
+        );
+        let huge_detail_2 = format!("TOOL2_HEAD_{}_TOOL2_TAIL", "中".repeat(15_000));
+        apply_event_to_timeline(
+            &mut timeline,
+            "s1",
+            &AcpEvent::ToolCall {
+                tool_call_id: Some("tc-1".into()),
+                title: "Build".into(),
+                status: "completed".into(),
+                tool_kind: Some("execute".into()),
+                detail: Some(huge_detail_2),
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+            },
+            2,
+            200,
+        );
+        let huge_assistant = format!("ASSISTANT_{}_DONE", "x".repeat(30_000));
+        apply_event_to_timeline(
+            &mut timeline,
+            "s1",
+            &AcpEvent::TextChunk {
+                text: huge_assistant.clone(),
+            },
+            3,
+            300,
+        );
+        let huge_thought = format!("THOUGHT_{}_DONE", "y".repeat(25_000));
+        apply_event_to_timeline(
+            &mut timeline,
+            "s1",
+            &AcpEvent::ThoughtChunk {
+                text: huge_thought.clone(),
+            },
+            4,
+            400,
+        );
+        let huge_error = format!("ERROR_{}_DONE", "z".repeat(25_000));
+        apply_event_to_timeline(
+            &mut timeline,
+            "s1",
+            &AcpEvent::Error {
+                message: huge_error.clone(),
+            },
+            5,
+            500,
+        );
+
+        assert_eq!(timeline.len(), 4);
+        match &timeline[0] {
+            AcpTimelineItem::Tool { status, detail, .. } => {
+                assert_eq!(status, "completed");
+                let d = detail.as_deref().expect("tool detail present");
+                assert!(d.len() <= DEFAULT_TOOL_DETAIL_MAX_BYTES);
+                assert!(d.starts_with("TOOL2_HEAD_"));
+                assert!(d.ends_with("_TOOL2_TAIL"));
+                assert!(d.contains("已省略中间"));
+            }
+            other => panic!("expected Tool, got {other:?}"),
+        }
+        match &timeline[1] {
+            AcpTimelineItem::Assistant { text, .. } => assert_eq!(text, &huge_assistant),
+            other => panic!("expected Assistant, got {other:?}"),
+        }
+        match &timeline[2] {
+            AcpTimelineItem::Thought { text, .. } => assert_eq!(text, &huge_thought),
+            other => panic!("expected Thought, got {other:?}"),
+        }
+        match &timeline[3] {
+            AcpTimelineItem::Error { detail, .. } => assert_eq!(detail, &huge_error),
+            other => panic!("expected Error, got {other:?}"),
+        }
     }
 }

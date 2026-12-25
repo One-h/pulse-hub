@@ -11,6 +11,7 @@ pub mod scheduled_triggers;
 pub mod search;
 pub mod secrets;
 pub mod shared_resolvers;
+pub mod storage;
 pub mod widgets;
 
 pub use acp_sessions::{normalize_engine_id, AcpTimelineSummary};
@@ -24,9 +25,10 @@ pub use error::StoreError;
 pub use migrations::LATEST_SCHEMA_VERSION;
 pub use redaction::redact_sensitive_string;
 pub use secrets::EncryptedSecretRow;
+pub use storage::{OversizedToolTimelineRow, ToolHistoryRawStats};
 
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub const SQLITE_BUSY_TIMEOUT_MS: i64 = 3000;
@@ -41,23 +43,26 @@ pub struct SqlitePragmaState {
 #[derive(Clone)]
 pub struct StateStore {
     pub(crate) conn: Arc<Mutex<Connection>>,
+    pub(crate) db_path: Option<PathBuf>,
 }
 
 impl StateStore {
     pub fn open_file(path: impl AsRef<Path>) -> Result<Self, StoreError> {
-        let conn = Connection::open(path)?;
-        Self::open_with_conn(conn)
+        let path_buf = path.as_ref().to_path_buf();
+        let conn = Connection::open(&path_buf)?;
+        Self::open_with_conn(conn, Some(path_buf))
     }
 
     pub fn open_in_memory() -> Result<Self, StoreError> {
         let conn = Connection::open_in_memory()?;
-        Self::open_with_conn(conn)
+        Self::open_with_conn(conn, None)
     }
 
-    fn open_with_conn(mut conn: Connection) -> Result<Self, StoreError> {
+    fn open_with_conn(mut conn: Connection, db_path: Option<PathBuf>) -> Result<Self, StoreError> {
         migrations::prepare_and_migrate(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            db_path,
         })
     }
 

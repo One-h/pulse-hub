@@ -109,6 +109,26 @@ pub struct AppUpdateState {
     pub endpoint: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageStatsDto {
+    pub db_bytes: u64,
+    pub wal_bytes: u64,
+    pub total_bytes: u64,
+    pub tool_item_count: u64,
+    pub oversized_tool_item_count: u64,
+    pub estimated_reclaimable_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageCompactResultDto {
+    pub trimmed_tool_items: u64,
+    pub before_bytes: u64,
+    pub after_bytes: u64,
+    pub reclaimed_bytes: u64,
+}
+
 fn normalize_app_version_field(raw: &str) -> String {
     let trimmed = raw.trim();
     trimmed

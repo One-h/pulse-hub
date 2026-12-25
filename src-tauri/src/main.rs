@@ -148,6 +148,8 @@ fn main() {
             commands::reveal_exported_media_file,
             commands::set_window_hidden,
             commands::open_external_url,
+            commands::get_storage_stats,
+            commands::compact_tool_history,
             commands::set_secret,
             commands::delete_secret,
             commands::list_secret_keys,

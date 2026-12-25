@@ -86,6 +86,10 @@ import {
   previewQuickCaptureSummon,
 } from './previewQuickCaptureHandlers';
 import {
+  previewCompactToolHistory,
+  previewGetStorageStats,
+} from './previewStorageHandlers';
+import {
   previewActivateArtifactLive,
   previewAdoptWidgetAiAction,
   previewArchiveArtifact,
@@ -203,6 +207,10 @@ async function dispatchPreviewCommand<C extends CommandName>(
       previewOpenExternalUrl(a.url);
       return undefined as CommandResult<C>;
     }
+    case TAURI_COMMANDS.getStorageStats:
+      return previewGetStorageStats() as CommandResult<C>;
+    case TAURI_COMMANDS.compactToolHistory:
+      return previewCompactToolHistory() as CommandResult<C>;
 
     // Quick Capture
     case TAURI_COMMANDS.quickCaptureSummon:

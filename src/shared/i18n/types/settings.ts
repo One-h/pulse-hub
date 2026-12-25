@@ -302,4 +302,30 @@ export interface SettingsLocaleMessages {
     copiedPushUrlToast: string;
     copiedMcpToast: string;
   };
+  storageSection: {
+    sectionTitle: string;
+    description: string;
+    usageLabel: string;
+    loadingText: string;
+    loadErrorSummary: string;
+    compactErrorSummary: string;
+    reclaimableHint: (size: string) => string;
+    allCleanHint: string;
+    oversizedCountHint: (count: number) => string;
+    cleanBtn: string;
+    cleaningBtn: string;
+    refreshBtn: string;
+    confirmTitle: string;
+    confirmMessage: string;
+    confirmDetail: (count: number, size: string) => string;
+    confirmAction: string;
+    confirmBusy: string;
+    toastReclaimed: (size: string, count: number) => string;
+    toastCleanNoChange: (count: number) => string;
+    devDetailsSummary: string;
+    devDbSizeLabel: string;
+    devWalSizeLabel: string;
+    devToolCountLabel: string;
+    devOversizedCountLabel: string;
+  };
 }
