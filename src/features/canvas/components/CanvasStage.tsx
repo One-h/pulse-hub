@@ -598,7 +598,7 @@ export const CanvasStage = React.memo(
         isSelected: gestures.selectedIds.has(id),
         isLocateHighlighted: locatedCardId === id,
         cardPointerEventsEnabled,
-        isCanvasZoomPassThrough,
+        isCanvasZoomPassThrough: descriptor.pinned ? false : isCanvasZoomPassThrough,
         dragPreview: gestures.dragPreview?.ids.has(id) ? gestures.dragPreview : null,
         resizingPreview: gestures.resizingPreview?.id === id ? gestures.resizingPreview : null,
         arrivingColor: pulseTopologyEnabled ? arrivingCards.get(id) : undefined,

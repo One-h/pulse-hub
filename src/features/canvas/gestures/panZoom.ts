@@ -92,6 +92,17 @@ export function isActiveCustomCardStageTarget(target: EventTarget | null): boole
 }
 
 /**
+ * Determine whether a `wheel` target resides inside a viewport-pinned card,
+ * which always renders at 1:1 scale regardless of the canvas zoom level.
+ */
+export function isPinnedCardWheelTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(target.closest('.pinned-cards-layer, .widget-frame[data-pinned="true"]'))
+  );
+}
+
+/**
  * Determine whether a `wheel` target resides inside a card that can own the
  * gesture at start (`requireRoomInDirection = true`), honoring registered
  * custom wheel-capture rules as well as scrollable card regions.
@@ -351,13 +362,18 @@ export function useWheelAndPinchZoom({
       const clientY = typeof e.clientY === 'number' ? e.clientY : Number.NaN;
       const canvasScale = coalescer.getCurrentScale();
       const spaceHeld = spaceHeldRef.current;
+      const effectiveScale = isPinnedCardWheelTarget(e.target) ? 1 : canvasScale;
 
       const isNewRound = isNewWheelGestureRound(wheelGestureLockRef.current, nowMs, clientX, clientY);
       if (isNewRound) invalidateRootRect();
 
       let targetCardId: string | null = null;
       let isActiveGraphZoomTarget = false;
-      if (!spaceHeld && canvasScale >= CANVAS_ZOOM_PASS_THROUGH_SCALE && (isNewRound || isZoomGesture)) {
+      if (
+        !spaceHeld &&
+        effectiveScale >= CANVAS_ZOOM_PASS_THROUGH_SCALE &&
+        (isNewRound || isZoomGesture)
+      ) {
         const resolved = resolveWheelCardTarget(e.target, dx, dy, isZoomGesture);
         targetCardId = resolved.cardId;
         isActiveGraphZoomTarget = resolved.isActiveGraphStage;
@@ -369,7 +385,7 @@ export function useWheelAndPinchZoom({
         clientY,
         isZoomGesture,
         spaceHeld,
-        canvasScale,
+        canvasScale: effectiveScale,
         targetCardId,
         isActiveGraphZoomTarget,
       });
