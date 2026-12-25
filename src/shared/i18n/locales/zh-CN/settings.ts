@@ -332,4 +332,33 @@ export const zhCNSettings: SettingsLocaleMessages = {
     copiedPushUrlToast: '已复制本地推送接口地址',
     copiedMcpToast: '已复制本地 MCP Server 配置',
   },
+  storageSection: {
+    sectionTitle: '数据与存储',
+    description: '管理本地历史记录占用空间，保持应用轻快流畅。',
+    usageLabel: '本地历史数据',
+    loadingText: '正在统计本地数据占用…',
+    loadErrorSummary: '无法读取存储占用',
+    compactErrorSummary: '清理工具日志失败',
+    reclaimableHint: (size) => `可清理冗余工具日志约 ${size}`,
+    allCleanHint: '当前状态良好，暂无可清理的冗余日志。',
+    oversizedCountHint: (count) => `含 ${count} 条超长工具输出`,
+    cleanBtn: '清理冗余工具日志',
+    cleaningBtn: '正在清理…',
+    refreshBtn: '刷新统计',
+    confirmTitle: '清理冗余工具日志',
+    confirmMessage: '仅精简超长工具原始输出，完整保留所有对话内容与卡片。',
+    confirmDetail: (count, size) =>
+      `预计精简 ${count} 条过长输出，释放约 ${size} 磁盘空间。`,
+    confirmAction: '确认清理',
+    confirmBusy: '正在清理…',
+    toastReclaimed: (size, count) =>
+      count > 0 ? `已精简 ${count} 条记录，释放 ${size} 空间` : `已完成空间整理，释放 ${size} 空间`,
+    toastCleanNoChange: (count) =>
+      count > 0 ? `已精简 ${count} 条过长工具输出` : '当前已是精简状态，无需重复清理',
+    devDetailsSummary: '查看存储技术详情',
+    devDbSizeLabel: '主数据库文件',
+    devWalSizeLabel: 'WAL 预写日志',
+    devToolCountLabel: '工具时间线条目数',
+    devOversizedCountLabel: '超限条目数（>16 KB）',
+  },
 };

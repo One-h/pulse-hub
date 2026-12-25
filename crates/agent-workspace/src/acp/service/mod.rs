@@ -3,6 +3,7 @@ mod config;
 mod lifecycle;
 mod query;
 mod recent_cwds;
+mod storage;
 mod turns;
 
 pub use attachments::{default_acp_cwd, resolve_acp_cwd};

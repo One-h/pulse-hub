@@ -14,6 +14,7 @@ pub fn is_acp_observer_session_id(session_id: &str) -> bool {
 }
 pub const DEFAULT_ACP_TIMELINE_WINDOW_LIMIT: usize = 80;
 pub const MAX_ACP_TIMELINE_PAGE_LIMIT: usize = 200;
+pub const DEFAULT_TOOL_DETAIL_MAX_BYTES: usize = 16 * 1024;
 pub const MAX_RECENT_ACP_CWDS: usize = 15;
 pub const ACP_MAX_ATTACHMENTS_PER_PROMPT: usize = 8;
 pub const ACP_MAX_IMAGE_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
@@ -297,6 +298,75 @@ pub fn validate_acp_prompt_attachments(
         }
     }
     Ok(())
+}
+
+fn floor_utf8_char_boundary(s: &str, index: usize) -> usize {
+    if index >= s.len() {
+        return s.len();
+    }
+    let mut i = index;
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+fn ceil_utf8_char_boundary(s: &str, index: usize) -> usize {
+    if index >= s.len() {
+        return s.len();
+    }
+    let mut i = index;
+    while i < s.len() && !s.is_char_boundary(i) {
+        i += 1;
+    }
+    i
+}
+
+/// Truncate an oversized tool detail string to at most `max_bytes` UTF-8 bytes,
+/// preserving head (~6/16) and tail (~10/16) portions on valid UTF-8 character boundaries
+/// with a clear omission marker in between. Returns `None` when `raw.len() <= max_bytes`.
+pub fn truncate_tool_detail_for_storage(raw: &str, max_bytes: usize) -> Option<String> {
+    if raw.len() <= max_bytes {
+        return None;
+    }
+    if max_bytes == 0 {
+        return Some(String::new());
+    }
+
+    let total_chars = raw.chars().count();
+    let est_marker = format!("\n\n… [已省略中间 {total_chars} 字符，保留首尾关键输出] …\n\n");
+    if max_bytes <= est_marker.len() {
+        let end = floor_utf8_char_boundary(raw, max_bytes);
+        return Some(raw[..end].to_string());
+    }
+
+    let available = max_bytes - est_marker.len();
+    let head_budget = (available.saturating_mul(6)) / 16;
+    let tail_budget = available - head_budget;
+
+    let head_end = floor_utf8_char_boundary(raw, head_budget);
+    let tail_raw_start = raw.len().saturating_sub(tail_budget);
+    let mut tail_start = ceil_utf8_char_boundary(raw, tail_raw_start);
+    if tail_start < head_end {
+        tail_start = head_end;
+    }
+
+    let omitted_chars = raw[head_end..tail_start].chars().count();
+    if omitted_chars == 0 {
+        let end = floor_utf8_char_boundary(raw, max_bytes);
+        return Some(raw[..end].to_string());
+    }
+
+    let marker = format!("\n\n… [已省略中间 {omitted_chars} 字符，保留首尾关键输出] …\n\n");
+    let mut out = String::with_capacity(head_end + marker.len() + (raw.len() - tail_start));
+    out.push_str(&raw[..head_end]);
+    out.push_str(&marker);
+    out.push_str(&raw[tail_start..]);
+    if out.len() > max_bytes {
+        let end = floor_utf8_char_boundary(raw, max_bytes);
+        return Some(raw[..end].to_string());
+    }
+    Some(out)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -980,5 +1050,55 @@ mod tests {
             with_sys.system_prompt.as_deref(),
             Some("Act as a careful reviewer.")
         );
+    }
+
+    #[test]
+    fn truncates_oversized_tool_detail_with_utf8_safety_and_head_tail_preservation() {
+        assert_eq!(
+            truncate_tool_detail_for_storage("short detail", DEFAULT_TOOL_DETAIL_MAX_BYTES),
+            None
+        );
+        let exact = "a".repeat(DEFAULT_TOOL_DETAIL_MAX_BYTES);
+        assert_eq!(
+            truncate_tool_detail_for_storage(&exact, DEFAULT_TOOL_DETAIL_MAX_BYTES),
+            None
+        );
+
+        let ascii_input = format!("HEAD_MARKER_{}_TAIL_MARKER", "x".repeat(200_000));
+        let ascii_out =
+            truncate_tool_detail_for_storage(&ascii_input, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                .expect("oversized ascii should truncate");
+        assert!(ascii_out.len() <= DEFAULT_TOOL_DETAIL_MAX_BYTES);
+        assert!(ascii_out.starts_with("HEAD_MARKER_"));
+        assert!(ascii_out.ends_with("_TAIL_MARKER"));
+        assert!(ascii_out.contains("已省略中间"));
+        let ascii_marker_idx = ascii_out.find("已省略中间").expect("marker present");
+        assert!(ascii_marker_idx > 5_000 && ascii_marker_idx < 7_000);
+
+        let zh_input = format!(
+            "开头标识_{}_结尾标识",
+            "中文日志输出内容测试".repeat(10_000)
+        );
+        assert!(zh_input.len() > 200_000);
+        let zh_out = truncate_tool_detail_for_storage(&zh_input, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+            .expect("oversized utf8 should truncate");
+        assert!(zh_out.len() <= DEFAULT_TOOL_DETAIL_MAX_BYTES);
+        assert!(zh_out.starts_with("开头标识_"));
+        assert!(zh_out.ends_with("_结尾标识"));
+        assert!(zh_out.contains("已省略中间"));
+
+        let emoji_input = format!("🚀{}_🏁", "😀".repeat(6_000));
+        let emoji_out =
+            truncate_tool_detail_for_storage(&emoji_input, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                .expect("oversized emoji should truncate");
+        assert!(emoji_out.len() <= DEFAULT_TOOL_DETAIL_MAX_BYTES);
+        assert!(emoji_out.starts_with('🚀'));
+        assert!(emoji_out.ends_with('🏁'));
+
+        for tiny in [0usize, 1, 5, 16] {
+            let out = truncate_tool_detail_for_storage("你好世界😀abcdef", tiny)
+                .expect("tiny cap truncates");
+            assert!(out.len() <= tiny);
+        }
     }
 }

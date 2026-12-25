@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StorageCompactResultDto",
+  "type": "object",
+  "required": [
+    "afterBytes",
+    "beforeBytes",
+    "reclaimedBytes",
+    "trimmedToolItems"
+  ],
+  "properties": {
+    "afterBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "beforeBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "reclaimedBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "trimmedToolItems": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  }
+}

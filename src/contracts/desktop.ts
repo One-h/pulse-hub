@@ -130,3 +130,19 @@ export interface RuntimeInfo {
   token: string;
   wsUrl: string;
 }
+
+export interface StorageCompactResultDto {
+  afterBytes: number;
+  beforeBytes: number;
+  reclaimedBytes: number;
+  trimmedToolItems: number;
+}
+
+export interface StorageStatsDto {
+  dbBytes: number;
+  estimatedReclaimableBytes: number;
+  oversizedToolItemCount: number;
+  toolItemCount: number;
+  totalBytes: number;
+  walBytes: number;
+}

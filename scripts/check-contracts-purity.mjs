@@ -56,6 +56,12 @@ export const CONTRACTS_PUB_FN_ALLOWLIST = Object.freeze([
     reason:
       'Pure single-DTO notification condition list validator/normalizer shared by NotificationRule::normalized and widget-pkg manifest validation',
   },
+  {
+    file: 'crates/hub-contracts/src/acp.rs',
+    name: 'truncate_tool_detail_for_storage',
+    reason:
+      'Pure single-value UTF-8 head/tail truncation helper shared by agent-workspace timeline writes and storage compaction',
+  },
 ]);
 
 function toPosixPath(p) {
