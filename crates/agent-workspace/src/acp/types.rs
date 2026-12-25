@@ -211,6 +211,7 @@ pub struct AcpAutoResumeCandidate {
 fn extract_compact_artifact_fields(obj: &serde_json::Map<String, Value>) -> Option<Value> {
     const ARTIFACT_KEYS: &[&str] = &[
         "ok",
+        "isError",
         "widgetId",
         "artifactId",
         "canvasId",
@@ -269,6 +270,49 @@ fn compact_tool_snapshot_payload(raw: Option<Value>) -> Option<Value> {
         return Some(val);
     }
     None
+}
+
+fn truncate_string_value_to_json_budget(raw: &str, max_bytes: usize) -> Value {
+    let mut budget = max_bytes.saturating_sub(2);
+    loop {
+        let candidate = hub_contracts::acp::truncate_tool_detail_for_storage(raw, budget)
+            .unwrap_or_else(|| raw.to_string());
+        let val = Value::String(candidate);
+        let ser_len = serde_json::to_string(&val).map(|s| s.len()).unwrap_or(0);
+        if ser_len <= max_bytes || budget == 0 {
+            return val;
+        }
+        let excess = ser_len - max_bytes;
+        budget = budget.saturating_sub(excess.max(1));
+    }
+}
+
+/// Bound an oversized JSON tool payload (`rawInput` / `rawOutput`) for SQLite storage.
+/// Values within `max_bytes` are returned untouched. Oversized objects carrying artifact
+/// metadata retain only their compact artifact fields when they fit; otherwise the value is
+/// head/tail-truncated as a UTF-8 safe string via `truncate_tool_detail_for_storage` so its
+/// serialized JSON representation strictly fits within `max_bytes`.
+pub(super) fn compact_tool_payload_for_storage(val: Value, max_bytes: usize) -> (Value, bool) {
+    let Ok(serialized) = serde_json::to_string(&val) else {
+        return (val, false);
+    };
+    if serialized.len() <= max_bytes {
+        return (val, false);
+    }
+    if let Some(obj) = val.as_object() {
+        if let Some(compact) = extract_compact_artifact_fields(obj) {
+            if serde_json::to_string(&compact).is_ok_and(|s| s.len() <= max_bytes) {
+                return (compact, true);
+            }
+        }
+    }
+    if let Value::String(s) = val {
+        return (truncate_string_value_to_json_budget(&s, max_bytes), true);
+    }
+    (
+        truncate_string_value_to_json_budget(&serialized, max_bytes),
+        true,
+    )
 }
 
 pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {

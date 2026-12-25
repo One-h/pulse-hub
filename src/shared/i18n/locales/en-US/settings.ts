@@ -348,4 +348,38 @@ export const enUSSettings: SettingsLocaleMessages = {
     copiedPushUrlToast: 'Copied local push endpoint URL',
     copiedMcpToast: 'Copied local MCP server config',
   },
+  storageSection: {
+    sectionTitle: 'Data & Storage',
+    description: 'Manage local history size to keep the app fast.',
+    usageLabel: 'Local history data',
+    loadingText: 'Checking local storage…',
+    loadErrorSummary: 'Unable to read storage usage',
+    compactErrorSummary: 'Failed to clean tool logs',
+    reclaimableHint: (size) => `About ${size} of redundant tool logs can be cleaned`,
+    allCleanHint: 'Everything is tidy — no redundant logs to clean.',
+    oversizedCountHint: (count) => `${count} oversized tool outputs`,
+    cleanBtn: 'Clean Tool Logs',
+    cleaningBtn: 'Cleaning…',
+    refreshBtn: 'Refresh',
+    confirmTitle: 'Clean Redundant Tool Logs',
+    confirmMessage:
+      'Only trims oversized raw tool outputs. All conversations and cards are preserved.',
+    confirmDetail: (count, size) =>
+      `Will trim about ${count} oversized outputs and free roughly ${size}.`,
+    confirmAction: 'Clean Now',
+    confirmBusy: 'Cleaning…',
+    toastReclaimed: (size, count) =>
+      count > 0
+        ? `Trimmed ${count} records and freed ${size}`
+        : `Reclaimed ${size} of disk space`,
+    toastCleanNoChange: (count) =>
+      count > 0
+        ? `Trimmed ${count} oversized tool outputs`
+        : 'Already compact — nothing to clean',
+    devDetailsSummary: 'Storage technical details',
+    devDbSizeLabel: 'Main SQLite file',
+    devWalSizeLabel: 'WAL journal file',
+    devToolCountLabel: 'Tool timeline rows',
+    devOversizedCountLabel: 'Oversized rows (>16 KB)',
+  },
 };

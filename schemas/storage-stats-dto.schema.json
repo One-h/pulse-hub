@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StorageStatsDto",
+  "type": "object",
+  "required": [
+    "dbBytes",
+    "estimatedReclaimableBytes",
+    "oversizedToolItemCount",
+    "toolItemCount",
+    "totalBytes",
+    "walBytes"
+  ],
+  "properties": {
+    "dbBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "estimatedReclaimableBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "oversizedToolItemCount": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "toolItemCount": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "totalBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "walBytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  }
+}

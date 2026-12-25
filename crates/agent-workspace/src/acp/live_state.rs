@@ -1,8 +1,9 @@
+use super::types::compact_tool_payload_for_storage;
 use core_bus::BusError;
 use hub_contracts::acp::{
-    AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
-    AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
-    AcpTimelineMessageKind, AcpTimelinePage,
+    truncate_tool_detail_for_storage, AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode,
+    AcpPermissionOption, AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
+    AcpTimelineMessageKind, AcpTimelinePage, DEFAULT_TOOL_DETAIL_MAX_BYTES,
 };
 use hub_store::{AcpTimelineSummary, StateStore};
 use serde_json::Value;
@@ -523,14 +524,21 @@ impl AcpLiveStore {
                 if delta.tool_kind.is_some() {
                     existing.tool_kind = delta.tool_kind;
                 }
-                if delta.detail.is_some() {
-                    existing.detail = delta.detail;
+                if let Some(d) = delta.detail {
+                    existing.detail = Some(
+                        truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                            .unwrap_or(d),
+                    );
                 }
-                if delta.raw_input.is_some() {
-                    existing.raw_input = delta.raw_input;
+                if let Some(raw_in) = delta.raw_input {
+                    existing.raw_input = Some(
+                        compact_tool_payload_for_storage(raw_in, DEFAULT_TOOL_DETAIL_MAX_BYTES).0,
+                    );
                 }
-                if delta.raw_output.is_some() {
-                    existing.raw_output = delta.raw_output;
+                if let Some(raw_out) = delta.raw_output {
+                    existing.raw_output = Some(
+                        compact_tool_payload_for_storage(raw_out, DEFAULT_TOOL_DETAIL_MAX_BYTES).0,
+                    );
                 }
                 if !delta.locations.is_empty() {
                     existing.locations = delta.locations;
@@ -539,6 +547,15 @@ impl AcpLiveStore {
                 existing.clone()
             } else {
                 let seq = entries.last().map_or(1, |e| e.seq.saturating_add(1));
+                let bounded_detail = delta.detail.map(|d| {
+                    truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES).unwrap_or(d)
+                });
+                let bounded_raw_input = delta.raw_input.map(|raw_in| {
+                    compact_tool_payload_for_storage(raw_in, DEFAULT_TOOL_DETAIL_MAX_BYTES).0
+                });
+                let bounded_raw_output = delta.raw_output.map(|raw_out| {
+                    compact_tool_payload_for_storage(raw_out, DEFAULT_TOOL_DETAIL_MAX_BYTES).0
+                });
                 let created = AcpTimelineEntry {
                     id: format!("tc-{seq}"),
                     seq,
@@ -548,9 +565,9 @@ impl AcpLiveStore {
                     title: Some(delta.title),
                     status: Some(delta.status),
                     tool_kind: delta.tool_kind,
-                    detail: delta.detail,
-                    raw_input: delta.raw_input,
-                    raw_output: delta.raw_output,
+                    detail: bounded_detail,
+                    raw_input: bounded_raw_input,
+                    raw_output: bounded_raw_output,
                     locations: delta.locations,
                     request_id: None,
                     options: Vec::new(),
@@ -778,10 +795,19 @@ impl AcpLiveStore {
         let mut dirty = Vec::new();
         for (idx, item) in items.iter().enumerate() {
             let seq = (idx + 1) as u64;
-            let candidate = AcpTimelineEntry::from_timeline_item(seq, item);
+            let mut candidate = AcpTimelineEntry::from_timeline_item(seq, item);
+            if candidate.kind == AcpTimelineMessageKind::Tool {
+                if let Some(d) = candidate.detail.take() {
+                    candidate.detail = Some(
+                        truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                            .unwrap_or(d),
+                    );
+                }
+            }
+            let normalized_item = candidate.to_timeline_item();
             let is_unchanged = existing_by_seq
                 .get(&seq)
-                .is_some_and(|prev| prev.to_timeline_item() == *item);
+                .is_some_and(|prev| prev.to_timeline_item() == normalized_item);
             if !is_unchanged {
                 dirty.push(candidate.clone());
             }

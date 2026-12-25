@@ -95,6 +95,8 @@ import type {
   SharedResolverTestResult,
   StartWidgetAiActionArgs,
   StartWidgetAiActionOutcome,
+  StorageCompactResultDto,
+  StorageStatsDto,
   TopicSummary,
   WidgetBundle,
   WidgetConfigRecord,
@@ -213,6 +215,8 @@ export interface CommandSpecMap {
   };
   set_window_hidden: { args: { hidden: boolean }; result: void };
   open_external_url: { args: { url: string }; result: void };
+  get_storage_stats: { args: undefined; result: StorageStatsDto };
+  compact_tool_history: { args: undefined; result: StorageCompactResultDto };
 
   // Quick Capture
   quick_capture_summon: { args: undefined; result: void };
