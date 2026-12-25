@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="Pulse Hub Icon" width="108" height="108" />
   <h1>Pulse Hub</h1>
   <p>
-    <strong>A lightweight desktop information canvas and local multi-agent (ACP) orchestration &amp; deliverable workbench.</strong>
+    <strong>Spatial desktop canvas to orchestrate local AI coding agents (Claude Code, Codex, OpenCode, Antigravity) and turn their outputs into interactive deliverables.</strong>
   </p>
   <p>
     <a href="#core-capabilities">Capabilities</a> •
