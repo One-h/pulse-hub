@@ -253,8 +253,17 @@ export const AppModals: React.FC = React.memo(function AppModals() {
           void acpSessions.updateSessionConfig(sid, { title: nextTitle })
         }
         onClose={() => acpSessions.setFocusSessionId(null)}
-        onSendPrompt={(sid, text, attachments) =>
-          void acpSessions.sendPrompt(sid, text, attachments ? { attachments } : undefined)
+        onSendPrompt={(sid, text, attachments, wireText) =>
+          void acpSessions.sendPrompt(
+            sid,
+            text,
+            wireText || attachments
+              ? {
+                  ...(wireText ? { wireText } : {}),
+                  ...(attachments ? { attachments } : {}),
+                }
+              : undefined,
+          )
         }
         onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
         onRespondPermission={(sid, reqId, decision) =>

@@ -409,4 +409,37 @@ export interface AcpLocaleMessages {
     previewGenericCardLine: (name: string) => string;
     previewGenericSummary: string;
   };
+  contextFeed: {
+    chipsBarAria: string;
+    widgetBadge: string;
+    artifactBadge: string;
+    zoneBadge: string;
+    clearAllBtn: string;
+    clearAllTitle: string;
+    removeChipAria: (title: string) => string;
+    zoneCountMeta: (readable: number, blocked: number) => string;
+    skippedBlockedNotice: (count: number, names: string) => string;
+    cardBlockedWarning: (title: string) => string;
+    zoneAllBlockedWarning: (zoneTitle: string, count: number) => string;
+    zoneEmptyWarning: (zoneTitle: string) => string;
+    zoneAttachedToast: (zoneTitle: string, attached: number, skipped: number) => string;
+    zoneAttachedNoneToast: (zoneTitle: string) => string;
+    cardAttachedLimitToast: (max: number) => string;
+    dropHint: string;
+    mentionAria: string;
+    mentionHeader: string;
+    mentionEmpty: string;
+    mentionBlockedTag: string;
+    mentionAddedTag: string;
+    mentionShortcutHint: string;
+    menuTitle: (zoneTitle: string) => string;
+    menuCloseAria: string;
+    menuStats: (readable: number, blocked: number) => string;
+    menuDrawerLabel: string;
+    menuDrawerHint: string;
+    menuNewSessionLabel: string;
+    menuNewSessionHint: string;
+    menuActiveBadge: string;
+    menuSessionsLabel: string;
+  };
 }

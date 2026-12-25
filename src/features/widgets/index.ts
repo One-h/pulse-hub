@@ -48,7 +48,12 @@ import {
 } from './renderers/schema-blocks/sketchLayout';
 import { buildFlowRoughScene, computeFlowLayout } from './renderers/schema-blocks/flowLayout';
 import { findFirstMarkdownOrCallout, findFirstSchemaMetric } from './frame/widgetSemantic';
-import { actionRequiresConfirm, resolveActionKind } from './ai-actions/aiActionRuntime';
+import {
+  actionRequiresConfirm,
+  collectSecretFieldKeys,
+  resolveActionKind,
+  sanitizeValueForPrompt,
+} from './ai-actions/aiActionRuntime';
 import { clearStaleCanvasLayouts } from './model/widgetHelpers';
 import { computeRenderedBox, getVisibleBarActions } from './model/widgetGeometry';
 import {
@@ -134,6 +139,7 @@ export const widgetSchemaHelpers = {
 export const widgetHelpers = {
   actionRequiresConfirm,
   clearStaleCanvasLayouts,
+  collectSecretFieldKeys,
   computeRenderedBox,
   createWidgetCardKindDefinition,
   getBuiltinWidgetCatalog,
@@ -144,6 +150,7 @@ export const widgetHelpers = {
   resolveActionKind,
   resolvePackageHtml,
   resolveWidgetConfig,
+  sanitizeValueForPrompt,
 } as const;
 
 // 22-29: Public Types

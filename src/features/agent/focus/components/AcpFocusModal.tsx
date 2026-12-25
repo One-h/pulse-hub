@@ -75,6 +75,7 @@ export interface AcpFocusModalProps {
     sessionId: string,
     text: string,
     attachments?: AcpPromptAttachment[],
+    wireText?: string,
   ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
@@ -224,7 +225,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           document.querySelector('[data-testid="acp-title-input"]') ||
           document.querySelector('[data-schema-media-lightbox="open"]') ||
           document.querySelector('[data-testid="artifact-live-approval-modal"]') ||
-          document.querySelector('[data-testid="graph-fork-modal"]')
+          document.querySelector('[data-testid="graph-fork-modal"]') ||
+          document.querySelector('[data-testid="acp-mention-menu"]') ||
+          document.querySelector('[data-testid="zone-feed-agent-menu"]')
         ) {
           return;
         }
@@ -503,6 +506,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               cwd={session.cwd}
               promptCapabilities={session.promptCapabilities}
               parentSessionId={session.parentSessionId}
+              systemPrompt={session.systemPrompt}
+              autoDeliverArtifacts={Boolean(session.autoDeliverArtifacts)}
               runtime={runtime}
               mode="focus"
               autoFocusInput={!isChatHiddenByTab}
