@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const ROOT_DOC_FILES = Object.freeze(['README.md', 'AGENTS.md', 'CONTRIBUTING.md']);
+export const ROOT_DOC_FILES = Object.freeze([
+  'README.md',
+  'README.zh-CN.md',
+  'AGENTS.md',
+  'CONTRIBUTING.md',
+]);
 export const DOCS_DIR = 'docs';
 
 const EXTERNAL_SCHEME_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
