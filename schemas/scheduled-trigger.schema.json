@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ScheduledTrigger",
+  "description": "Persisted native local wall-clock scheduled trigger emitting `schedule.<id>` events onto the Event Bus.",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "createdAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "id": {
+      "default": "",
+      "type": "string"
+    },
+    "lastFiredAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "missedPolicy": {
+      "default": "skip",
+      "allOf": [
+        {
+          "$ref": "#/definitions/MissedPolicy"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "nextFireAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "payloadJson": {
+      "default": {}
+    },
+    "scheduleExpr": {
+      "default": "",
+      "type": "string"
+    },
+    "scheduleKind": {
+      "default": "daily_time",
+      "allOf": [
+        {
+          "$ref": "#/definitions/ScheduleKind"
+        }
+      ]
+    },
+    "timezone": {
+      "default": "local",
+      "type": "string"
+    },
+    "topic": {
+      "default": "",
+      "type": "string"
+    },
+    "updatedAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "MissedPolicy": {
+      "description": "Anti-storm catch-up policy applied when one or more scheduled windows were missed during sleep or downtime.",
+      "type": "string",
+      "enum": [
+        "skip",
+        "fire_once_on_wake"
+      ]
+    },
+    "ScheduleKind": {
+      "description": "Supported wall-clock scheduling strategies for [`ScheduledTrigger`].",
+      "type": "string",
+      "enum": [
+        "daily_time",
+        "weekdays_time",
+        "cron",
+        "on_wake_once_daily"
+      ]
+    }
+  }
+}

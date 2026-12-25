@@ -6,6 +6,7 @@ mod tools_graph;
 mod tools_hitl;
 pub(crate) mod tools_rich_patch;
 mod tools_rule;
+mod tools_schedule;
 mod tools_widget;
 
 pub use crate::acp::{
@@ -62,6 +63,7 @@ pub const OBSERVER_ALLOWED_MCP_TOOLS: &[&str] = &[
     "topic_list",
     "topic_inspect",
     "rule_list",
+    "schedule_list",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -453,6 +455,7 @@ impl McpServer {
         defs.push(Self::acp_archive_tool_definition());
         defs.push(Self::acp_delete_tool_definition());
         defs.extend(Self::rule_tool_definitions());
+        defs.extend(Self::schedule_tool_definitions());
         Value::Array(defs)
     }
 
@@ -729,6 +732,9 @@ impl McpServer {
             "rule_list" => self.tool_rule_list(args),
             "rule_upsert" => self.tool_rule_upsert(args),
             "rule_delete" => self.tool_rule_delete(args),
+            "schedule_list" => self.tool_schedule_list(args),
+            "schedule_upsert" => self.tool_schedule_upsert(args),
+            "schedule_delete" => self.tool_schedule_delete(args),
             _ => Err(McpError::InvalidParams(format!("unknown tool '{name}'"))),
         }
     }

@@ -55,6 +55,16 @@ export const enUSToasts: ToastsLocaleMessages = {
     notifClearedHistory: 'Cleared notification history',
     notifClearedRoutingHistory: 'Cleared event routing history',
     notifClearHistoryFailed: 'Failed to clear alert history',
+    scheduleSaved: (name) => `Saved schedule "${name}"`,
+    scheduleSaveFailed: 'Failed to save schedule',
+    scheduleToggleFailed: 'Failed to toggle schedule',
+    scheduleDeleted: 'Deleted schedule',
+    scheduleDeleteFailed: 'Failed to delete schedule',
+    scheduleTestFired: (name, ruleCount) =>
+      ruleCount > 0
+        ? `Ran "${name}" (${ruleCount} matching rule${ruleCount === 1 ? '' : 's'})`
+        : `Ran "${name}"`,
+    scheduleTestFailed: 'Failed to run schedule',
     osNotifPermGranted: 'Desktop notification permission granted',
     osNotifPermDenied:
       'Notification permission denied. Enable it in System Settings → Notifications → Pulse Hub',

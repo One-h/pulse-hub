@@ -13,6 +13,7 @@ import type {
   OsNotificationPermissionInfo,
   ResolvedLocale,
   RuntimeInfo,
+  ScheduledTrigger,
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
@@ -56,6 +57,7 @@ export interface SettingsModalProps {
   bundles?: WidgetBundle[];
   acpSessions?: AcpSessionCardRecord[];
   notificationRules?: NotificationRule[];
+  scheduledTriggers?: ScheduledTrigger[];
   notificationSettings?: NotificationSettings;
   unreadNotificationCount?: number;
   busTopics?: TopicSummary[];
@@ -70,6 +72,10 @@ export interface SettingsModalProps {
   onToggleNotificationRule?: (id: string, enabled: boolean) => Promise<void>;
   onDeleteNotificationRule?: (id: string) => Promise<void>;
   onTestFireNotificationRule?: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
+  onSaveScheduledTrigger?: (trigger: ScheduledTrigger) => Promise<ScheduledTrigger | null>;
+  onToggleScheduledTrigger?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteScheduledTrigger?: (id: string) => Promise<void>;
+  onTestFireScheduledTrigger?: (target: { id?: string; trigger?: ScheduledTrigger }) => Promise<void>;
   onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
   onRequestOsNotificationPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;

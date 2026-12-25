@@ -28,14 +28,16 @@ import {
   type WidgetNotificationPreset,
   type WidgetNotificationPresetEntry,
 } from './notifications';
+import { SchedulesSection } from './schedules';
 
 export type { NotificationTopicFilter };
-export type NotificationsSubView = 'system' | 'rules';
+export type NotificationsSubView = 'system' | 'rules' | 'schedules';
 
 export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> = ({
   bundles,
   acpSessions = [],
   rules,
+  scheduledTriggers = [],
   settings,
   unreadCount = 0,
   busTopics,
@@ -46,6 +48,10 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onToggleRule,
   onDeleteRule,
   onTestFireRule,
+  onSaveScheduledTrigger,
+  onToggleScheduledTrigger,
+  onDeleteScheduledTrigger,
+  onTestFireScheduledTrigger,
   onUpdateSettings,
   onRequestOsPermission,
   onSendTestOsNotification,
@@ -279,6 +285,17 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
           <span>{isDevMode ? nt.subtabRulesDev : nt.subtabRules}</span>
           <span className="notif-subtab-count">{visibleRules.length}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubView === 'schedules'}
+          data-testid="notif-subtab-schedules"
+          className={`notif-subtab-btn ${activeSubView === 'schedules' ? 'active' : ''}`}
+          onClick={() => setActiveSubView('schedules')}
+        >
+          <span>{isDevMode ? t.schedulesTab.subtabLabelDev : t.schedulesTab.subtabLabel}</span>
+          <span className="notif-subtab-count">{scheduledTriggers.length}</span>
+        </button>
       </div>
 
       {activeSubView === 'system' ? (
@@ -291,6 +308,28 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
           onUpdateSettings={onUpdateSettings}
           onRequestOsPermission={onRequestOsPermission}
           onSendTestOsNotification={onSendTestOsNotification}
+        />
+      ) : activeSubView === 'schedules' ? (
+        <SchedulesSection
+          triggers={scheduledTriggers}
+          rules={rules}
+          activeAcpSessions={activeAcpSessions}
+          acpSessionLabelById={acpSessionLabelById}
+          isDevMode={isDevMode}
+          onSaveTrigger={async (trigger) =>
+            onSaveScheduledTrigger ? onSaveScheduledTrigger(trigger) : null
+          }
+          onSaveRule={onSaveRule}
+          onToggleTrigger={async (id, enabled) => {
+            await onToggleScheduledTrigger?.(id, enabled);
+          }}
+          onDeleteTrigger={async (id) => {
+            await onDeleteScheduledTrigger?.(id);
+          }}
+          onTestFireTrigger={async (target) => {
+            await onTestFireScheduledTrigger?.(target);
+          }}
+          onRefreshData={onRefreshData}
         />
       ) : (
         <>

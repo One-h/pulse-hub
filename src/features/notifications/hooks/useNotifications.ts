@@ -3,15 +3,20 @@ import {
   clearAcpRoutingHistory,
   clearNotificationHistory,
   deleteNotificationRule,
+  deleteScheduledTrigger,
   getNotificationSettings,
   listAcpRoutingHistory,
   listBusTopics,
   listNotificationHistory,
   listNotificationRules,
+  listScheduledTriggers,
   markNotificationHistoryRead,
   saveNotificationRule,
+  saveScheduledTrigger,
   setNotificationRuleEnabled,
+  setScheduledTriggerEnabled,
   testFireNotificationRule,
+  testFireScheduledTrigger,
   updateNotificationSettings,
 } from '@platform/api/notifications';
 import { publishLocalBusEvents } from '@platform/events/busSocket';
@@ -44,6 +49,7 @@ import type {
   NotificationSettings,
   NotificationTriggerEvent,
   OsNotificationPermissionInfo,
+  ScheduledTrigger,
   TopicSummary,
   WidgetBundle,
   WidgetPackage,
@@ -114,6 +120,7 @@ export function useNotifications({
   notificationCenterOpenRef.current = notificationCenterOpen;
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
   const [notificationRules, setNotificationRules] = useState<NotificationRule[]>([]);
+  const [scheduledTriggers, setScheduledTriggers] = useState<ScheduledTrigger[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
     DEFAULT_NOTIFICATION_SETTINGS,
   );
@@ -147,8 +154,9 @@ export function useNotifications({
   const refreshNotificationData = useCallback(async () => {
     void refreshOsNotificationPermission();
     try {
-      const [rules, nSettings, history, routingHistory, topics] = await Promise.all([
+      const [rules, triggers, nSettings, history, routingHistory, topics] = await Promise.all([
         listNotificationRules(),
+        listScheduledTriggers().catch(() => []),
         getNotificationSettings(),
         listNotificationHistory(100),
         listAcpRoutingHistory(100).catch(() => []),
@@ -160,6 +168,7 @@ export function useNotifications({
       notificationHistoryRef.current = history;
       acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
+      setScheduledTriggers(triggers);
       setNotificationSettings(normalizedSettings);
       setNotificationHistory(history);
       setAcpRoutingHistory(routingHistory);
@@ -310,6 +319,69 @@ export function useNotifications({
       }
     },
     [applyNotificationTrigger, refreshNotificationData, showToast],
+  );
+
+  const handleSaveScheduledTrigger = useCallback(
+    async (trigger: ScheduledTrigger): Promise<ScheduledTrigger | null> => {
+      try {
+        const saved = await saveScheduledTrigger(trigger);
+        await refreshNotificationData();
+        showToast(getDictionary().toasts.scheduleSaved(saved.name), 'success');
+        return saved;
+      } catch (err) {
+        showToast(getDictionary().toasts.scheduleSaveFailed, 'error', { details: err });
+        return null;
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleToggleScheduledTrigger = useCallback(
+    async (id: string, enabled: boolean) => {
+      try {
+        await setScheduledTriggerEnabled({ id, enabled });
+        await refreshNotificationData();
+      } catch (err) {
+        showToast(getDictionary().toasts.scheduleToggleFailed, 'error', { details: err });
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleDeleteScheduledTrigger = useCallback(
+    async (id: string) => {
+      try {
+        await deleteScheduledTrigger(id);
+        await refreshNotificationData();
+        showToast(getDictionary().toasts.scheduleDeleted);
+      } catch (err) {
+        showToast(getDictionary().toasts.scheduleDeleteFailed, 'error', { details: err });
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleTestFireScheduledTrigger = useCallback(
+    async (target: { id?: string; trigger?: ScheduledTrigger }) => {
+      try {
+        const res = await testFireScheduledTrigger({
+          id: target.id ?? null,
+          trigger: target.trigger ?? null,
+        });
+        await refreshNotificationData();
+        const label =
+          target.trigger?.name ??
+          scheduledTriggers.find((item) => item.id === target.id)?.name ??
+          res.triggerId;
+        showToast(
+          getDictionary().toasts.scheduleTestFired(label, res.matchedRuleCount),
+          'success',
+        );
+      } catch (err) {
+        showToast(getDictionary().toasts.scheduleTestFailed, 'error', { details: err });
+      }
+    },
+    [refreshNotificationData, scheduledTriggers, showToast],
   );
 
   const handleUpdateNotificationSettings = useCallback(
@@ -577,6 +649,7 @@ export function useNotifications({
     pulseSignal,
     highlightedWidgets,
     notificationRules,
+    scheduledTriggers,
     notificationSettings,
     notificationHistory,
     acpRoutingHistory,
@@ -595,6 +668,10 @@ export function useNotifications({
     handleToggleNotificationRule,
     handleDeleteNotificationRule,
     handleTestFireNotificationRule,
+    handleSaveScheduledTrigger,
+    handleToggleScheduledTrigger,
+    handleDeleteScheduledTrigger,
+    handleTestFireScheduledTrigger,
     handleUpdateNotificationSettings,
     handleRequestOsNotificationPermission,
     handleSendTestOsNotification,

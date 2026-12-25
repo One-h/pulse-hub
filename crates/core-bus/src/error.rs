@@ -56,6 +56,8 @@ pub enum BusError {
     InvalidRichHistory(String),
     #[error("notification rule '{0}' not found")]
     NotificationRuleNotFound(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("no Tokio runtime handle available to schedule background sources")]

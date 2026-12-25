@@ -1,0 +1,10 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "enabledOnly": {
+      "default": null,
+      "type": "boolean"
+    }
+  },
+  "type": "object"
+}

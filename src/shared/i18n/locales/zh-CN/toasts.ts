@@ -49,6 +49,16 @@ export const zhCNToasts: ToastsLocaleMessages = {
     notifClearedHistory: '已清空通知触发历史',
     notifClearedRoutingHistory: '已清空事件投递记录',
     notifClearHistoryFailed: '清空通知记录失败',
+    scheduleSaved: (name) => `已保存定时触发器「${name}」`,
+    scheduleSaveFailed: '保存定时触发器失败',
+    scheduleToggleFailed: '切换定时触发器失败',
+    scheduleDeleted: '已删除定时触发器',
+    scheduleDeleteFailed: '删除定时触发器失败',
+    scheduleTestFired: (name, ruleCount) =>
+      ruleCount > 0
+        ? `已试跑「${name}」，命中 ${ruleCount} 条规则`
+        : `已试跑「${name}」`,
+    scheduleTestFailed: '试跑定时触发器失败',
     osNotifPermGranted: '系统通知权限已授权',
     osNotifPermDenied: '系统通知未授权，请前往「系统设置 → 通知 → Pulse Hub」开启',
     osNotifPermUnknown: '当前无法直接读取系统权限，可点击「发送测试系统通知」验证',

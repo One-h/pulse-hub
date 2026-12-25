@@ -13,6 +13,7 @@ pub mod hitl;
 pub mod ipc;
 pub mod notifications;
 pub mod rich;
+pub mod schedules;
 pub mod search;
 pub mod sketch;
 pub mod validation;

@@ -1,6 +1,12 @@
 import { DEFAULT_NOTIFICATION_SETTINGS, NotificationsSettingsTab } from '@features/notifications';
 import { UpdatesTab } from '@features/desktop';
-import type { AcpSessionCardRecord, NotificationRule, TopicSummary, WidgetBundle } from '@contracts';
+import type {
+  AcpSessionCardRecord,
+  NotificationRule,
+  ScheduledTrigger,
+  TopicSummary,
+  WidgetBundle,
+} from '@contracts';
 import {
   getDictionary,
   type LocaleDictionary,
@@ -21,6 +27,7 @@ import type {
 const EMPTY_BUNDLES: WidgetBundle[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
+const EMPTY_SCHEDULES: ScheduledTrigger[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];
 
 export const SETTINGS_TAB_GROUP_ORDER: readonly SettingsTabGroupId[] = [
@@ -63,6 +70,7 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         bundles={ctx.bundles ?? EMPTY_BUNDLES}
         acpSessions={ctx.acpSessions ?? EMPTY_ACP_SESSIONS}
         rules={ctx.notificationRules ?? EMPTY_RULES}
+        scheduledTriggers={ctx.scheduledTriggers ?? EMPTY_SCHEDULES}
         settings={ctx.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS}
         unreadCount={ctx.unreadNotificationCount ?? 0}
         busTopics={ctx.busTopics ?? EMPTY_TOPICS}
@@ -80,6 +88,18 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         }}
         onTestFireRule={async (target) => {
           await ctx.onTestFireNotificationRule?.(target);
+        }}
+        onSaveScheduledTrigger={async (trigger) =>
+          ctx.onSaveScheduledTrigger ? ctx.onSaveScheduledTrigger(trigger) : null
+        }
+        onToggleScheduledTrigger={async (id, enabled) => {
+          await ctx.onToggleScheduledTrigger?.(id, enabled);
+        }}
+        onDeleteScheduledTrigger={async (id) => {
+          await ctx.onDeleteScheduledTrigger?.(id);
+        }}
+        onTestFireScheduledTrigger={async (target) => {
+          await ctx.onTestFireScheduledTrigger?.(target);
         }}
         onUpdateSettings={async (next) => {
           await ctx.onUpdateNotificationSettings?.(next);

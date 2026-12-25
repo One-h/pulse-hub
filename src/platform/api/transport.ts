@@ -81,6 +81,8 @@ import type {
   SandboxContextRequest,
   SandboxContextResult,
   SandboxVerifyRequest,
+  ScheduleTestFireResult,
+  ScheduledTrigger,
   SharedResolverSpec,
   SharedResolverSummary,
   SharedResolverTestResult,
@@ -473,6 +475,17 @@ export interface CommandSpecMap {
   clear_notification_history: { args: undefined; result: number };
   list_acp_routing_history: { args: { limit: number | null }; result: AcpRoutingHistoryEntry[] };
   clear_acp_routing_history: { args: undefined; result: number };
+  list_scheduled_triggers: { args: undefined; result: ScheduledTrigger[] };
+  save_scheduled_trigger: { args: { trigger: ScheduledTrigger }; result: ScheduledTrigger };
+  set_scheduled_trigger_enabled: {
+    args: { id: string; enabled: boolean };
+    result: ScheduledTrigger | null;
+  };
+  delete_scheduled_trigger: { args: { id: string }; result: boolean };
+  test_fire_scheduled_trigger: {
+    args: { id?: string | null; trigger?: ScheduledTrigger | null };
+    result: ScheduleTestFireResult;
+  };
 
   // HITL
   list_hitl_cards: { args: undefined; result: HitlInboxSnapshot };

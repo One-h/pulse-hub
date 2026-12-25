@@ -262,6 +262,16 @@ export const SYSTEM_HUB_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<HubSyst
       ),
     },
     {
+      id: `notifications:${HUB_TOPICS.scheduledTriggersUpdated}`,
+      feature: 'notifications',
+      pattern: HUB_TOPICS.scheduledTriggersUpdated,
+      order: 41,
+      handle: wrapHubHandler(
+        HUB_TOPICS.scheduledTriggersUpdated,
+        notificationsBusHandlers[HUB_TOPICS.scheduledTriggersUpdated],
+      ),
+    },
+    {
       id: `artifacts:${HUB_TOPICS.graphPatched}`,
       feature: 'artifacts',
       pattern: HUB_TOPICS.graphPatched,

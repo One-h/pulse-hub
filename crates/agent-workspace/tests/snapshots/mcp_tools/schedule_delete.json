@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "confirmed": {
+      "type": "boolean"
+    },
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "confirmed",
+    "id"
+  ],
+  "type": "object"
+}

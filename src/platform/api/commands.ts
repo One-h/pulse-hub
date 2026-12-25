@@ -143,6 +143,11 @@ export const TAURI_COMMANDS = {
   clearNotificationHistory: 'clear_notification_history',
   listAcpRoutingHistory: 'list_acp_routing_history',
   clearAcpRoutingHistory: 'clear_acp_routing_history',
+  listScheduledTriggers: 'list_scheduled_triggers',
+  saveScheduledTrigger: 'save_scheduled_trigger',
+  setScheduledTriggerEnabled: 'set_scheduled_trigger_enabled',
+  deleteScheduledTrigger: 'delete_scheduled_trigger',
+  testFireScheduledTrigger: 'test_fire_scheduled_trigger',
 
   // HITL
   listHitlCards: 'list_hitl_cards',

@@ -17,6 +17,7 @@ export const DEFAULT_ACTION_BAR_HEIGHT = 40;
 export const DEFAULT_CANVAS_ID = 'default';
 export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
 export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
+export const DEFAULT_SCHEDULE_TIMEZONE = 'local';
 export const EDGE_SIZE_PERCENT_MAX = 60;
 export const EDGE_SIZE_PERCENT_MIN = 20;
 export const HUB_NOTIFICATION_TOPIC_PREFIX = 'hub.notification.';
@@ -37,6 +38,7 @@ export const HUB_TOPICS = {
   layoutUpdated: 'hub.layout.updated',
   notificationRouted: 'hub.notification.routed',
   notificationRulesUpdated: 'hub.notification.rules.updated',
+  scheduledTriggersUpdated: 'hub.scheduled_triggers.updated',
   sharedResolversUpdated: 'hub.shared_resolvers.updated',
   widgetDeleted: 'hub.widget.deleted',
   widgetUpdated: 'hub.widget.updated',
@@ -45,6 +47,8 @@ export const HUB_TOPICS = {
 export const HUB_TOPIC_PREFIX = 'hub.';
 export const HUB_TOPIC_WILDCARD = 'hub.*';
 export const MAX_RECENT_ACP_CWDS = 15;
+export const MIN_SCHEDULE_INTERVAL_SEC = 60;
+export const SCHEDULE_TOPIC_PREFIX = 'schedule.';
 export const TASK_ZONE_ID_PREFIX = 'zone-task-';
 
 // Frontend naming aliases mapped 1:1 from Rust contract constants
