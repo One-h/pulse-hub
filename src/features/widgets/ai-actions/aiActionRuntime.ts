@@ -70,7 +70,7 @@ function hasControlChars(value: string, allowNewlines = false): boolean {
   return false;
 }
 
-function collectSecretFieldKeys(configSchema?: Record<string, unknown>): Set<string> {
+export function collectSecretFieldKeys(configSchema?: Record<string, unknown>): Set<string> {
   const secrets = new Set<string>();
   const props = configSchema?.properties;
   if (!props || typeof props !== 'object' || Array.isArray(props)) {

@@ -221,6 +221,10 @@ export interface CanvasLocaleMessages {
     arrangeBtnLabel: string;
     arrangeBtnTitle: string;
     arrangeEmptyTitle: string;
+    feedAgentBtnLabel: string;
+    feedAgentBtnTitle: string;
+    feedAgentBtnAria: (title: string) => string;
+    feedAgentEmptyTitle: string;
     collapseBtnTitle: string;
     expandBtnTitle: string;
     deleteBtnTitle: string;

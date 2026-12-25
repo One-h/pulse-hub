@@ -125,6 +125,11 @@ export interface CanvasStageProps {
   onRenameZone?: (zoneId: string, nextTitle: string) => void | Promise<void>;
   onSetZoneColor?: (zoneId: string, color: CanvasZoneColor) => void | Promise<void>;
   onArrangeZone?: (zoneId: string) => void | Promise<void>;
+  onFeedZoneToAgent?: (
+    zoneId: string,
+    anchorRect: { left: number; top: number; right: number; bottom: number },
+  ) => void | Promise<void>;
+  onFeedZoneDragStart?: (zoneId: string, e: React.DragEvent<HTMLButtonElement>) => void;
   onToggleZoneCollapse?: (zoneId: string) => void | Promise<void>;
   onDeleteZone?: (zoneId: string) => void | Promise<void>;
   onDiveInZone?: (box: RenderedBox) => void;
@@ -173,6 +178,8 @@ export const CanvasStage = React.memo(
       onRenameZone,
       onSetZoneColor,
       onArrangeZone,
+      onFeedZoneToAgent,
+      onFeedZoneDragStart,
       onToggleZoneCollapse,
       onDeleteZone,
       onDiveInZone,
@@ -678,6 +685,8 @@ export const CanvasStage = React.memo(
                 onRenameZone={onRenameZone}
                 onSetZoneColor={onSetZoneColor}
                 onArrangeZone={onArrangeZone}
+                onFeedZoneToAgent={onFeedZoneToAgent}
+                onFeedZoneDragStart={onFeedZoneDragStart}
                 onToggleCollapse={onToggleZoneCollapse}
                 onDeleteZone={onDeleteZone}
                 onDiveInZone={handleDiveInZone}

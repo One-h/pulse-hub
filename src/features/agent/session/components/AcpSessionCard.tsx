@@ -89,6 +89,7 @@ export interface AcpSessionCardProps {
     sessionId: string,
     text: string,
     attachments?: AcpPromptAttachment[],
+    wireText?: string,
   ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
@@ -664,6 +665,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           cwd={session.cwd}
           promptCapabilities={session.promptCapabilities}
           parentSessionId={session.parentSessionId}
+          systemPrompt={session.systemPrompt}
+          autoDeliverArtifacts={Boolean(session.autoDeliverArtifacts)}
           hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}
           mode="card"

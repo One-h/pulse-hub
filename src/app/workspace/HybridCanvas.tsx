@@ -142,6 +142,11 @@ export interface HybridCanvasProps {
   onRenameZone?: (zoneId: string, nextTitle: string) => void | Promise<void>;
   onSetZoneColor?: (zoneId: string, color: CanvasZoneColor) => void | Promise<void>;
   onArrangeZone?: (zoneId: string) => void | Promise<void>;
+  onFeedZoneToAgent?: (
+    zoneId: string,
+    anchorRect: { left: number; top: number; right: number; bottom: number },
+  ) => void | Promise<void>;
+  onFeedZoneDragStart?: (zoneId: string, e: React.DragEvent<HTMLButtonElement>) => void;
   onToggleZoneCollapse?: (zoneId: string) => void | Promise<void>;
   onDeleteZone?: (zoneId: string) => void | Promise<void>;
   onDiveInZone?: (box: RenderedBox) => void;
@@ -193,6 +198,7 @@ export interface HybridCanvasProps {
     sessionId: string,
     text: string,
     attachments?: AcpPromptAttachment[],
+    wireText?: string,
   ) => void | Promise<void>;
   onCancelAcpTurn?: (sessionId: string) => void | Promise<void>;
   onRespondAcpPermission?: (
@@ -272,6 +278,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onRenameZone,
   onSetZoneColor,
   onArrangeZone,
+  onFeedZoneToAgent,
+  onFeedZoneDragStart,
   onToggleZoneCollapse,
   onDeleteZone,
   onDiveInZone,
@@ -1006,6 +1014,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onRenameZone={onRenameZone}
       onSetZoneColor={onSetZoneColor}
       onArrangeZone={onArrangeZone}
+      onFeedZoneToAgent={onFeedZoneToAgent}
+      onFeedZoneDragStart={onFeedZoneDragStart}
       onToggleZoneCollapse={onToggleZoneCollapse}
       onDeleteZone={onDeleteZone}
       onDiveInZone={onDiveInZone}
