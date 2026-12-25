@@ -66,8 +66,8 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
     let db_path = temp.path().join("fresh.sqlite");
 
     let store = StateStore::open_file(&db_path).expect("open fresh store");
-    assert_eq!(LATEST_SCHEMA_VERSION, 2);
-    assert_eq!(read_user_version(&db_path), 2);
+    assert_eq!(LATEST_SCHEMA_VERSION, 3);
+    assert_eq!(read_user_version(&db_path), 3);
 
     let canvases = store.list_canvases().expect("list default canvases");
     assert_eq!(canvases.len(), 1);
@@ -95,6 +95,7 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
         "notification_history",
         "notification_rule_dedup",
         "notification_rules",
+        "scheduled_triggers",
         "shared_resolvers",
         "widget_configs",
         "widget_context_permissions",
@@ -120,6 +121,7 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
         "idx_hitl_ask_created_at",
         "idx_notification_history_fired_at",
         "idx_notification_rule_dedup_expires",
+        "idx_scheduled_triggers_enabled_next_fire",
         "idx_shared_resolvers_updated_at",
         "idx_widgets_updated_at",
     ]
@@ -129,8 +131,8 @@ fn fresh_database_sets_user_version_to_baseline_and_creates_all_tables_and_index
     assert_eq!(indexes, expected_indexes);
 
     // Reopening an already-migrated DB is strictly idempotent
-    let reopened = StateStore::open_file(&db_path).expect("reopen v2 store");
-    assert_eq!(read_user_version(&db_path), 2);
+    let reopened = StateStore::open_file(&db_path).expect("reopen v3 store");
+    assert_eq!(read_user_version(&db_path), 3);
     assert_eq!(reopened.list_canvases().expect("list").len(), 1);
 }
 

@@ -83,8 +83,8 @@ fn mcp_tool_schemas_obey_size_budget_and_strict_compatibility_invariants() {
 
     assert_eq!(
         tools.len(),
-        29,
-        "expected 29 registered MCP tools, got {}",
+        32,
+        "expected 32 registered MCP tools, got {}",
         tools.len()
     );
 

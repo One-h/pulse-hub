@@ -18,8 +18,9 @@ use crate::hub_analytics::AnalyticsProvider;
 use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::resolvers::ResolverEngine;
+use crate::schedules::{ScheduleEngine, CALIBRATION_MAX_SLEEP_MS, DEFAULT_FIRE_GRACE_MS};
 use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
-use hub_contracts::events::{is_hub_topic, HubEvent};
+use hub_contracts::events::{is_hub_topic, HubEvent, HubScheduledTriggersUpdatedPayload};
 use hub_store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -69,6 +70,7 @@ pub struct EventBus {
     scheduler: SourceScheduler,
     brokers: SandboxBrokers,
     notifications: NotificationRuleEngine,
+    schedules: ScheduleEngine,
     route_delivery: RouteDelivery,
 }
 
@@ -88,6 +90,7 @@ impl EventBus {
     ) -> Self {
         let (tx, _) = broadcast::channel(512);
         let notifications = NotificationRuleEngine::new(store.clone());
+        let schedules = ScheduleEngine::new(store.clone());
         if let Some(ref rt_handle) = handle {
             notifications.ensure_timer_started(rt_handle);
         }
@@ -118,6 +121,7 @@ impl EventBus {
                 context: context_broker,
             },
             notifications,
+            schedules,
             route_delivery: RouteDelivery {
                 acp_route_deliverer: Arc::new(RwLock::new(None)),
                 acp_route_worker_started: Arc::new(AtomicBool::new(false)),
@@ -137,6 +141,70 @@ impl EventBus {
 
     pub fn notifications(&self) -> &NotificationRuleEngine {
         &self.notifications
+    }
+
+    pub fn schedules(&self) -> &ScheduleEngine {
+        &self.schedules
+    }
+
+    /// Start the single nearest-deadline Tokio loop driving persisted local wall-clock schedules.
+    /// Idempotent across repeated calls; stays completely idle (zero wakeups) when no enabled triggers exist.
+    pub fn start_schedule_scheduler(&self) {
+        let Ok(handle) = self.resolve_runtime_handle() else {
+            return;
+        };
+        if !self.schedules.claim_timer_start() {
+            return;
+        }
+        let bus = self.clone();
+        handle.spawn(async move {
+            loop {
+                let due_batch = bus
+                    .schedules
+                    .flush_due_at(ScheduleEngine::now_ms(), DEFAULT_FIRE_GRACE_MS);
+                let had_fires = !due_batch.fired_events.is_empty();
+                let had_updates = !due_batch.updated_triggers.is_empty();
+                for (trigger, evt) in due_batch.fired_events {
+                    let _ = bus.publish_schedule_fire(evt);
+                    bus.publish_hub(
+                        HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                            action: "fire".to_string(),
+                            trigger_id: Some(trigger.id),
+                            enabled: Some(trigger.enabled),
+                            updated_at: trigger.last_fired_at,
+                        }),
+                        "schedule:engine",
+                    );
+                }
+                if !had_fires && had_updates {
+                    bus.publish_hub(
+                        HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                            action: "advance".to_string(),
+                            ..Default::default()
+                        }),
+                        "schedule:engine",
+                    );
+                }
+
+                match bus.schedules.next_deadline_ms() {
+                    Some(deadline_ms) => {
+                        let now = ScheduleEngine::now_ms();
+                        let wait_ms = deadline_ms
+                            .saturating_sub(now)
+                            .max(0)
+                            .min(CALIBRATION_MAX_SLEEP_MS as i64)
+                            as u64;
+                        tokio::select! {
+                            _ = tokio::time::sleep(Duration::from_millis(wait_ms)) => {}
+                            _ = bus.schedules.notify_handle().notified() => {}
+                        }
+                    }
+                    None => {
+                        bus.schedules.notify_handle().notified().await;
+                    }
+                }
+            }
+        });
     }
 
     pub(crate) fn resolvers(&self) -> &Arc<ResolverEngine> {
@@ -218,8 +286,9 @@ impl EventBus {
     pub fn set_window_hidden(&self, hidden: bool) {
         let prev = self.scheduler.is_hidden.swap(hidden, Ordering::Relaxed);
         if prev && !hidden {
-            // Immediately wake any throttled pull sources when restored from tray.
+            // Immediately wake any throttled pull sources and check overdue wake schedules when restored.
             self.scheduler.visibility_notify.notify_waiters();
+            self.schedules.notify_wake();
         }
     }
 
@@ -255,6 +324,25 @@ impl EventBus {
     pub fn publish_hub(&self, event: HubEvent, source: impl Into<String>) -> BusEvent {
         let (topic, payload) = event.into_topic_and_payload();
         self.publish_raw(topic.to_string(), payload, source.into())
+    }
+
+    /// Emit a scheduled trigger event onto the Event Bus and return `(event, matched_alerts, dispatched_acp_routes)`.
+    pub fn publish_schedule_fire(&self, event: BusEvent) -> (BusEvent, usize, usize) {
+        debug_assert!(
+            !is_hub_topic(&event.topic),
+            "scheduled trigger topic '{}' must not use reserved hub.* prefix",
+            event.topic
+        );
+        if let Ok(mut guard) = self.samples.write() {
+            let queue = guard.entry(event.topic.clone()).or_default();
+            if queue.len() >= MAX_SAMPLES_PER_TOPIC {
+                queue.pop_front();
+            }
+            queue.push_back(event.clone());
+        }
+        let _ = self.tx.send(event.clone());
+        let (alerts, dispatches) = self.notifications.evaluate_event_full(&event);
+        (event, alerts.len(), dispatches.len())
     }
 
     fn publish_raw(&self, topic: String, payload: Value, source: String) -> BusEvent {

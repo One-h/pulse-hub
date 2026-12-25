@@ -7,6 +7,7 @@ pub mod hitl;
 pub mod migrations;
 pub mod notifications;
 pub mod redaction;
+pub mod scheduled_triggers;
 pub mod search;
 pub mod secrets;
 pub mod shared_resolvers;

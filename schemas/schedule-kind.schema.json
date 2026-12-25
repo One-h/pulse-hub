@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ScheduleKind",
+  "description": "Supported wall-clock scheduling strategies for [`ScheduledTrigger`].",
+  "type": "string",
+  "enum": [
+    "daily_time",
+    "weekdays_time",
+    "cron",
+    "on_wake_once_daily"
+  ]
+}

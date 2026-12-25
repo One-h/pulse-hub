@@ -12,4 +12,11 @@ export const notificationsBusHandlers = {
     await deps.refreshNotificationData();
     return true;
   },
+  [HUB_TOPICS.scheduledTriggersUpdated]: async (
+    _event: HubBusEvent<typeof HUB_TOPICS.scheduledTriggersUpdated>,
+    deps: NotificationsBusHandlerDeps,
+  ): Promise<boolean> => {
+    await deps.refreshNotificationData();
+    return true;
+  },
 } as const;

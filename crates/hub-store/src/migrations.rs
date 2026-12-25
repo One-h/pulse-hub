@@ -6,13 +6,14 @@ use rusqlite::{params, Connection, Transaction};
 use serde_json::Value;
 use std::collections::HashSet;
 
-pub const LATEST_SCHEMA_VERSION: i32 = 2;
+pub const LATEST_SCHEMA_VERSION: i32 = 3;
 
 type MigrationFn = fn(&Transaction<'_>) -> Result<(), StoreError>;
 
 const MIGRATIONS: &[(i32, MigrationFn)] = &[
     (1, migrate_v1_baseline),
     (2, migrate_v2_normalize_rich_blocks),
+    (3, migrate_v3_scheduled_triggers),
 ];
 
 const BASELINE_SCHEMA_SQL: &str = "
@@ -604,5 +605,31 @@ fn migrate_v2_normalize_rich_blocks(tx: &Transaction<'_>) -> Result<(), StoreErr
         }
     }
 
+    Ok(())
+}
+
+/// `v3` migration: create the `scheduled_triggers` table for native local wall-clock triggers.
+fn migrate_v3_scheduled_triggers(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS scheduled_triggers (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            topic TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            schedule_kind TEXT NOT NULL,
+            schedule_expr TEXT NOT NULL DEFAULT '',
+            timezone TEXT NOT NULL DEFAULT 'local',
+            missed_policy TEXT NOT NULL DEFAULT 'skip',
+            last_fired_at INTEGER,
+            next_fire_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_scheduled_triggers_enabled_next_fire
+            ON scheduled_triggers(enabled, next_fire_at);
+        ",
+    )?;
     Ok(())
 }

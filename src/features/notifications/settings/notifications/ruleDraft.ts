@@ -13,6 +13,7 @@ import type {
   NotificationRule,
   NotificationSettings,
   OsNotificationPermissionInfo,
+  ScheduledTrigger,
   TopicSummary,
   WidgetBundle,
 } from '@contracts';
@@ -62,6 +63,7 @@ export interface NotificationsSettingsTabProps {
   bundles: WidgetBundle[];
   acpSessions?: AcpSessionCardRecord[];
   rules: NotificationRule[];
+  scheduledTriggers?: ScheduledTrigger[];
   settings: NotificationSettings;
   unreadCount?: number;
   busTopics: TopicSummary[];
@@ -72,6 +74,10 @@ export interface NotificationsSettingsTabProps {
   onToggleRule: (id: string, enabled: boolean) => Promise<void>;
   onDeleteRule: (id: string) => Promise<void>;
   onTestFireRule: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
+  onSaveScheduledTrigger?: (trigger: ScheduledTrigger) => Promise<ScheduledTrigger | null>;
+  onToggleScheduledTrigger?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteScheduledTrigger?: (id: string) => Promise<void>;
+  onTestFireScheduledTrigger?: (target: { id?: string; trigger?: ScheduledTrigger }) => Promise<void>;
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
   onRequestOsPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;

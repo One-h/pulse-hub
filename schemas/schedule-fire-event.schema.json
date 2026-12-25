@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ScheduleFireEvent",
+  "description": "Standard Event Bus payload emitted to `schedule.<id>` when a scheduled trigger fires.",
+  "type": "object",
+  "required": [
+    "firedAt",
+    "name",
+    "scheduledAt",
+    "triggerId"
+  ],
+  "properties": {
+    "firedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "isTest": {
+      "default": false,
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "payload": {
+      "default": {}
+    },
+    "scheduledAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "triggerId": {
+      "type": "string"
+    }
+  }
+}

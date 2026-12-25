@@ -177,6 +177,10 @@ export type HubEvent =
       topic: 'hub.notification.rules.updated';
     }
   | {
+      payload: HubScheduledTriggersUpdatedPayload;
+      topic: 'hub.scheduled_triggers.updated';
+    }
+  | {
       payload: HubSharedResolversUpdatedPayload;
       topic: 'hub.shared_resolvers.updated';
     }
@@ -249,6 +253,13 @@ export interface HubNotificationRulesUpdatedPayload {
   widgetId?: string | null;
 }
 
+export interface HubScheduledTriggersUpdatedPayload {
+  action: string;
+  enabled?: boolean | null;
+  triggerId?: string | null;
+  updatedAt?: number | null;
+}
+
 export interface HubSharedResolversUpdatedPayload {
   action: string;
   ok?: boolean | null;
@@ -271,6 +282,7 @@ export type HubTopic =
   | 'hub.layout.updated'
   | 'hub.notification.routed'
   | 'hub.notification.rules.updated'
+  | 'hub.scheduled_triggers.updated'
   | 'hub.shared_resolvers.updated'
   | 'hub.widget.deleted'
   | 'hub.widget.updated'

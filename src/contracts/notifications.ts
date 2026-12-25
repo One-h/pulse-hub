@@ -36,6 +36,11 @@ export type ConditionMatchMode = 'all' | 'any';
 
 export type ConditionOperator = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'exists';
 
+/**
+ * Anti-storm catch-up policy applied when one or more scheduled windows were missed during sleep or downtime.
+ */
+export type MissedPolicy = 'skip' | 'fire_once_on_wake';
+
 export interface NotificationActions {
   highlightWidgetId?: string | null;
   osNotification?: OsNotificationAction | null;
@@ -151,6 +156,57 @@ export interface RouteToAcpSessionAction {
   enabled?: boolean;
   promptTemplate?: string;
   targetSessionId?: string;
+}
+
+/**
+ * Persisted native local wall-clock scheduled trigger emitting `schedule.<id>` events onto the Event Bus.
+ */
+export interface ScheduledTrigger {
+  createdAt?: number;
+  enabled?: boolean;
+  id?: string;
+  lastFiredAt?: number | null;
+  missedPolicy?: MissedPolicy;
+  name: string;
+  nextFireAt?: number | null;
+  payloadJson?: {
+    [k: string]: unknown;
+  };
+  scheduleExpr?: string;
+  scheduleKind?: ScheduleKind;
+  timezone?: string;
+  topic?: string;
+  updatedAt?: number;
+}
+
+/**
+ * Standard Event Bus payload emitted to `schedule.<id>` when a scheduled trigger fires.
+ */
+export interface ScheduleFireEvent {
+  firedAt: number;
+  isTest?: boolean;
+  name: string;
+  payload?: {
+    [k: string]: unknown;
+  };
+  scheduledAt: number;
+  triggerId: string;
+}
+
+/**
+ * Supported wall-clock scheduling strategies for [`ScheduledTrigger`].
+ */
+export type ScheduleKind = 'daily_time' | 'weekdays_time' | 'cron' | 'on_wake_once_daily';
+
+/**
+ * Outcome returned after manually test-firing a scheduled trigger.
+ */
+export interface ScheduleTestFireResult {
+  dispatchedAcpCount: number;
+  firedAt: number;
+  matchedRuleCount: number;
+  topic: string;
+  triggerId: string;
 }
 
 export interface TopicSummary {

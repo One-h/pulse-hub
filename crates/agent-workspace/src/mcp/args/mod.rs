@@ -5,6 +5,7 @@ pub mod graph;
 pub mod hitl;
 pub mod rich_patch;
 pub mod rule;
+pub mod schedule;
 pub mod widget;
 
 pub use acp::{
@@ -19,6 +20,7 @@ pub use graph::{CanvasGraphPatchArgs, CanvasGraphReadArgs};
 pub use hitl::{UiAskArgs, UiPresentArgs};
 pub use rich_patch::CanvasRichPatchArgs;
 pub use rule::{RuleDeleteArgs, RuleListArgs, RuleUpsertArgs};
+pub use schedule::{ScheduleDeleteArgs, ScheduleListArgs, ScheduleUpsertArgs};
 pub use widget::{
     TopicInspectArgs, TopicListArgs, VerifySampleEventArg, WidgetDeleteArgs, WidgetExportArgs,
     WidgetListArgs, WidgetReadArgs, WidgetVerifyArgs, WidgetWriteArgs,

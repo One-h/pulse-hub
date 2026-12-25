@@ -15,6 +15,7 @@
     "hub.layout.updated",
     "hub.notification.routed",
     "hub.notification.rules.updated",
+    "hub.scheduled_triggers.updated",
     "hub.shared_resolvers.updated",
     "hub.widget.deleted",
     "hub.widget.updated",

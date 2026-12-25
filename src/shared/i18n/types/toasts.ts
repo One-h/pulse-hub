@@ -44,6 +44,13 @@ export interface ToastsLocaleMessages {
     notifClearedHistory: string;
     notifClearedRoutingHistory: string;
     notifClearHistoryFailed: string;
+    scheduleSaved: (name: string) => string;
+    scheduleSaveFailed: string;
+    scheduleToggleFailed: string;
+    scheduleDeleted: string;
+    scheduleDeleteFailed: string;
+    scheduleTestFired: (name: string, ruleCount: number) => string;
+    scheduleTestFailed: string;
     osNotifPermGranted: string;
     osNotifPermDenied: string;
     osNotifPermUnknown: string;

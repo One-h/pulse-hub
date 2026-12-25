@@ -1,14 +1,17 @@
 use crate::error::AppError;
 use crate::origin::Origin;
-use core_bus::EventBus;
+use core_bus::{EventBus, ScheduleEngine};
 use hub_contracts::bus::{BusEvent, BusTestPushResult};
 use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
-use hub_contracts::events::{HubEvent, HubNotificationRulesUpdatedPayload};
+use hub_contracts::events::{
+    HubEvent, HubNotificationRulesUpdatedPayload, HubScheduledTriggersUpdatedPayload,
+};
 use hub_contracts::notifications::{
     AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
+use hub_contracts::schedules::{ScheduleTestFireResult, ScheduledTrigger};
 use hub_store::StateStore;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -277,6 +280,133 @@ impl SettingsService {
     ) -> Result<NotificationRuleUpsertOutcome, AppError> {
         let normalized = validate_rule_upsert_payload(args)?;
         self.upsert_notification_rule_with_event(&normalized, origin)
+    }
+
+    pub fn list_scheduled_triggers(&self) -> Result<Vec<ScheduledTrigger>, AppError> {
+        Ok(self.bus.schedules().list_triggers()?)
+    }
+
+    pub fn get_scheduled_trigger(&self, id: &str) -> Result<Option<ScheduledTrigger>, AppError> {
+        Ok(self.bus.schedules().get_trigger(id)?)
+    }
+
+    pub fn save_scheduled_trigger(
+        &self,
+        trigger: &ScheduledTrigger,
+        origin: Origin,
+    ) -> Result<ScheduledTrigger, AppError> {
+        let now_ms = ScheduleEngine::now_ms();
+        let saved = self.bus.schedules().save_trigger(trigger, now_ms)?;
+        self.bus.publish_hub(
+            HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                action: "upsert".to_string(),
+                trigger_id: Some(saved.id.clone()),
+                enabled: Some(saved.enabled),
+                updated_at: Some(saved.updated_at),
+            }),
+            origin.as_str(),
+        );
+        Ok(saved)
+    }
+
+    pub fn set_scheduled_trigger_enabled(
+        &self,
+        id: &str,
+        enabled: bool,
+        origin: Origin,
+    ) -> Result<Option<ScheduledTrigger>, AppError> {
+        let now_ms = ScheduleEngine::now_ms();
+        let updated = self
+            .bus
+            .schedules()
+            .set_trigger_enabled(id, enabled, now_ms)?;
+        if let Some(ref trig) = updated {
+            self.bus.publish_hub(
+                HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                    action: "toggle".to_string(),
+                    trigger_id: Some(trig.id.clone()),
+                    enabled: Some(trig.enabled),
+                    updated_at: Some(trig.updated_at),
+                }),
+                origin.as_str(),
+            );
+        }
+        Ok(updated)
+    }
+
+    pub fn delete_scheduled_trigger(&self, id: &str, origin: Origin) -> Result<bool, AppError> {
+        let deleted = self.bus.schedules().delete_trigger(id)?;
+        if deleted {
+            self.bus.publish_hub(
+                HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                    action: "delete".to_string(),
+                    trigger_id: Some(id.to_string()),
+                    ..Default::default()
+                }),
+                origin.as_str(),
+            );
+        }
+        Ok(deleted)
+    }
+
+    pub fn test_fire_scheduled_trigger(
+        &self,
+        id: Option<&str>,
+        trigger: Option<ScheduledTrigger>,
+        origin: Origin,
+    ) -> Result<ScheduleTestFireResult, AppError> {
+        let target = if let Some(draft) = trigger {
+            let mut normalized = draft.normalized()?;
+            if normalized.id.is_empty() {
+                normalized.id = "draft".to_string();
+            }
+            if normalized.topic.trim().is_empty() {
+                normalized.topic = format!(
+                    "{}{}",
+                    hub_contracts::schedules::SCHEDULE_TOPIC_PREFIX,
+                    normalized.id
+                );
+            }
+            normalized
+        } else if let Some(trigger_id) = id.map(str::trim).filter(|s| !s.is_empty()) {
+            self.bus
+                .schedules()
+                .get_trigger(trigger_id)?
+                .ok_or_else(|| {
+                    AppError::InvalidInput(format!("scheduled trigger '{trigger_id}' not found"))
+                })?
+        } else {
+            return Err(AppError::InvalidInput("id or trigger is required".into()));
+        };
+
+        let now_ms = ScheduleEngine::now_ms();
+        let event = ScheduleEngine::make_fire_bus_event(&target, now_ms, now_ms, true);
+        let (emitted, matched_rule_count, dispatched_acp_count) =
+            self.bus.publish_schedule_fire(event);
+
+        if id.is_some_and(|s| !s.trim().is_empty()) && target.id != "draft" {
+            let _ = self
+                .bus
+                .schedules()
+                .record_test_fire_timestamp(&target.id, now_ms)?;
+        }
+        self.bus.publish_hub(
+            HubEvent::ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload {
+                action: "test_fire".to_string(),
+                trigger_id: Some(target.id.clone()),
+                enabled: Some(target.enabled),
+                updated_at: Some(now_ms),
+            }),
+            origin.as_str(),
+        );
+
+        Ok(ScheduleTestFireResult {
+            trigger_id: target.id,
+            topic: emitted.topic,
+            fired_at: now_ms,
+            matched_rule_count,
+            dispatched_acp_count,
+        })
     }
 }
 

@@ -17,6 +17,7 @@
   "DEFAULT_MAX_ACTIVE_HTML_SANDBOXES": 4,
   "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": 4,
   "DEFAULT_QUICK_CAPTURE_HOTKEY": "Alt+Shift+P",
+  "DEFAULT_SCHEDULE_TIMEZONE": "local",
   "EDGE_SIZE_PERCENT_MAX": 60,
   "EDGE_SIZE_PERCENT_MIN": 20,
   "HUB_NOTIFICATION_TOPIC_PREFIX": "hub.notification.",
@@ -37,6 +38,7 @@
     "layoutUpdated": "hub.layout.updated",
     "notificationRouted": "hub.notification.routed",
     "notificationRulesUpdated": "hub.notification.rules.updated",
+    "scheduledTriggersUpdated": "hub.scheduled_triggers.updated",
     "sharedResolversUpdated": "hub.shared_resolvers.updated",
     "widgetDeleted": "hub.widget.deleted",
     "widgetUpdated": "hub.widget.updated",
@@ -45,8 +47,10 @@
   "HUB_TOPIC_PREFIX": "hub.",
   "HUB_TOPIC_WILDCARD": "hub.*",
   "MAX_RECENT_ACP_CWDS": 15,
+  "MIN_SCHEDULE_INTERVAL_SEC": 60,
   "QUICK_CAPTURE_WINDOW_HEIGHT": 240,
   "QUICK_CAPTURE_WINDOW_LABEL": "quick-capture",
   "QUICK_CAPTURE_WINDOW_WIDTH": 640,
+  "SCHEDULE_TOPIC_PREFIX": "schedule.",
   "TASK_ZONE_ID_PREFIX": "zone-task-"
 }

@@ -4,9 +4,10 @@ use agent_workspace::mcp::args::{
     AcpArchiveArgs, AcpCancelArgs, AcpDeleteArgs, AcpListArgs, AcpReadArgs, AcpSendArgs,
     AcpSpawnArgs, CanvasAutoLayoutArgs, CanvasContextArgs, CanvasCreateArgs, CanvasDeliverArgs,
     CanvasGraphPatchArgs, CanvasGraphReadArgs, CanvasLayoutArgs, CanvasListArgs,
-    CanvasRichPatchArgs, RuleDeleteArgs, RuleListArgs, RuleUpsertArgs, TopicInspectArgs,
-    TopicListArgs, UiAskArgs, UiPresentArgs, WidgetDeleteArgs, WidgetExportArgs, WidgetListArgs,
-    WidgetReadArgs, WidgetVerifyArgs, WidgetWriteArgs,
+    CanvasRichPatchArgs, RuleDeleteArgs, RuleListArgs, RuleUpsertArgs, ScheduleDeleteArgs,
+    ScheduleListArgs, ScheduleUpsertArgs, TopicInspectArgs, TopicListArgs, UiAskArgs,
+    UiPresentArgs, WidgetDeleteArgs, WidgetExportArgs, WidgetListArgs, WidgetReadArgs,
+    WidgetVerifyArgs, WidgetWriteArgs,
 };
 use agent_workspace::{JsonRpcRequest, McpServer};
 use common::{create_temp_dir, make_acp_card, test_mcp_server_with_store};
@@ -24,12 +25,12 @@ fn snapshots_dir() -> PathBuf {
 }
 
 #[test]
-fn all_29_mcp_tool_input_schemas_match_snapshots() {
+fn all_32_mcp_tool_input_schemas_match_snapshots() {
     let tools_val = McpServer::tool_definitions();
     let tools = tools_val
         .as_array()
         .expect("tool_definitions() must return an array");
-    assert_eq!(tools.len(), 29, "expected exactly 29 MCP tools");
+    assert_eq!(tools.len(), 32, "expected exactly 32 MCP tools");
 
     let dir = snapshots_dir();
     let update = std::env::var("UPDATE_MCP_SNAPSHOTS").as_deref() == Ok("1");
@@ -80,7 +81,7 @@ fn all_29_mcp_tool_input_schemas_match_snapshots() {
     assert_eq!(
         actual_files,
         expected_files,
-        "snapshot files in {} must match the 29 MCP tools exactly",
+        "snapshot files in {} must match the 32 MCP tools exactly",
         dir.display()
     );
 }
@@ -153,7 +154,7 @@ fn sample_widget_package() -> WidgetPackage {
 }
 
 #[tokio::test]
-async fn all_29_mcp_tools_parse_and_execute_valid_schema_arguments() {
+async fn all_32_mcp_tools_parse_and_execute_valid_schema_arguments() {
     let (store, mcp, bus) = test_mcp_server_with_store();
     let dir = create_temp_dir("pulse-hub-mcp-29-smoke");
     let cwd = dir.to_string_lossy().to_string();
@@ -340,8 +341,25 @@ async fn all_29_mcp_tools_parse_and_execute_valid_schema_arguments() {
         "rule_delete",
         json!({ "id": "snap-rule-1", "confirmed": true }),
     );
+    payloads.insert("schedule_list", json!({ "enabledOnly": false }));
+    payloads.insert(
+        "schedule_upsert",
+        json!({
+            "id": "snap-sched-1",
+            "name": "Snapshot Schedule",
+            "enabled": true,
+            "scheduleKind": "daily_time",
+            "scheduleExpr": "09:00",
+            "timezone": "UTC",
+            "missedPolicy": "skip"
+        }),
+    );
+    payloads.insert(
+        "schedule_delete",
+        json!({ "id": "snap-sched-1", "confirmed": true }),
+    );
 
-    assert_eq!(payloads.len(), 29, "must cover all 29 MCP tools");
+    assert_eq!(payloads.len(), 32, "must cover all 32 MCP tools");
 
     // 1. Direct deserialization check for all 29 typed Args structs
     serde_json::from_value::<TopicListArgs>(payloads["topic_list"].clone()).unwrap();
@@ -373,6 +391,9 @@ async fn all_29_mcp_tools_parse_and_execute_valid_schema_arguments() {
     serde_json::from_value::<RuleListArgs>(payloads["rule_list"].clone()).unwrap();
     serde_json::from_value::<RuleUpsertArgs>(payloads["rule_upsert"].clone()).unwrap();
     serde_json::from_value::<RuleDeleteArgs>(payloads["rule_delete"].clone()).unwrap();
+    serde_json::from_value::<ScheduleListArgs>(payloads["schedule_list"].clone()).unwrap();
+    serde_json::from_value::<ScheduleUpsertArgs>(payloads["schedule_upsert"].clone()).unwrap();
+    serde_json::from_value::<ScheduleDeleteArgs>(payloads["schedule_delete"].clone()).unwrap();
 
     // 2. End-to-end JSON-RPC dispatch for tools (ordered by dependency lifecycle)
     // Seed graph artifact before canvas_graph_patch
@@ -425,6 +446,9 @@ async fn all_29_mcp_tools_parse_and_execute_valid_schema_arguments() {
         "rule_upsert",
         "rule_list",
         "rule_delete",
+        "schedule_upsert",
+        "schedule_list",
+        "schedule_delete",
         "widget_delete",
     ];
     for (idx, name) in ordered_tools.iter().enumerate() {

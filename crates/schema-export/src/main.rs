@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use hub_contracts::acp::{
     AcpAttachmentKind, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
     AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
@@ -35,8 +37,9 @@ use hub_contracts::events::{
     HubAcpDispatchedPayload, HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent,
     HubGraphPatchedPayload, HubInternalPayload, HubLayoutUpdatedPayload,
     HubNotificationRoutedPayload, HubNotificationRulesUpdatedPayload,
-    HubSharedResolversUpdatedPayload, HubTopic, HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
-    HubZonesUpdatedPayload, HUB_NOTIFICATION_TOPIC_PREFIX, HUB_SYNTHETIC_AI_ACTION_TOPIC,
+    HubScheduledTriggersUpdatedPayload, HubSharedResolversUpdatedPayload, HubTopic,
+    HubWidgetDeletedPayload, HubWidgetUpdatedPayload, HubZonesUpdatedPayload,
+    HUB_NOTIFICATION_TOPIC_PREFIX, HUB_SYNTHETIC_AI_ACTION_TOPIC,
     HUB_SYNTHETIC_CONFIG_UPDATED_TOPIC, HUB_SYNTHETIC_LOCALE_CHANGED_TOPIC, HUB_TOPIC_PREFIX,
     HUB_TOPIC_WILDCARD,
 };
@@ -77,6 +80,10 @@ use hub_contracts::notifications::{
     OsNotificationTestResult, RouteToAcpSessionAction, TopicSummary,
 };
 use hub_contracts::rich::{RichArtifactHistoryMeta, RichArtifactStepSnapshot, RichStepMeta};
+use hub_contracts::schedules::{
+    MissedPolicy, ScheduleFireEvent, ScheduleKind, ScheduleTestFireResult, ScheduledTrigger,
+    DEFAULT_SCHEDULE_TIMEZONE, MIN_SCHEDULE_INTERVAL_SEC, SCHEDULE_TOPIC_PREFIX,
+};
 use hub_contracts::search::{
     WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
 };
@@ -364,6 +371,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "topic-summary.schema.json",
             serde_json::to_string_pretty(&schema_for!(TopicSummary))?,
+        ),
+        (
+            "schedule-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ScheduleKind))?,
+        ),
+        (
+            "missed-policy.schema.json",
+            serde_json::to_string_pretty(&schema_for!(MissedPolicy))?,
+        ),
+        (
+            "scheduled-trigger.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ScheduledTrigger))?,
+        ),
+        (
+            "schedule-fire-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ScheduleFireEvent))?,
+        ),
+        (
+            "schedule-test-fire-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ScheduleTestFireResult))?,
         ),
         (
             "hitl-ask-request.schema.json",
@@ -862,6 +889,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_string_pretty(&schema_for!(HubNotificationRulesUpdatedPayload))?,
         ),
         (
+            "hub-scheduled-triggers-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubScheduledTriggersUpdatedPayload))?,
+        ),
+        (
             "hub-shared-resolvers-updated-payload.schema.json",
             serde_json::to_string_pretty(&schema_for!(HubSharedResolversUpdatedPayload))?,
         ),
@@ -921,6 +952,7 @@ fn exported_constants() -> serde_json::Value {
         "DEFAULT_MAX_ACTIVE_HTML_SANDBOXES": DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
         "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
         "DEFAULT_QUICK_CAPTURE_HOTKEY": DEFAULT_QUICK_CAPTURE_HOTKEY,
+        "DEFAULT_SCHEDULE_TIMEZONE": DEFAULT_SCHEDULE_TIMEZONE,
         "EDGE_SIZE_PERCENT_MAX": EDGE_SIZE_PERCENT_MAX,
         "EDGE_SIZE_PERCENT_MIN": EDGE_SIZE_PERCENT_MIN,
         "QUICK_CAPTURE_WINDOW_HEIGHT": QUICK_CAPTURE_WINDOW_HEIGHT,
@@ -944,6 +976,7 @@ fn exported_constants() -> serde_json::Value {
             "layoutUpdated": HubTopic::LayoutUpdated.as_str(),
             "notificationRouted": HubTopic::NotificationRouted.as_str(),
             "notificationRulesUpdated": HubTopic::NotificationRulesUpdated.as_str(),
+            "scheduledTriggersUpdated": HubTopic::ScheduledTriggersUpdated.as_str(),
             "sharedResolversUpdated": HubTopic::SharedResolversUpdated.as_str(),
             "widgetDeleted": HubTopic::WidgetDeleted.as_str(),
             "widgetUpdated": HubTopic::WidgetUpdated.as_str(),
@@ -952,6 +985,8 @@ fn exported_constants() -> serde_json::Value {
         "HUB_TOPIC_PREFIX": HUB_TOPIC_PREFIX,
         "HUB_TOPIC_WILDCARD": HUB_TOPIC_WILDCARD,
         "MAX_RECENT_ACP_CWDS": MAX_RECENT_ACP_CWDS,
+        "MIN_SCHEDULE_INTERVAL_SEC": MIN_SCHEDULE_INTERVAL_SEC,
+        "SCHEDULE_TOPIC_PREFIX": SCHEDULE_TOPIC_PREFIX,
         "TASK_ZONE_ID_PREFIX": TASK_ZONE_ID_PREFIX,
     })
 }

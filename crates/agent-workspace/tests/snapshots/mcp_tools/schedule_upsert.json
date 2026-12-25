@@ -1,0 +1,55 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "id": {
+      "default": "",
+      "type": "string"
+    },
+    "missedPolicy": {
+      "default": "skip",
+      "description": "Anti-storm catch-up policy applied when one or more scheduled windows were missed during sleep or downtime.",
+      "enum": [
+        "skip",
+        "fire_once_on_wake"
+      ],
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "payloadJson": {
+      "default": null
+    },
+    "scheduleExpr": {
+      "default": "",
+      "type": "string"
+    },
+    "scheduleKind": {
+      "default": "daily_time",
+      "description": "Supported wall-clock scheduling strategies for [`ScheduledTrigger`].",
+      "enum": [
+        "daily_time",
+        "weekdays_time",
+        "cron",
+        "on_wake_once_daily"
+      ],
+      "type": "string"
+    },
+    "timezone": {
+      "default": "local",
+      "type": "string"
+    },
+    "topic": {
+      "default": "",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "type": "object"
+}

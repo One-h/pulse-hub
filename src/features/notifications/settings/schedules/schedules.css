@@ -1,0 +1,108 @@
+.schedule-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-info-note {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px dashed var(--ph-border);
+}
+
+.schedule-editor-card input[type='time'],
+.schedule-editor-card select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  line-height: 1.4;
+}
+
+.schedule-editor-card input[type='time'] {
+  font-family: var(--ph-font-mono);
+}
+
+.schedule-editor-card select:focus,
+.schedule-editor-card input[type='time']:focus,
+.schedule-payload-field textarea:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+}
+
+.schedule-quick-bind-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--ph-text-sm);
+  font-weight: 500;
+  color: var(--ph-text-primary);
+  cursor: pointer;
+}
+
+.schedule-field-hint {
+  font-size: 11px;
+  color: var(--ph-text-muted);
+  line-height: 1.35;
+}
+
+.schedule-quick-bind-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ph-border);
+}
+
+.schedule-advanced-details {
+  padding-top: 6px;
+  border-top: 1px dashed var(--ph-border);
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.schedule-advanced-details summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+}
+
+.schedule-advanced-details summary:hover {
+  color: var(--ph-text-primary);
+}
+
+.schedule-payload-field {
+  margin-top: 8px;
+}
+
+.schedule-payload-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  resize: vertical;
+  padding: 7px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  line-height: 1.45;
+}
+
+.schedule-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}

@@ -72,6 +72,13 @@ import {
   previewUpdateNotificationSettings,
 } from './previewNotificationHandlers';
 import {
+  previewDeleteScheduledTrigger,
+  previewListScheduledTriggers,
+  previewSaveScheduledTrigger,
+  previewSetScheduledTriggerEnabled,
+  previewTestFireScheduledTrigger,
+} from './previewScheduleHandlers';
+import {
   previewQuickCaptureDispatch,
   previewQuickCaptureGetContext,
   previewQuickCaptureReadClipboard,
@@ -618,6 +625,24 @@ async function dispatchPreviewCommand<C extends CommandName>(
     }
     case TAURI_COMMANDS.clearAcpRoutingHistory:
       return previewClearAcpRoutingHistory() as CommandResult<C>;
+    case TAURI_COMMANDS.listScheduledTriggers:
+      return previewListScheduledTriggers() as CommandResult<C>;
+    case TAURI_COMMANDS.saveScheduledTrigger: {
+      const a = args as CommandArgs<'save_scheduled_trigger'>;
+      return previewSaveScheduledTrigger(a.trigger) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.setScheduledTriggerEnabled: {
+      const a = args as CommandArgs<'set_scheduled_trigger_enabled'>;
+      return previewSetScheduledTriggerEnabled(a.id, a.enabled) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.deleteScheduledTrigger: {
+      const a = args as CommandArgs<'delete_scheduled_trigger'>;
+      return previewDeleteScheduledTrigger(a.id) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.testFireScheduledTrigger: {
+      const a = args as CommandArgs<'test_fire_scheduled_trigger'>;
+      return previewTestFireScheduledTrigger(a) as CommandResult<C>;
+    }
 
     // HITL
     case TAURI_COMMANDS.listHitlCards:
