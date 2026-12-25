@@ -7,6 +7,7 @@ import {
 import { resolveCanvasDisplayName, useI18n } from '@shared/i18n';
 import './hotkey-recorder.css';
 import {
+  DEFAULT_QUICK_CAPTURE_HOTKEY,
   EDGE_DIRECTIONS,
   EDGE_SIZE_MAX_PERCENT,
   EDGE_SIZE_MIN_PERCENT,
@@ -15,6 +16,7 @@ import {
 import {
   formatHotkeyDisplay,
   getHotkeyPresets,
+  getQuickCaptureHotkeyPresets,
 } from '../model/desktopConfig';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { formatErrorFeedback } from '@shared/lib/errorFeedback';
@@ -26,6 +28,8 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   desktopSettings,
   hotkeyRegistered,
   hotkeyError,
+  quickCaptureHotkeyRegistered = false,
+  quickCaptureHotkeyError = null,
   edgeHotkeys = null,
   edgeErrors = {},
   activeEdge = null,
@@ -44,9 +48,13 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const dt = t.desktopTab;
   const ap = t.appearanceTab;
   const hotkeyPresets = getHotkeyPresets(resolvedLocale);
+  const quickCapturePresets = getQuickCaptureHotkeyPresets(resolvedLocale);
   const isDevMode = useDeveloperMode(developerMode);
   const globalHotkey = desktopSettings.globalHotkey ?? '';
+  const quickCaptureHotkey = desktopSettings.quickCaptureHotkey ?? DEFAULT_QUICK_CAPTURE_HOTKEY;
+  const quickCaptureEnabled = desktopSettings.quickCaptureHotkeyEnabled ?? true;
   const [hotkeyDraft, setHotkeyDraft] = useState(globalHotkey);
+  const [quickCaptureDraft, setQuickCaptureDraft] = useState(quickCaptureHotkey);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
     left: desktopSettings.edgeSummon?.left?.hotkey ?? '',
     right: desktopSettings.edgeSummon?.right?.hotkey ?? '',
@@ -58,6 +66,8 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const handleCaptureHotkey = useCallback((target: ActiveHotkeyRecordingTarget, combo: string) => {
     if (target === 'global') {
       setHotkeyDraft(combo);
+    } else if (target === 'quickCapture') {
+      setQuickCaptureDraft(combo);
     } else {
       setEdgeHotkeyDrafts((prev) => ({ ...prev, [target]: combo }));
     }
@@ -66,6 +76,8 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const handleClearHotkey = useCallback((target: ActiveHotkeyRecordingTarget) => {
     if (target === 'global') {
       setHotkeyDraft('');
+    } else if (target === 'quickCapture') {
+      setQuickCaptureDraft('');
     } else {
       setEdgeHotkeyDrafts((prev) => ({ ...prev, [target]: '' }));
     }
@@ -73,9 +85,11 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
   const {
     recordingHotkey,
+    recordingQuickCapture,
     recordingEdge,
     heldModifiers,
     globalInputRef,
+    quickCaptureInputRef,
     edgeInputRefs,
     startRecording,
     stopRecording,
@@ -88,6 +102,10 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   useEffect(() => {
     setHotkeyDraft(globalHotkey);
   }, [globalHotkey]);
+
+  useEffect(() => {
+    setQuickCaptureDraft(quickCaptureHotkey);
+  }, [quickCaptureHotkey]);
 
   useEffect(() => {
     setEdgeHotkeyDrafts({
@@ -287,6 +305,172 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
               ? hotkeyError
               : formatErrorFeedback(dt.hotkeyErrorSummary, hotkeyError, undefined, resolvedLocale)
                   .summary}
+          </div>
+        )}
+      </div>
+
+      <div className="settings-section-box" data-testid="quick-capture-hotkey-section">
+        <div className="setting-row-between">
+          <div
+            className="token-inspector-title"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <span>{dt.quickCaptureTitle}</span>
+            <InfoTip text={dt.quickCapturePrivacyTip} />
+          </div>
+          <span
+            data-testid="quick-capture-hotkey-status"
+            className={`hotkey-status-pill ${
+              !quickCaptureEnabled
+                ? 'muted'
+                : runtime && !quickCaptureHotkeyRegistered
+                  ? 'warn'
+                  : 'ok'
+            }`}
+          >
+            {!quickCaptureEnabled
+              ? dt.statusDisabled
+              : runtime
+                ? quickCaptureHotkeyRegistered
+                  ? dt.statusRegistered(formatHotkeyDisplay(quickCaptureHotkey))
+                  : dt.statusConflict
+                : dt.statusPreview(formatHotkeyDisplay(quickCaptureHotkey))}
+          </span>
+        </div>
+
+        <p className="modal-hint">{dt.quickCaptureDesc}</p>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">{dt.quickCaptureEnableTitle}</div>
+            <div className="setting-toggle-desc">
+              {dt.currentConfigPrefix}
+              {formatHotkeyDisplay(quickCaptureHotkey)}
+              {isDevMode && (
+                <>
+                  {' '}
+                  (<code>{quickCaptureHotkey}</code>)
+                </>
+              )}
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="quick-capture-hotkey-toggle"
+            checked={quickCaptureEnabled}
+            disabled={savingDesktop}
+            onChange={(e) =>
+              void applyDesktopPatch(
+                { quickCaptureHotkeyEnabled: e.target.checked },
+                null,
+                'quickCapture',
+              )
+            }
+          />
+        </label>
+
+        <div className="preset-row">
+          {quickCapturePresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-testid={`quick-capture-preset-${preset.id}`}
+              className={`chip-btn ${quickCaptureDraft === preset.value ? 'chip-btn-active' : ''}`}
+              title={preset.description}
+              onClick={() => {
+                setQuickCaptureDraft(preset.value);
+                stopRecording();
+                void applyDesktopPatch(
+                  {
+                    quickCaptureHotkeyEnabled: true,
+                    quickCaptureHotkey: preset.value,
+                  },
+                  null,
+                  'quickCapture',
+                );
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="input-row">
+          <input
+            ref={quickCaptureInputRef}
+            data-testid="quick-capture-hotkey-input"
+            data-recording={recordingQuickCapture ? 'true' : 'false'}
+            className={recordingQuickCapture ? 'hotkey-input-recording' : undefined}
+            readOnly={recordingQuickCapture}
+            value={
+              recordingQuickCapture
+                ? (heldModifiers ?? dt.recordingPlaceholder)
+                : quickCaptureDraft
+            }
+            onFocus={() => startRecording('quickCapture')}
+            onBlur={() => stopRecording('quickCapture')}
+            onChange={(e) => {
+              if (!recordingQuickCapture) setQuickCaptureDraft(e.target.value);
+            }}
+            placeholder={dt.quickCapturePlaceholder}
+            aria-label={dt.quickCaptureInputAria}
+          />
+          <button
+            type="button"
+            data-testid="quick-capture-hotkey-record-btn"
+            className={`ghost-btn ${recordingQuickCapture ? 'hotkey-record-btn-active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => toggleRecording('quickCapture')}
+          >
+            {recordingQuickCapture ? dt.cancelRecord : dt.recordKey}
+          </button>
+          <button
+            type="button"
+            data-testid="quick-capture-hotkey-apply-btn"
+            className="primary-btn"
+            disabled={savingDesktop || !quickCaptureDraft.trim()}
+            onClick={() => {
+              stopRecording();
+              void applyDesktopPatch(
+                {
+                  quickCaptureHotkeyEnabled: true,
+                  quickCaptureHotkey: quickCaptureDraft.trim(),
+                },
+                null,
+                'quickCapture',
+              );
+            }}
+          >
+            {t.common.apply}
+          </button>
+        </div>
+
+        {recordingQuickCapture && (
+          <div
+            className="hotkey-recording-hint"
+            data-testid="quick-capture-recording-hint"
+            aria-live="polite"
+          >
+            <span className="hotkey-recording-dot" aria-hidden="true" />
+            <span>{heldModifiers ? `${heldModifiers} · ${dt.recordingHint}` : dt.recordingHint}</span>
+          </div>
+        )}
+
+        {quickCaptureHotkeyError && (
+          <div
+            className="canvas-card-error"
+            data-testid="quick-capture-hotkey-error"
+            title={isDevMode ? quickCaptureHotkeyError : undefined}
+          >
+            {isDevMode
+              ? quickCaptureHotkeyError
+              : formatErrorFeedback(
+                  dt.quickCaptureErrorSummary,
+                  quickCaptureHotkeyError,
+                  undefined,
+                  resolvedLocale,
+                ).summary}
           </div>
         )}
       </div>

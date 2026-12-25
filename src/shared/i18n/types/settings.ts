@@ -89,6 +89,13 @@ export interface SettingsLocaleMessages {
     edgeHotkeyErrorSummary: string;
     cancelRecord: string;
     recordKey: string;
+    quickCaptureTitle: string;
+    quickCaptureDesc: string;
+    quickCaptureEnableTitle: string;
+    quickCaptureInputAria: string;
+    quickCapturePlaceholder: string;
+    quickCaptureErrorSummary: string;
+    quickCapturePrivacyTip: string;
     edgeSummonTitle: string;
     edgeSummonTip: string;
     restoreCenterWindow: string;

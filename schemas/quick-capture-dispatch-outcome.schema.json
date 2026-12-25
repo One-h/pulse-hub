@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QuickCaptureDispatchOutcome",
+  "type": "object",
+  "required": [
+    "canvasId",
+    "canvasName",
+    "engine",
+    "promptId",
+    "sessionId",
+    "title",
+    "zoneId"
+  ],
+  "properties": {
+    "canvasId": {
+      "type": "string"
+    },
+    "canvasName": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "promptId": {
+      "type": "string"
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "zoneId": {
+      "type": "string"
+    }
+  }
+}

@@ -226,6 +226,8 @@ export const enUSCanvas: CanvasLocaleMessages = {
   hotkeys: {
     primaryLabel: 'Primary global shortcut',
     primaryEmptyError: 'Primary global shortcut cannot be empty',
+    quickCaptureLabel: 'Quick Capture shortcut',
+    quickCaptureEmptyError: 'Quick Capture shortcut cannot be empty',
     edgeEmptyError: (edgeLabel) => `${edgeLabel} is enabled — please configure a valid shortcut`,
     conflictError: (edgeLabel, existingLabel, hotkey) =>
       `Shortcut conflict: ${edgeLabel} and ${existingLabel} cannot use the same hotkey (${hotkey})`,
@@ -233,6 +235,11 @@ export const enUSCanvas: CanvasLocaleMessages = {
       'cmd-shift-p': 'Cross-platform default; avoids system menu conflicts',
       'alt-space': 'Quick single-hand toggle similar to Spotlight / Raycast',
       'cmd-shift-space': 'High-compatibility alternative shortcut',
+    },
+    quickCapturePresets: {
+      'alt-shift-p': 'Default Quick Capture shortcut; avoids main window hotkey',
+      'alt-shift-space': 'Quick floating bar toggle',
+      'cmd-shift-o': 'High-compatibility alternative shortcut',
     },
   },
   themes: {

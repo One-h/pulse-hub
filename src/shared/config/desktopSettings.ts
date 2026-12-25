@@ -1,6 +1,7 @@
 import {
   DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  DEFAULT_QUICK_CAPTURE_HOTKEY,
   EDGE_SIZE_MAX_PERCENT,
   EDGE_SIZE_MIN_PERCENT,
   type AcpPermissionMode,
@@ -20,6 +21,7 @@ import {
 export {
   DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  DEFAULT_QUICK_CAPTURE_HOTKEY,
   EDGE_SIZE_MAX_PERCENT,
   EDGE_SIZE_MIN_PERCENT,
 };
@@ -233,6 +235,11 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   framelessGlass: false,
   globalHotkeyEnabled: true,
   globalHotkey: 'CommandOrControl+Shift+P',
+  quickCaptureHotkeyEnabled: true,
+  quickCaptureHotkey: DEFAULT_QUICK_CAPTURE_HOTKEY,
+  quickCaptureCanvasId: null,
+  quickCaptureEngine: null,
+  quickCaptureCwd: null,
   closeToTray: true,
   activeCanvasId: 'default',
   edgeSummon: createDefaultEdgeSummonConfig(),

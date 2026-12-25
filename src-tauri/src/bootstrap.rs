@@ -1,10 +1,10 @@
 use crate::os_notifications::OsNotificationPolicyState;
-use crate::state::{AppContext, WindowPresentationState};
+use crate::state::{AppContext, QuickCaptureRuntimeState, WindowPresentationState};
 use crate::updater::AppUpdaterManager;
 use agent_workspace::{
     build_hitl_router, build_mcp_router, AcpSessionPool, AcpSessionService, AnalyticsService,
     ArtifactService, DeliverService, GraphService, HitlCoordinator, HitlRouterState, McpConfig,
-    McpServer, RichService, SearchService, Services, WidgetAiActionService,
+    McpServer, QuickCaptureService, RichService, SearchService, Services, WidgetAiActionService,
 };
 use core_bus::{
     bind_local_listener, build_bus_router_with_ws_sync, BusServerState,
@@ -266,6 +266,13 @@ pub fn init_app_context() -> AppContext {
         )
         .with_artifacts_dir(artifacts_dir.clone()),
     );
+    let quick_capture_service = Arc::new(QuickCaptureService::new(
+        canvas_service.clone(),
+        settings_service.clone(),
+        acp_service.clone(),
+        deliver_service.clone(),
+        acp_attachments_dir.clone(),
+    ));
     let widget_ai_action_service = Arc::new(WidgetAiActionService::new(
         store,
         bus.clone(),
@@ -288,6 +295,7 @@ pub fn init_app_context() -> AppContext {
         analytics: analytics_service,
         widget_ai_action: widget_ai_action_service,
         acp_session: acp_service,
+        quick_capture: quick_capture_service,
         hitl,
         acp_pool,
     };
@@ -351,6 +359,11 @@ pub fn init_app_context() -> AppContext {
         shortcut: initial_settings.global_hotkey.clone(),
         error: None,
     }));
+    let quick_capture_hotkey_status = Arc::new(StdMutex::new(HotkeyRuntimeStatus {
+        registered: false,
+        shortcut: initial_settings.quick_capture_hotkey.clone(),
+        error: None,
+    }));
     let edge_hotkey_statuses = Arc::new(StdMutex::new(EdgeHotkeysStatus {
         left: HotkeyRuntimeStatus {
             registered: false,
@@ -389,8 +402,10 @@ pub fn init_app_context() -> AppContext {
         window_focused: Arc::new(AtomicBool::new(true)),
         hotkey_recording_mode: Arc::new(AtomicBool::new(false)),
         hotkey_status,
+        quick_capture_hotkey_status,
         edge_hotkey_statuses,
         presentation,
+        quick_capture_state: Arc::new(StdMutex::new(QuickCaptureRuntimeState::default())),
         os_notification_policy: Arc::new(StdMutex::new(OsNotificationPolicyState::default())),
         updater: Arc::new(AppUpdaterManager::new(env!("CARGO_PKG_VERSION"), None)),
     }

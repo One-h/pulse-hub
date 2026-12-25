@@ -7,7 +7,7 @@ import {
   type HotkeyKeyboardEventLike,
 } from '../model/desktopConfig';
 
-export type HotkeyRecordingTarget = 'global' | EdgeDirection | null;
+export type HotkeyRecordingTarget = 'global' | 'quickCapture' | EdgeDirection | null;
 export type ActiveHotkeyRecordingTarget = Exclude<HotkeyRecordingTarget, null>;
 
 let activeHotkeyRecorderCount = 0;
@@ -82,6 +82,7 @@ export function useHotkeyRecorder({ onCapture, onClear }: UseHotkeyRecorderParam
   const [heldModifiers, setHeldModifiers] = useState<string | null>(null);
   const recordingTargetRef = useRef<HotkeyRecordingTarget>(null);
   const globalInputRef = useRef<HTMLInputElement | null>(null);
+  const quickCaptureInputRef = useRef<HTMLInputElement | null>(null);
   const edgeInputRefs = useRef<Partial<Record<EdgeDirection, HTMLInputElement | null>>>({});
   const pausedInTauriRef = useRef(false);
   const activeCountedRef = useRef(false);
@@ -102,7 +103,9 @@ export function useHotkeyRecorder({ onCapture, onClear }: UseHotkeyRecorderParam
   onClearRef.current = onClear;
 
   const getInputForTarget = useCallback((target: ActiveHotkeyRecordingTarget) => {
-    return target === 'global' ? globalInputRef.current : edgeInputRefs.current[target] ?? null;
+    if (target === 'global') return globalInputRef.current;
+    if (target === 'quickCapture') return quickCaptureInputRef.current;
+    return edgeInputRefs.current[target] ?? null;
   }, []);
 
   const stopRecording = useCallback(
@@ -216,10 +219,14 @@ export function useHotkeyRecorder({ onCapture, onClear }: UseHotkeyRecorderParam
   return {
     recordingTarget,
     recordingHotkey: recordingTarget === 'global',
+    recordingQuickCapture: recordingTarget === 'quickCapture',
     recordingEdge:
-      recordingTarget && recordingTarget !== 'global' ? recordingTarget : null,
+      recordingTarget && recordingTarget !== 'global' && recordingTarget !== 'quickCapture'
+        ? recordingTarget
+        : null,
     heldModifiers,
     globalInputRef,
+    quickCaptureInputRef,
     edgeInputRefs,
     startRecording,
     stopRecording,
