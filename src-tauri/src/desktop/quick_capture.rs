@@ -66,6 +66,7 @@ struct TempFileGuard {
 }
 
 impl TempFileGuard {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn new(path: PathBuf) -> Self {
         Self { path }
     }
@@ -260,15 +261,15 @@ pub fn trigger_quick_capture(app: &AppHandle) {
 }
 
 fn yield_app_focus_if_main_hidden(app: &AppHandle, should_yield: bool) {
-    if !should_yield {
-        return;
-    }
-    let ctx = app.state::<AppContext>();
-    if !ctx.bus.is_window_hidden() {
-        return;
-    }
     #[cfg(target_os = "macos")]
     {
+        if !should_yield {
+            return;
+        }
+        let ctx = app.state::<AppContext>();
+        if !ctx.bus.is_window_hidden() {
+            return;
+        }
         let app_clone = app.clone();
         let _ = app.run_on_main_thread(move || {
             // SAFETY: called on macOS AppKit main thread inside Tauri event loop.
@@ -278,6 +279,8 @@ fn yield_app_focus_if_main_hidden(app: &AppHandle, should_yield: bool) {
             let _ = app_clone;
         });
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, should_yield);
 }
 
 pub fn hide_quick_capture_window(app: &AppHandle, restore_focus: bool) {
