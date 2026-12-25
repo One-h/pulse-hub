@@ -16,10 +16,11 @@
     <a href="#releases--signed-in-app-updates">Releases &amp; Updates</a>
   </p>
   <br />
-  <img src="./assets/showcase/hero-canvas.png" alt="Pulse Hub Desktop Canvas Showcase" width="100%" />
+  <video src="https://github.com/user-attachments/assets/59de4bee-9124-4075-b378-79fc6d3e8122" width="100%" controls muted></video>
   <p>
     <sub>
-      Pulse Hub running live sandboxed cards across <code>canvas-worker</code>, <code>svg</code>, <code>schema</code>, and <code>html-sandbox</code> renderers — automatically settling to <code>0 FPS</code> when idle.
+      <strong>30s Product Demo</strong> (<code>1440×810</code> · <code>30 FPS</code> · silent): parallel ACP sessions (<code>⌘N</code>) → canvas deliverables, lineage edges &amp; Living Graph 2.0 → <code>0 FPS</code> idle desktop wall.<br />
+      Also available as an <a href="https://github.com/user-attachments/assets/8ca61a92-106b-4898-899d-1672b50a7bbe">animated GIF preview</a> or <a href="./assets/showcase/hero-canvas.png">static desktop wall screenshot</a>.
     </sub>
   </p>
 </div>
