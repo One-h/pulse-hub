@@ -19,10 +19,11 @@
     <a href="#参与贡献与技术文档">技术文档</a>
   </p>
   <br />
-  <img src="./assets/showcase/hero-canvas.png" alt="Pulse Hub 桌面画布预览" width="100%" />
+  <video src="https://github.com/user-attachments/assets/59de4bee-9124-4075-b378-79fc6d3e8122" width="100%" controls muted></video>
   <p>
     <sub>
-      Pulse Hub 在 <code>canvas-worker</code>、<code>svg</code>、<code>schema</code> 与 <code>html-sandbox</code> 四类沙箱渲染器上运行实时卡片，静止时自动回落到 <code>0 FPS</code>。
+      <strong>30 秒产品演示</strong>（<code>1440×810</code> · <code>30 FPS</code> · 无声）：多 Agent 并行拉起（<code>⌘N</code>）→ 画布化交付、血缘连线与 Living Graph 2.0 → <code>0 FPS</code> 待机桌面墙。<br />
+      亦可查看 <a href="https://github.com/user-attachments/assets/8ca61a92-106b-4898-899d-1672b50a7bbe">GIF 动态预览</a> 或 <a href="./assets/showcase/hero-canvas.png">静态桌面墙截图</a>。
     </sub>
   </p>
 </div>
