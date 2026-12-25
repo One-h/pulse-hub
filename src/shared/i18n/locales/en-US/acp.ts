@@ -529,4 +529,47 @@ export const enUSAcp: AcpLocaleMessages = {
     previewGenericSummary:
       '- Summary: Structured output generated from current widget context, ready to copy or adopt.',
   },
+  contextFeed: {
+    chipsBarAria: 'Referenced canvas cards',
+    widgetBadge: 'Card',
+    artifactBadge: 'Artifact',
+    zoneBadge: 'Zone',
+    clearAllBtn: 'Clear',
+    clearAllTitle: 'Remove all references',
+    removeChipAria: (title) => `Remove reference ${title}`,
+    zoneCountMeta: (readable, blocked) =>
+      blocked > 0 ? `${readable} readable · ${blocked} skipped` : `${readable} readable`,
+    skippedBlockedNotice: (count, names) =>
+      `Skipped ${count} ${count === 1 ? 'card' : 'cards'} with AI reading turned off: ${names}`,
+    cardBlockedWarning: (title) =>
+      `"${title}" has AI reading turned off. Enable it in card settings before referencing.`,
+    zoneAllBlockedWarning: (zoneTitle, count) =>
+      `All ${count} cards in "${zoneTitle}" have AI reading turned off; nothing was attached.`,
+    zoneEmptyWarning: (zoneTitle) => `No referenceable cards in "${zoneTitle}".`,
+    zoneAttachedToast: (zoneTitle, attached, skipped) =>
+      skipped > 0
+        ? `Attached ${attached} from "${zoneTitle}" (skipped ${skipped} with AI reading off)`
+        : `Attached ${attached} from "${zoneTitle}"`,
+    zoneAttachedNoneToast: (zoneTitle) => `No new readable cards to attach from "${zoneTitle}".`,
+    cardAttachedLimitToast: (max) => `You can reference up to ${max} canvas items at once`,
+    dropHint: 'Drop to reference in this chat',
+    mentionAria: 'Choose a card or zone to reference',
+    mentionHeader: 'Reference from current canvas',
+    mentionEmpty: 'No matching cards or zones',
+    mentionBlockedTag: 'AI blocked',
+    mentionAddedTag: 'Added',
+    mentionShortcutHint: '↑↓ Navigate · Enter Attach · Esc Close',
+    menuTitle: (zoneTitle) => `Send "${zoneTitle}" to AI`,
+    menuCloseAria: 'Close target chat menu',
+    menuStats: (readable, blocked) =>
+      blocked > 0
+        ? `${readable} readable · ${blocked} skipped (AI blocked)`
+        : `${readable} readable ${readable === 1 ? 'card' : 'cards'}`,
+    menuDrawerLabel: 'AI Assistant Panel',
+    menuDrawerHint: 'Open side panel with these cards',
+    menuNewSessionLabel: '+ New chat with cards',
+    menuNewSessionHint: 'Create a new chat card on this canvas',
+    menuActiveBadge: 'Active',
+    menuSessionsLabel: 'Chats on this canvas',
+  },
 };

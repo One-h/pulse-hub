@@ -478,4 +478,43 @@ export const zhCNAcp: AcpLocaleMessages = {
     previewGenericSummary:
       '- 状态摘要：已结合当前卡片上下文生成结构化结果，可一键复制或采纳回填。',
   },
+  contextFeed: {
+    chipsBarAria: '已引用的画布卡片',
+    widgetBadge: '卡片',
+    artifactBadge: '产物',
+    zoneBadge: '分区',
+    clearAllBtn: '清空',
+    clearAllTitle: '移除全部引用',
+    removeChipAria: (title) => `移除引用 ${title}`,
+    zoneCountMeta: (readable, blocked) =>
+      blocked > 0 ? `${readable} 张可读 · 跳过 ${blocked}` : `${readable} 张可读`,
+    skippedBlockedNotice: (count, names) => `已跳过 ${count} 张未允许 AI 读取的卡片：${names}`,
+    cardBlockedWarning: (title) => `「${title}」已关闭 AI 读取权限，请在卡片设置中开启后再引用`,
+    zoneAllBlockedWarning: (zoneTitle, count) =>
+      `分区「${zoneTitle}」内 ${count} 张卡片均未允许 AI 读取，未能挂载`,
+    zoneEmptyWarning: (zoneTitle) => `分区「${zoneTitle}」内暂无可引用的卡片`,
+    zoneAttachedToast: (zoneTitle, attached, skipped) =>
+      skipped > 0
+        ? `已挂载「${zoneTitle}」内 ${attached} 张卡片（已跳过 ${skipped} 张未允许读取）`
+        : `已挂载「${zoneTitle}」内 ${attached} 张卡片`,
+    zoneAttachedNoneToast: (zoneTitle) => `分区「${zoneTitle}」内暂无新增可引用卡片`,
+    cardAttachedLimitToast: (max) => `单次最多同时引用 ${max} 项画布内容`,
+    dropHint: '松开引用到当前对话',
+    mentionAria: '选择要引用的卡片或分区',
+    mentionHeader: '引用当前画布内容',
+    mentionEmpty: '没有匹配的卡片或分区',
+    mentionBlockedTag: '已屏蔽读取',
+    mentionAddedTag: '已引用',
+    mentionShortcutHint: '↑↓ 选择 · Enter 引用 · Esc 关闭',
+    menuTitle: (zoneTitle) => `将「${zoneTitle}」交给助手`,
+    menuCloseAria: '关闭目标对话菜单',
+    menuStats: (readable, blocked) =>
+      blocked > 0 ? `可读取 ${readable} 张 · 跳过 ${blocked} 张未允许读取` : `可读取 ${readable} 张卡片`,
+    menuDrawerLabel: 'AI 助手侧栏',
+    menuDrawerHint: '打开右侧助手并挂载卡片',
+    menuNewSessionLabel: '+ 新建对话并交接',
+    menuNewSessionHint: '在当前画布新建对话并挂载卡片',
+    menuActiveBadge: '当前',
+    menuSessionsLabel: '当前画布对话',
+  },
 };

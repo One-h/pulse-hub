@@ -25,12 +25,17 @@ import type {
   ResolveTimelineArtifactFn,
 } from '../model/acpTimelineArtifactLink';
 import { useAcpComposerAttachments } from '../../composer/hooks/useAcpComposerAttachments';
+import { useAcpContextComposer } from '../../composer/hooks/useAcpContextComposer';
+import { buildCanvasContextWirePrompt } from '../../composer/model/canvasContextPacker';
+import type { CanvasMentionCandidate } from '../../composer/model/canvasContextChips';
 import type { RunQueuedPromptOptions } from '../../session/model/acpTypes';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '@shared/i18n';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import { stripInjectedAcpPromptContext } from '../../model/agentConfig';
 import { AcpAttachmentPreviewBar } from '../../composer/components/AcpAttachmentPreviewBar';
+import { AcpContextChipsBar } from '../../composer/components/AcpContextChipsBar';
+import { AcpMentionMenu } from '../../composer/components/AcpMentionMenu';
 import { AcpImageLightbox, type AcpImageLightboxState } from './AcpTimelineAttachments';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
 import { InfoTip } from '@shared/ui/InfoTip';
@@ -48,6 +53,9 @@ export interface AcpTimelineViewProps {
   cwd: string;
   promptCapabilities?: AcpPromptCapabilities | null;
   parentSessionId?: string | null;
+  systemPrompt?: string | null;
+  autoDeliverArtifacts?: boolean;
+  mentionCandidatesOverride?: readonly CanvasMentionCandidate[];
   hideEmptySpawnSource?: boolean;
   runtime: AcpSessionRuntimeState;
   mode: 'card' | 'focus' | 'drawer';
@@ -66,6 +74,7 @@ export interface AcpTimelineViewProps {
     sessionId: string,
     text: string,
     attachments?: AcpPromptAttachment[],
+    wireText?: string,
   ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
@@ -94,6 +103,9 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     cwd,
     promptCapabilities,
     parentSessionId,
+    systemPrompt,
+    autoDeliverArtifacts,
+    mentionCandidatesOverride,
     hideEmptySpawnSource = false,
     runtime,
     mode,
@@ -148,6 +160,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       setLightbox(null);
     }, []);
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const composerWrapRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
     const isComposingRef = useRef(false);
     const prevComposerSessionRef = useRef(sessionId);
@@ -159,6 +172,18 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       locale: resolvedLocale,
       containerRef,
     });
+    const resolvedActiveCanvasId = activeCanvasId ?? canvasId ?? 'default';
+    const contextComposer = useAcpContextComposer({
+      sessionId,
+      activeCanvasId: resolvedActiveCanvasId,
+      activeCanvasName,
+      draft,
+      locale: resolvedLocale,
+      inputRef,
+      setDraft,
+      mentionCandidatesOverride,
+    });
+    const submittingContextRef = useRef(false);
 
     const prevBlocksSessionRef = useRef<string>(sessionId);
     const prevBlocksRef = useRef<readonly AcpDisplayBlock[]>([]);
@@ -430,25 +455,104 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       [],
     );
 
-    const submitDraft = useCallback(() => {
+    const submitDraft = useCallback(async () => {
       const clean = draft.trim();
       const pending = composerAttachments.attachments;
-      if (!clean && pending.length === 0) return;
+      if ((!clean && pending.length === 0) || submittingContextRef.current) return;
+      const hasContextChips = contextComposer.chips.length > 0;
       setDraft('');
       composerAttachments.clearAttachments();
       scroll.scrollToBottom({ smooth: false });
-      void onSendPrompt(sessionId, clean, pending.length > 0 ? pending : undefined);
-    }, [composerAttachments, draft, onSendPrompt, scroll, sessionId, setDraft]);
+
+      if (!hasContextChips) {
+        void onSendPrompt(sessionId, clean, pending.length > 0 ? pending : undefined);
+        return;
+      }
+
+      submittingContextRef.current = true;
+      try {
+        const prepared = await contextComposer.preparePromptWithContext(clean);
+        let wireText: string | undefined;
+        if (prepared.contextBlock) {
+          if (mode === 'drawer') {
+            wireText = prepared.contextBlock;
+          } else {
+            const hasPriorUserTurn = runtime.items.some((item) => item.kind === 'user');
+            wireText = buildCanvasContextWirePrompt({
+              instruction: clean,
+              contextBlock: prepared.contextBlock,
+              acpContext: {
+                activeCanvasId: resolvedActiveCanvasId,
+                canvasId: canvasId ?? resolvedActiveCanvasId,
+                activeCanvasName,
+                sessionId,
+                systemPrompt: hasPriorUserTurn ? null : systemPrompt,
+                autoDeliverArtifacts: hasPriorUserTurn ? false : Boolean(autoDeliverArtifacts),
+                locale: resolvedLocale,
+              },
+              includeBaseHeader: true,
+            });
+          }
+        }
+        void onSendPrompt(
+          sessionId,
+          prepared.displayText,
+          pending.length > 0 ? pending : undefined,
+          wireText,
+        );
+      } finally {
+        submittingContextRef.current = false;
+      }
+    }, [
+      activeCanvasName,
+      autoDeliverArtifacts,
+      canvasId,
+      composerAttachments,
+      contextComposer,
+      draft,
+      mode,
+      onSendPrompt,
+      resolvedActiveCanvasId,
+      resolvedLocale,
+      runtime.items,
+      scroll,
+      sessionId,
+      setDraft,
+      systemPrompt,
+    ]);
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
-      submitDraft();
+      void submitDraft();
     };
 
     const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (contextComposer.handleMentionKeyDown(e, isComposingRef.current)) {
+        return;
+      }
       if (shouldSubmitComposerKeyDown(e, isComposingRef.current)) {
         e.preventDefault();
-        submitDraft();
+        void submitDraft();
+      }
+    };
+
+    const handleComposerKeyUp = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'Enter' ||
+        e.key === 'Tab' ||
+        e.key === 'Escape'
+      ) {
+        return;
+      }
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Home' ||
+        e.key === 'End'
+      ) {
+        contextComposer.handleComposerClickOrSelect();
       }
     };
 
@@ -506,13 +610,27 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     return (
       <div
         ref={containerRef}
-        className={`acp-card-body ${composerAttachments.isDragOver ? 'is-file-drag-over' : ''}`}
+        className={`acp-card-body ${composerAttachments.isDragOver ? 'is-file-drag-over' : ''}${contextComposer.isContextDragOver ? ' is-context-drag-over' : ''}`}
         data-acp-drop-session={sessionId}
-        data-drag-active={composerAttachments.isDragOver ? 'true' : 'false'}
-        onDragEnter={composerAttachments.handleDragEnter}
-        onDragOver={composerAttachments.handleDragOver}
-        onDragLeave={composerAttachments.handleDragLeave}
-        onDrop={composerAttachments.handleDrop}
+        data-drag-active={
+          composerAttachments.isDragOver || contextComposer.isContextDragOver ? 'true' : 'false'
+        }
+        onDragEnter={(e) => {
+          contextComposer.handleContextDragEnter(e);
+          composerAttachments.handleDragEnter(e);
+        }}
+        onDragOver={(e) => {
+          contextComposer.handleContextDragOver(e);
+          composerAttachments.handleDragOver(e);
+        }}
+        onDragLeave={(e) => {
+          contextComposer.handleContextDragLeave(e);
+          composerAttachments.handleDragLeave(e);
+        }}
+        onDrop={(e) => {
+          contextComposer.handleContextDrop(e);
+          composerAttachments.handleDrop(e);
+        }}
         onPointerDown={(e) => {
           if (!e.shiftKey) {
             e.stopPropagation();
@@ -522,6 +640,15 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         {composerAttachments.isDragOver && (
           <div className="acp-drop-overlay" data-testid="acp-drop-overlay" aria-hidden="true">
             <span className="acp-drop-overlay-pill">📎 {s.attachDropHint}</span>
+          </div>
+        )}
+        {!composerAttachments.isDragOver && contextComposer.isContextDragOver && (
+          <div
+            className="acp-drop-overlay is-context-drop"
+            data-testid="acp-context-drop-overlay"
+            aria-hidden="true"
+          >
+            <span className="acp-drop-overlay-pill">✦ {t.contextFeed.dropHint}</span>
           </div>
         )}
         <div className="acp-timeline-viewport">
@@ -717,7 +844,18 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
           )}
         </div>
 
-        <div className="acp-composer-wrap">
+        <div ref={composerWrapRef} className="acp-composer-wrap">
+          {contextComposer.activeMention && (
+            <AcpMentionMenu
+              sessionId={sessionId}
+              anchorRef={composerWrapRef}
+              candidates={contextComposer.filteredCandidates}
+              activeIndex={contextComposer.activeIndex}
+              attachedKeys={contextComposer.attachedKeys}
+              onHoverIndex={contextComposer.setActiveIndex}
+              onSelect={contextComposer.handleSelectMention}
+            />
+          )}
           {composerPrefix}
           {runtime.queuedPrompts.length > 0 && (
             <div className="acp-queue-list" aria-label={s.queueAria}>
@@ -810,6 +948,31 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
             </div>
           )}
 
+          <AcpContextChipsBar
+            chips={contextComposer.chips}
+            skippedBlockedNames={contextComposer.skippedBlockedNames}
+            onRemoveChip={contextComposer.handleRemoveChip}
+            onClearAll={contextComposer.handleClearAllChips}
+          />
+
+          {contextComposer.noticeMessage && (
+            <div
+              className="acp-attachment-error-banner"
+              data-testid="acp-context-notice"
+              role="status"
+            >
+              <span>{contextComposer.noticeMessage}</span>
+              <button
+                type="button"
+                className="acp-attachment-error-dismiss"
+                data-testid="acp-context-notice-dismiss"
+                onClick={contextComposer.clearNotice}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           <AcpAttachmentPreviewBar
             attachments={composerAttachments.attachments}
             promptCapabilities={promptCapabilities}
@@ -875,8 +1038,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
               className="acp-composer-input"
               data-composer-mode={mode}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={contextComposer.handleDraftChange}
+              onClick={contextComposer.handleComposerClickOrSelect}
               onKeyDown={handleComposerKeyDown}
+              onKeyUp={handleComposerKeyUp}
               onPaste={composerAttachments.handlePaste}
               onCompositionStart={() => {
                 isComposingRef.current = true;
