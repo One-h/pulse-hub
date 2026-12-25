@@ -1,8 +1,26 @@
 use core_bus::{EventBus, MemorySecretResolver, NetworkProxy};
+use hub_contracts::canvas::{CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_store::StateStore;
 use serde_json::json;
 use std::sync::Arc;
 use widget_pkg::{RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize};
+
+#[allow(dead_code)]
+pub fn mark_widget_visible(store: &StateStore, widget_id: &str) {
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            widget_id: widget_id.into(),
+            x: 0.0,
+            y: 0.0,
+            w: 280,
+            h: 160,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("mark widget visible");
+}
 
 #[allow(dead_code)]
 pub fn in_memory_store() -> StateStore {

@@ -504,18 +504,6 @@ async fn event_bus_delete_canvas_stops_scheduled_sources_only_for_exclusive_arti
     let shared_live = make_live_pkg("com.pulsehub.artifact.live-shared", Some("live-shared"));
     let regular_live = make_live_pkg("com.example.live-regular", None);
 
-    for pkg in [&exclusive_live, &shared_live, &regular_live] {
-        store.upsert_widget(pkg, 1_000).expect("upsert live pkg");
-        bus.schedule_widget_sources(pkg)
-            .expect("schedule live sources");
-        assert_eq!(
-            bus.active_source_task_count(&pkg.manifest.id),
-            1,
-            "source task should be active for {}",
-            pkg.manifest.id
-        );
-    }
-
     store
         .upsert_layout(&make_layout("ops", &exclusive_live.manifest.id))
         .expect("layout exclusive live");
@@ -528,6 +516,18 @@ async fn event_bus_delete_canvas_stops_scheduled_sources_only_for_exclusive_arti
     store
         .upsert_layout(&make_layout("ops", &regular_live.manifest.id))
         .expect("layout regular live on ops");
+
+    for pkg in [&exclusive_live, &shared_live, &regular_live] {
+        store.upsert_widget(pkg, 1_000).expect("upsert live pkg");
+        bus.schedule_widget_sources(pkg)
+            .expect("schedule live sources");
+        assert_eq!(
+            bus.active_source_task_count(&pkg.manifest.id),
+            1,
+            "source task should be active for {}",
+            pkg.manifest.id
+        );
+    }
 
     let outcome = bus.delete_canvas("ops").expect("bus delete canvas");
     assert!(outcome.deleted);

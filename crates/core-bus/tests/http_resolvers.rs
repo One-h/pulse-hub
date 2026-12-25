@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use common::sample_widget_manifest;
+use common::{mark_widget_visible, sample_widget_manifest};
 use core_bus::{bind_local_listener, BusError, EventBus, MemorySecretResolver, NetworkProxy};
 use hub_store::StateStore;
 use serde_json::{json, Value};
@@ -207,6 +207,7 @@ async fn mode1_http_poll_post_json_form_and_raw_bodies_with_config_and_secrets()
     store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert");
+    mark_widget_visible(&store, &pkg.manifest.id);
 
     let mut rx = bus.subscribe();
     bus.schedule_widget_sources(&pkg).expect("schedule");
@@ -412,6 +413,7 @@ async fn mode2_single_flight_cache_and_401_invalidate_on_single_retry() {
     store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert");
+    mark_widget_visible(&store, &pkg.manifest.id);
 
     let mut rx = bus.subscribe();
     bus.schedule_widget_sources(&pkg)
@@ -905,6 +907,7 @@ async fn mode4_circuit_breaker_recovery_and_zero_sensitive_leakage() {
     store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert");
+    mark_widget_visible(&store, &pkg.manifest.id);
 
     let known_secrets = vec![SENSITIVE_VAULT_SECRET.to_string()];
 

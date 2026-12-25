@@ -156,9 +156,10 @@ fn has_binary_in_dirs(dirs: &[PathBuf], names: &[&str]) -> bool {
     false
 }
 
-/// Collect live OS process counts for local AI coding engines using `sysinfo` (zero shell calls).
-pub fn collect_process_snapshot() -> ProcessSnapshot {
-    let mut sys = System::new();
+/// Collect live OS process counts for local AI coding engines using a caller-owned `sysinfo::System`
+/// so `UpdateKind::OnlyIfNotSet` skips re-fetching `exe` and `cmd` for unchanged resident PIDs while
+/// `remove_dead_processes = true` drops exited PIDs on every refresh.
+pub fn collect_process_snapshot_with(sys: &mut System) -> ProcessSnapshot {
     let kind = ProcessRefreshKind::nothing()
         .with_exe(UpdateKind::OnlyIfNotSet)
         .with_cmd(UpdateKind::OnlyIfNotSet);
@@ -190,6 +191,12 @@ pub fn collect_process_snapshot() -> ProcessSnapshot {
         }
     }
     snap
+}
+
+/// Collect live OS process counts for local AI coding engines using `sysinfo` (zero shell calls).
+pub fn collect_process_snapshot() -> ProcessSnapshot {
+    let mut sys = System::new();
+    collect_process_snapshot_with(&mut sys)
 }
 
 fn is_chromium_helper(name: &str, exe_str: &str, cmd_joined: &str) -> bool {

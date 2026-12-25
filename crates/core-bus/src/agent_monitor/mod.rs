@@ -3,7 +3,10 @@ mod session_probe;
 #[cfg(test)]
 mod tests;
 
-pub use process_probe::{classify_process, collect_process_snapshot, ProbeRoots, ProcessSnapshot};
+pub use process_probe::{
+    classify_process, collect_process_snapshot, collect_process_snapshot_with, ProbeRoots,
+    ProcessSnapshot,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

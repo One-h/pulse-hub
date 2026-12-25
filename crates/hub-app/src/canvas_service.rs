@@ -185,6 +185,7 @@ impl CanvasService {
     /// dangling `DesktopSettings` canvas references, and publish `hub.widget.deleted` /
     /// `hub.canvas.updated`.
     pub async fn delete(&self, id: &str, origin: Origin) -> Result<CanvasDeleteResult, AppError> {
+        let prev_layouts = self.store.list_layouts_for_canvas(id).unwrap_or_default();
         let outcome = self.bus.delete_canvas(id)?;
         if !outcome.deleted {
             let active_canvas_id = self
@@ -213,6 +214,17 @@ impl CanvasService {
                 origin.as_str(),
             );
         }
+        let deleted_set: HashSet<&str> = outcome
+            .deleted_artifact_widget_ids
+            .iter()
+            .map(String::as_str)
+            .collect();
+        self.sync_sources_for_widgets(
+            prev_layouts
+                .into_iter()
+                .filter(|l| !deleted_set.contains(l.widget_id.as_str()))
+                .map(|l| l.widget_id),
+        );
 
         let mut settings = self.store.load_desktop_settings().unwrap_or_default();
         let mut settings_dirty = false;
@@ -275,7 +287,43 @@ impl CanvasService {
         Ok(self.store.list_layouts_for_canvas(canvas_id)?)
     }
 
-    pub fn save_layout(&self, mut item: CanvasLayoutItem) -> Result<(), AppError> {
+    fn sync_sources_for_widgets(&self, widget_ids: impl IntoIterator<Item = String>) {
+        let mut seen = HashSet::new();
+        for widget_id in widget_ids {
+            if !seen.insert(widget_id.clone()) {
+                continue;
+            }
+            match self.store.get_widget(&widget_id) {
+                Ok(Some(pkg)) => {
+                    if let Err(err) = self.bus.sync_widget_sources(&pkg) {
+                        tracing::warn!(
+                            widget_id = %widget_id,
+                            error = %err,
+                            "failed to sync widget sources after layout change"
+                        );
+                    }
+                }
+                Ok(None) => self.bus.stop_widget_sources(&widget_id),
+                Err(err) => {
+                    tracing::warn!(
+                        widget_id = %widget_id,
+                        error = %err,
+                        "failed to load widget for source scheduling sync"
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn save_layout_no_sync(&self, item: CanvasLayoutItem) -> Result<(), AppError> {
+        self.save_layout_inner(item, false)
+    }
+
+    fn save_layout_inner(
+        &self,
+        mut item: CanvasLayoutItem,
+        sync_sources: bool,
+    ) -> Result<(), AppError> {
         if item.w == 0 || item.h == 0 {
             return Err(AppError::InvalidInput(
                 "layout width and height must be > 0".into(),
@@ -284,8 +332,31 @@ impl CanvasService {
         if item.canvas_id.trim().is_empty() {
             item.canvas_id = DEFAULT_CANVAS_ID.to_string();
         }
+        let was_any_visible = if sync_sources {
+            self.store
+                .list_layouts_for_widget(&item.widget_id)?
+                .into_iter()
+                .any(|l| l.visible)
+        } else {
+            false
+        };
         self.store.upsert_layout(&item)?;
+        if sync_sources {
+            let now_any_visible = item.visible
+                || self
+                    .store
+                    .list_layouts_for_widget(&item.widget_id)?
+                    .into_iter()
+                    .any(|l| l.visible);
+            if was_any_visible != now_any_visible {
+                self.sync_sources_for_widgets([item.widget_id]);
+            }
+        }
         Ok(())
+    }
+
+    pub fn save_layout(&self, item: CanvasLayoutItem) -> Result<(), AppError> {
+        self.save_layout_inner(item, true)
     }
 
     pub fn save_layouts(
@@ -303,6 +374,18 @@ impl CanvasService {
             }
         }
 
+        let mut prev_any_visible: HashMap<String, bool> = HashMap::new();
+        for item in &input.items {
+            if !prev_any_visible.contains_key(&item.widget_id) {
+                let visible = self
+                    .store
+                    .list_layouts_for_widget(&item.widget_id)?
+                    .into_iter()
+                    .any(|l| l.visible);
+                prev_any_visible.insert(item.widget_id.clone(), visible);
+            }
+        }
+
         let mut widget_cache: HashMap<String, Option<WidgetPackage>> = HashMap::new();
         let mut rendered_boxes = Vec::with_capacity(input.items.len());
         for item in &input.items {
@@ -313,6 +396,21 @@ impl CanvasService {
             }
             let pkg_ref = widget_cache.get(&item.widget_id).and_then(Option::as_ref);
             rendered_boxes.push(compute_rendered_layout_entry(item, pkg_ref));
+        }
+
+        let mut changed_widget_ids = Vec::new();
+        for (widget_id, was_visible) in prev_any_visible {
+            let now_visible = self
+                .store
+                .list_layouts_for_widget(&widget_id)?
+                .into_iter()
+                .any(|l| l.visible);
+            if was_visible != now_visible {
+                changed_widget_ids.push(widget_id);
+            }
+        }
+        if !changed_widget_ids.is_empty() {
+            self.sync_sources_for_widgets(changed_widget_ids);
         }
 
         let count = input.items.len();
@@ -337,6 +435,7 @@ impl CanvasService {
     ) -> Result<bool, AppError> {
         let removed = self.store.remove_layout_from_canvas(canvas_id, widget_id)?;
         if removed {
+            self.sync_sources_for_widgets([widget_id.to_string()]);
             self.bus.publish_hub(
                 HubEvent::LayoutUpdated(HubLayoutUpdatedPayload {
                     canvas_id: Some(canvas_id.to_string()),

@@ -778,6 +778,19 @@ async fn hub_analytics_source_schedules_publishes_and_reloads_on_config_change()
     };
 
     store.upsert_widget(&pkg, now_ms).expect("save widget");
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: hub_contracts::canvas::DEFAULT_CANVAS_ID.into(),
+            widget_id: pkg.manifest.id.clone(),
+            x: 0.0,
+            y: 0.0,
+            w: 320,
+            h: 180,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("save visible layout");
     let mut rx = bus.subscribe();
 
     bus.schedule_widget_sources(&pkg)

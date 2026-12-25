@@ -1,17 +1,17 @@
 use super::EventBus;
 use crate::agent_monitor::{
-    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
-    ProbeRoots,
+    collect_agent_snapshot, collect_process_snapshot_with, AgentMonitorRegistry,
+    AgentMonitorSnapshot, ProbeRoots,
 };
 use crate::error::BusError;
 use crate::hub_analytics::AnalyticsProvider;
+use crate::notifications::topic_matches;
 use hub_contracts::artifact::ArtifactLiveStatus;
 use hub_contracts::events::{is_hub_topic, HubEvent, HUB_ANALYTICS_DEFAULT_TOPIC};
 use hub_store::analytics::{HubAnalyticsQuery, HubAnalyticsSummary};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use std::time::Duration;
-use sysinfo::System;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use widget_pkg::{
@@ -64,7 +64,13 @@ impl EventBus {
             .and_then(|g| g.clone());
         let (roots, procs) = match custom_roots {
             Some(r) => (r, Default::default()),
-            None => (ProbeRoots::detect_from_system(), collect_process_snapshot()),
+            None => {
+                let procs = match self.scheduler.agent_process_system.lock() {
+                    Ok(mut sys) => collect_process_snapshot_with(&mut sys),
+                    Err(poisoned) => collect_process_snapshot_with(&mut poisoned.into_inner()),
+                };
+                (ProbeRoots::detect_from_system(), procs)
+            }
         };
         let now_ms = Self::now_ms();
         if let Ok(mut reg) = self.scheduler.agent_registry.write() {
@@ -131,6 +137,97 @@ impl EventBus {
         }
     }
 
+    /// Return `true` when at least one canvas has a visible layout for `widget_id` (including
+    /// background non-active canvases) or at least one enabled notification/ACP-routing rule
+    /// subscribes to any of the widget's `source.topic` values via `topic_matches`.
+    pub fn should_schedule_widget_sources(
+        &self,
+        widget_id: &str,
+        pkg: &WidgetPackage,
+    ) -> Result<bool, BusError> {
+        let layouts = self.store.list_layouts_for_widget(widget_id)?;
+        if layouts.iter().any(|l| l.visible) {
+            return Ok(true);
+        }
+        if pkg.manifest.sources.is_empty() {
+            return Ok(false);
+        }
+        let rules = self.notifications().list_rules()?;
+        Ok(rules.iter().any(|rule| {
+            rule.enabled
+                && pkg
+                    .manifest
+                    .sources
+                    .iter()
+                    .any(|src| topic_matches(&rule.topic, &src.topic))
+        }))
+    }
+
+    /// Reconcile a widget's running source tasks against `should_schedule_widget_sources` without
+    /// aborting or restarting tasks that are already running and remain eligible.
+    pub fn sync_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
+        if pkg
+            .manifest
+            .artifact
+            .as_ref()
+            .is_some_and(|a| a.live_status != ArtifactLiveStatus::Active)
+        {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        if !self.should_schedule_widget_sources(&pkg.manifest.id, pkg)? {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        if pkg.manifest.sources.is_empty() {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        if self.active_source_task_count(&pkg.manifest.id) > 0 {
+            return Ok(());
+        }
+        self.schedule_widget_sources(pkg)
+    }
+
+    /// Reconcile source scheduling for every installed widget declaring a source topic matching
+    /// any of the given notification/ACP-routing rule topic patterns.
+    pub fn sync_widget_sources_for_rule_patterns(
+        &self,
+        patterns: &[String],
+    ) -> Result<(), BusError> {
+        let clean_patterns: Vec<&str> = patterns
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if clean_patterns.is_empty() {
+            return Ok(());
+        }
+        let widgets = self.store.list_widgets()?;
+        for pkg in widgets {
+            let affected = pkg.manifest.sources.iter().any(|src| {
+                clean_patterns
+                    .iter()
+                    .any(|pattern| topic_matches(pattern, &src.topic))
+            });
+            if affected {
+                if let Err(err) = self.sync_widget_sources(&pkg) {
+                    warn!(
+                        widget_id = %pkg.manifest.id,
+                        error = %err,
+                        "failed to sync widget sources after rule mutation"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Total number of underlying refresh passes executed by the shared `SystemMetricsSampler`.
+    pub fn system_metrics_refresh_count(&self) -> u64 {
+        self.scheduler.system_metrics_sampler.refresh_count()
+    }
+
     /// Register or refresh all declarative `http_poll`, `system_metrics`, and `local_command` sources for a widget.
     pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
         pkg.validate()?;
@@ -141,6 +238,11 @@ impl EventBus {
             .as_ref()
             .is_some_and(|a| a.live_status != ArtifactLiveStatus::Active)
         {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        // Skip hidden/unplaced widgets unless an enabled notification or routing rule depends on them.
+        if !self.should_schedule_widget_sources(&pkg.manifest.id, pkg)? {
             self.stop_widget_sources(&pkg.manifest.id);
             return Ok(());
         }
@@ -505,34 +607,24 @@ impl EventBus {
 
         let handle = self.spawn_source(async move {
             let base_interval = Duration::from_secs(interval_secs);
-            let mut sys = System::new();
             let want_cpu = source.metrics.iter().any(|m| m == "cpu");
             let want_mem = source.metrics.iter().any(|m| m == "memory");
-            if want_cpu {
-                sys.refresh_cpu_usage();
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
             loop {
+                let snap = bus
+                    .scheduler
+                    .system_metrics_sampler
+                    .sample(want_cpu, want_mem)
+                    .await;
                 let mut map = serde_json::Map::new();
-                if want_cpu {
-                    sys.refresh_cpu_usage();
-                    let cpu = (sys.global_cpu_usage() * 10.0).round() / 10.0;
-                    map.insert("cpuPercent".into(), json!(cpu));
-                    map.insert("value".into(), json!(cpu));
-                    map.insert("cpuCores".into(), json!(sys.cpus().len()));
+                if let Some(cpu) = snap.cpu {
+                    map.insert("cpuPercent".into(), json!(cpu.cpu_percent));
+                    map.insert("value".into(), json!(cpu.cpu_percent));
+                    map.insert("cpuCores".into(), json!(cpu.cpu_cores));
                 }
-                if want_mem {
-                    sys.refresh_memory();
-                    let total_mb = sys.total_memory() / (1024 * 1024);
-                    let used_mb = sys.used_memory() / (1024 * 1024);
-                    let mem_pct = if total_mb > 0 {
-                        ((used_mb as f64 / total_mb as f64) * 1000.0).round() / 10.0
-                    } else {
-                        0.0
-                    };
-                    map.insert("memoryUsedMb".into(), json!(used_mb));
-                    map.insert("memoryTotalMb".into(), json!(total_mb));
-                    map.insert("memoryPercent".into(), json!(mem_pct));
+                if let Some(mem) = snap.memory {
+                    map.insert("memoryUsedMb".into(), json!(mem.used_mb));
+                    map.insert("memoryTotalMb".into(), json!(mem.total_mb));
+                    map.insert("memoryPercent".into(), json!(mem.memory_percent));
                 }
                 map.insert("status".into(), json!("ok"));
 

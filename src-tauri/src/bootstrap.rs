@@ -447,6 +447,19 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let store = StateStore::open_in_memory().expect("in-memory sqlite");
+        store
+            .upsert_layout(&hub_contracts::canvas::CanvasLayoutItem {
+                canvas_id: hub_contracts::canvas::DEFAULT_CANVAS_ID.into(),
+                widget_id: pkg.manifest.id.clone(),
+                x: 0.0,
+                y: 0.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 1,
+                pinned: false,
+            })
+            .expect("visible layout");
         let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
         let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
         let mut rx = bus.subscribe();
