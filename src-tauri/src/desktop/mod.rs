@@ -1,6 +1,9 @@
 mod edge_summon;
 mod hotkeys;
 mod locale;
+mod quick_capture;
+#[cfg(test)]
+mod quick_capture_tests;
 #[cfg(test)]
 mod tests;
 mod window_state;
@@ -17,6 +20,12 @@ pub use edge_summon::{
 #[allow(unused_imports)]
 pub use hotkeys::{
     set_hotkey_recording_mode, sync_global_shortcut, transition_hotkey_recording_mode,
+};
+#[allow(unused_imports)]
+pub use quick_capture::{
+    capture_region_screenshot, close_quick_capture_window_for_quit, compute_quick_capture_position,
+    handle_quick_capture_focus_change, hide_quick_capture_window, read_clipboard_once,
+    should_auto_hide_quick_capture_on_blur, take_pending_clipboard_snapshot, trigger_quick_capture,
 };
 #[allow(unused_imports)]
 pub use window_state::{
@@ -40,6 +49,7 @@ use tracing::warn;
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
+const MENU_QUICK_CAPTURE: &str = "tray:quick-capture";
 const MENU_ALWAYS_ON_TOP: &str = "tray:always-on-top";
 const MENU_FRAMELESS_GLASS: &str = "tray:frameless-glass";
 const MENU_OPEN_SETTINGS: &str = "tray:open-settings";
@@ -62,6 +72,15 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         (false, false) => "Hide Main Window",
     };
     let toggle_item = MenuItemBuilder::with_id(MENU_TOGGLE_WINDOW, toggle_label).build(app)?;
+    let quick_capture_item = MenuItemBuilder::with_id(
+        MENU_QUICK_CAPTURE,
+        if is_zh {
+            "极速捕获…"
+        } else {
+            "Quick Capture…"
+        },
+    )
+    .build(app)?;
 
     let mut canvas_submenu_builder = SubmenuBuilder::new(
         app,
@@ -134,6 +153,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
     MenuBuilder::new(app)
         .item(&toggle_item)
+        .item(&quick_capture_item)
         .separator()
         .item(&canvas_submenu)
         .separator()
@@ -163,6 +183,10 @@ pub fn refresh_tray_menu(app: &AppHandle) {
 fn handle_tray_menu_event(app: &AppHandle, id: &str) {
     if id == MENU_TOGGLE_WINDOW {
         toggle_main_window(app);
+        return;
+    }
+    if id == MENU_QUICK_CAPTURE {
+        trigger_quick_capture(app);
         return;
     }
     if id == MENU_ALWAYS_ON_TOP {

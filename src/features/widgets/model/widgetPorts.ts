@@ -31,6 +31,7 @@ export interface WidgetAgentPort {
     pref: AgentPreference,
   ) => ActiveAgentSpec | null;
   openWithWidgetContext?: (target: TargetWidgetContext) => void;
+  writeCardDragData?: (target: TargetWidgetContext, dataTransfer: DataTransfer) => void;
 }
 
 let registeredWidgetAgentPort: WidgetAgentPort | null = null;

@@ -514,6 +514,8 @@ export interface AppHostListenerDeps {
   setLowPower: (lowPower: boolean) => void;
   setHotkeyRegistered: (registered: boolean) => void;
   setHotkeyError: (err: string | null) => void;
+  setQuickCaptureHotkeyRegistered?: (registered: boolean) => void;
+  setQuickCaptureHotkeyError?: (err: string | null) => void;
   setEdgeHotkeys: (status: EdgeHotkeysStatus | null) => void;
   setActiveEdge: (edge: EdgeDirection | null) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -553,6 +555,8 @@ export async function registerAppHostListeners(deps: AppHostListenerDeps): Promi
     (dto) => {
       deps.setHotkeyRegistered(dto.hotkeyRegistered);
       deps.setHotkeyError(dto.hotkeyError ?? null);
+      deps.setQuickCaptureHotkeyRegistered?.(Boolean(dto.quickCaptureHotkeyRegistered));
+      deps.setQuickCaptureHotkeyError?.(dto.quickCaptureHotkeyError ?? null);
       deps.setEdgeHotkeys(dto.edgeHotkeys ?? null);
       deps.setActiveEdge(dto.activeEdge ?? null);
       const nextHidden = Boolean(dto.windowHidden);
@@ -673,6 +677,8 @@ export interface StartAppBusLifecycleParams {
   setLowPower: (lowPower: boolean) => void;
   setHotkeyRegistered: (registered: boolean) => void;
   setHotkeyError: (err: string | null) => void;
+  setQuickCaptureHotkeyRegistered?: (registered: boolean) => void;
+  setQuickCaptureHotkeyError?: (err: string | null) => void;
   setEdgeHotkeys: (status: EdgeHotkeysStatus | null) => void;
   setActiveEdge: (edge: EdgeDirection | null) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -737,6 +743,8 @@ export function startAppBusLifecycle(params: StartAppBusLifecycleParams): () => 
         setLowPower: params.setLowPower,
         setHotkeyRegistered: params.setHotkeyRegistered,
         setHotkeyError: params.setHotkeyError,
+        setQuickCaptureHotkeyRegistered: params.setQuickCaptureHotkeyRegistered,
+        setQuickCaptureHotkeyError: params.setQuickCaptureHotkeyError,
         setEdgeHotkeys: params.setEdgeHotkeys,
         setActiveEdge: params.setActiveEdge,
         setSettingsOpen: params.setSettingsOpen,

@@ -248,6 +248,8 @@ const OBSERVER_FORBIDDEN_MCP_PERMISSION_TOOLS: &[&str] = &[
     "ui_present",
     "rule_upsert",
     "rule_delete",
+    "schedule_upsert",
+    "schedule_delete",
 ];
 
 /// Strict permission gate for sidecar observer sessions: allows only observer-whitelisted

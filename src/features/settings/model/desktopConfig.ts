@@ -2,6 +2,7 @@ import type { DesktopSettings, EdgeDirection } from '@contracts';
 import {
   DEFAULT_CANVAS_OBSERVER_SETTINGS,
   DEFAULT_DESKTOP_SETTINGS,
+  DEFAULT_QUICK_CAPTURE_HOTKEY,
   EDGE_DIRECTIONS,
   createDefaultEdgeSummonConfig,
   getEdgeDirectionMeta,
@@ -55,10 +56,42 @@ export function getHotkeyPresets(locale?: ResolvedLocale): HotkeyPreset[] {
   }));
 }
 
+export const QUICK_CAPTURE_HOTKEY_PRESETS: HotkeyPreset[] = [
+  {
+    id: 'alt-shift-p',
+    label: 'Alt + Shift + P',
+    value: DEFAULT_QUICK_CAPTURE_HOTKEY,
+    description: 'Cross-platform default for instant capture',
+  },
+  {
+    id: 'alt-shift-space',
+    label: 'Alt + Shift + Space',
+    value: 'Alt+Shift+Space',
+    description: 'High-frequency one-hand alternative',
+  },
+  {
+    id: 'cmd-shift-o',
+    label: 'Cmd/Ctrl + Shift + O',
+    value: 'CommandOrControl+Shift+O',
+    description: 'Rarely conflicts with desktop shortcuts',
+  },
+];
+
+export function getQuickCaptureHotkeyPresets(locale?: ResolvedLocale): HotkeyPreset[] {
+  const dict = getDictionary(locale);
+  return QUICK_CAPTURE_HOTKEY_PRESETS.map((preset) => ({
+    ...preset,
+    description:
+      dict.hotkeys.quickCapturePresets[
+        preset.id as keyof typeof dict.hotkeys.quickCapturePresets
+      ] ?? preset.description,
+  }));
+}
+
 export function findHotkeyConflict(
   settings: DesktopSettings,
   locale?: ResolvedLocale,
-): { edge: EdgeDirection | null; message: string } | null {
+): { edge: EdgeDirection | null; quickCapture?: boolean; message: string } | null {
   const dict = getDictionary(locale);
   const used = new Map<string, string>();
   if (settings.globalHotkeyEnabled) {
@@ -67,6 +100,26 @@ export function findHotkeyConflict(
       return { edge: null, message: dict.hotkeys.primaryEmptyError };
     }
     used.set(mainKey, dict.hotkeys.primaryLabel);
+  }
+
+  if (settings.quickCaptureHotkeyEnabled) {
+    const qcKey = (settings.quickCaptureHotkey ?? '').trim().toLowerCase();
+    if (!qcKey) {
+      return { edge: null, quickCapture: true, message: dict.hotkeys.quickCaptureEmptyError };
+    }
+    const existing = used.get(qcKey);
+    if (existing) {
+      return {
+        edge: null,
+        quickCapture: true,
+        message: dict.hotkeys.conflictError(
+          dict.hotkeys.quickCaptureLabel,
+          existing,
+          settings.quickCaptureHotkey ?? '',
+        ),
+      };
+    }
+    used.set(qcKey, dict.hotkeys.quickCaptureLabel);
   }
 
   for (const dir of EDGE_DIRECTIONS) {
@@ -104,6 +157,23 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.globalHotkey === 'string' && parsed.globalHotkey.trim()
             ? parsed.globalHotkey
             : DEFAULT_DESKTOP_SETTINGS.globalHotkey,
+        quickCaptureHotkeyEnabled: parsed.quickCaptureHotkeyEnabled ?? true,
+        quickCaptureHotkey:
+          typeof parsed.quickCaptureHotkey === 'string' && parsed.quickCaptureHotkey.trim()
+            ? parsed.quickCaptureHotkey.trim()
+            : DEFAULT_QUICK_CAPTURE_HOTKEY,
+        quickCaptureCanvasId:
+          typeof parsed.quickCaptureCanvasId === 'string' && parsed.quickCaptureCanvasId.trim()
+            ? parsed.quickCaptureCanvasId.trim()
+            : null,
+        quickCaptureEngine:
+          typeof parsed.quickCaptureEngine === 'string' && parsed.quickCaptureEngine.trim()
+            ? parsed.quickCaptureEngine.trim()
+            : null,
+        quickCaptureCwd:
+          typeof parsed.quickCaptureCwd === 'string' && parsed.quickCaptureCwd.trim()
+            ? parsed.quickCaptureCwd.trim()
+            : null,
         closeToTray: parsed.closeToTray ?? true,
         activeCanvasId:
           typeof parsed.activeCanvasId === 'string' && parsed.activeCanvasId.trim()

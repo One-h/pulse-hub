@@ -221,6 +221,8 @@ export const zhCNCanvas: CanvasLocaleMessages = {
   hotkeys: {
     primaryLabel: '主全局快捷键',
     primaryEmptyError: '主全局快捷键不能为空',
+    quickCaptureLabel: '极速捕获快捷键',
+    quickCaptureEmptyError: '极速捕获快捷键不能为空',
     edgeEmptyError: (edgeLabel) => `${edgeLabel}已启用，请设置有效快捷键`,
     conflictError: (edgeLabel, existingLabel, hotkey) =>
       `快捷键冲突：${edgeLabel}与${existingLabel}不能使用相同组合键（${hotkey}）`,
@@ -228,6 +230,11 @@ export const zhCNCanvas: CanvasLocaleMessages = {
       'cmd-shift-p': '跨平台默认组合，不与系统栏菜单冲突',
       'alt-space': '高频单手呼出，类 Spotlight/Raycast 手感',
       'cmd-shift-space': '高兼容性备选组合',
+    },
+    quickCapturePresets: {
+      'alt-shift-p': '默认极速捕获热键，不与主窗快捷键冲突',
+      'alt-shift-space': '轻便双手呼出悬浮输入框',
+      'cmd-shift-o': '高兼容性备选组合',
     },
   },
   themes: {
@@ -314,6 +321,10 @@ export const zhCNCanvas: CanvasLocaleMessages = {
     arrangeBtnLabel: '整理',
     arrangeBtnTitle: '仅整理此分区框内的卡片',
     arrangeEmptyTitle: '分区框内暂无卡片',
+    feedAgentBtnLabel: '交给助手',
+    feedAgentBtnTitle: '将分区内允许 AI 读取的卡片交给助手（也可拖入对话区）',
+    feedAgentBtnAria: (title) => `将分区「${title}」交给 AI 助手`,
+    feedAgentEmptyTitle: '分区框内暂无卡片',
     collapseBtnTitle: '折叠分区（隐藏框内卡片，保持运行）',
     expandBtnTitle: '展开分区',
     deleteBtnTitle: '删除分区框（保留框内卡片）',

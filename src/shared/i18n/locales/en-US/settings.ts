@@ -95,6 +95,15 @@ export const enUSSettings: SettingsLocaleMessages = {
     edgeHotkeyErrorSummary: 'Failed to set edge shortcut',
     cancelRecord: 'Cancel Recording',
     recordKey: 'Record Key',
+    quickCaptureTitle: 'Quick Capture Shortcut',
+    quickCaptureDesc:
+      'Open a lightweight floating bar without showing the main canvas to send clipboard content or screenshots to AI or save a note card.',
+    quickCaptureEnableTitle: 'Enable Quick Capture Shortcut',
+    quickCaptureInputAria: 'Quick Capture shortcut input',
+    quickCapturePlaceholder: 'e.g. ⌥⇧P or Alt+Shift+Space',
+    quickCaptureErrorSummary: 'Failed to set Quick Capture shortcut',
+    quickCapturePrivacyTip:
+      'Clipboard is read once only when you press the shortcut — never polled or logged in the background.',
     edgeSummonTitle: 'Directional Edge Summon',
     edgeSummonTip:
       'Reuses a single window with zero extra memory overhead; off by default to avoid editor shortcut conflicts.',

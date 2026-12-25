@@ -22,6 +22,7 @@ import type {
 } from '@contracts';
 import {
   agentHelpers,
+  CanvasContextFeedProvider,
   useAcpFocusNavigation,
   useAcpSessions,
   useAcpStatusVersion,
@@ -29,6 +30,7 @@ import {
   useSessionCascadeDialog,
   useTimelineArtifactLocate,
   type BatchArchiveConfirmOptions,
+  type CanvasContextFeedSource,
 } from '@features/agent';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater, useEdgeSummon } from '@features/desktop';
@@ -389,6 +391,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     setLowPower: desktop.setLowPower,
     setHotkeyRegistered: desktop.setHotkeyRegistered,
     setHotkeyError: desktop.setHotkeyError,
+    setQuickCaptureHotkeyRegistered: desktop.setQuickCaptureHotkeyRegistered,
+    setQuickCaptureHotkeyError: desktop.setQuickCaptureHotkeyError,
     setEdgeHotkeys: desktop.setEdgeHotkeys,
     setActiveEdge: desktop.setActiveEdge,
     setSettingsOpen,
@@ -828,9 +832,27 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     ],
   );
 
+  const resolvedLocaleRef = useRef(desktop.resolvedLocale);
+  resolvedLocaleRef.current = desktop.resolvedLocale;
+
+  const contextFeedSource = useMemo<CanvasContextFeedSource>(
+    () => ({
+      chipsStore: agentHelpers.acpContextChipsStore,
+      getBundlesSnapshot: () => canvas.bundlesRef.current,
+      getZonesSnapshot: () => canvasZones.zonesRef.current,
+      getStatesSnapshot: () => widgetRuntimeStore.getSnapshot(),
+      getConfigsSnapshot: () => canvas.configsRef.current,
+      getLocale: () => resolvedLocaleRef.current,
+      notify: (message, tone) => showToast(message, tone),
+    }),
+    [canvas.bundlesRef, canvas.configsRef, canvasZones.zonesRef, showToast, widgetRuntimeStore],
+  );
+
   return (
     <AppWorkspaceContext.Provider value={value}>
-      <CanvasWorkspaceContext.Provider value={value}>{children}</CanvasWorkspaceContext.Provider>
+      <CanvasWorkspaceContext.Provider value={value}>
+        <CanvasContextFeedProvider source={contextFeedSource}>{children}</CanvasContextFeedProvider>
+      </CanvasWorkspaceContext.Provider>
     </AppWorkspaceContext.Provider>
   );
 };

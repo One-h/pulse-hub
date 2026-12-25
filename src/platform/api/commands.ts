@@ -10,6 +10,15 @@ export const TAURI_COMMANDS = {
   setWindowHidden: 'set_window_hidden',
   openExternalUrl: 'open_external_url',
 
+  // Quick Capture
+  quickCaptureSummon: 'quick_capture_summon',
+  quickCaptureHide: 'quick_capture_hide',
+  quickCaptureGetContext: 'quick_capture_get_context',
+  quickCaptureReadClipboard: 'quick_capture_read_clipboard',
+  quickCaptureCaptureScreenshot: 'quick_capture_capture_screenshot',
+  quickCaptureDispatch: 'quick_capture_dispatch',
+  quickCaptureSaveNote: 'quick_capture_save_note',
+
   // Canvas
   listCanvases: 'list_canvases',
   createCanvas: 'create_canvas',

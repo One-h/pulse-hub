@@ -1,0 +1,219 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QuickCaptureContextDto",
+  "type": "object",
+  "required": [
+    "agents",
+    "canvases",
+    "defaultCwd",
+    "preferredCanvasId",
+    "preferredCwd",
+    "preferredEngine",
+    "quickCaptureHotkey",
+    "quickCaptureHotkeyEnabled",
+    "recentCwds"
+  ],
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DetectedAcpAgent"
+      }
+    },
+    "canvases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CanvasInfo"
+      }
+    },
+    "clipboard": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/QuickCaptureClipboardSnapshot"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "defaultCwd": {
+      "type": "string"
+    },
+    "preferredCanvasId": {
+      "type": "string"
+    },
+    "preferredCwd": {
+      "type": "string"
+    },
+    "preferredEngine": {
+      "type": "string"
+    },
+    "quickCaptureHotkey": {
+      "type": "string"
+    },
+    "quickCaptureHotkeyEnabled": {
+      "type": "boolean"
+    },
+    "recentCwds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "definitions": {
+    "AcpAttachmentKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "file"
+      ]
+    },
+    "AcpPromptAttachment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "mimeType",
+        "name",
+        "sizeBytes"
+      ],
+      "properties": {
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/AcpAttachmentKind"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "CanvasInfo": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "sortOrder"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "DetectedAcpAgent": {
+      "type": "object",
+      "required": [
+        "args",
+        "command",
+        "id",
+        "installed",
+        "label"
+      ],
+      "properties": {
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "command": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "installed": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "QuickCaptureAttachmentPreview": {
+      "type": "object",
+      "required": [
+        "attachment"
+      ],
+      "properties": {
+        "attachment": {
+          "$ref": "#/definitions/AcpPromptAttachment"
+        },
+        "previewDataUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "QuickCaptureClipboardSnapshot": {
+      "type": "object",
+      "required": [
+        "capturedAt"
+      ],
+      "properties": {
+        "capturedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/QuickCaptureAttachmentPreview"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

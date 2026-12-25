@@ -79,6 +79,13 @@ import {
   previewTestFireScheduledTrigger,
 } from './previewScheduleHandlers';
 import {
+  previewQuickCaptureDispatch,
+  previewQuickCaptureGetContext,
+  previewQuickCaptureReadClipboard,
+  previewQuickCaptureSaveNote,
+  previewQuickCaptureSummon,
+} from './previewQuickCaptureHandlers';
+import {
   previewActivateArtifactLive,
   previewAdoptWidgetAiAction,
   previewArchiveArtifact,
@@ -195,6 +202,27 @@ async function dispatchPreviewCommand<C extends CommandName>(
       const a = args as CommandArgs<'open_external_url'>;
       previewOpenExternalUrl(a.url);
       return undefined as CommandResult<C>;
+    }
+
+    // Quick Capture
+    case TAURI_COMMANDS.quickCaptureSummon:
+      previewQuickCaptureSummon();
+      return undefined as CommandResult<C>;
+    case TAURI_COMMANDS.quickCaptureHide:
+      return undefined as CommandResult<C>;
+    case TAURI_COMMANDS.quickCaptureGetContext:
+      return previewQuickCaptureGetContext() as CommandResult<C>;
+    case TAURI_COMMANDS.quickCaptureReadClipboard:
+      return previewQuickCaptureReadClipboard() as CommandResult<C>;
+    case TAURI_COMMANDS.quickCaptureCaptureScreenshot:
+      return null as CommandResult<C>;
+    case TAURI_COMMANDS.quickCaptureDispatch: {
+      const a = args as CommandArgs<'quick_capture_dispatch'>;
+      return previewQuickCaptureDispatch(a.args) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.quickCaptureSaveNote: {
+      const a = args as CommandArgs<'quick_capture_save_note'>;
+      return previewQuickCaptureSaveNote(a.args) as CommandResult<C>;
     }
 
     // Canvas

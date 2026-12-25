@@ -49,10 +49,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
   const applyDesktopPatch = async (
     patch: Partial<DesktopSettings>,
     targetEdge: EdgeDirection | null = null,
+    targetSlot?: 'quickCapture',
   ): Promise<boolean> => {
     setSavingDesktop(true);
     try {
-      return await onUpdateDesktopSettings((prev) => ({ ...prev, ...patch }), targetEdge);
+      return await onUpdateDesktopSettings(
+        (prev) => ({ ...prev, ...patch }),
+        targetEdge,
+        targetSlot,
+      );
     } finally {
       setSavingDesktop(false);
     }

@@ -33,6 +33,11 @@ import {
   resolveActiveAgentSpec,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
+import { buildCanvasContextWirePrompt } from '../../composer/model/canvasContextPacker';
+import {
+  defaultAcpContextChipsStore,
+  useCanvasContextFeed,
+} from '../../composer/model/acpContextChipsStore';
 import {
   defaultToAcpPermissionMode,
   type AgentPreference,
@@ -141,6 +146,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   const acp = t.acpDrawer;
   const sessionLabels = t.acpSession;
   const isDevMode = useDeveloperMode();
+  const contextFeed = useCanvasContextFeed();
   const globalDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
 
   const [fallbackPermMode, setFallbackPermMode] = useState<AcpPermissionMode>(() => globalDefaultPerm);
@@ -358,31 +364,52 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     setResetting(true);
     try {
       await onResetSession(ACP_DRAWER_SESSION_ID);
+      (contextFeed?.chipsStore ?? defaultAcpContextChipsStore).clearChips(ACP_DRAWER_SESSION_ID);
       setDraft('');
       setFocusInputNonce((n) => n + 1);
     } finally {
       setResetting(false);
     }
-  }, [onResetSession, resetting]);
+  }, [contextFeed, onResetSession, resetting]);
 
   const handleSendPrompt = useCallback(
-    async (sessionId: string, text: string, attachments?: AcpPromptAttachment[]) => {
+    async (
+      sessionId: string,
+      text: string,
+      attachments?: AcpPromptAttachment[],
+      contextBlock?: string,
+    ) => {
       const clean = text.trim();
       const validAttachments = attachments && attachments.length > 0 ? attachments : undefined;
       if ((!clean && !validAttachments) || !onSendPrompt) return;
       setDraft('');
       const displayText =
         targetWidget && clean ? `[@${targetWidget.name}] ${clean}` : clean;
-      const wireText =
-        targetWidget && clean
-          ? buildTargetedAgentPrompt(clean, targetWidget, {
-              activeCanvasId: effectiveCanvasId,
-              canvasId: effectiveCanvasId,
-              activeCanvasName: resolvedCanvasName,
-              sessionId: ACP_DRAWER_SESSION_ID,
-              locale: resolvedLocale,
-            })
-          : undefined;
+      const acpCtx = {
+        activeCanvasId: effectiveCanvasId,
+        canvasId: effectiveCanvasId,
+        activeCanvasName: resolvedCanvasName,
+        sessionId: ACP_DRAWER_SESSION_ID,
+        autoDeliverArtifacts: Boolean(effectiveSession.autoDeliverArtifacts),
+        locale: resolvedLocale,
+      };
+      let wireText: string | undefined;
+      if (targetWidget && clean) {
+        const baseTargeted = buildTargetedAgentPrompt(clean, targetWidget, acpCtx);
+        wireText = contextBlock?.trim()
+          ? baseTargeted.replace(
+              '\n\nUser request:',
+              `\n\n${contextBlock.trim()}\n\nUser request:`,
+            )
+          : baseTargeted;
+      } else if (contextBlock?.trim() && clean) {
+        wireText = buildCanvasContextWirePrompt({
+          instruction: clean,
+          contextBlock,
+          acpContext: acpCtx,
+          includeBaseHeader: true,
+        });
+      }
       await onSendPrompt(
         sessionId,
         displayText,
@@ -391,7 +418,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           : undefined,
       );
     },
-    [effectiveCanvasId, onSendPrompt, resolvedCanvasName, resolvedLocale, targetWidget],
+    [
+      effectiveCanvasId,
+      effectiveSession.autoDeliverArtifacts,
+      onSendPrompt,
+      resolvedCanvasName,
+      resolvedLocale,
+      targetWidget,
+    ],
   );
 
   const handleCancelTurn = useCallback(
@@ -692,6 +726,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         cwd={effectiveSession.cwd}
         promptCapabilities={effectiveSession.promptCapabilities}
         parentSessionId={effectiveSession.parentSessionId}
+        autoDeliverArtifacts={Boolean(effectiveSession.autoDeliverArtifacts)}
         runtime={effectiveRuntime}
         mode="drawer"
         autoFocusInput={open}

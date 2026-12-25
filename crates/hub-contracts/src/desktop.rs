@@ -8,6 +8,21 @@ use serde::{Deserialize, Serialize};
 /// Default cross-platform global hotkey for showing/hiding Pulse Hub.
 pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
 
+/// Default cross-platform global hotkey for opening the Quick Capture floating bar.
+pub const DEFAULT_QUICK_CAPTURE_HOTKEY: &str = "Alt+Shift+P";
+
+/// Tauri window label for the lightweight Quick Capture floating window.
+pub const QUICK_CAPTURE_WINDOW_LABEL: &str = "quick-capture";
+
+/// Default logical width for the Quick Capture floating window.
+pub const QUICK_CAPTURE_WINDOW_WIDTH: u32 = 640;
+
+/// Default logical height for the Quick Capture floating window.
+pub const QUICK_CAPTURE_WINDOW_HEIGHT: u32 = 240;
+
+/// Maximum clipboard text preview characters accepted in a single Quick Capture snapshot.
+pub const QUICK_CAPTURE_MAX_CLIPBOARD_TEXT_CHARS: usize = 20_000;
+
 /// Minimum allowed drawer percentage of the monitor work area (20%–60%).
 pub const EDGE_SIZE_PERCENT_MIN: u8 = 20;
 /// Maximum allowed drawer percentage of the monitor work area (20%–60%).
@@ -106,6 +121,35 @@ fn normalize_app_version_field(raw: &str) -> String {
 
 fn default_global_hotkey() -> String {
     DEFAULT_GLOBAL_HOTKEY.to_string()
+}
+
+fn default_quick_capture_hotkey() -> String {
+    DEFAULT_QUICK_CAPTURE_HOTKEY.to_string()
+}
+
+fn normalize_optional_quick_capture_field(
+    raw: Option<String>,
+    field_name: &str,
+    max_len: usize,
+) -> Result<Option<String>, ContractError> {
+    let Some(val) = raw else {
+        return Ok(None);
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if contains_control_chars(trimmed) {
+        return Err(ContractError::InvalidManifest(format!(
+            "{field_name} contains forbidden control characters"
+        )));
+    }
+    if trimmed.chars().count() > max_len {
+        return Err(ContractError::InvalidManifest(format!(
+            "{field_name} exceeds {max_len} characters"
+        )));
+    }
+    Ok(Some(trimmed.to_string()))
 }
 
 fn default_max_active_html_sandboxes() -> u32 {
@@ -530,9 +574,20 @@ impl CanvasObserverSettings {
 pub struct DesktopSettings {
     pub always_on_top: bool,
     pub frameless_glass: bool,
+    #[serde(default = "crate::default_true")]
     pub global_hotkey_enabled: bool,
     #[serde(default = "default_global_hotkey")]
     pub global_hotkey: String,
+    #[serde(default = "crate::default_true")]
+    pub quick_capture_hotkey_enabled: bool,
+    #[serde(default = "default_quick_capture_hotkey")]
+    pub quick_capture_hotkey: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_capture_canvas_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_capture_engine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_capture_cwd: Option<String>,
     #[serde(default = "crate::default_true")]
     pub close_to_tray: bool,
     #[serde(default = "crate::default_true")]
@@ -568,6 +623,11 @@ impl Default for DesktopSettings {
             frameless_glass: false,
             global_hotkey_enabled: true,
             global_hotkey: default_global_hotkey(),
+            quick_capture_hotkey_enabled: true,
+            quick_capture_hotkey: default_quick_capture_hotkey(),
+            quick_capture_canvas_id: None,
+            quick_capture_engine: None,
+            quick_capture_cwd: None,
             close_to_tray: true,
             auto_resume_acp_sessions_on_restart: true,
             active_canvas_id: default_canvas_id(),
@@ -718,6 +778,31 @@ impl DesktopSettings {
         } else {
             self.global_hotkey = default_global_hotkey();
         }
+        if self.quick_capture_hotkey_enabled || !self.quick_capture_hotkey.trim().is_empty() {
+            if self.quick_capture_hotkey.trim().is_empty() {
+                return Err(ContractError::InvalidManifest(
+                    "quickCaptureHotkey cannot be empty".into(),
+                ));
+            }
+            self.quick_capture_hotkey = normalize_hotkey_spec(&self.quick_capture_hotkey)?;
+        } else {
+            self.quick_capture_hotkey = default_quick_capture_hotkey();
+        }
+        self.quick_capture_canvas_id = normalize_optional_quick_capture_field(
+            self.quick_capture_canvas_id.take(),
+            "quickCaptureCanvasId",
+            128,
+        )?;
+        self.quick_capture_engine = normalize_optional_quick_capture_field(
+            self.quick_capture_engine.take(),
+            "quickCaptureEngine",
+            64,
+        )?;
+        self.quick_capture_cwd = normalize_optional_quick_capture_field(
+            self.quick_capture_cwd.take(),
+            "quickCaptureCwd",
+            1024,
+        )?;
         self.edge_summon = self.edge_summon.normalized()?;
 
         let resolved_locale = self.locale.resolve_with(system_fallback);
@@ -729,6 +814,31 @@ impl DesktopSettings {
                 "Primary global shortcut"
             };
             used_hotkeys.push((main_label, self.global_hotkey.as_str()));
+        }
+        if self.quick_capture_hotkey_enabled {
+            let qc_label = if resolved_locale.is_zh() {
+                "极速捕获快捷键"
+            } else {
+                "Quick Capture shortcut"
+            };
+            if let Some((other_label, _)) = used_hotkeys
+                .iter()
+                .find(|(_, existing)| existing.eq_ignore_ascii_case(&self.quick_capture_hotkey))
+            {
+                let msg = if resolved_locale.is_zh() {
+                    format!(
+                        "快捷键冲突：{qc_label}与{other_label}不能使用相同组合键（{}）",
+                        self.quick_capture_hotkey
+                    )
+                } else {
+                    format!(
+                        "Shortcut conflict: {qc_label} and {other_label} cannot use the same hotkey ({})",
+                        self.quick_capture_hotkey
+                    )
+                };
+                return Err(ContractError::InvalidManifest(msg));
+            }
+            used_hotkeys.push((qc_label, self.quick_capture_hotkey.as_str()));
         }
         for dir in EdgeDirection::ALL {
             let slot = self.edge_summon.slot(dir);

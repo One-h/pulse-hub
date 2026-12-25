@@ -31,6 +31,8 @@ export {
   shouldShowUpdateHudPill,
   useAppUpdater,
 } from './hooks/useAppUpdater';
+export { QuickCapturePanel } from './components/QuickCapturePanel';
+export { isQuickCaptureWindowUrl } from './model/quickCapture';
 export {
   isSafeExternalUrl,
   openExternalUrl,

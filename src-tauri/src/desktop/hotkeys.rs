@@ -1,5 +1,6 @@
 use super::detect_system_locale;
 use super::edge_summon::trigger_edge_summon;
+use super::quick_capture::trigger_quick_capture;
 use super::window_state::{load_or_default_settings, toggle_main_window};
 use crate::state::AppContext;
 use hub_contracts::desktop::{normalize_hotkey_spec, DesktopSettings, EdgeDirection};
@@ -15,6 +16,19 @@ fn update_hotkey_status(
     error: Option<String>,
 ) {
     if let Ok(mut guard) = ctx.hotkey_status.lock() {
+        guard.registered = registered;
+        guard.shortcut = shortcut.into();
+        guard.error = error;
+    }
+}
+
+fn update_quick_capture_hotkey_status(
+    ctx: &AppContext,
+    registered: bool,
+    shortcut: impl Into<String>,
+    error: Option<String>,
+) {
+    if let Ok(mut guard) = ctx.quick_capture_hotkey_status.lock() {
         guard.registered = registered;
         guard.shortcut = shortcut.into();
         guard.error = error;
@@ -47,6 +61,14 @@ pub(super) fn set_all_hotkeys_unavailable(
         &settings.global_hotkey,
         settings.global_hotkey_enabled.then(|| error.to_string()),
     );
+    update_quick_capture_hotkey_status(
+        ctx,
+        false,
+        &settings.quick_capture_hotkey,
+        settings
+            .quick_capture_hotkey_enabled
+            .then(|| error.to_string()),
+    );
     for dir in EdgeDirection::ALL {
         let slot = settings.edge_summon.slot(dir);
         update_edge_hotkey_status(
@@ -59,9 +81,16 @@ pub(super) fn set_all_hotkeys_unavailable(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum ShortcutTarget {
+    Global,
+    QuickCapture,
+    Edge(EdgeDirection),
+}
+
 #[derive(Debug)]
 struct ShortcutRegistrationFailure {
-    edge: Option<EdgeDirection>,
+    target: ShortcutTarget,
     shortcut: String,
     reason: String,
 }
@@ -86,7 +115,7 @@ fn apply_shortcut_registrations(
                     update_hotkey_status(ctx, false, &normalized, Some(reason.clone()));
                     if stop_on_error {
                         return Err(ShortcutRegistrationFailure {
-                            edge: None,
+                            target: ShortcutTarget::Global,
                             shortcut: normalized,
                             reason,
                         });
@@ -101,7 +130,7 @@ fn apply_shortcut_registrations(
                 update_hotkey_status(ctx, false, &settings.global_hotkey, Some(reason.clone()));
                 if stop_on_error {
                     return Err(ShortcutRegistrationFailure {
-                        edge: None,
+                        target: ShortcutTarget::Global,
                         shortcut: settings.global_hotkey.clone(),
                         reason,
                     });
@@ -110,6 +139,56 @@ fn apply_shortcut_registrations(
         }
     } else {
         update_hotkey_status(ctx, false, &settings.global_hotkey, None);
+    }
+
+    if settings.quick_capture_hotkey_enabled {
+        match normalize_hotkey_spec(&settings.quick_capture_hotkey) {
+            Ok(normalized) => {
+                if let Err(err) =
+                    gs.on_shortcut(normalized.as_str(), |app_handle, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            trigger_quick_capture(app_handle);
+                        }
+                    })
+                {
+                    let reason = err.to_string();
+                    update_quick_capture_hotkey_status(
+                        ctx,
+                        false,
+                        &normalized,
+                        Some(reason.clone()),
+                    );
+                    if stop_on_error {
+                        return Err(ShortcutRegistrationFailure {
+                            target: ShortcutTarget::QuickCapture,
+                            shortcut: normalized,
+                            reason,
+                        });
+                    }
+                } else {
+                    update_quick_capture_hotkey_status(ctx, true, &normalized, None);
+                    info!(shortcut = %normalized, "registered quick capture global hotkey");
+                }
+            }
+            Err(err) => {
+                let reason = err.to_string();
+                update_quick_capture_hotkey_status(
+                    ctx,
+                    false,
+                    &settings.quick_capture_hotkey,
+                    Some(reason.clone()),
+                );
+                if stop_on_error {
+                    return Err(ShortcutRegistrationFailure {
+                        target: ShortcutTarget::QuickCapture,
+                        shortcut: settings.quick_capture_hotkey.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+    } else {
+        update_quick_capture_hotkey_status(ctx, false, &settings.quick_capture_hotkey, None);
     }
 
     for dir in EdgeDirection::ALL {
@@ -131,7 +210,7 @@ fn apply_shortcut_registrations(
                     update_edge_hotkey_status(ctx, dir, false, &normalized, Some(reason.clone()));
                     if stop_on_error {
                         return Err(ShortcutRegistrationFailure {
-                            edge: Some(dir),
+                            target: ShortcutTarget::Edge(dir),
                             shortcut: normalized,
                             reason,
                         });
@@ -146,7 +225,7 @@ fn apply_shortcut_registrations(
                 update_edge_hotkey_status(ctx, dir, false, &slot.hotkey, Some(reason.clone()));
                 if stop_on_error {
                     return Err(ShortcutRegistrationFailure {
-                        edge: Some(dir),
+                        target: ShortcutTarget::Edge(dir),
                         shortcut: slot.hotkey.clone(),
                         reason,
                     });
@@ -174,6 +253,7 @@ pub fn sync_global_shortcut(
         };
         set_all_hotkeys_unavailable(&ctx, next, &msg);
         let any_enabled = next.global_hotkey_enabled
+            || next.quick_capture_hotkey_enabled
             || EdgeDirection::ALL
                 .iter()
                 .any(|d| next.edge_summon.slot(*d).enabled);
@@ -197,15 +277,22 @@ pub fn sync_global_shortcut(
             if let Some(prev) = previous {
                 let _ = apply_shortcut_registrations(&ctx, &gs, prev, false);
             }
-            let target_label = match failure.edge {
-                Some(dir) => {
+            let target_label = match failure.target {
+                ShortcutTarget::Edge(dir) => {
                     if resolved_locale.is_zh() {
                         format!("{}快捷键", dir.label(resolved_locale))
                     } else {
                         format!("{} hotkey", dir.label(resolved_locale))
                     }
                 }
-                None => {
+                ShortcutTarget::QuickCapture => {
+                    if resolved_locale.is_zh() {
+                        "极速捕获快捷键".to_string()
+                    } else {
+                        "Quick Capture shortcut".to_string()
+                    }
+                }
+                ShortcutTarget::Global => {
                     if resolved_locale.is_zh() {
                         "主全局快捷键".to_string()
                     } else {
@@ -213,13 +300,18 @@ pub fn sync_global_shortcut(
                     }
                 }
             };
-            match failure.edge {
-                Some(dir) => {
+            match failure.target {
+                ShortcutTarget::Edge(dir) => {
                     if let Ok(mut guard) = ctx.edge_hotkey_statuses.lock() {
                         guard.slot_mut(dir).error = Some(failure.reason.clone());
                     }
                 }
-                None => {
+                ShortcutTarget::QuickCapture => {
+                    if let Ok(mut guard) = ctx.quick_capture_hotkey_status.lock() {
+                        guard.error = Some(failure.reason.clone());
+                    }
+                }
+                ShortcutTarget::Global => {
                     if let Ok(mut guard) = ctx.hotkey_status.lock() {
                         guard.error = Some(failure.reason.clone());
                     }

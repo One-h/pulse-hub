@@ -46,6 +46,8 @@ export interface SettingsModalProps {
   desktopSettings: DesktopSettings;
   hotkeyRegistered: boolean;
   hotkeyError: string | null;
+  quickCaptureHotkeyRegistered?: boolean;
+  quickCaptureHotkeyError?: string | null;
   edgeHotkeys?: EdgeHotkeysStatus | null;
   edgeErrors?: Partial<Record<EdgeDirection, string>>;
   activeEdge?: EdgeDirection | null;
@@ -94,6 +96,7 @@ export interface SettingsModalProps {
   onUpdateDesktopSettings: (
     next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
     targetEdge?: EdgeDirection | null,
+    targetSlot?: 'quickCapture',
   ) => Promise<boolean>;
   onSummonEdge?: (edge: EdgeDirection | null) => void;
   onSwitchCanvas: (canvasId: string) => void;
@@ -136,6 +139,7 @@ export interface SettingsTabContext extends SettingsModalProps {
   applyDesktopPatch: (
     patch: Partial<DesktopSettings>,
     targetEdge?: EdgeDirection | null,
+    targetSlot?: 'quickCapture',
   ) => Promise<boolean>;
   applyEdgeSlotPatch: (dir: EdgeDirection, patch: Partial<EdgeSummonSlot>) => Promise<void>;
 }

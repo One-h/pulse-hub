@@ -1,8 +1,8 @@
 use agent_workspace::{
     build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionService, AcpSessionSpec,
     AnalyticsService, ArtifactService, DeliverService, GraphService, HitlCoordinator,
-    JsonRpcRequest, JsonRpcResponse, McpConfig, McpServer, RichService, SandboxVerifier,
-    SearchService, Services, WidgetAiActionService,
+    JsonRpcRequest, JsonRpcResponse, McpConfig, McpServer, QuickCaptureService, RichService,
+    SandboxVerifier, SearchService, Services, WidgetAiActionService,
 };
 use async_trait::async_trait;
 use core_bus::{
@@ -202,6 +202,13 @@ pub fn test_services_with_options(
         }
         Arc::new(svc)
     });
+    let quick_capture = Arc::new(QuickCaptureService::new(
+        canvas.clone(),
+        settings.clone(),
+        acp_session.clone(),
+        deliver.clone(),
+        paths.acp_attachments_dir.clone(),
+    ));
 
     Services {
         widget,
@@ -217,6 +224,7 @@ pub fn test_services_with_options(
         analytics,
         widget_ai_action,
         acp_session,
+        quick_capture,
         hitl,
         acp_pool,
     }

@@ -7,6 +7,7 @@ import { enUSGraph } from './locales/en-US/graph';
 import { enUSHitl } from './locales/en-US/hitl';
 import { enUSHud } from './locales/en-US/hud';
 import { enUSNotifications } from './locales/en-US/notifications';
+import { enUSQuickCapture } from './locales/en-US/quickCapture';
 import { enUSSettings } from './locales/en-US/settings';
 import { enUSToasts } from './locales/en-US/toasts';
 import { enUSUpdater } from './locales/en-US/updater';
@@ -23,6 +24,7 @@ export const enUS: LocaleDictionary = {
   ...enUSAcp,
   ...enUSHitl,
   ...enUSHud,
+  ...enUSQuickCapture,
   ...enUSToasts,
   ...enUSUpdater,
 };

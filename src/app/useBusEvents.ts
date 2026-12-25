@@ -96,6 +96,8 @@ export interface UseBusEventsParams {
   setLowPower: React.Dispatch<React.SetStateAction<boolean>>;
   setHotkeyRegistered: React.Dispatch<React.SetStateAction<boolean>>;
   setHotkeyError: React.Dispatch<React.SetStateAction<string | null>>;
+  setQuickCaptureHotkeyRegistered?: React.Dispatch<React.SetStateAction<boolean>>;
+  setQuickCaptureHotkeyError?: React.Dispatch<React.SetStateAction<string | null>>;
   setEdgeHotkeys: React.Dispatch<React.SetStateAction<EdgeHotkeysStatus | null>>;
   setActiveEdge: React.Dispatch<React.SetStateAction<EdgeDirection | null>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -245,6 +247,8 @@ export function useBusEvents(params: UseBusEventsParams) {
       setLowPower: p.setLowPower,
       setHotkeyRegistered: p.setHotkeyRegistered,
       setHotkeyError: p.setHotkeyError,
+      setQuickCaptureHotkeyRegistered: p.setQuickCaptureHotkeyRegistered,
+      setQuickCaptureHotkeyError: p.setQuickCaptureHotkeyError,
       setEdgeHotkeys: p.setEdgeHotkeys,
       setActiveEdge: p.setActiveEdge,
       setSettingsOpen: p.setSettingsOpen,

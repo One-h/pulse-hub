@@ -75,6 +75,13 @@ import type {
   PlaceCardArgs,
   PlaceCardResult,
   PromoteWidgetResolverResult,
+  QuickCaptureAttachmentPreview,
+  QuickCaptureClipboardSnapshot,
+  QuickCaptureContextDto,
+  QuickCaptureDispatchArgs,
+  QuickCaptureDispatchOutcome,
+  QuickCaptureSaveNoteArgs,
+  QuickCaptureSaveNoteOutcome,
   RichArtifactHistoryMeta,
   RichArtifactStepSnapshot,
   RuntimeInfo,
@@ -118,6 +125,8 @@ export const HOST_EVENT_NAMES = {
   notificationFired: 'notification-fired',
   notificationSettingsChanged: 'notification-settings-changed',
   acpRoutingUpdated: 'acp-routing-updated',
+  quickCaptureOpened: 'quick-capture-opened',
+  quickCaptureClipboard: 'quick-capture-clipboard',
 } as const;
 
 export interface ActiveAcpSessionsOverridePayload {
@@ -145,6 +154,8 @@ export interface HostEventPayloadMap {
   'notification-fired': NotificationTriggerEvent;
   'notification-settings-changed': NotificationSettings;
   'acp-routing-updated': AcpRoutingHistoryEntry;
+  'quick-capture-opened': boolean;
+  'quick-capture-clipboard': QuickCaptureClipboardSnapshot;
 }
 
 export type HostEventName = keyof HostEventPayloadMap;
@@ -202,6 +213,24 @@ export interface CommandSpecMap {
   };
   set_window_hidden: { args: { hidden: boolean }; result: void };
   open_external_url: { args: { url: string }; result: void };
+
+  // Quick Capture
+  quick_capture_summon: { args: undefined; result: void };
+  quick_capture_hide: { args: { restoreFocus?: boolean | null }; result: void };
+  quick_capture_get_context: { args: undefined; result: QuickCaptureContextDto };
+  quick_capture_read_clipboard: { args: undefined; result: QuickCaptureClipboardSnapshot };
+  quick_capture_capture_screenshot: {
+    args: undefined;
+    result: QuickCaptureAttachmentPreview | null;
+  };
+  quick_capture_dispatch: {
+    args: { args: QuickCaptureDispatchArgs };
+    result: QuickCaptureDispatchOutcome;
+  };
+  quick_capture_save_note: {
+    args: { args: QuickCaptureSaveNoteArgs };
+    result: QuickCaptureSaveNoteOutcome;
+  };
 
   // Canvas
   list_canvases: { args: undefined; result: CanvasInfo[] };

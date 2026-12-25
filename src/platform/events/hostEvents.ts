@@ -1,4 +1,8 @@
-import type { AppUpdateProgress, AppUpdateState } from '@contracts';
+import type {
+  AppUpdateProgress,
+  AppUpdateState,
+  QuickCaptureClipboardSnapshot,
+} from '@contracts';
 import {
   HOST_EVENT_NAMES,
   type ActiveAcpSessionsOverridePayload,
@@ -58,6 +62,18 @@ export function listenOpenAppUpdateModal(
   handler: (payload: boolean) => void,
 ): Promise<UnlistenFn> {
   return listenHostEvent(HOST_EVENT_NAMES.openAppUpdateModal, handler);
+}
+
+export function listenQuickCaptureOpened(
+  handler: (payload: boolean) => void,
+): Promise<UnlistenFn> {
+  return listenHostEvent(HOST_EVENT_NAMES.quickCaptureOpened, handler);
+}
+
+export function listenQuickCaptureClipboard(
+  handler: (payload: QuickCaptureClipboardSnapshot) => void,
+): Promise<UnlistenFn> {
+  return listenHostEvent(HOST_EVENT_NAMES.quickCaptureClipboard, handler);
 }
 
 export function listenWebviewDragDrop(

@@ -5,7 +5,7 @@ use crate::acp::{
 };
 use crate::artifact::CascadeArtifactsPolicy;
 use crate::bus::BusEvent;
-use crate::canvas::{CanvasLayoutItem, CanvasZone, RenderedBox};
+use crate::canvas::{CanvasInfo, CanvasLayoutItem, CanvasZone, RenderedBox};
 use crate::desktop::{DesktopSettings, EdgeDirection};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -54,9 +54,109 @@ pub struct DesktopStateDto {
     pub settings: DesktopSettings,
     pub hotkey_registered: bool,
     pub hotkey_error: Option<String>,
+    #[serde(default)]
+    pub quick_capture_hotkey_registered: bool,
+    #[serde(default)]
+    pub quick_capture_hotkey_error: Option<String>,
     pub edge_hotkeys: EdgeHotkeysStatus,
     pub active_edge: Option<EdgeDirection>,
     pub window_hidden: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum QuickCaptureMode {
+    #[default]
+    DispatchAcp,
+    CanvasNote,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureAttachmentPreview {
+    pub attachment: AcpPromptAttachment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_data_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureClipboardSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<QuickCaptureAttachmentPreview>,
+    pub captured_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureContextDto {
+    pub canvases: Vec<CanvasInfo>,
+    pub agents: Vec<DetectedAcpAgent>,
+    pub recent_cwds: Vec<String>,
+    pub default_cwd: String,
+    pub preferred_canvas_id: String,
+    pub preferred_engine: String,
+    pub preferred_cwd: String,
+    pub quick_capture_hotkey: String,
+    pub quick_capture_hotkey_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<QuickCaptureClipboardSnapshot>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureDispatchArgs {
+    #[serde(default)]
+    pub instruction: String,
+    #[serde(default)]
+    pub canvas_id: Option<String>,
+    #[serde(default)]
+    pub engine: Option<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub clipboard_text: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<AcpPromptAttachment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureDispatchOutcome {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub canvas_name: String,
+    pub engine: String,
+    pub title: String,
+    pub zone_id: String,
+    pub prompt_id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureSaveNoteArgs {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub clipboard_text: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<AcpPromptAttachment>,
+    #[serde(default)]
+    pub canvas_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickCaptureSaveNoteOutcome {
+    pub widget_id: String,
+    pub artifact_id: String,
+    pub canvas_id: String,
+    pub canvas_name: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

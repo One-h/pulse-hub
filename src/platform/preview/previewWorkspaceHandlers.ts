@@ -224,6 +224,11 @@ function defaultDesktopSettings(): DesktopSettings {
     framelessGlass: false,
     globalHotkeyEnabled: true,
     globalHotkey: 'CommandOrControl+Shift+P',
+    quickCaptureHotkeyEnabled: true,
+    quickCaptureHotkey: 'Alt+Shift+P',
+    quickCaptureCanvasId: null,
+    quickCaptureEngine: null,
+    quickCaptureCwd: null,
     closeToTray: true,
     activeCanvasId: 'default',
     edgeSummon: createDefaultEdgeSummon(),
@@ -286,6 +291,8 @@ function buildDesktopStateDto(settings: DesktopSettings): DesktopStateDto {
     settings,
     hotkeyRegistered: Boolean(settings.globalHotkeyEnabled),
     hotkeyError: null,
+    quickCaptureHotkeyRegistered: Boolean(settings.quickCaptureHotkeyEnabled ?? true),
+    quickCaptureHotkeyError: null,
     edgeHotkeys: {
       left: edgeSlotStatus('left'),
       right: edgeSlotStatus('right'),
@@ -304,6 +311,15 @@ function findPreviewHotkeyConflict(settings: DesktopSettings): string | null {
     const mainKey = (settings.globalHotkey ?? '').trim().toLowerCase();
     if (!mainKey) return dict.primaryEmptyError;
     used.set(mainKey, dict.primaryLabel);
+  }
+  if (settings.quickCaptureHotkeyEnabled) {
+    const qcKey = (settings.quickCaptureHotkey ?? '').trim().toLowerCase();
+    if (!qcKey) return dict.quickCaptureEmptyError;
+    const existing = used.get(qcKey);
+    if (existing) {
+      return dict.conflictError(dict.quickCaptureLabel, existing, settings.quickCaptureHotkey ?? '');
+    }
+    used.set(qcKey, dict.quickCaptureLabel);
   }
   const edgeLabels = getDictionary().edgeDirections;
   for (const dir of EDGE_DIRECTIONS) {
@@ -478,6 +494,7 @@ export function previewDeleteCanvas(id: string): boolean {
   const nextSettings: DesktopSettings = {
     ...prev,
     activeCanvasId: prev.activeCanvasId === id ? 'default' : prev.activeCanvasId,
+    quickCaptureCanvasId: prev.quickCaptureCanvasId === id ? null : prev.quickCaptureCanvasId,
     edgeSummon: es
       ? {
           left: es.left?.canvasId === id ? { ...es.left, canvasId: 'default' } : es.left,

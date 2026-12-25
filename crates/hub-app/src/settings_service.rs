@@ -83,6 +83,11 @@ impl SettingsService {
                 slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
             }
         }
+        if let Some(ref qc_canvas_id) = settings.quick_capture_canvas_id {
+            if self.store.get_canvas(qc_canvas_id).ok().flatten().is_none() {
+                settings.quick_capture_canvas_id = None;
+            }
+        }
         settings
     }
 

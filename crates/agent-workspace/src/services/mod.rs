@@ -4,6 +4,7 @@ pub mod canvas_context;
 pub mod container;
 pub mod deliver;
 pub mod graph;
+pub mod quick_capture;
 pub mod rich;
 pub mod search;
 pub mod widget_ai_action;
@@ -22,6 +23,10 @@ pub use graph::{
     fork_artifact_graph, load_graph_snapshot_via_ops, project_graph_at_step_via_ops,
     resolve_graph_artifact_widget, ArtifactGraphForkParams, GraphMcpReadOutcome, GraphPatchInput,
     GraphPatchOutcome, GraphService,
+};
+pub use quick_capture::{
+    compose_quick_capture_prompt, derive_quick_capture_title, sanitize_clipboard_text_preview,
+    QuickCaptureError, QuickCaptureService, QUICK_CAPTURE_ATTACHMENT_SCOPE,
 };
 pub use rich::{resolve_rich_artifact_widget, RichPatchInput, RichService};
 pub use search::SearchService;

@@ -64,11 +64,14 @@ pub use mcp::{
     MCP_ROLE_OBSERVER, MCP_SESSION_ID_HEADER, OBSERVER_ALLOWED_MCP_TOOLS,
 };
 pub use services::{
-    default_artifact_export_filename, fork_artifact_graph, load_graph_snapshot_via_ops,
-    project_graph_at_step_via_ops, render_ai_prompt_template, resolve_graph_artifact_widget,
-    resolve_rich_artifact_widget, AdoptWidgetAiActionInput, AnalyticsService,
+    compose_quick_capture_prompt, default_artifact_export_filename, derive_quick_capture_title,
+    fork_artifact_graph, load_graph_snapshot_via_ops, project_graph_at_step_via_ops,
+    render_ai_prompt_template, resolve_graph_artifact_widget, resolve_rich_artifact_widget,
+    sanitize_clipboard_text_preview, AdoptWidgetAiActionInput, AnalyticsService,
     ArtifactGraphForkParams, ArtifactService, ContextEvaluator, DeliverOutcome, DeliverRequest,
     DeliverService, GraphMcpReadOutcome, GraphPatchInput, GraphPatchOutcome, GraphService,
-    PreparedArtifactExport, RichPatchInput, RichPatchOutcome, RichPatchRequest, RichService,
-    SearchService, Services, StartWidgetAiActionInput, WidgetAiActionService, WsContextEvaluator,
+    PreparedArtifactExport, QuickCaptureError, QuickCaptureService, RichPatchInput,
+    RichPatchOutcome, RichPatchRequest, RichService, SearchService, Services,
+    StartWidgetAiActionInput, WidgetAiActionService, WsContextEvaluator,
+    QUICK_CAPTURE_ATTACHMENT_SCOPE,
 };
