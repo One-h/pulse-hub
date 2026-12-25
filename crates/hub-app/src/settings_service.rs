@@ -148,11 +148,34 @@ impl SettingsService {
         Ok(self.bus.notifications().get_rule(id)?)
     }
 
+    fn sync_sources_for_rule_topics(&self, patterns: Vec<String>) {
+        if let Err(err) = self.bus.sync_widget_sources_for_rule_patterns(&patterns) {
+            tracing::warn!(
+                error = %err,
+                "failed to sync widget sources after notification rule change"
+            );
+        }
+    }
+
     pub fn save_notification_rule(
         &self,
         rule: &NotificationRule,
     ) -> Result<NotificationRule, AppError> {
-        Ok(self.bus.notifications().save_rule(rule)?)
+        let engine = self.bus.notifications();
+        let prev_topic = if !rule.id.is_empty() {
+            engine.get_rule(&rule.id)?.map(|r| r.topic)
+        } else {
+            None
+        };
+        let saved = engine.save_rule(rule)?;
+        let mut patterns = vec![saved.topic.clone()];
+        if let Some(old_topic) = prev_topic {
+            if old_topic != saved.topic {
+                patterns.push(old_topic);
+            }
+        }
+        self.sync_sources_for_rule_topics(patterns);
+        Ok(saved)
     }
 
     pub fn upsert_notification_rule_with_event(
@@ -161,8 +184,20 @@ impl SettingsService {
         origin: Origin,
     ) -> Result<NotificationRuleUpsertOutcome, AppError> {
         let engine = self.bus.notifications();
-        let existed_before = !rule.id.is_empty() && engine.get_rule(&rule.id)?.is_some();
+        let prev_rule = if !rule.id.is_empty() {
+            engine.get_rule(&rule.id)?
+        } else {
+            None
+        };
+        let existed_before = prev_rule.is_some();
         let saved = engine.save_rule(rule)?;
+        let mut patterns = vec![saved.topic.clone()];
+        if let Some(old_rule) = prev_rule {
+            if old_rule.topic != saved.topic {
+                patterns.push(old_rule.topic);
+            }
+        }
+        self.sync_sources_for_rule_topics(patterns);
         let settings = engine.get_settings()?;
 
         self.bus.publish_hub(
@@ -186,11 +221,27 @@ impl SettingsService {
     }
 
     pub fn set_notification_rule_enabled(&self, id: &str, enabled: bool) -> Result<bool, AppError> {
-        Ok(self.bus.notifications().set_rule_enabled(id, enabled)?)
+        let engine = self.bus.notifications();
+        let topic = engine.get_rule(id)?.map(|r| r.topic);
+        let updated = engine.set_rule_enabled(id, enabled)?;
+        if updated {
+            if let Some(topic) = topic {
+                self.sync_sources_for_rule_topics(vec![topic]);
+            }
+        }
+        Ok(updated)
     }
 
     pub fn delete_notification_rule(&self, id: &str) -> Result<bool, AppError> {
-        Ok(self.bus.notifications().delete_rule(id)?)
+        let engine = self.bus.notifications();
+        let topic = engine.get_rule(id)?.map(|r| r.topic);
+        let deleted = engine.delete_rule(id)?;
+        if deleted {
+            if let Some(topic) = topic {
+                self.sync_sources_for_rule_topics(vec![topic]);
+            }
+        }
+        Ok(deleted)
     }
 
     pub fn delete_notification_rule_with_event(
@@ -198,8 +249,13 @@ impl SettingsService {
         id: &str,
         origin: Origin,
     ) -> Result<bool, AppError> {
-        let deleted = self.bus.notifications().delete_rule(id)?;
+        let engine = self.bus.notifications();
+        let topic = engine.get_rule(id)?.map(|r| r.topic);
+        let deleted = engine.delete_rule(id)?;
         if deleted {
+            if let Some(topic) = topic {
+                self.sync_sources_for_rule_topics(vec![topic]);
+            }
             self.bus.publish_hub(
                 HubEvent::NotificationRulesUpdated(HubNotificationRulesUpdatedPayload {
                     action: "delete".to_string(),

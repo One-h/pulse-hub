@@ -36,6 +36,8 @@ export interface WidgetLayoutsCoordinatorPort {
   getAcpSessions(): readonly AcpSessionCardRecord[];
   applyAcpLayouts(items: readonly CanvasLayoutItem[], persist: boolean): void;
   dispatchEventsToWidgets: WidgetStoreCoordinatorPort['dispatchEventsToWidgets'];
+  setLastWidgetEvent: WidgetStoreCoordinatorPort['setLastWidgetEvent'];
+  setRecentTopicEvent: WidgetStoreCoordinatorPort['setRecentTopicEvent'];
 }
 
 export interface CanvasCoordinatorPort

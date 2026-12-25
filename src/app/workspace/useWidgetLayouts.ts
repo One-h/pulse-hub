@@ -31,7 +31,7 @@ import {
   type WidgetBundle,
   type WidgetPackage,
 } from '@contracts';
-import { getDictionary, resolveWidgetName } from '@shared/i18n';
+import { getCurrentLocale, getDictionary, resolveWidgetName } from '@shared/i18n';
 import type { WidgetLayoutsCoordinatorPort } from './canvasCoordinatorPort';
 import type { RequestConfirmFn } from '@shared/hooks/useConfirmDialog';
 import type { ShowToastFn } from '@shared/hooks/useToast';
@@ -51,6 +51,7 @@ export interface UseWidgetLayoutsParams {
       | ((prev: Record<string, CanvasLayoutItem[]>) => Record<string, CanvasLayoutItem[]>),
   ) => Record<string, CanvasLayoutItem[]>;
   widgetRuntimeStore: WidgetRuntimeStore;
+  persistWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadWidgets: (canvasId?: string) => Promise<void>;
   getViewportWorldRect?: () => RenderedBox | null;
@@ -84,7 +85,10 @@ export function useWidgetLayouts({
   desktopSettingsRef,
   canvasSyncRef,
   bundlesRef,
+  configsRef,
   applyBundles,
+  widgetRuntimeStore,
+  persistWidgetState,
   cancelPendingWidgetState,
   loadWidgets,
   getViewportWorldRect,
@@ -93,6 +97,21 @@ export function useWidgetLayouts({
   requestConfirm,
   showToast,
 }: UseWidgetLayoutsParams) {
+  const replayNewlyVisible = useCallback(
+    (newlyVisibleBundles: readonly WidgetBundle[]) => {
+      if (newlyVisibleBundles.length === 0) return;
+      void widgetHelpers.replayLatestEventsForWidgets({
+        bundles: newlyVisibleBundles,
+        configs: configsRef.current,
+        locale: getCurrentLocale(),
+        widgetRuntimeStore,
+        persistWidgetState,
+        setLastWidgetEvent: (id, evt) => coordinator.setLastWidgetEvent(id, evt),
+        setRecentTopicEvent: (topic, evt) => coordinator.setRecentTopicEvent(topic, evt),
+      });
+    },
+    [configsRef, coordinator, persistWidgetState, widgetRuntimeStore],
+  );
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
   const placementQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -161,6 +180,9 @@ export function useWidgetLayouts({
           );
           try {
             await saveLayout(item);
+            if (prevLayout?.visible === false && item.visible === true) {
+              replayNewlyVisible([{ ...bundle, layout: item }]);
+            }
             return item;
           } catch (saveErr) {
             applyBundles((prev) =>
@@ -216,19 +238,27 @@ export function useWidgetLayouts({
           .map((item) => [item.widgetId, item]),
       );
       if (activeItemsByWidget.size > 0) {
+        const newlyVisibleBundles: WidgetBundle[] = [];
+        for (const b of bundlesRef.current) {
+          const nextLayout = activeItemsByWidget.get(b.package.manifest.id);
+          if (nextLayout && b.layout?.visible === false && nextLayout.visible === true) {
+            newlyVisibleBundles.push({ ...b, layout: nextLayout });
+          }
+        }
         applyBundles((prev) =>
           prev.map((b) => {
             const nextLayout = activeItemsByWidget.get(b.package.manifest.id);
             return nextLayout ? { ...b, layout: nextLayout } : b;
           }),
         );
+        replayNewlyVisible(newlyVisibleBundles);
       }
       if (options?.persist === false) return;
       void Promise.all(
         normalizedItems.map((item) => saveLayout(item).catch(() => {})),
       );
     },
-    [applyBundles, desktopSettingsRef],
+    [applyBundles, bundlesRef, desktopSettingsRef, replayNewlyVisible],
   );
 
   const handleLayoutChange = useCallback(
@@ -263,18 +293,23 @@ export function useWidgetLayouts({
         return true;
       }
       let anyChanged = false;
+      const newlyVisibleBundles: WidgetBundle[] = [];
       const nextBundles = currentBundles.map((b) => {
         const match = patchByWidget.get(b.package.manifest.id);
         if (!match || areLayoutItemsEqual(b.layout, match)) return b;
         anyChanged = true;
+        if (b.layout?.visible === false && match.visible === true) {
+          newlyVisibleBundles.push({ ...b, layout: match });
+        }
         return { ...b, layout: match };
       });
       if (anyChanged) {
         applyBundles(nextBundles);
+        replayNewlyVisible(newlyVisibleBundles);
       }
       return true;
     },
-    [applyBundles, bundlesRef, desktopSettingsRef],
+    [applyBundles, bundlesRef, desktopSettingsRef, replayNewlyVisible],
   );
 
   const applyHubLayoutRemoval = useCallback(

@@ -3,8 +3,8 @@ mod common;
 use axum::routing::get;
 use axum::{Json, Router};
 use common::{
-    in_memory_bus, in_memory_bus_with_secrets, sample_html_widget, sample_widget,
-    sample_widget_manifest,
+    in_memory_bus, in_memory_bus_with_secrets, mark_widget_visible, sample_html_widget,
+    sample_widget, sample_widget_manifest,
 };
 use core_bus::*;
 use serde_json::json;
@@ -197,6 +197,7 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
     store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert widget");
+    mark_widget_visible(&store, &pkg.manifest.id);
 
     // 1. Missing required config -> schedule_widget_sources succeeds and keeps source paused
     bus.schedule_widget_sources(&pkg)
@@ -336,6 +337,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
     store
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("upsert");
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg)
         .expect("paused while repoPath missing");
     assert!(
@@ -401,7 +403,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
 
 #[tokio::test]
 async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately() {
-    let (_store, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     bus.set_agent_probe_roots_for_test(Some(ProbeRoots::empty()));
     let mut rx = bus.subscribe();
 
@@ -439,6 +441,7 @@ async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately()
         ..sample_widget("com.pulsehub.agent-monitor-test", "Agent Monitor Test")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg)
         .expect("schedule agent_monitor");
 
@@ -713,7 +716,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
     std::fs::set_permissions(&fake_gh, std::fs::Permissions::from_mode(0o755))
         .expect("chmod fake-gh");
 
-    let (_store, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     // Simulate a macOS Finder/Dock .app launch whose inherited PATH only contains /usr/bin:/bin
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
@@ -748,6 +751,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
         ..sample_widget("com.pulsehub.issue135-gh", "Restricted PATH CLI")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg)
         .expect("schedule local_command");
 
@@ -772,7 +776,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
 async fn local_command_enforces_permissions_and_publishes_structured_errors_on_not_found() {
     use std::ffi::OsString;
 
-    let (_store, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,
@@ -830,6 +834,7 @@ async fn local_command_enforces_permissions_and_publishes_structured_errors_on_n
         missing_cmd,
         vec![missing_cmd.into()],
     );
+    mark_widget_visible(&store, &missing_pkg.manifest.id);
     bus.schedule_widget_sources(&missing_pkg)
         .expect("schedule missing cli");
 
@@ -889,7 +894,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
     let sneaky_link = bin_dir.join("sneaky-cli");
     std::os::unix::fs::symlink("/bin/sh", &sneaky_link).expect("symlink /bin/sh");
 
-    let (_store, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,
@@ -925,6 +930,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
 
     // 1. Timeout event
     let slow_pkg = make_pkg("com.pulsehub.slow-cli", "dev.cmd.timeout", "slow-cli");
+    mark_widget_visible(&store, &slow_pkg.manifest.id);
     bus.schedule_widget_sources(&slow_pkg)
         .expect("schedule slow-cli");
     let timeout_evt = loop {
@@ -950,6 +956,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
     // 2. Non-zero exit code with stderr redaction
     bus.set_local_command_timeout_for_test(Some(Duration::from_secs(5)));
     let fail_pkg = make_pkg("com.pulsehub.fail-cli", "dev.cmd.fail", "fail-cli");
+    mark_widget_visible(&store, &fail_pkg.manifest.id);
     bus.schedule_widget_sources(&fail_pkg)
         .expect("schedule fail-cli");
     let fail_evt = loop {
@@ -973,6 +980,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
 
     // 3. Symlink resolving to forbidden shell is blocked with structured permission_denied error
     let sneaky_pkg = make_pkg("com.pulsehub.sneaky-cli", "dev.cmd.sneaky", "sneaky-cli");
+    mark_widget_visible(&store, &sneaky_pkg.manifest.id);
     bus.schedule_widget_sources(&sneaky_pkg)
         .expect("schedule sneaky-cli");
     let sneaky_evt = loop {

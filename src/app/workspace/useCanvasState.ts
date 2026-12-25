@@ -193,6 +193,7 @@ export function useCanvasState({
     applyBundles: widgetStore.applyBundles,
     applyLayoutsByCanvas,
     widgetRuntimeStore,
+    persistWidgetState: widgetStore.persistWidgetState,
     cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     loadWidgets: widgetStore.loadWidgets,
     getViewportWorldRect: viewportState.getViewportWorldRect,

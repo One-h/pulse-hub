@@ -62,7 +62,7 @@ import {
 } from './catalog/builtinCatalog';
 import { resolveWidgetConfig } from './catalog/configSchema';
 import { resolvePackageHtml } from './sandbox/HtmlSandboxProtocol';
-import { refreshWidgetsForLocale } from './busHandlers';
+import { refreshWidgetsForLocale, replayLatestEventsForWidgets } from './busHandlers';
 import {
   createWidgetCardKindDefinition,
   isWidgetBundleItem,
@@ -147,6 +147,7 @@ export const widgetHelpers = {
   groupCatalogByCategory,
   isWidgetBundleItem,
   refreshWidgetsForLocale,
+  replayLatestEventsForWidgets,
   resolveActionKind,
   resolvePackageHtml,
   resolveWidgetConfig,

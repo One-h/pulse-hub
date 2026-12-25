@@ -3,7 +3,7 @@ mod common;
 use axum::routing::get;
 use axum::{Json, Router};
 use common::{
-    in_memory_bus, in_memory_bus_with_secrets, in_memory_store, sample_widget,
+    in_memory_bus, in_memory_bus_with_secrets, in_memory_store, mark_widget_visible, sample_widget,
     sample_widget_manifest,
 };
 use core_bus::*;
@@ -75,7 +75,7 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let (_, bus) = in_memory_bus_with_secrets(&[("gpu_tok", "super-secret")]);
+    let (store, bus) = in_memory_bus_with_secrets(&[("gpu_tok", "super-secret")]);
     let mut rx = bus.subscribe();
 
     let mut headers = HashMap::new();
@@ -106,6 +106,7 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
         ..sample_widget("com.pulsehub.mock-pull", "Mock Pull")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg).expect("schedule pull");
     let evt = timeout(Duration::from_secs(3), rx.recv())
         .await
@@ -154,7 +155,7 @@ fn encrypted_sqlite_secret_resolver_never_stores_plaintext_and_rejects_wrong_key
 
 #[tokio::test]
 async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
@@ -176,6 +177,7 @@ async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
         ..sample_widget("com.pulsehub.sys-test", "Sys Test")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg)
         .expect("schedule system_metrics");
     let evt = timeout(Duration::from_secs(3), rx.recv())
@@ -190,7 +192,7 @@ async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
 
 #[tokio::test]
 async fn local_command_source_executes_whitelisted_binary_without_shell() {
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
@@ -217,6 +219,7 @@ async fn local_command_source_executes_whitelisted_binary_without_shell() {
         ..sample_widget("com.pulsehub.cmd-test", "Cmd Test")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg)
         .expect("schedule local_command");
     let evt = timeout(Duration::from_secs(3), rx.recv())
@@ -445,7 +448,7 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     bus.set_window_hidden(true);
     let mut rx = bus.subscribe();
 
@@ -472,6 +475,7 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
         ..sample_widget("com.pulsehub.wake-test", "Wake Test")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     bus.schedule_widget_sources(&pkg).expect("schedule");
     // Consume initial poll
     let _first = timeout(Duration::from_secs(2), rx.recv())
@@ -647,7 +651,7 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
     });
 
     // Intentionally construct EventBus OUTSIDE any Tokio runtime and attach handle afterward
-    let (_, bus) = in_memory_bus();
+    let (store, bus) = in_memory_bus();
     bus.set_runtime_handle(rt.handle().clone());
     let mut rx = bus.subscribe();
 
@@ -698,6 +702,7 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
         ..sample_widget("com.pulsehub.non-tokio-regression", "Non-Tokio Regression")
     };
 
+    mark_widget_visible(&store, &pkg.manifest.id);
     let bus_for_thread = bus.clone();
     let pkg_for_thread = pkg.clone();
     std::thread::spawn(move || {
@@ -740,7 +745,7 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
 fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panicking() {
     std::thread::spawn(|| {
         assert!(tokio::runtime::Handle::try_current().is_err());
-        let (_, bus) = in_memory_bus();
+        let (store, bus) = in_memory_bus();
 
         let pkg_with_source = WidgetPackage {
             manifest: WidgetManifest {
@@ -766,6 +771,7 @@ fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panickin
             ..sample_widget("com.pulsehub.no-rt-source", "No Runtime")
         };
 
+        mark_widget_visible(&store, &pkg_with_source.manifest.id);
         let err = bus
             .schedule_widget_sources(&pkg_with_source)
             .expect_err("missing runtime should return error rather than panic");

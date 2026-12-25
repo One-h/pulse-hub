@@ -169,6 +169,7 @@ export const widgetsBusHandlers = {
     for (const b of deps.getBundles()) {
       const id = b.package.manifest.id;
       if (!(b.package.manifest.topics ?? []).includes(event.topic)) continue;
+      if (b.layout?.visible === false) continue;
       deps.setLastWidgetEvent(id, event);
 
       const logicCode = b.package.logicJs;
@@ -189,6 +190,84 @@ export const widgetsBusHandlers = {
     return true;
   },
 } as const;
+
+export async function replayLatestEventsForWidgets(params: {
+  bundles: readonly WidgetBundle[];
+  configs: Record<string, Record<string, unknown>>;
+  locale: ResolvedLocale;
+  widgetRuntimeStore: WidgetRuntimeStore;
+  persistWidgetState?: PersistWidgetStateFn;
+  setLastWidgetEvent: (widgetId: string, event: BusEvent) => void;
+  setRecentTopicEvent?: (topic: string, event: BusEvent) => void;
+}): Promise<void> {
+  const {
+    bundles,
+    configs,
+    locale,
+    widgetRuntimeStore,
+    persistWidgetState,
+    setLastWidgetEvent,
+    setRecentTopicEvent,
+  } = params;
+  const topicSet = new Set<string>();
+  const targets = bundles.filter((b) => {
+    const topics = b.package.manifest.topics ?? [];
+    if (!b.package.logicJs || topics.length === 0) return false;
+    for (const topic of topics) {
+      topicSet.add(topic);
+    }
+    return true;
+  });
+  if (targets.length === 0 || topicSet.size === 0) return;
+
+  let recentEvents: BusEvent[] = [];
+  try {
+    recentEvents = await getRecentTopicEvents(Array.from(topicSet));
+  } catch {
+    return;
+  }
+  if (recentEvents.length === 0) return;
+
+  const latestByTopic = new Map<string, BusEvent>();
+  for (const evt of recentEvents) {
+    setRecentTopicEvent?.(evt.topic, evt);
+    const prev = latestByTopic.get(evt.topic);
+    if (!prev || evt.ts >= prev.ts) {
+      latestByTopic.set(evt.topic, evt);
+    }
+  }
+
+  await Promise.all(
+    targets.map(async (b) => {
+      const id = b.package.manifest.id;
+      const logicCode = b.package.logicJs;
+      if (!logicCode) return;
+      const matchedEvents = (b.package.manifest.topics ?? [])
+        .map((topic) => latestByTopic.get(topic))
+        .filter((evt): evt is BusEvent => evt !== undefined)
+        .sort((a, evtB) => a.ts - evtB.ts);
+      if (matchedEvents.length === 0) return;
+
+      const resolvedConfig = resolveWidgetConfig(
+        b.package.manifest.configSchema,
+        configs[id] ?? b.config?.config ?? null,
+      );
+      for (const event of matchedEvents) {
+        setLastWidgetEvent(id, event);
+        const prevState = widgetRuntimeStore.getState(id) ?? toPlainRecord(b.state?.state);
+        try {
+          const nextState = await runLogicInSandbox(logicCode, event, prevState, resolvedConfig, {
+            locale,
+          });
+          widgetRuntimeStore.setState(id, nextState);
+          persistWidgetState?.(id, nextState);
+        } catch {
+          // Isolated logic failure does not affect other widgets
+        }
+      }
+    }),
+  );
+}
 
 export async function refreshWidgetsForLocale(params: {
   bundles: readonly WidgetBundle[];

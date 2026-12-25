@@ -143,7 +143,7 @@ impl WidgetService {
             }
             Some(Placement::Exact(layout)) => {
                 CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
-                    .save_layout(layout)?;
+                    .save_layout_no_sync(layout)?;
             }
             None => {}
         }
@@ -196,7 +196,7 @@ impl WidgetService {
 
         if let Some(ref layout_item) = input.layout {
             CanvasService::new(self.store.clone(), self.bus.clone(), self.paths.clone())
-                .save_layout(layout_item.clone())?;
+                .save_layout_no_sync(layout_item.clone())?;
         }
 
         match input.source_sync {

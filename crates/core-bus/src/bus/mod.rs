@@ -4,11 +4,16 @@ mod brokers;
 mod local_command;
 mod secrets;
 mod sources;
+mod system_sampler;
 mod test_push;
 
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
 pub use sources::effective_poll_interval;
+pub use system_sampler::{
+    CpuMetricsSnapshot, MemoryMetricsSnapshot, SystemMetricsSampler, SystemMetricsSnapshot,
+    DEFAULT_SYSTEM_METRICS_CACHE_TTL,
+};
 pub use test_push::{build_test_push_payloads, TestPushSampleValues, TEST_PUSH_SOURCE};
 
 use crate::agent_monitor::{AgentMonitorRegistry, ProbeRoots, AGENT_PUSH_TOPIC};
@@ -25,8 +30,9 @@ use hub_store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex as StdMutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use sysinfo::System;
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
@@ -42,6 +48,8 @@ pub(crate) struct SourceScheduler {
     pub(crate) poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     pub(crate) runtime_handle: Arc<RwLock<Option<Handle>>>,
     pub(crate) agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
+    pub(crate) agent_process_system: Arc<StdMutex<System>>,
+    pub(crate) system_metrics_sampler: Arc<SystemMetricsSampler>,
     pub(crate) agent_notify: Arc<Notify>,
     pub(crate) probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
     pub(crate) local_command_env_override: Arc<RwLock<Option<LocalCommandEnv>>>,
@@ -110,6 +118,8 @@ impl EventBus {
                 poll_handles: Arc::new(RwLock::new(HashMap::new())),
                 runtime_handle: Arc::new(RwLock::new(handle)),
                 agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
+                agent_process_system: Arc::new(StdMutex::new(System::new())),
+                system_metrics_sampler: Arc::new(SystemMetricsSampler::new()),
                 agent_notify: Arc::new(Notify::new()),
                 probe_roots_override: Arc::new(RwLock::new(None)),
                 local_command_env_override: Arc::new(RwLock::new(None)),
