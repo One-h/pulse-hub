@@ -1,8 +1,11 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  agentHelpers,
   useAcpRuntimeStore,
+  ZoneFeedAgentMenu,
   type CreateAcpSessionCardInput,
   type RunQueuedPromptOptions,
+  type ZoneFeedMenuRequest,
 } from '@features/agent';
 import type { ParentCardResolution } from '@features/artifacts';
 import {
@@ -21,18 +24,21 @@ type ProjectedMinimapCard = Parameters<
 type ZoneCardGeometry = Parameters<
   NonNullable<React.ComponentProps<typeof HybridCanvas>['onZoneDragCommit']>
 >[1][number];
-import type {
-  AcpPermissionDecision,
-  AcpPermissionMode,
-  AcpPromptAttachment,
-  AcpSessionCardRecord,
-  CanvasLayoutItem,
-  CanvasZone,
-  CanvasZoneColor,
-  RenderedBox,
-  WidgetBundle,
-  WidgetPackage,
+import {
+  ACP_DRAWER_SESSION_ID,
+  type AcpPermissionDecision,
+  type AcpPermissionMode,
+  type AcpPromptAttachment,
+  type AcpSessionCardRecord,
+  type CanvasLayoutItem,
+  type CanvasZone,
+  type CanvasZoneColor,
+  type RenderedBox,
+  type WidgetBundle,
+  type WidgetPackage,
 } from '@contracts';
+import { defaultToAcpPermissionMode } from '@shared/config/desktopSettings';
+import { getDictionary } from '@shared/i18n';
 import { useCanvasWorkspace } from './canvasWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { EdgeDrawerResizeHandle } from '@features/desktop';
@@ -43,6 +49,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     desktop,
     canvas,
     canvasZones,
+    selectedIdsRef,
     onSelectedIdsChange,
     edgeSummon,
     agent,
@@ -248,8 +255,17 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [requestArchiveSession],
   );
   const handleSendAcpPrompt = useCallback(
-    (sid: string, text: string, attachments?: AcpPromptAttachment[]) => {
-      void sendPrompt(sid, text, attachments ? { attachments } : undefined);
+    (sid: string, text: string, attachments?: AcpPromptAttachment[], wireText?: string) => {
+      void sendPrompt(
+        sid,
+        text,
+        wireText || attachments
+          ? {
+              ...(wireText ? { wireText } : {}),
+              ...(attachments ? { attachments } : {}),
+            }
+          : undefined,
+      );
     },
     [sendPrompt],
   );
@@ -469,6 +485,164 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [canvasZones],
   );
 
+  const [zoneFeedMenu, setZoneFeedMenu] = useState<ZoneFeedMenuRequest | null>(null);
+  const closeZoneFeedMenu = useCallback(() => setZoneFeedMenu(null), []);
+
+  const handleFeedZoneDragStart = useCallback(
+    (zoneId: string, e: React.DragEvent<HTMLButtonElement>) => {
+      agentHelpers.writeContextDragData(e.dataTransfer, { kind: 'zone', id: zoneId });
+    },
+    [],
+  );
+
+  const handleFeedZoneToAgent = useCallback(
+    (
+      zoneId: string,
+      anchorRect: { left: number; top: number; right: number; bottom: number },
+    ) => {
+      const cf = getDictionary(desktop.resolvedLocale).contextFeed;
+      const resolved = agentHelpers.resolveZoneFeedMembers({
+        zoneId,
+        zones: canvasZones.zonesRef.current,
+        bundles: canvas.bundlesRef.current,
+        canvasId: desktop.activeCanvasId,
+        locale: desktop.resolvedLocale,
+      });
+      if (!resolved) return;
+      if (resolved.readableChips.length === 0) {
+        if (resolved.blockedNames.length > 0) {
+          overlays.showToast(
+            cf.zoneAllBlockedWarning(resolved.zone.title, resolved.blockedNames.length),
+            'info',
+          );
+        } else {
+          overlays.showToast(cf.zoneEmptyWarning(resolved.zone.title), 'info');
+        }
+        return;
+      }
+      setZoneFeedMenu({
+        zoneId: resolved.zone.id,
+        zoneTitle: resolved.zone.title,
+        readableCount: resolved.readableChips.length,
+        blockedCount: resolved.blockedNames.length,
+        anchorRect,
+      });
+    },
+    [canvas.bundlesRef, canvasZones.zonesRef, desktop.activeCanvasId, desktop.resolvedLocale, overlays],
+  );
+
+  const preferredZoneFeedSessionId = useMemo(() => {
+    if (!zoneFeedMenu) return null;
+    for (const id of selectedIdsRef.current) {
+      if (acpSessions.sessions.some((s) => s.sessionId === id && s.visible && s.archivedAt == null)) {
+        return id;
+      }
+    }
+    return acpSessions.focusSessionId;
+  }, [acpSessions.focusSessionId, acpSessions.sessions, selectedIdsRef, zoneFeedMenu]);
+
+  const handleSelectZoneFeedTarget = useCallback(
+    async (targetSessionId: string | 'new') => {
+      const activeReq = zoneFeedMenu;
+      setZoneFeedMenu(null);
+      if (!activeReq) return;
+
+      const cf = getDictionary(desktop.resolvedLocale).contextFeed;
+      const resolved = agentHelpers.resolveZoneFeedMembers({
+        zoneId: activeReq.zoneId,
+        zones: canvasZones.zonesRef.current,
+        bundles: canvas.bundlesRef.current,
+        canvasId: desktop.activeCanvasId,
+        locale: desktop.resolvedLocale,
+      });
+      if (!resolved || resolved.readableChips.length === 0) {
+        if (resolved && resolved.blockedNames.length > 0) {
+          overlays.showToast(
+            cf.zoneAllBlockedWarning(resolved.zone.title, resolved.blockedNames.length),
+            'info',
+          );
+        } else {
+          overlays.showToast(cf.zoneEmptyWarning(activeReq.zoneTitle), 'info');
+        }
+        return;
+      }
+
+      const mountChipsAndNotify = (sid: string) => {
+        const res = agentHelpers.acpContextChipsStore.addChips(
+          sid,
+          resolved.readableChips,
+          agentHelpers.MAX_CONTEXT_CHIPS_PER_SESSION,
+        );
+        if (resolved.blockedNames.length > 0) {
+          agentHelpers.acpContextChipsStore.setSkippedNames(sid, [
+            ...agentHelpers.acpContextChipsStore.getSkippedNames(sid),
+            ...resolved.blockedNames,
+          ]);
+        }
+        if (res.hitLimit) {
+          overlays.showToast(
+            cf.cardAttachedLimitToast(agentHelpers.MAX_CONTEXT_CHIPS_PER_SESSION),
+            'info',
+          );
+        } else if (res.addedCount > 0 || resolved.blockedNames.length > 0) {
+          overlays.showToast(
+            cf.zoneAttachedToast(resolved.zone.title, res.addedCount, resolved.blockedNames.length),
+            resolved.blockedNames.length > 0 ? 'info' : 'success',
+          );
+        } else {
+          overlays.showToast(cf.zoneAttachedNoneToast(resolved.zone.title), 'info');
+        }
+      };
+
+      if (targetSessionId === ACP_DRAWER_SESSION_ID) {
+        agent.setTargetWidget(null);
+        mountChipsAndNotify(ACP_DRAWER_SESSION_ID);
+        agent.setAcpOpen(true);
+        return;
+      }
+
+      if (targetSessionId === 'new') {
+        const activeSpec = agentHelpers.resolveActiveAgentSpec(agent.agents, agent.agentPref);
+        const engine = activeSpec?.id || agent.agentPref.selectedId || 'claude';
+        const cwd = acpSessions.defaultCwd || '.';
+        const created = await acpSessions.createSessionCard({
+          engine,
+          cwd,
+          canvasId: desktop.activeCanvasId,
+          permissionMode: defaultToAcpPermissionMode(
+            desktop.desktopSettings.defaultAcpPermissionMode,
+          ),
+          autoDeliverArtifacts: Boolean(desktop.desktopSettings.autoDeliverCanvasArtifacts),
+        });
+        if (!created) return;
+        mountChipsAndNotify(created.sessionId);
+        void acpFocus.handleLocateAcpSession(created, {
+          openFocus: false,
+          onlyPanIfOutsideViewport: true,
+          focusComposer: true,
+        });
+        return;
+      }
+
+      const existing = acpSessions.sessions.find((s) => s.sessionId === targetSessionId);
+      if (!existing) return;
+      mountChipsAndNotify(existing.sessionId);
+      void acpFocus.handleLocateAcpSession(existing, {
+        openFocus: false,
+        onlyPanIfOutsideViewport: true,
+        focusComposer: true,
+      });
+    },
+    [acpFocus, acpSessions, agent, canvas.bundlesRef, canvasZones.zonesRef, desktop, overlays, zoneFeedMenu],
+  );
+
+  const handleSelectZoneFeedTargetSync = useCallback(
+    (target: string | 'new') => {
+      void handleSelectZoneFeedTarget(target);
+    },
+    [handleSelectZoneFeedTarget],
+  );
+
   const handleToggleZoneCollapse = useCallback(
     (zoneId: string) => {
       void canvasZones.toggleZoneCollapsed(zoneId);
@@ -669,6 +843,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onRenameZone={handleRenameZone}
         onSetZoneColor={handleSetZoneColor}
         onArrangeZone={handleArrangeZone}
+        onFeedZoneToAgent={handleFeedZoneToAgent}
+        onFeedZoneDragStart={handleFeedZoneDragStart}
         onToggleZoneCollapse={handleToggleZoneCollapse}
         onDeleteZone={handleDeleteZone}
         onDiveInZone={handleDiveInZone}
@@ -735,6 +911,15 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onResizeFrame={edgeSummon.handleEdgeResizeFrame}
         onResizeCommit={edgeSummon.handleEdgeResizeCommit}
         onResizePercentStep={edgeSummon.handleEdgeResizePercentStep}
+      />
+
+      <ZoneFeedAgentMenu
+        request={zoneFeedMenu}
+        sessions={acpSessions.sessions}
+        activeCanvasId={desktop.activeCanvasId}
+        preferredSessionId={preferredZoneFeedSessionId}
+        onSelectTarget={handleSelectZoneFeedTargetSync}
+        onClose={closeZoneFeedMenu}
       />
 
       <CanvasMinimap

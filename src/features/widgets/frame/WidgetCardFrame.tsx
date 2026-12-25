@@ -42,7 +42,7 @@ import {
   resolveWidgetName,
   useI18n,
 } from '@shared/i18n';
-import type { TargetWidgetContext } from '../model/widgetPorts';
+import { getWidgetAgentPort, type TargetWidgetContext } from '../model/widgetPorts';
 import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../model/widgetRuntimeStore';
@@ -638,8 +638,23 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
               <button
                 type="button"
                 className="mini-btn mini-btn-agent"
+                draggable
                 title={wf.editWithAgentTitle(widgetTitle)}
                 aria-label={wf.editWithAgentAria(widgetTitle)}
+                onDragStart={(e) => {
+                  const writer = getWidgetAgentPort()?.writeCardDragData;
+                  if (!writer) return;
+                  e.stopPropagation();
+                  writer(
+                    {
+                      widgetId: id,
+                      name: widgetTitle,
+                      renderer: bundle.package.manifest.renderer,
+                      topics: bundle.package.manifest.topics,
+                    },
+                    e.dataTransfer,
+                  );
+                }}
                 onClick={() =>
                   onRemixWidget({
                     widgetId: id,

@@ -333,6 +333,19 @@
   cursor: not-allowed;
 }
 
+.canvas-zone-action-btn--agent {
+  color: var(--zone-accent);
+  border-color: var(--zone-border-subtle);
+  background: color-mix(in srgb, var(--ph-surface) 56%, transparent);
+  font-weight: 600;
+}
+
+.canvas-zone-action-btn--agent:hover:not(:disabled) {
+  color: var(--ph-text-primary);
+  border-color: var(--zone-accent);
+  background: color-mix(in srgb, var(--zone-accent) 18%, var(--ph-surface));
+}
+
 .canvas-zone-action-btn--danger:hover:not(:disabled) {
   color: var(--ph-danger);
   border-color: color-mix(in srgb, var(--ph-danger) 40%, transparent);

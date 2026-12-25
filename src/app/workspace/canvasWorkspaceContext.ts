@@ -18,6 +18,7 @@ import type { useEdgeSummon } from '@features/desktop';
 import type { useNotifications } from '@features/notifications';
 import type { useDesktopSettings } from '@features/settings';
 import type { useCardAiActions } from '@features/widgets';
+import type { ShowToastFn } from '@shared/hooks/useToast';
 import type { useCanvasState } from './useCanvasState';
 
 export interface CanvasWorkspaceBusController {
@@ -27,6 +28,7 @@ export interface CanvasWorkspaceBusController {
 }
 
 export interface CanvasWorkspaceOverlaysController {
+  showToast: ShowToastFn;
   setFocusArtifactWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
   locatedWidgetId: string | null;
   addCardOpen: boolean;
@@ -38,6 +40,7 @@ export interface CanvasWorkspaceValue {
   desktop: ReturnType<typeof useDesktopSettings>;
   canvas: ReturnType<typeof useCanvasState>;
   canvasZones: ReturnType<typeof useCanvasZones>;
+  selectedIdsRef: React.MutableRefObject<ReadonlySet<string>>;
   onSelectedIdsChange: (ids: ReadonlySet<string>) => void;
   edgeSummon: ReturnType<typeof useEdgeSummon>;
   agent: ReturnType<typeof useAgentSession>;

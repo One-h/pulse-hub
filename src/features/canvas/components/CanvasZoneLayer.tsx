@@ -28,6 +28,11 @@ export interface CanvasZoneLayerProps {
   onRenameZone: (zoneId: string, nextTitle: string) => void | Promise<void>;
   onSetZoneColor: (zoneId: string, color: CanvasZoneColor) => void | Promise<void>;
   onArrangeZone: (zoneId: string) => void | Promise<void>;
+  onFeedZoneToAgent?: (
+    zoneId: string,
+    anchorRect: { left: number; top: number; right: number; bottom: number },
+  ) => void | Promise<void>;
+  onFeedZoneDragStart?: (zoneId: string, e: React.DragEvent<HTMLButtonElement>) => void;
   onToggleCollapse: (zoneId: string) => void | Promise<void>;
   onDeleteZone: (zoneId: string) => void | Promise<void>;
   onDiveInZone: (box: RenderedBox) => void;
@@ -49,6 +54,8 @@ export const CanvasZoneLayer: React.FC<CanvasZoneLayerProps> = React.memo(functi
   onRenameZone,
   onSetZoneColor,
   onArrangeZone,
+  onFeedZoneToAgent,
+  onFeedZoneDragStart,
   onToggleCollapse,
   onDeleteZone,
   onDiveInZone,
@@ -80,6 +87,8 @@ export const CanvasZoneLayer: React.FC<CanvasZoneLayerProps> = React.memo(functi
           onRenameZone={onRenameZone}
           onSetZoneColor={onSetZoneColor}
           onArrangeZone={onArrangeZone}
+          onFeedZoneToAgent={onFeedZoneToAgent}
+          onFeedZoneDragStart={onFeedZoneDragStart}
           onToggleCollapse={onToggleCollapse}
           onDeleteZone={onDeleteZone}
           onDiveInZone={onDiveInZone}

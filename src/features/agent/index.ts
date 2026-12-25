@@ -26,6 +26,15 @@ import {
 import { isAcpObserverSessionId } from './timeline/model/acp-timeline/types';
 import { resolveTimelineArtifact } from './timeline/model/acpTimelineArtifactLink';
 import { selectArchivableCompletedSessions } from './session/model/batchArchive';
+import {
+  bundleToContextChip,
+  CANVAS_CONTEXT_DRAG_MIME,
+  MAX_CONTEXT_CHIPS_PER_SESSION,
+  resolveZoneFeedMembers,
+  writeContextDragData,
+} from './composer/model/canvasContextChips';
+import { defaultAcpContextChipsStore } from './composer/model/acpContextChipsStore';
+import { packCanvasContextForPrompt } from './composer/model/canvasContextPacker';
 
 // 1-7: Components
 export { AcpDrawer } from './drawer/components/AcpDrawer';
@@ -37,6 +46,14 @@ export {
   BatchArchiveSessionsModal,
   type BatchArchiveConfirmOptions,
 } from './session/components/BatchArchiveSessionsModal';
+export {
+  CanvasContextFeedProvider,
+  type CanvasContextFeedSource,
+} from './composer/model/acpContextChipsStore';
+export {
+  ZoneFeedAgentMenu,
+  type ZoneFeedMenuRequest,
+} from './composer/components/ZoneFeedAgentMenu';
 export { HudAcpStatusMenu } from './hud/components/HudAcpStatusMenu';
 export { SessionCascadeModal } from './session/components/SessionCascadeModal';
 
@@ -62,7 +79,10 @@ export { agentBusHandlers } from './busHandlers';
 
 // 21: Grouped Helpers
 export const agentHelpers = {
+  acpContextChipsStore: defaultAcpContextChipsStore,
   acpRecordToCanvasLayoutItem,
+  bundleToContextChip,
+  CANVAS_CONTEXT_DRAG_MIME,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getAcpEngineMeta,
@@ -71,10 +91,14 @@ export const agentHelpers = {
   isActiveVisibleAcpSession,
   isNewAcpSessionShortcut,
   loadAcpCreateDefaults,
+  MAX_CONTEXT_CHIPS_PER_SESSION,
+  packCanvasContextForPrompt,
   resolveActiveAgentSpec,
   resolveInitialAcpCreateFormValues,
   resolveTimelineArtifact,
+  resolveZoneFeedMembers,
   selectArchivableCompletedSessions,
+  writeContextDragData,
 } as const;
 
 // 22-31: Public Types
