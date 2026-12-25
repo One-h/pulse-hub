@@ -391,6 +391,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     setLowPower: desktop.setLowPower,
     setHotkeyRegistered: desktop.setHotkeyRegistered,
     setHotkeyError: desktop.setHotkeyError,
+    setQuickCaptureHotkeyRegistered: desktop.setQuickCaptureHotkeyRegistered,
+    setQuickCaptureHotkeyError: desktop.setQuickCaptureHotkeyError,
     setEdgeHotkeys: desktop.setEdgeHotkeys,
     setActiveEdge: desktop.setActiveEdge,
     setSettingsOpen,

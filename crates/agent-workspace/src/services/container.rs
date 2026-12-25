@@ -1,8 +1,8 @@
 use crate::acp::{AcpSessionPool, AcpSessionService};
 use crate::hitl::HitlCoordinator;
 use crate::services::{
-    AnalyticsService, ArtifactService, DeliverService, GraphService, RichService, SearchService,
-    WidgetAiActionService,
+    AnalyticsService, ArtifactService, DeliverService, GraphService, QuickCaptureService,
+    RichService, SearchService, WidgetAiActionService,
 };
 use hub_app::{
     CanvasService, SecretService, SettingsService, SharedResolverService, WidgetService,
@@ -27,6 +27,7 @@ pub struct Services {
     pub analytics: Arc<AnalyticsService>,
     pub widget_ai_action: Arc<WidgetAiActionService>,
     pub acp_session: Arc<AcpSessionService>,
+    pub quick_capture: Arc<QuickCaptureService>,
     pub hitl: Arc<HitlCoordinator>,
     pub acp_pool: Arc<AcpSessionPool>,
 }

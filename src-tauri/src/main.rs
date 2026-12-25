@@ -67,28 +67,50 @@ fn main() {
             });
             desktop::setup_desktop(app)
         })
-        .on_window_event(move |window, event| match event {
-            WindowEvent::Focused(focused) => {
-                desktop::handle_window_focus_change(window.app_handle(), *focused);
-            }
-            WindowEvent::CloseRequested { api, .. } => {
-                let state = window.state::<AppContext>();
-                let settings = desktop::load_or_default_settings(&state);
-                if settings.close_to_tray && !state.quitting.load(Ordering::SeqCst) {
-                    api.prevent_close();
-                    desktop::hide_main_window(window.app_handle());
+        .on_window_event(move |window, event| {
+            let label = window.label();
+            if label == hub_contracts::desktop::QUICK_CAPTURE_WINDOW_LABEL {
+                match event {
+                    WindowEvent::Focused(focused) => {
+                        desktop::handle_quick_capture_focus_change(window.app_handle(), *focused);
+                    }
+                    WindowEvent::CloseRequested { api, .. } => {
+                        let state = window.state::<AppContext>();
+                        if !state.quitting.load(Ordering::SeqCst) {
+                            api.prevent_close();
+                            desktop::hide_quick_capture_window(window.app_handle(), true);
+                        }
+                    }
+                    _ => {}
                 }
+                return;
             }
-            WindowEvent::Destroyed => {
-                let state = window.state::<AppContext>();
-                state.window_focused.store(false, Ordering::SeqCst);
-                state.bus.set_window_hidden(true);
+            if label != "main" {
+                return;
             }
-            #[cfg(not(target_os = "macos"))]
-            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                desktop::handle_window_geometry_drift(window.app_handle());
+            match event {
+                WindowEvent::Focused(focused) => {
+                    desktop::handle_window_focus_change(window.app_handle(), *focused);
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = window.state::<AppContext>();
+                    let settings = desktop::load_or_default_settings(&state);
+                    if settings.close_to_tray && !state.quitting.load(Ordering::SeqCst) {
+                        api.prevent_close();
+                        desktop::hide_main_window(window.app_handle());
+                    }
+                }
+                WindowEvent::Destroyed => {
+                    let state = window.state::<AppContext>();
+                    state.window_focused.store(false, Ordering::SeqCst);
+                    state.bus.set_window_hidden(true);
+                }
+                #[cfg(not(target_os = "macos"))]
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                    desktop::handle_window_geometry_drift(window.app_handle());
+                }
+                _ => {}
             }
-            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_runtime_info,
@@ -226,6 +248,13 @@ fn main() {
             commands::download_and_install_app_update,
             commands::restart_to_apply_update,
             commands::skip_app_update_version,
+            commands::quick_capture_summon,
+            commands::quick_capture_hide,
+            commands::quick_capture_get_context,
+            commands::quick_capture_read_clipboard,
+            commands::quick_capture_capture_screenshot,
+            commands::quick_capture_dispatch,
+            commands::quick_capture_save_note,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pulse Hub");

@@ -70,6 +70,8 @@ export function useDesktopSettings({
 
   const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const [quickCaptureHotkeyRegistered, setQuickCaptureHotkeyRegistered] = useState(false);
+  const [quickCaptureHotkeyError, setQuickCaptureHotkeyError] = useState<string | null>(null);
   const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
   const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(initialActiveEdge);
@@ -174,6 +176,8 @@ export function useDesktopSettings({
       setSettingsHydrated(true);
       setHotkeyRegistered(dto.hotkeyRegistered);
       setHotkeyError(dto.hotkeyError ?? null);
+      setQuickCaptureHotkeyRegistered(Boolean(dto.quickCaptureHotkeyRegistered));
+      setQuickCaptureHotkeyError(dto.quickCaptureHotkeyError ?? null);
       setEdgeHotkeys(dto.edgeHotkeys ?? null);
       setActiveEdge(dto.activeEdge ?? null);
       const hasDomFocus =
@@ -200,6 +204,7 @@ export function useDesktopSettings({
     async (
       nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
       targetEdge: EdgeDirection | null = null,
+      targetSlot?: 'quickCapture',
     ): Promise<boolean> => {
       const prevSnapshot = desktopSettingsRef.current;
       const rawNext =
@@ -218,14 +223,17 @@ export function useDesktopSettings({
         commitDesktopSettingsState(resolved, prevCanvasId);
         setSettingsHydrated(true);
         setCurrentLocale(resolveLocale(normalizeLocalePreference(resolved.locale)));
-        setHotkeyError(null);
-        if (targetEdge) {
+        if (targetSlot === 'quickCapture') {
+          setQuickCaptureHotkeyError(null);
+        } else if (targetEdge) {
           setEdgeErrors((prev) => {
             const copy = { ...prev };
             delete copy[targetEdge];
             return copy;
           });
         } else {
+          setHotkeyError(null);
+          setQuickCaptureHotkeyError(null);
           setEdgeErrors({});
         }
         await refreshDesktopState();
@@ -236,12 +244,14 @@ export function useDesktopSettings({
         return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (targetEdge) {
+        await refreshDesktopState();
+        if (targetSlot === 'quickCapture') {
+          setQuickCaptureHotkeyError(msg);
+        } else if (targetEdge) {
           setEdgeErrors((prev) => ({ ...prev, [targetEdge]: msg }));
         } else {
           setHotkeyError(msg);
         }
-        await refreshDesktopState();
         showToast(getDictionary(resolvedLocaleRef.current).toasts.desktopUpdateFailed, 'error', {
           details: msg,
         });
@@ -268,6 +278,10 @@ export function useDesktopSettings({
     setHotkeyRegistered,
     hotkeyError,
     setHotkeyError,
+    quickCaptureHotkeyRegistered,
+    setQuickCaptureHotkeyRegistered,
+    quickCaptureHotkeyError,
+    setQuickCaptureHotkeyError,
     edgeHotkeys,
     setEdgeHotkeys,
     edgeErrors,

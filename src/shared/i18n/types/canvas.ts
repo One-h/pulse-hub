@@ -162,9 +162,12 @@ export interface CanvasLocaleMessages {
   hotkeys: {
     primaryLabel: string;
     primaryEmptyError: string;
+    quickCaptureLabel: string;
+    quickCaptureEmptyError: string;
     edgeEmptyError: (edgeLabel: string) => string;
     conflictError: (edgeLabel: string, existingLabel: string, hotkey: string) => string;
     presets: Record<'cmd-shift-p' | 'alt-space' | 'cmd-shift-space', string>;
+    quickCapturePresets: Record<'alt-shift-p' | 'alt-shift-space' | 'cmd-shift-o', string>;
   };
   themes: Record<'obsidian' | 'paper' | 'slate' | 'amber', { label: string; description: string }>;
   minimap: {

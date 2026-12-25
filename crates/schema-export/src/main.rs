@@ -28,7 +28,8 @@ use hub_contracts::canvas::{
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
     ResolvedLocale, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES, DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
-    EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+    DEFAULT_QUICK_CAPTURE_HOTKEY, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+    QUICK_CAPTURE_WINDOW_HEIGHT, QUICK_CAPTURE_WINDOW_LABEL, QUICK_CAPTURE_WINDOW_WIDTH,
 };
 use hub_contracts::events::{
     HubAcpDispatchedPayload, HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent,
@@ -64,8 +65,11 @@ use hub_contracts::ipc::{
     ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
     DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
     ExportedMediaFileResult, GatherSessionArtifactsResult, HotkeyRuntimeStatus, PlaceCardArgs,
-    PlaceCardResult, RuntimeInfo, StartWidgetAiActionArgs, StartWidgetAiActionOutcome,
-    WidgetAiActionStreamEvent, WidgetAiActionStreamEventKind,
+    PlaceCardResult, QuickCaptureAttachmentPreview, QuickCaptureClipboardSnapshot,
+    QuickCaptureContextDto, QuickCaptureDispatchArgs, QuickCaptureDispatchOutcome,
+    QuickCaptureMode, QuickCaptureSaveNoteArgs, QuickCaptureSaveNoteOutcome, RuntimeInfo,
+    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
+    WidgetAiActionStreamEventKind,
 };
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -260,6 +264,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "desktop-settings.schema.json",
             serde_json::to_string_pretty(&schema_for!(DesktopSettings))?,
+        ),
+        (
+            "quick-capture-mode.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureMode))?,
+        ),
+        (
+            "quick-capture-attachment-preview.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureAttachmentPreview))?,
+        ),
+        (
+            "quick-capture-clipboard-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureClipboardSnapshot))?,
+        ),
+        (
+            "quick-capture-context-dto.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureContextDto))?,
+        ),
+        (
+            "quick-capture-dispatch-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureDispatchArgs))?,
+        ),
+        (
+            "quick-capture-dispatch-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureDispatchOutcome))?,
+        ),
+        (
+            "quick-capture-save-note-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureSaveNoteArgs))?,
+        ),
+        (
+            "quick-capture-save-note-outcome.schema.json",
+            serde_json::to_string_pretty(&schema_for!(QuickCaptureSaveNoteOutcome))?,
         ),
         (
             "resolved-locale.schema.json",
@@ -884,8 +920,12 @@ fn exported_constants() -> serde_json::Value {
         "DEFAULT_CANVAS_ID": DEFAULT_CANVAS_ID,
         "DEFAULT_MAX_ACTIVE_HTML_SANDBOXES": DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
         "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+        "DEFAULT_QUICK_CAPTURE_HOTKEY": DEFAULT_QUICK_CAPTURE_HOTKEY,
         "EDGE_SIZE_PERCENT_MAX": EDGE_SIZE_PERCENT_MAX,
         "EDGE_SIZE_PERCENT_MIN": EDGE_SIZE_PERCENT_MIN,
+        "QUICK_CAPTURE_WINDOW_HEIGHT": QUICK_CAPTURE_WINDOW_HEIGHT,
+        "QUICK_CAPTURE_WINDOW_LABEL": QUICK_CAPTURE_WINDOW_LABEL,
+        "QUICK_CAPTURE_WINDOW_WIDTH": QUICK_CAPTURE_WINDOW_WIDTH,
         "HUB_NOTIFICATION_TOPIC_PREFIX": HUB_NOTIFICATION_TOPIC_PREFIX,
         "HUB_SYNTHETIC_TOPICS": {
             "aiAction": HUB_SYNTHETIC_AI_ACTION_TOPIC,

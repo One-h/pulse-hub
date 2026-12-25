@@ -74,6 +74,11 @@ pub fn build_desktop_state(ctx: &AppContext) -> DesktopStateDto {
         .lock()
         .map(|g| (g.registered, g.error.clone()))
         .unwrap_or((false, None));
+    let (quick_capture_hotkey_registered, quick_capture_hotkey_error) = ctx
+        .quick_capture_hotkey_status
+        .lock()
+        .map(|g| (g.registered, g.error.clone()))
+        .unwrap_or((false, None));
     let edge_hotkeys = ctx
         .edge_hotkey_statuses
         .lock()
@@ -88,6 +93,8 @@ pub fn build_desktop_state(ctx: &AppContext) -> DesktopStateDto {
         settings,
         hotkey_registered,
         hotkey_error,
+        quick_capture_hotkey_registered,
+        quick_capture_hotkey_error,
         edge_hotkeys,
         active_edge,
         window_hidden: ctx.bus.is_window_hidden(),
@@ -226,6 +233,8 @@ pub fn persist_and_apply_settings(
 
     let hotkeys_changed = prev.global_hotkey_enabled != normalized.global_hotkey_enabled
         || prev.global_hotkey != normalized.global_hotkey
+        || prev.quick_capture_hotkey_enabled != normalized.quick_capture_hotkey_enabled
+        || prev.quick_capture_hotkey != normalized.quick_capture_hotkey
         || prev.edge_summon.left.enabled != normalized.edge_summon.left.enabled
         || prev.edge_summon.left.hotkey != normalized.edge_summon.left.hotkey
         || prev.edge_summon.right.enabled != normalized.edge_summon.right.enabled
@@ -333,5 +342,6 @@ pub fn quit_application(app: &AppHandle) {
         });
     }
 
+    super::quick_capture::close_quick_capture_window_for_quit(app);
     app.exit(0);
 }

@@ -221,6 +221,8 @@ export const zhCNCanvas: CanvasLocaleMessages = {
   hotkeys: {
     primaryLabel: '主全局快捷键',
     primaryEmptyError: '主全局快捷键不能为空',
+    quickCaptureLabel: '极速捕获快捷键',
+    quickCaptureEmptyError: '极速捕获快捷键不能为空',
     edgeEmptyError: (edgeLabel) => `${edgeLabel}已启用，请设置有效快捷键`,
     conflictError: (edgeLabel, existingLabel, hotkey) =>
       `快捷键冲突：${edgeLabel}与${existingLabel}不能使用相同组合键（${hotkey}）`,
@@ -228,6 +230,11 @@ export const zhCNCanvas: CanvasLocaleMessages = {
       'cmd-shift-p': '跨平台默认组合，不与系统栏菜单冲突',
       'alt-space': '高频单手呼出，类 Spotlight/Raycast 手感',
       'cmd-shift-space': '高兼容性备选组合',
+    },
+    quickCapturePresets: {
+      'alt-shift-p': '默认极速捕获热键，不与主窗快捷键冲突',
+      'alt-shift-space': '轻便双手呼出悬浮输入框',
+      'cmd-shift-o': '高兼容性备选组合',
     },
   },
   themes: {

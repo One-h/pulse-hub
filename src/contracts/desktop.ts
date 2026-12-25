@@ -58,6 +58,11 @@ export interface DesktopSettings {
   locale?: LocalePreference;
   maxActiveHtmlSandboxes?: number;
   maxConcurrentAcpSessions?: number;
+  quickCaptureCanvasId?: string | null;
+  quickCaptureCwd?: string | null;
+  quickCaptureEngine?: string | null;
+  quickCaptureHotkey?: string;
+  quickCaptureHotkeyEnabled?: boolean;
   skippedUpdateVersion?: string | null;
 }
 
@@ -66,6 +71,8 @@ export interface DesktopStateDto {
   edgeHotkeys: EdgeHotkeysStatus;
   hotkeyError?: string | null;
   hotkeyRegistered: boolean;
+  quickCaptureHotkeyError?: string | null;
+  quickCaptureHotkeyRegistered?: boolean;
   settings: DesktopSettings;
   windowHidden: boolean;
 }

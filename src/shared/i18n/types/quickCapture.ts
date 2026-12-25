@@ -1,0 +1,41 @@
+export interface QuickCaptureLocaleMessages {
+  quickCapture: {
+    dialogAria: string;
+    tabsAria: string;
+    tabDispatch: string;
+    tabNote: string;
+    dispatchPlaceholder: string;
+    notePlaceholder: string;
+    noteTitlePlaceholder: string;
+    screenshotBtn: string;
+    screenshotTitle: string;
+    screenshotUnsupported: string;
+    screenshotFailedSummary: string;
+    refreshClipboardTitle: string;
+    closeTitle: string;
+    clipboardTextLabel: string;
+    clipboardTextIncludeAria: string;
+    clipboardImageLabel: string;
+    clipboardImageIncludeAria: string;
+    removeAttachmentAria: string;
+    canvasLabel: string;
+    canvasAria: string;
+    engineLabel: string;
+    engineAria: string;
+    cwdLabel: string;
+    cwdAria: string;
+    cwdPlaceholder: string;
+    submitDispatch: string;
+    submitNote: string;
+    submitting: string;
+    privacyHint: string;
+    emptyInputError: string;
+    dispatchFailedSummary: string;
+    saveNoteFailedSummary: string;
+    clipboardReadFailedSummary: string;
+    dispatchedToast: (engine: string, canvasName: string) => string;
+    savedNoteToast: (canvasName: string) => string;
+    inlineImageName: (index: number) => string;
+    hotkeyHint: (shortcut: string) => string;
+  };
+}

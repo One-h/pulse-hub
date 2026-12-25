@@ -229,6 +229,12 @@ impl CanvasService {
                 settings_dirty = true;
             }
         }
+        if let Some(qc_canvas_id) = settings.quick_capture_canvas_id.clone() {
+            if qc_canvas_id == id || self.store.get_canvas(&qc_canvas_id)?.is_none() {
+                settings.quick_capture_canvas_id = None;
+                settings_dirty = true;
+            }
+        }
         let updated_settings = if settings_dirty {
             Some(
                 self.store

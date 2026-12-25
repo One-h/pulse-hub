@@ -31,6 +31,17 @@
     "hotkeyRegistered": {
       "type": "boolean"
     },
+    "quickCaptureHotkeyError": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "quickCaptureHotkeyRegistered": {
+      "default": false,
+      "type": "boolean"
+    },
     "settings": {
       "$ref": "#/definitions/DesktopSettings"
     },
@@ -225,6 +236,32 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0
+        },
+        "quickCaptureCanvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quickCaptureCwd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quickCaptureEngine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quickCaptureHotkey": {
+          "default": "Alt+Shift+P",
+          "type": "string"
+        },
+        "quickCaptureHotkeyEnabled": {
+          "default": true,
+          "type": "boolean"
         },
         "skippedUpdateVersion": {
           "type": [

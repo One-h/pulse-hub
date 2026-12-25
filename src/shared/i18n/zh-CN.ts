@@ -7,6 +7,7 @@ import { zhCNGraph } from './locales/zh-CN/graph';
 import { zhCNHitl } from './locales/zh-CN/hitl';
 import { zhCNHud } from './locales/zh-CN/hud';
 import { zhCNNotifications } from './locales/zh-CN/notifications';
+import { zhCNQuickCapture } from './locales/zh-CN/quickCapture';
 import { zhCNSettings } from './locales/zh-CN/settings';
 import { zhCNToasts } from './locales/zh-CN/toasts';
 import { zhCNUpdater } from './locales/zh-CN/updater';
@@ -23,6 +24,7 @@ export const zhCN: LocaleDictionary = {
   ...zhCNAcp,
   ...zhCNHitl,
   ...zhCNHud,
+  ...zhCNQuickCapture,
   ...zhCNToasts,
   ...zhCNUpdater,
 };

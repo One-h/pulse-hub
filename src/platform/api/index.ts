@@ -26,6 +26,7 @@ export * from './desktop';
 export * from './graph';
 export * from './hitl';
 export * from './notifications';
+export * from './quickCapture';
 export * from './rich';
 export * from './search';
 export * from './sharedResolvers';

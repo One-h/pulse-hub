@@ -7,6 +7,7 @@ import type { GraphLocaleMessages } from './types/graph';
 import type { HitlLocaleMessages } from './types/hitl';
 import type { HudLocaleMessages } from './types/hud';
 import type { NotificationsLocaleMessages } from './types/notifications';
+import type { QuickCaptureLocaleMessages } from './types/quickCapture';
 import type { SettingsLocaleMessages } from './types/settings';
 import type { ToastsLocaleMessages } from './types/toasts';
 import type { UpdaterLocaleMessages } from './types/updater';
@@ -22,6 +23,7 @@ export type {
   HudLocaleMessages,
   LocalePreference,
   NotificationsLocaleMessages,
+  QuickCaptureLocaleMessages,
   ResolvedLocale,
   SettingsLocaleMessages,
   ToastsLocaleMessages,
@@ -40,5 +42,6 @@ export interface LocaleDictionary
     AcpLocaleMessages,
     HitlLocaleMessages,
     HudLocaleMessages,
+    QuickCaptureLocaleMessages,
     ToastsLocaleMessages,
     UpdaterLocaleMessages {}
