@@ -10,6 +10,14 @@
   height: 100%;
 }
 
+/* Focus readers use the outer scroll container; do not clamp inline wrapper height. */
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface,
+.artifact-focus-reader > .artifact-inline-comment-surface {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 100%;
+}
+
 /* Floating selection action pill rendered in portal */
 .inline-comment-selection-pill {
   position: fixed;
