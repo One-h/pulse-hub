@@ -55,8 +55,9 @@ fn v2_database_upgrades_to_v3_and_persists_scheduled_triggers_crud() {
 
     // Opening runs v3+ migrations automatically and idempotently.
     let store = StateStore::open_file(&db_path).expect("upgrade v2 -> latest");
-    assert!(LATEST_SCHEMA_VERSION >= 3);
-    assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
+    let schema_version = read_user_version(&db_path);
+    assert!(schema_version >= 3);
+    assert_eq!(schema_version, LATEST_SCHEMA_VERSION);
     assert!(store.list_scheduled_triggers().unwrap().is_empty());
 
     let input = ScheduledTrigger {
