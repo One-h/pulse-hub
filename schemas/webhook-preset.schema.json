@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebhookPreset",
+  "description": "Built-in lightweight outbound webhook payload format presets.",
+  "type": "string",
+  "enum": [
+    "generic_json",
+    "feishu",
+    "slack",
+    "wecom",
+    "bark",
+    "telegram"
+  ]
+}

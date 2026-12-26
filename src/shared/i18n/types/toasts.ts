@@ -51,6 +51,14 @@ export interface ToastsLocaleMessages {
     scheduleDeleteFailed: string;
     scheduleTestFired: (name: string, ruleCount: number) => string;
     scheduleTestFailed: string;
+    webhookSaved: (name: string) => string;
+    webhookSaveFailed: string;
+    webhookToggleFailed: string;
+    webhookDeleted: string;
+    webhookDeleteFailed: string;
+    webhookTestSent: (name: string, httpStatus: number | null) => string;
+    webhookTestFailed: (name: string) => string;
+    webhookDeliveriesCleared: string;
     osNotifPermGranted: string;
     osNotifPermDenied: string;
     osNotifPermUnknown: string;

@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, Transaction};
 use serde_json::Value;
 use std::collections::HashSet;
 
-pub const LATEST_SCHEMA_VERSION: i32 = 3;
+pub const LATEST_SCHEMA_VERSION: i32 = 4;
 
 type MigrationFn = fn(&Transaction<'_>) -> Result<(), StoreError>;
 
@@ -14,6 +14,7 @@ const MIGRATIONS: &[(i32, MigrationFn)] = &[
     (1, migrate_v1_baseline),
     (2, migrate_v2_normalize_rich_blocks),
     (3, migrate_v3_scheduled_triggers),
+    (4, migrate_v4_outbound_webhooks),
 ];
 
 const BASELINE_SCHEMA_SQL: &str = "
@@ -629,6 +630,52 @@ fn migrate_v3_scheduled_triggers(tx: &Transaction<'_>) -> Result<(), StoreError>
         );
         CREATE INDEX IF NOT EXISTS idx_scheduled_triggers_enabled_next_fire
             ON scheduled_triggers(enabled, next_fire_at);
+        ",
+    )?;
+    Ok(())
+}
+
+/// `v4` migration: create `webhook_targets` and `webhook_deliveries` tables for outbound webhook alerts.
+fn migrate_v4_outbound_webhooks(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS webhook_targets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            preset TEXT NOT NULL,
+            url TEXT NOT NULL,
+            headers_json TEXT NOT NULL DEFAULT '{}',
+            last_delivery_status TEXT,
+            last_delivery_http_status INTEGER,
+            last_delivery_error TEXT,
+            last_delivery_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS webhook_deliveries (
+            id TEXT PRIMARY KEY,
+            target_id TEXT NOT NULL,
+            target_name TEXT NOT NULL,
+            preset TEXT NOT NULL,
+            rule_id TEXT,
+            rule_name TEXT,
+            topic TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            duration_sec INTEGER,
+            status TEXT NOT NULL,
+            http_status INTEGER,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT,
+            is_test INTEGER NOT NULL DEFAULT 0,
+            delivered_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_delivered_at
+            ON webhook_deliveries(delivered_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_target_id
+            ON webhook_deliveries(target_id, delivered_at DESC);
         ",
     )?;
     Ok(())

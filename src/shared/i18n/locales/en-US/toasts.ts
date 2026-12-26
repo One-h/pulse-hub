@@ -65,6 +65,17 @@ export const enUSToasts: ToastsLocaleMessages = {
         ? `Ran "${name}" (${ruleCount} matching rule${ruleCount === 1 ? '' : 's'})`
         : `Ran "${name}"`,
     scheduleTestFailed: 'Failed to run schedule',
+    webhookSaved: (name) => `Saved webhook target "${name}"`,
+    webhookSaveFailed: 'Failed to save webhook target',
+    webhookToggleFailed: 'Failed to toggle webhook target',
+    webhookDeleted: 'Deleted webhook target',
+    webhookDeleteFailed: 'Failed to delete webhook target',
+    webhookTestSent: (name, httpStatus) =>
+      httpStatus
+        ? `Test message delivered to "${name}" (HTTP ${httpStatus})`
+        : `Test message delivered to "${name}"`,
+    webhookTestFailed: (name) => `Failed to send test message to "${name}"`,
+    webhookDeliveriesCleared: 'Cleared outbound delivery log',
     osNotifPermGranted: 'Desktop notification permission granted',
     osNotifPermDenied:
       'Notification permission denied. Enable it in System Settings → Notifications → Pulse Hub',

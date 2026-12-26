@@ -522,12 +522,69 @@ impl AcpSessionPool {
                             },
                         );
                         fwd_settled_notify.notify_waiters();
+                        if let Ok(settings) = fwd_bus.notifications().get_settings() {
+                            if settings.away_approval_timeout_enabled {
+                                let threshold_sec =
+                                    settings.away_approval_timeout_threshold_sec.max(1);
+                                if let Some(cancel_rx) =
+                                    fwd_session.register_permission_alert(request_id.clone())
+                                {
+                                    let req_id_copy = request_id.clone();
+                                    let tool_kind_copy = tool_kind.clone();
+                                    let alert_session = fwd_session.clone();
+                                    let alert_bus = fwd_bus.clone();
+                                    tokio::spawn(async move {
+                                        tokio::select! {
+                                            _ = cancel_rx => {}
+                                            _ = tokio::time::sleep(Duration::from_secs(threshold_sec)) => {
+                                                let still_pending = alert_session
+                                                    .take_permission_alert(&req_id_copy)
+                                                    .is_some();
+                                                let still_enabled = alert_bus
+                                                    .notifications()
+                                                    .get_settings()
+                                                    .map(|s| s.away_approval_timeout_enabled)
+                                                    .unwrap_or(true);
+                                                if still_pending
+                                                    && still_enabled
+                                                    && !alert_session.destroyed.load(Ordering::SeqCst)
+                                                {
+                                                    let (eng, title, cwd) =
+                                                        alert_session.snapshot_meta();
+                                                    let clean_title: String =
+                                                        if title.trim().is_empty() {
+                                                            derive_default_acp_title(&eng, &cwd)
+                                                        } else {
+                                                            title.trim().chars().take(48).collect()
+                                                        };
+                                                    alert_bus.publish(
+                                                        hub_contracts::webhooks::AWAY_APPROVAL_TIMEOUT_TOPIC,
+                                                        serde_json::json!({
+                                                            "eventType": "approval_timeout",
+                                                            "kind": "acp_permission",
+                                                            "requestId": req_id_copy,
+                                                            "sessionId": alert_session.session_id,
+                                                            "title": clean_title,
+                                                            "toolKind": tool_kind_copy,
+                                                            "waitSec": threshold_sec,
+                                                            "timedOutAt": EventBus::now_ms(),
+                                                        }),
+                                                        format!("acp:{}", alert_session.session_id),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    });
+                                }
+                            }
+                        }
                     }
                     AcpEvent::PermissionResolved {
                         request_id,
                         decision,
                         ..
                     } => {
+                        fwd_session.cancel_permission_alert(request_id);
                         fwd_acp_state.record_permission_resolved(
                             &fwd_session.session_id,
                             request_id,
@@ -826,6 +883,7 @@ impl AcpSessionPool {
                 }
             }
             let disconnect_ts = EventBus::now_ms();
+            fwd_session.cancel_all_permission_alerts();
             fwd_acp_state.set_connected(&fwd_session.session_id, false, disconnect_ts);
             fwd_acp_state.flush_session(&fwd_session.session_id);
 

@@ -144,7 +144,9 @@ pub fn test_services_with_options(
         },
         |svc| svc.acp_pool().clone(),
     );
-    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
+    let hitl = Arc::new(
+        HitlCoordinator::new(store.clone(), bus.event_sender()).with_event_bus(bus.clone()),
+    );
     let artifact = opts.artifact_service.unwrap_or_else(|| {
         Arc::new(ArtifactService::new(
             store.clone(),

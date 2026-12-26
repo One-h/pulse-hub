@@ -30,6 +30,9 @@ pub const HUB_NOTIFICATION_RULES_UPDATED_TOPIC: &str = "hub.notification.rules.u
 /// System Event Bus topic emitted when scheduled triggers are created, updated, toggled, fired, or deleted.
 pub const HUB_SCHEDULED_TRIGGERS_UPDATED_TOPIC: &str = "hub.scheduled_triggers.updated";
 
+/// System Event Bus topic emitted when outbound webhook targets or delivery states change.
+pub const HUB_WEBHOOK_TARGETS_UPDATED_TOPIC: &str = "hub.webhook_targets.updated";
+
 /// System Event Bus topic emitted when workspace shared resolvers are created, deleted, reset, tested, or promoted.
 pub const HUB_SHARED_RESOLVERS_UPDATED_TOPIC: &str = "hub.shared_resolvers.updated";
 
@@ -81,6 +84,8 @@ pub enum HubTopic {
     ScheduledTriggersUpdated,
     #[serde(rename = "hub.shared_resolvers.updated")]
     SharedResolversUpdated,
+    #[serde(rename = "hub.webhook_targets.updated")]
+    WebhookTargetsUpdated,
     #[serde(rename = "hub.widget.deleted")]
     WidgetDeleted,
     #[serde(rename = "hub.widget.updated")]
@@ -104,6 +109,7 @@ impl HubTopic {
         Self::NotificationRulesUpdated,
         Self::ScheduledTriggersUpdated,
         Self::SharedResolversUpdated,
+        Self::WebhookTargetsUpdated,
         Self::WidgetDeleted,
         Self::WidgetUpdated,
         Self::ZonesUpdated,
@@ -124,6 +130,7 @@ impl HubTopic {
             Self::NotificationRulesUpdated => HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
             Self::ScheduledTriggersUpdated => HUB_SCHEDULED_TRIGGERS_UPDATED_TOPIC,
             Self::SharedResolversUpdated => HUB_SHARED_RESOLVERS_UPDATED_TOPIC,
+            Self::WebhookTargetsUpdated => HUB_WEBHOOK_TARGETS_UPDATED_TOPIC,
             Self::WidgetDeleted => "hub.widget.deleted",
             Self::WidgetUpdated => "hub.widget.updated",
             Self::ZonesUpdated => "hub.zones.updated",
@@ -293,6 +300,18 @@ pub struct HubSharedResolversUpdatedPayload {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct HubWebhookTargetsUpdatedPayload {
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct HubWidgetDeletedPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget_id: Option<String>,
@@ -419,6 +438,8 @@ pub enum HubEvent {
     ScheduledTriggersUpdated(HubScheduledTriggersUpdatedPayload),
     #[serde(rename = "hub.shared_resolvers.updated")]
     SharedResolversUpdated(HubSharedResolversUpdatedPayload),
+    #[serde(rename = "hub.webhook_targets.updated")]
+    WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload),
     #[serde(rename = "hub.widget.deleted")]
     WidgetDeleted(HubWidgetDeletedPayload),
     #[serde(rename = "hub.widget.updated")]
@@ -443,6 +464,7 @@ impl HubEvent {
             Self::NotificationRulesUpdated(_) => HubTopic::NotificationRulesUpdated,
             Self::ScheduledTriggersUpdated(_) => HubTopic::ScheduledTriggersUpdated,
             Self::SharedResolversUpdated(_) => HubTopic::SharedResolversUpdated,
+            Self::WebhookTargetsUpdated(_) => HubTopic::WebhookTargetsUpdated,
             Self::WidgetDeleted(_) => HubTopic::WidgetDeleted,
             Self::WidgetUpdated(_) => HubTopic::WidgetUpdated,
             Self::ZonesUpdated(_) => HubTopic::ZonesUpdated,
@@ -470,6 +492,7 @@ impl HubEvent {
             Self::NotificationRulesUpdated(p) => serde_json::to_value(p),
             Self::ScheduledTriggersUpdated(p) => serde_json::to_value(p),
             Self::SharedResolversUpdated(p) => serde_json::to_value(p),
+            Self::WebhookTargetsUpdated(p) => serde_json::to_value(p),
             Self::WidgetDeleted(p) => serde_json::to_value(p),
             Self::WidgetUpdated(p) => serde_json::to_value(p),
             Self::ZonesUpdated(p) => serde_json::to_value(p),
