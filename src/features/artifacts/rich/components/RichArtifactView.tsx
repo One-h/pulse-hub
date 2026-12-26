@@ -9,6 +9,9 @@ import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../../video-export/hooks/useRichVideoExport';
 import { RichReplayBar } from './RichReplayBar';
 import { SchemaCard, widgetSchemaHelpers } from '@features/widgets';
+import { ArtifactInlineCommentSurface } from '../../inline-comment/components/ArtifactInlineCommentSurface';
+import type { ArtifactInlineCommentSubmitHandler } from '../../inline-comment/model/artifactInlineComment';
+import type { ParentCardResolution } from '../../model/sessionPort';
 import './rich-replay.css';
 
 export interface RichArtifactViewProps {
@@ -16,10 +19,16 @@ export interface RichArtifactViewProps {
   artifactId: string;
   artifactVersion: number;
   title: string;
+  sourceSessionId?: string | null;
+  sourceInfo?: ParentCardResolution | null;
+  allowAiRead?: boolean;
+  isHistoricalVersionPreview?: boolean;
   widgetState: Record<string, unknown>;
   permissions?: WidgetPermissions;
   mode: 'card' | 'focus';
   windowHidden: boolean;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenSettings?: () => void;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
 
@@ -28,10 +37,16 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
   artifactId,
   artifactVersion,
   title,
+  sourceSessionId = null,
+  sourceInfo = null,
+  allowAiRead = true,
+  isHistoricalVersionPreview = false,
   widgetState,
   permissions,
   mode,
   windowHidden,
+  onSubmitInlineComment,
+  onOpenSettings,
   onStateChange,
 }) => {
   const [expanded, setExpanded] = useState<boolean>(mode === 'focus');
@@ -155,19 +170,41 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
       data-rich-export-state={exportState.phase}
     >
       <div ref={cardBodyRef} className="rich-artifact-card-body">
-        <SchemaCard
-          key={widgetId}
-          title={title}
-          state={replay.displayedState}
-          permissions={permissions}
-          replayMotion={replay.replayMotion}
-          inkStyle={surfaceMode === 'whiteboard' ? inkStyle : undefined}
-          onInkStyleChange={setInkStyle}
-          onExportSketchVideo={handleExportSketchVideo}
-          onExportFlowVideo={handleExportFlowVideo}
-          isExportingVideo={exportState.phase === 'exporting'}
-          onStateChange={replay.isHistorical ? undefined : onStateChange}
-        />
+        <ArtifactInlineCommentSurface
+          widgetId={widgetId}
+          artifactId={artifactId}
+          artifactTitle={title}
+          artifactKind="rich"
+          version={artifactVersion}
+          sourceSessionId={sourceSessionId}
+          sourceInfo={sourceInfo}
+          allowAiRead={allowAiRead}
+          enabled={Boolean(onSubmitInlineComment) && !replay.isHistorical && !isHistoricalVersionPreview}
+          enableTextSelection
+          enableBlockComments
+          onSubmitInlineComment={onSubmitInlineComment}
+          onOpenSettings={onOpenSettings}
+        >
+          {({ onRequestBlockComment, blockCommentLabel }) => (
+            <SchemaCard
+              key={widgetId}
+              title={title}
+              state={replay.displayedState}
+              permissions={permissions}
+              replayMotion={replay.replayMotion}
+              inkStyle={surfaceMode === 'whiteboard' ? inkStyle : undefined}
+              onInkStyleChange={setInkStyle}
+              onExportSketchVideo={handleExportSketchVideo}
+              onExportFlowVideo={handleExportFlowVideo}
+              isExportingVideo={exportState.phase === 'exporting'}
+              onRequestBlockComment={onRequestBlockComment}
+              blockCommentLabel={blockCommentLabel}
+              onStateChange={
+                replay.isHistorical || isHistoricalVersionPreview ? undefined : onStateChange
+              }
+            />
+          )}
+        </ArtifactInlineCommentSurface>
       </div>
 
       <RichReplayBar

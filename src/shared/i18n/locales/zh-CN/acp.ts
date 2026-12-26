@@ -483,6 +483,11 @@ export const zhCNAcp: AcpLocaleMessages = {
     widgetBadge: '卡片',
     artifactBadge: '产物',
     zoneBadge: '分区',
+    inlineAnchorBadges: {
+      selection: '划词',
+      block: '区块',
+      node: '节点',
+    },
     clearAllBtn: '清空',
     clearAllTitle: '移除全部引用',
     removeChipAria: (title) => `移除引用 ${title}`,

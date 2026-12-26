@@ -22,11 +22,16 @@ import {
   useArtifactViewMode,
 } from '../series/hooks/useArtifactSeries';
 import { resolveArtifactSeriesKey } from '../series/model/artifactSeries';
+import { ArtifactInlineCommentSurface } from '../inline-comment/components/ArtifactInlineCommentSurface';
+import type { ArtifactInlineCommentSubmitHandler } from '../inline-comment/model/artifactInlineComment';
+import type { ParentCardResolution } from '../model/sessionPort';
 import './artifact-card.css';
 
 export interface ArtifactPreviewBodyProps {
   bundle: WidgetBundle;
   widgetState?: Record<string, unknown>;
+  sourceInfo?: ParentCardResolution | null;
+  isHistoricalVersionPreview?: boolean;
   tokens: DesignTokens;
   windowHidden: boolean;
   lowPower: boolean;
@@ -38,6 +43,8 @@ export interface ArtifactPreviewBodyProps {
   /** Optional override for body `data-testid` (defaults to `'artifact-focus-body'`). */
   bodyTestId?: string;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenSettings?: () => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
@@ -56,6 +63,8 @@ export interface ArtifactPreviewBodyProps {
 export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
   bundle,
   widgetState: widgetStateProp,
+  sourceInfo = null,
+  isHistoricalVersionPreview = false,
   tokens,
   windowHidden,
   lowPower,
@@ -65,6 +74,8 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
   variant = 'focus',
   bodyTestId = 'artifact-focus-body',
   onRequestGraphFork,
+  onSubmitInlineComment,
+  onOpenSettings,
   onUpdateWidgetState,
   onSandboxStateUpdate,
   onTriggerActionById,
@@ -123,6 +134,8 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
   const title = resolveWidgetName(manifest, resolvedLocale);
   const localizedActions = resolveWidgetActions(manifest, resolvedLocale);
   const sandboxSuffix = variant === 'split' ? '::acp-split' : '::focus';
+  const allowAiRead = bundle.allowAiRead ?? manifest.allowAiRead ?? true;
+  const artifactVersion = artifact.version ?? 1;
 
   return (
     <div
@@ -179,27 +192,38 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
           key={widgetId}
           widgetId={widgetId}
           artifactId={artifact.artifactId}
+          artifactVersion={artifactVersion}
           title={title}
           sourceSessionId={artifact.sourceSessionId ?? null}
+          sourceInfo={sourceInfo}
+          allowAiRead={allowAiRead}
           widgetState={widgetState}
           permissions={manifest.permissions}
           mode="focus"
           windowHidden={windowHidden}
           onRequestFork={onRequestGraphFork}
+          onSubmitInlineComment={isHistoricalVersionPreview ? undefined : onSubmitInlineComment}
+          onOpenSettings={onOpenSettings}
         />
       ) : artifact.kind === 'rich' ? (
         <RichArtifactView
           key={widgetId}
           widgetId={widgetId}
           artifactId={artifact.artifactId}
-          artifactVersion={artifact.version ?? 1}
+          artifactVersion={artifactVersion}
           title={title}
+          sourceSessionId={artifact.sourceSessionId ?? null}
+          sourceInfo={sourceInfo}
+          allowAiRead={allowAiRead}
+          isHistoricalVersionPreview={isHistoricalVersionPreview}
           widgetState={widgetState}
           permissions={manifest.permissions}
           mode="focus"
           windowHidden={windowHidden}
+          onSubmitInlineComment={isHistoricalVersionPreview ? undefined : onSubmitInlineComment}
+          onOpenSettings={onOpenSettings}
           onStateChange={
-            onUpdateWidgetState
+            !isHistoricalVersionPreview && onUpdateWidgetState
               ? (nextState) => onUpdateWidgetState(widgetId, nextState)
               : undefined
           }
@@ -210,17 +234,37 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
             variant === 'split' ? 'artifact-focus-reader--split' : ''
           }`}
         >
-          <SchemaCard
-            key={widgetId}
-            title={title}
-            state={widgetState}
-            permissions={manifest.permissions}
-            onStateChange={
-              onUpdateWidgetState
-                ? (nextState) => onUpdateWidgetState(widgetId, nextState)
-                : undefined
-            }
-          />
+          <ArtifactInlineCommentSurface
+            widgetId={widgetId}
+            artifactId={artifact.artifactId}
+            artifactTitle={title}
+            artifactKind={artifact.kind}
+            version={artifactVersion}
+            sourceSessionId={artifact.sourceSessionId ?? null}
+            sourceInfo={sourceInfo}
+            allowAiRead={allowAiRead}
+            enabled={Boolean(onSubmitInlineComment) && !isHistoricalVersionPreview}
+            enableTextSelection
+            enableBlockComments={artifact.kind === 'pr'}
+            onSubmitInlineComment={onSubmitInlineComment}
+            onOpenSettings={onOpenSettings}
+          >
+            {({ onRequestBlockComment, blockCommentLabel }) => (
+              <SchemaCard
+                key={widgetId}
+                title={title}
+                state={widgetState}
+                permissions={manifest.permissions}
+                onRequestBlockComment={onRequestBlockComment}
+                blockCommentLabel={blockCommentLabel}
+                onStateChange={
+                  !isHistoricalVersionPreview && onUpdateWidgetState
+                    ? (nextState) => onUpdateWidgetState(widgetId, nextState)
+                    : undefined
+                }
+              />
+            )}
+          </ArtifactInlineCommentSurface>
         </div>
       )}
     </div>

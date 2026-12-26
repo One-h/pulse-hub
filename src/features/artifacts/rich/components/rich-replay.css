@@ -16,7 +16,8 @@
   flex-direction: column;
 }
 
-.rich-artifact-card-body > .schema-card {
+.rich-artifact-card-body > .schema-card,
+.rich-artifact-card-body > .artifact-inline-comment-surface > .schema-card {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -35,7 +36,14 @@
   padding: 20px 26px 24px;
 }
 
-.rich-artifact-root--focus .rich-artifact-card-body > .schema-card {
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 100%;
+}
+
+.rich-artifact-root--focus .rich-artifact-card-body > .schema-card,
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface > .schema-card {
   flex: 0 0 auto;
   width: 100%;
   max-width: 840px;
@@ -47,7 +55,8 @@
   background: transparent;
 }
 
-.rich-artifact-root--focus .rich-artifact-card-body > .schema-card > .schema-card-body {
+.rich-artifact-root--focus .rich-artifact-card-body > .schema-card > .schema-card-body,
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface > .schema-card > .schema-card-body {
   flex: 0 0 auto;
   overflow-y: visible;
 }

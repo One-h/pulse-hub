@@ -1,0 +1,496 @@
+/* Inline comment selection pill, compact comment popover & version controls (0 FPS idle) */
+
+.artifact-inline-comment-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Focus readers use the outer scroll container; do not clamp inline wrapper height. */
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface,
+.artifact-focus-reader > .artifact-inline-comment-surface {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 100%;
+}
+
+/* Floating selection action pill rendered in portal */
+.inline-comment-selection-pill {
+  position: fixed;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 52%, var(--ph-border-strong));
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  font-family: var(--ph-font-sans, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.28),
+    0 1px 3px rgba(0, 0, 0, 0.16);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.inline-comment-selection-pill:hover,
+.inline-comment-selection-pill:focus-visible {
+  background: color-mix(in srgb, var(--ph-accent-soft) 72%, var(--ph-surface-elevated));
+  border-color: var(--ph-accent);
+  color: var(--ph-accent);
+  outline: none;
+}
+
+.inline-comment-selection-pill.is-blocked {
+  border-color: color-mix(in srgb, var(--ph-warning) 52%, var(--ph-border-strong));
+  color: var(--ph-warning);
+}
+
+.inline-comment-selection-pill.is-blocked:hover,
+.inline-comment-selection-pill.is-blocked:focus-visible {
+  background: color-mix(in srgb, var(--ph-warning) 14%, var(--ph-surface-elevated));
+  border-color: var(--ph-warning);
+  color: var(--ph-warning);
+}
+
+/* Compact inline comment composer popover rendered in portal */
+.inline-comment-popover {
+  position: fixed;
+  z-index: 1250;
+  width: min(356px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.34),
+    0 2px 8px rgba(0, 0, 0, 0.16);
+  font-family: var(--ph-font-sans, inherit);
+}
+
+.inline-comment-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inline-comment-anchor-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.45;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 40%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 72%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.inline-comment-anchor-badge.is-node {
+  border-color: color-mix(in srgb, var(--ph-success) 40%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 13%, var(--ph-surface));
+  color: var(--ph-success);
+}
+
+.inline-comment-anchor-badge.is-block {
+  border-color: color-mix(in srgb, var(--ph-warning) 40%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 13%, var(--ph-surface));
+  color: var(--ph-warning);
+}
+
+.inline-comment-popover-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.inline-comment-popover-close {
+  appearance: none;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ph-text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inline-comment-popover-close:hover {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-border) 60%, transparent);
+}
+
+.inline-comment-excerpt {
+  padding: 6px 8px;
+  border-left: 2px solid color-mix(in srgb, var(--ph-accent) 62%, transparent);
+  border-radius: 0 6px 6px 0;
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.inline-comment-neighbors-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ph-text-muted);
+}
+
+.inline-comment-textarea {
+  width: 100%;
+  min-height: 64px;
+  max-height: 160px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.inline-comment-textarea:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ph-accent) 20%, transparent);
+}
+
+.inline-comment-target-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ph-text-secondary);
+}
+
+.inline-comment-target-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--ph-success);
+}
+
+.inline-comment-target-row.is-fallback .inline-comment-target-dot {
+  background: var(--ph-warning);
+}
+
+.inline-comment-error {
+  font-size: 11px;
+  color: var(--ph-danger);
+  line-height: 1.35;
+}
+
+.inline-comment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.inline-comment-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inline-comment-btn:hover:not(:disabled) {
+  color: var(--ph-text-primary);
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent-soft) 45%, var(--ph-surface));
+}
+
+.inline-comment-btn--primary {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent);
+  color: #fff;
+}
+
+.inline-comment-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ph-accent) 88%, #000);
+  border-color: color-mix(in srgb, var(--ph-accent) 88%, #000);
+  color: #fff;
+}
+
+.inline-comment-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Permission-blocked notice inside popover */
+.inline-comment-blocked-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 40%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 10%, var(--ph-surface));
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ph-text-primary);
+}
+
+.inline-comment-blocked-title {
+  font-weight: 600;
+  color: var(--ph-warning);
+}
+
+.inline-comment-blocked-hint {
+  font-size: 11.5px;
+  color: var(--ph-text-secondary);
+}
+
+.inline-comment-blocked-dev {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--ph-text-muted);
+}
+
+/* Version Switcher & Evolution Notice Pill */
+.artifact-version-control-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.artifact-version-pill--interactive {
+  appearance: none;
+  cursor: pointer;
+  gap: 2px;
+}
+
+.artifact-version-pill--interactive:hover,
+.artifact-version-pill--interactive:focus-visible {
+  color: var(--ph-accent);
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 50%, var(--ph-surface));
+  outline: none;
+}
+
+.artifact-version-caret {
+  display: inline-block;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.artifact-version-menu {
+  position: fixed;
+  z-index: 1240;
+  min-width: 148px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.artifact-version-menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ph-text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.artifact-version-menu-item:hover {
+  background: color-mix(in srgb, var(--ph-accent-soft) 55%, var(--ph-surface));
+}
+
+.artifact-version-menu-item.is-active {
+  background: color-mix(in srgb, var(--ph-accent-soft) 72%, var(--ph-surface));
+  color: var(--ph-accent);
+  font-weight: 700;
+}
+
+.artifact-version-menu-tag {
+  font-family: var(--ph-font-sans, inherit);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-success);
+}
+
+.artifact-version-notice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-success) 38%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 12%, var(--ph-surface));
+  color: var(--ph-success);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.artifact-version-notice-pill--btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.artifact-version-notice-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.artifact-version-notice-dismiss:hover {
+  opacity: 1;
+}
+
+.artifact-version-preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ph-warning) 35%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 11%, var(--ph-surface-elevated));
+  color: var(--ph-text-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.artifact-version-back-btn {
+  appearance: none;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, var(--ph-border));
+  background: var(--ph-surface);
+  color: var(--ph-accent);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.artifact-version-back-btn:hover {
+  background: color-mix(in srgb, var(--ph-accent-soft) 65%, var(--ph-surface));
+}
+
+/* Graph detail panel secondary action button for inline comment / drill-down */
+.artifact-graph-comment-btn {
+  appearance: none;
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 50%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent-soft) 62%, var(--ph-surface));
+  color: var(--ph-accent);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease;
+}
+
+.artifact-graph-comment-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ph-accent) 20%, var(--ph-surface));
+  border-color: var(--ph-accent);
+  color: var(--ph-text-primary);
+}
+
+.artifact-graph-comment-btn.is-blocked {
+  border-color: color-mix(in srgb, var(--ph-warning) 45%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 10%, var(--ph-surface));
+  color: var(--ph-warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-comment-selection-pill,
+  .artifact-graph-comment-btn {
+    transition: none;
+  }
+}

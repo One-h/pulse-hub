@@ -534,6 +534,11 @@ export const enUSAcp: AcpLocaleMessages = {
     widgetBadge: 'Card',
     artifactBadge: 'Artifact',
     zoneBadge: 'Zone',
+    inlineAnchorBadges: {
+      selection: 'Selection',
+      block: 'Block',
+      node: 'Node',
+    },
     clearAllBtn: 'Clear',
     clearAllTitle: 'Remove all references',
     removeChipAria: (title) => `Remove reference ${title}`,

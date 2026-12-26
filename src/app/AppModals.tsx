@@ -42,6 +42,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     bus,
     updater,
     graphFork,
+    submitInlineComment,
     confirmDialog,
     sessionCascade,
     batchArchive,
@@ -225,6 +226,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onClose={onCloseArtifactFocus}
         onFocusSourceSession={(info) => void onFocusParentAcpSession(info)}
         onRequestGraphFork={onRequestGraphFork}
+        onSubmitInlineComment={submitInlineComment}
+        onOpenWidgetConfig={(bundle) => canvas.setConfigTargetId(bundle.package.manifest.id)}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
         onTriggerActionById={canvas.handleTriggerActionById}
@@ -296,6 +299,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}
         onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
         onRequestGraphFork={onRequestGraphFork}
+        onSubmitInlineComment={submitInlineComment}
+        onOpenWidgetConfig={(bundle) => canvas.setConfigTargetId(bundle.package.manifest.id)}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
         onTriggerActionById={canvas.handleTriggerActionById}

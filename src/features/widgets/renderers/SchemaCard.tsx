@@ -17,6 +17,7 @@ import {
   type BlockPath,
   type RichReplayMotionSignal,
 } from './schemaBlocks';
+import type { SchemaBlockCommentTarget } from './schemaBlockComment';
 import './schema-card.css';
 import './schema-whiteboard.css';
 
@@ -46,6 +47,8 @@ interface SchemaCardProps {
   onExportSketchVideo?: (block: RichSketchBlock, style: RichSketchStyle) => void;
   onExportFlowVideo?: (block: RichFlowBlock, style: RichSketchStyle) => void;
   isExportingVideo?: boolean;
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
 
@@ -64,6 +67,8 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   onExportSketchVideo,
   onExportFlowVideo,
   isExportingVideo = false,
+  onRequestBlockComment,
+  blockCommentLabel,
   onStateChange,
 }) {
   const { t } = useI18n();
@@ -229,6 +234,8 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
                 onExportSketchVideo={onExportSketchVideo}
                 onExportFlowVideo={onExportFlowVideo}
                 isExportingVideo={isExportingVideo}
+                onRequestBlockComment={onRequestBlockComment}
+                blockCommentLabel={blockCommentLabel}
                 onToggleChecklist={handleToggleChecklist}
               />
             )}
