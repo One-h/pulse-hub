@@ -16,6 +16,7 @@ use hub_contracts::notifications::{
     NotificationRule, NotificationSettings, NotificationTriggerEvent, MAX_ACP_ROUTING_HISTORY,
     MAX_NOTIFICATION_HISTORY,
 };
+use hub_contracts::webhooks::{WebhookDeliveryEntry, WebhookDispatchRequest};
 use hub_store::StateStore;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,6 +75,8 @@ pub(super) struct EngineInner {
     pub(super) route_dispatch_tx: broadcast::Sender<AcpRouteDispatchEvent>,
     pub(super) routing_history_tx: broadcast::Sender<AcpRoutingHistoryEntry>,
     pub(super) baseline_provider: RwLock<Option<Arc<dyn ScheduleBaselineProvider>>>,
+    pub(super) webhook_dispatch_tx: broadcast::Sender<WebhookDispatchRequest>,
+    pub(super) webhook_delivery_tx: broadcast::Sender<WebhookDeliveryEntry>,
     pub(super) pending_notify: Notify,
     pub(super) timer_started: AtomicBool,
 }
@@ -93,6 +96,8 @@ impl NotificationRuleEngine {
         let (trigger_tx, _) = broadcast::channel(128);
         let (route_dispatch_tx, _) = broadcast::channel(256);
         let (routing_history_tx, _) = broadcast::channel(256);
+        let (webhook_dispatch_tx, _) = broadcast::channel(256);
+        let (webhook_delivery_tx, _) = broadcast::channel(256);
 
         Self {
             inner: Arc::new(EngineInner {
@@ -107,6 +112,8 @@ impl NotificationRuleEngine {
                 route_dispatch_tx,
                 routing_history_tx,
                 baseline_provider: RwLock::new(None),
+                webhook_dispatch_tx,
+                webhook_delivery_tx,
                 pending_notify: Notify::new(),
                 timer_started: AtomicBool::new(false),
             }),
@@ -182,6 +189,18 @@ impl NotificationRuleEngine {
             .read()
             .ok()
             .and_then(|g| g.clone())
+    }
+
+    pub fn subscribe_webhook_dispatches(&self) -> broadcast::Receiver<WebhookDispatchRequest> {
+        self.inner.webhook_dispatch_tx.subscribe()
+    }
+
+    pub fn subscribe_webhook_deliveries(&self) -> broadcast::Receiver<WebhookDeliveryEntry> {
+        self.inner.webhook_delivery_tx.subscribe()
+    }
+
+    pub fn emit_webhook_delivery_update(&self, entry: WebhookDeliveryEntry) {
+        let _ = self.inner.webhook_delivery_tx.send(entry);
     }
 
     pub fn list_rules(&self) -> Result<Vec<NotificationRule>, BusError> {
@@ -391,6 +410,7 @@ impl NotificationRuleEngine {
         alert_items: Vec<(NotificationTriggerEvent, NotificationHistoryEntry)>,
         route_items: Vec<(AcpRouteDispatchEvent, AcpRoutingHistoryEntry)>,
         skipped_routes: Vec<AcpRoutingHistoryEntry>,
+        webhook_items: Vec<WebhookDispatchRequest>,
         persist_last_fired: bool,
     ) -> (Vec<NotificationTriggerEvent>, Vec<AcpRouteDispatchEvent>) {
         if persist_last_fired {
@@ -414,6 +434,19 @@ impl NotificationRuleEngine {
                         .update_notification_rule_last_fired(&dispatch.rule_id, dispatch.routed_at)
                     {
                         warn!(rule_id = %dispatch.rule_id, error = %err, "failed to persist rule last_fired_at");
+                    }
+                }
+            }
+            for wh in &webhook_items {
+                if let Some(ref rid) = wh.rule_id {
+                    if updated_rules.insert(rid.clone()) {
+                        if let Err(err) = self
+                            .inner
+                            .store
+                            .update_notification_rule_last_fired(rid, wh.requested_at)
+                        {
+                            warn!(rule_id = %rid, error = %err, "failed to persist rule last_fired_at");
+                        }
                     }
                 }
             }
@@ -443,6 +476,10 @@ impl NotificationRuleEngine {
             let _ = self.inner.routing_history_tx.send(history);
             let _ = self.inner.route_dispatch_tx.send(dispatch.clone());
             out_dispatches.push(dispatch);
+        }
+
+        for wh in webhook_items {
+            let _ = self.inner.webhook_dispatch_tx.send(wh);
         }
 
         (out_triggers, out_dispatches)

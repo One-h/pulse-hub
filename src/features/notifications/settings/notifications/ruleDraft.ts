@@ -15,6 +15,9 @@ import type {
   OsNotificationPermissionInfo,
   ScheduledTrigger,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
+  WebhookTestSendResult,
   WidgetBundle,
 } from '@contracts';
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
@@ -48,6 +51,7 @@ export interface RuleEditorDraft {
   acpPromptTemplate: string;
   acpIncludeBaseline: boolean;
   acpBaselineSeriesKey: string;
+  webhookTargetIds: string[];
   sourceWidgetId: string | null;
 }
 
@@ -66,6 +70,8 @@ export interface NotificationsSettingsTabProps {
   acpSessions?: AcpSessionCardRecord[];
   rules: NotificationRule[];
   scheduledTriggers?: ScheduledTrigger[];
+  webhookTargets?: WebhookTarget[];
+  webhookDeliveries?: WebhookDeliveryEntry[];
   settings: NotificationSettings;
   unreadCount?: number;
   busTopics: TopicSummary[];
@@ -80,6 +86,14 @@ export interface NotificationsSettingsTabProps {
   onToggleScheduledTrigger?: (id: string, enabled: boolean) => Promise<void>;
   onDeleteScheduledTrigger?: (id: string) => Promise<void>;
   onTestFireScheduledTrigger?: (target: { id?: string; trigger?: ScheduledTrigger }) => Promise<void>;
+  onSaveWebhookTarget?: (target: WebhookTarget) => Promise<WebhookTarget | null>;
+  onToggleWebhookTarget?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteWebhookTarget?: (id: string) => Promise<void>;
+  onTestSendWebhookTarget?: (target: {
+    id?: string;
+    target?: WebhookTarget;
+  }) => Promise<WebhookTestSendResult | null>;
+  onClearWebhookDeliveries?: () => Promise<void>;
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
   onRequestOsPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;
@@ -117,6 +131,7 @@ export function createDraftFromRule(
       acpPromptTemplate: nt.acpPromptTemplatePlaceholder,
       acpIncludeBaseline: false,
       acpBaselineSeriesKey: '',
+      webhookTargetIds: [],
       sourceWidgetId: null,
     };
   }
@@ -149,6 +164,7 @@ export function createDraftFromRule(
       actions.routeToAcpSession?.promptTemplate ?? nt.acpPromptTemplatePlaceholder,
     acpIncludeBaseline: Boolean(actions.routeToAcpSession?.includePreviousBaseline),
     acpBaselineSeriesKey: actions.routeToAcpSession?.baselineSeriesKey ?? '',
+    webhookTargetIds: [...(actions.webhookTargetIds ?? [])],
     sourceWidgetId: rule.sourceWidgetId ?? null,
   };
 }
@@ -235,6 +251,9 @@ export function draftToRule(
                 baselineSeriesKey: draft.acpBaselineSeriesKey.trim() || null,
               }
             : null,
+        webhookTargetIds: draft.webhookTargetIds
+          .map((item) => item.trim())
+          .filter((item, idx, arr) => item.length > 0 && arr.indexOf(item) === idx),
       },
       sourceWidgetId: draft.sourceWidgetId,
       createdAt: 0,

@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebhookTestSendResult",
+  "description": "Synchronous summary returned by the \"Send Test Message\" command.",
+  "type": "object",
+  "required": [
+    "attempts",
+    "delivered",
+    "deliveredAt",
+    "targetId",
+    "targetName"
+  ],
+  "properties": {
+    "attempts": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "delivered": {
+      "type": "boolean"
+    },
+    "deliveredAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "errorMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "httpStatus": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0.0
+    },
+    "targetId": {
+      "type": "string"
+    },
+    "targetName": {
+      "type": "string"
+    }
+  }
+}

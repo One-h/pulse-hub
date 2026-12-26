@@ -1,5 +1,9 @@
 use crate::desktop::EdgeDirection;
 use crate::error::ContractError;
+use crate::webhooks::{
+    validate_away_threshold_sec, DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC,
+    DEFAULT_LONG_TASK_THRESHOLD_SEC,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -22,6 +26,14 @@ fn default_true() -> bool {
 
 fn default_cooldown_sec() -> u64 {
     DEFAULT_NOTIFICATION_COOLDOWN_SEC
+}
+
+fn default_long_task_threshold_sec() -> u64 {
+    DEFAULT_LONG_TASK_THRESHOLD_SEC
+}
+
+fn default_approval_timeout_threshold_sec() -> u64 {
+    DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -88,6 +100,8 @@ pub struct NotificationActions {
     pub summon_edge: Option<EdgeDirection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_to_acp_session: Option<RouteToAcpSessionAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub webhook_target_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -179,6 +193,14 @@ pub struct NotificationSettings {
     pub os_notify_on_acp_complete: bool,
     #[serde(default = "default_true")]
     pub os_notify_only_when_unfocused: bool,
+    #[serde(default = "default_true")]
+    pub away_long_task_enabled: bool,
+    #[serde(default = "default_long_task_threshold_sec")]
+    pub away_long_task_threshold_sec: u64,
+    #[serde(default = "default_true")]
+    pub away_approval_timeout_enabled: bool,
+    #[serde(default = "default_approval_timeout_threshold_sec")]
+    pub away_approval_timeout_threshold_sec: u64,
 }
 
 impl Default for NotificationSettings {
@@ -191,6 +213,10 @@ impl Default for NotificationSettings {
             os_notify_on_acp_permission: true,
             os_notify_on_acp_complete: true,
             os_notify_only_when_unfocused: true,
+            away_long_task_enabled: true,
+            away_long_task_threshold_sec: DEFAULT_LONG_TASK_THRESHOLD_SEC,
+            away_approval_timeout_enabled: true,
+            away_approval_timeout_threshold_sec: DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC,
         }
     }
 }
@@ -625,6 +651,15 @@ fn normalize_actions(
         }
     }
 
+    let mut dedup_targets = Vec::with_capacity(actions.webhook_target_ids.len());
+    for raw_id in actions.webhook_target_ids {
+        let trimmed = raw_id.trim();
+        if !trimmed.is_empty() && !dedup_targets.iter().any(|existing| existing == trimmed) {
+            dedup_targets.push(trimmed.to_string());
+        }
+    }
+    actions.webhook_target_ids = dedup_targets;
+
     Ok(actions)
 }
 
@@ -737,6 +772,14 @@ impl NotificationSettings {
             Some(q) => Some(q.normalized()?),
             None => None,
         };
+        self.away_long_task_threshold_sec = validate_away_threshold_sec(
+            self.away_long_task_threshold_sec,
+            "awayLongTaskThresholdSec",
+        )?;
+        self.away_approval_timeout_threshold_sec = validate_away_threshold_sec(
+            self.away_approval_timeout_threshold_sec,
+            "awayApprovalTimeoutThresholdSec",
+        )?;
         Ok(self)
     }
 }

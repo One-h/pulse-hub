@@ -5,6 +5,8 @@ export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
 export const ACP_OBSERVER_SESSION_PREFIX = 'acp-observer-';
 export const ACP_TIMELINE_PAGE_LIMIT = 80;
 export const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT = 26;
+export const AWAY_APPROVAL_TIMEOUT_TOPIC = 'away.approval.timeout';
+export const AWAY_LONG_TASK_FINISHED_TOPIC = 'away.task.finished';
 export const CANVAS_DEFAULT_ORIGIN_X = 60;
 export const CANVAS_DEFAULT_ORIGIN_Y = 80;
 export const CANVAS_GRID_SNAP = 20;
@@ -14,11 +16,17 @@ export const CARD_HEADER_HEIGHT = 30;
 export const DEFAULT_ACP_CARD_HEIGHT = 440;
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACTION_BAR_HEIGHT = 40;
+export const DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC = 180;
+export const DEFAULT_AWAY_APPROVAL_TIMEOUT_RULE_ID = 'builtin-away-approval-timeout';
+export const DEFAULT_AWAY_LONG_TASK_RULE_ID = 'builtin-away-long-task';
 export const DEFAULT_CANVAS_ID = 'default';
+export const DEFAULT_LONG_TASK_THRESHOLD_SEC = 60;
 export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
 export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
 export const DEFAULT_QUICK_CAPTURE_HOTKEY = 'Alt+Shift+P';
 export const DEFAULT_SCHEDULE_TIMEZONE = 'local';
+export const DEFAULT_WEBHOOK_MAX_RETRIES = 1;
+export const DEFAULT_WEBHOOK_TIMEOUT_MS = 5000;
 export const EDGE_SIZE_PERCENT_MAX = 60;
 export const EDGE_SIZE_PERCENT_MIN = 20;
 export const HUB_NOTIFICATION_TOPIC_PREFIX = 'hub.notification.';
@@ -41,6 +49,7 @@ export const HUB_TOPICS = {
   notificationRulesUpdated: 'hub.notification.rules.updated',
   scheduledTriggersUpdated: 'hub.scheduled_triggers.updated',
   sharedResolversUpdated: 'hub.shared_resolvers.updated',
+  webhookTargetsUpdated: 'hub.webhook_targets.updated',
   widgetDeleted: 'hub.widget.deleted',
   widgetUpdated: 'hub.widget.updated',
   zonesUpdated: 'hub.zones.updated',

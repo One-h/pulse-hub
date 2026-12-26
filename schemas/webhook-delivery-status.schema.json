@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebhookDeliveryStatus",
+  "description": "Delivery lifecycle state recorded in `webhook_deliveries` and `webhook_targets`.",
+  "type": "string",
+  "enum": [
+    "pending",
+    "delivered",
+    "failed"
+  ]
+}

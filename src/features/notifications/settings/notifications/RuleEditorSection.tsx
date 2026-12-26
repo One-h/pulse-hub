@@ -1,5 +1,11 @@
 import React from 'react';
-import type { AcpSessionCardRecord, ConditionOperator, TopicSummary, WidgetBundle } from '@contracts';
+import type {
+  AcpSessionCardRecord,
+  ConditionOperator,
+  TopicSummary,
+  WebhookTarget,
+  WidgetBundle,
+} from '@contracts';
 import { useI18n } from '@shared/i18n';
 import { RuleActionsEditor } from './RuleActionsEditor';
 import { RuleConditionsEditor } from './RuleConditionsEditor';
@@ -15,6 +21,7 @@ export interface RuleEditorSectionProps {
   bundles: readonly WidgetBundle[];
   activeAcpSessions: readonly AcpSessionCardRecord[];
   acpSessionLabelById: ReadonlyMap<string, string>;
+  webhookTargets: readonly WebhookTarget[];
   onUpdateDraft: (updater: (prev: RuleEditorDraft) => RuleEditorDraft) => void;
   onSubmit: (e: React.FormEvent) => Promise<void>;
   onTestDraft: () => Promise<void>;
@@ -31,6 +38,7 @@ export const RuleEditorSection: React.FC<RuleEditorSectionProps> = ({
   bundles,
   activeAcpSessions,
   acpSessionLabelById,
+  webhookTargets,
   onUpdateDraft,
   onSubmit,
   onTestDraft,
@@ -196,6 +204,7 @@ export const RuleEditorSection: React.FC<RuleEditorSectionProps> = ({
         bundles={bundles}
         activeAcpSessions={activeAcpSessions}
         acpSessionLabelById={acpSessionLabelById}
+        webhookTargets={webhookTargets}
         isDevMode={isDevMode}
         onUpdateDraft={onUpdateDraft}
       />

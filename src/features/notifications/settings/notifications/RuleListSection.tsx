@@ -12,6 +12,7 @@ export interface RuleListSectionProps {
   filteredWidgetName: string;
   widgetNameById: ReadonlyMap<string, string>;
   acpSessionLabelById: ReadonlyMap<string, string>;
+  webhookTargetNameById: ReadonlyMap<string, string>;
   isDevMode: boolean;
   busy: boolean;
   onToggleRule: (id: string, enabled: boolean) => Promise<void>;
@@ -28,6 +29,7 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
   filteredWidgetName,
   widgetNameById,
   acpSessionLabelById,
+  webhookTargetNameById,
   isDevMode,
   busy,
   onToggleRule,
@@ -138,6 +140,13 @@ export const RuleListSection: React.FC<RuleListSectionProps> = ({
                   {getEdgeDirectionMeta(actions.summonEdge, resolvedLocale).label}
                 </span>
               )}
+              {(actions.webhookTargetIds ?? []).map((tid) => (
+                <span key={tid} className="gallery-meta-chip">
+                  {nt.webhookTargetChip(
+                    webhookTargetNameById.get(tid) ?? nt.webhookTargetMissingLabel(tid),
+                  )}
+                </span>
+              ))}
             </div>
           </div>
         );

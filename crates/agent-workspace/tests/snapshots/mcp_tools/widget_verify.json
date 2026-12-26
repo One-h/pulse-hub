@@ -778,6 +778,12 @@
                           "bottom"
                         ],
                         "type": "string"
+                      },
+                      "webhookTargetIds": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
                       }
                     },
                     "type": "object"

@@ -18,6 +18,7 @@ pub mod search;
 pub mod series;
 pub mod sketch;
 pub mod validation;
+pub mod webhooks;
 
 pub use error::ContractError;
 

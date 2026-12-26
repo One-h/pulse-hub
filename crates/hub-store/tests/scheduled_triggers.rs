@@ -95,7 +95,7 @@ fn v2_database_upgrades_to_v3_and_persists_scheduled_triggers_crud() {
     drop(store);
 
     // Reopen and verify persistence
-    let reopened = StateStore::open_file(&db_path).expect("reopen migrated store");
+    let reopened = StateStore::open_file(&db_path).expect("reopen upgraded store");
     assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
     let fetched = reopened
         .get_scheduled_trigger("daily-brief")

@@ -1893,6 +1893,7 @@ mod tests {
                 highlight_widget_id: Some("com.pulsehub.sample".into()),
                 summon_edge: Some(EdgeDirection::Right),
                 route_to_acp_session: None,
+                webhook_target_ids: Vec::new(),
             },
         });
         assert!(m.validate().is_ok());

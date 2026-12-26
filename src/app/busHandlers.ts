@@ -272,6 +272,16 @@ export const SYSTEM_HUB_BUS_HANDLERS: readonly RegisteredBusHandlerEntry<HubSyst
       ),
     },
     {
+      id: `notifications:${HUB_TOPICS.webhookTargetsUpdated}`,
+      feature: 'notifications',
+      pattern: HUB_TOPICS.webhookTargetsUpdated,
+      order: 42,
+      handle: wrapHubHandler(
+        HUB_TOPICS.webhookTargetsUpdated,
+        notificationsBusHandlers[HUB_TOPICS.webhookTargetsUpdated],
+      ),
+    },
+    {
       id: `artifacts:${HUB_TOPICS.graphPatched}`,
       feature: 'artifacts',
       pattern: HUB_TOPICS.graphPatched,

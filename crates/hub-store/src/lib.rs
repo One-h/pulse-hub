@@ -12,6 +12,7 @@ pub mod search;
 pub mod secrets;
 pub mod shared_resolvers;
 pub mod storage;
+pub mod webhooks;
 pub mod widgets;
 
 pub use acp_sessions::{normalize_engine_id, AcpTimelineSummary};

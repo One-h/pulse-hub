@@ -485,7 +485,7 @@ fn all_hub_event_variants_preserve_exact_legacy_json_wire_format() {
 
     // Verify HubTopic::ALL covers every variant cleanly and roundtrips via serde
     let _status_check = AcpSessionStatus::Idle;
-    assert_eq!(HubTopic::ALL.len(), 16);
+    assert_eq!(HubTopic::ALL.len(), 17);
     for topic_enum in HubTopic::ALL {
         let s = topic_enum.as_str();
         assert!(is_hub_topic(s));

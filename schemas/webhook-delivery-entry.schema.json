@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebhookDeliveryEntry",
+  "description": "Redacted audit record for a single outbound webhook delivery attempt.",
+  "type": "object",
+  "required": [
+    "attempts",
+    "deliveredAt",
+    "eventType",
+    "id",
+    "preset",
+    "status",
+    "summary",
+    "targetId",
+    "targetName",
+    "title",
+    "topic"
+  ],
+  "properties": {
+    "attempts": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "deliveredAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "durationSec": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "errorMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "eventType": {
+      "type": "string"
+    },
+    "httpStatus": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0.0
+    },
+    "id": {
+      "type": "string"
+    },
+    "isTest": {
+      "default": false,
+      "type": "boolean"
+    },
+    "preset": {
+      "$ref": "#/definitions/WebhookPreset"
+    },
+    "ruleId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ruleName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/definitions/WebhookDeliveryStatus"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "targetId": {
+      "type": "string"
+    },
+    "targetName": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "WebhookDeliveryStatus": {
+      "description": "Delivery lifecycle state recorded in `webhook_deliveries` and `webhook_targets`.",
+      "type": "string",
+      "enum": [
+        "pending",
+        "delivered",
+        "failed"
+      ]
+    },
+    "WebhookPreset": {
+      "description": "Built-in lightweight outbound webhook payload format presets.",
+      "type": "string",
+      "enum": [
+        "generic_json",
+        "feishu",
+        "slack",
+        "wecom",
+        "bark",
+        "telegram"
+      ]
+    }
+  }
+}

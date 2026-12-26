@@ -110,30 +110,30 @@ fn setup_stack() -> (
 }
 
 #[test]
-fn v4_migration_upgrades_v3_database_and_sets_schema_version() {
-    let root = create_temp_dir("pulse-hub-v4-mig");
+fn v5_migration_upgrades_v4_database_and_sets_schema_version() {
+    let root = create_temp_dir("pulse-hub-v5-mig");
     let db_path = root.join("upgrade.sqlite");
     {
-        // Seed a full v3-equivalent database, then roll back only the v4 table and user_version.
+        // Seed a full v4-equivalent database (with outbound webhooks), then roll back only the v5 table and user_version.
         let _seed = StateStore::open_file(&db_path).expect("seed schema");
         drop(_seed);
         let conn = Connection::open(&db_path).expect("open sqlite");
         conn.execute_batch(
             "
             DROP TABLE IF EXISTS artifact_series_snapshots;
-            PRAGMA user_version = 3;
+            PRAGMA user_version = 4;
             ",
         )
-        .expect("prepare v3 db");
+        .expect("prepare v4 db");
     }
 
-    let _store = StateStore::open_file(&db_path).expect("migrate v3 -> v4");
+    let _store = StateStore::open_file(&db_path).expect("migrate v4 -> v5");
     let verify = Connection::open(&db_path).expect("reopen sqlite");
     let version: i32 = verify
         .query_row("PRAGMA user_version;", [], |r| r.get(0))
         .expect("read user_version");
     assert_eq!(version, LATEST_SCHEMA_VERSION);
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
 
     let table_exists: i64 = verify
         .query_row(

@@ -6,6 +6,7 @@ mod secrets;
 mod sources;
 mod system_sampler;
 mod test_push;
+mod webhooks;
 
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
@@ -24,6 +25,7 @@ use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEng
 use crate::proxy::NetworkProxy;
 use crate::resolvers::ResolverEngine;
 use crate::schedules::{ScheduleEngine, CALIBRATION_MAX_SLEEP_MS, DEFAULT_FIRE_GRACE_MS};
+use crate::webhooks::WebhookDispatcher;
 use hub_contracts::bus::{BusEvent, SandboxContextResult, WidgetVerifyResult};
 use hub_contracts::events::{is_hub_topic, HubEvent, HubScheduledTriggersUpdatedPayload};
 use hub_store::StateStore;
@@ -79,6 +81,8 @@ pub struct EventBus {
     brokers: SandboxBrokers,
     notifications: NotificationRuleEngine,
     schedules: ScheduleEngine,
+    webhooks: Arc<RwLock<WebhookDispatcher>>,
+    webhook_worker_started: Arc<AtomicBool>,
     route_delivery: RouteDelivery,
 }
 
@@ -99,6 +103,10 @@ impl EventBus {
         let (tx, _) = broadcast::channel(512);
         let notifications = NotificationRuleEngine::new(store.clone());
         let schedules = ScheduleEngine::new(store.clone());
+        let webhooks = Arc::new(RwLock::new(WebhookDispatcher::new_infallible(
+            store.clone(),
+            proxy.secrets().clone(),
+        )));
         if let Some(ref rt_handle) = handle {
             notifications.ensure_timer_started(rt_handle);
         }
@@ -106,7 +114,7 @@ impl EventBus {
         let context_broker = Arc::new(SandboxContextBroker::new(
             verify_broker.shared_client_counter(),
         ));
-        Self {
+        let bus = Self {
             tx,
             samples: Arc::new(RwLock::new(HashMap::new())),
             store,
@@ -132,11 +140,15 @@ impl EventBus {
             },
             notifications,
             schedules,
+            webhooks,
+            webhook_worker_started: Arc::new(AtomicBool::new(false)),
             route_delivery: RouteDelivery {
                 acp_route_deliverer: Arc::new(RwLock::new(None)),
                 acp_route_worker_started: Arc::new(AtomicBool::new(false)),
             },
-        }
+        };
+        bus.ensure_webhook_worker_started();
+        bus
     }
 
     /// Attach or update the Tokio runtime handle used when scheduling sources from non-Tokio threads
@@ -147,6 +159,7 @@ impl EventBus {
             *guard = Some(handle);
         }
         self.ensure_acp_route_worker_started();
+        self.ensure_webhook_worker_started();
     }
 
     pub fn notifications(&self) -> &NotificationRuleEngine {
@@ -155,6 +168,19 @@ impl EventBus {
 
     pub fn schedules(&self) -> &ScheduleEngine {
         &self.schedules
+    }
+
+    pub fn webhooks(&self) -> WebhookDispatcher {
+        self.webhooks
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    }
+
+    pub fn set_webhook_dispatcher(&self, dispatcher: WebhookDispatcher) {
+        if let Ok(mut guard) = self.webhooks.write() {
+            *guard = dispatcher;
+        }
     }
 
     /// Start the single nearest-deadline Tokio loop driving persisted local wall-clock schedules.

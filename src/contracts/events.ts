@@ -185,6 +185,10 @@ export type HubEvent =
       topic: 'hub.shared_resolvers.updated';
     }
   | {
+      payload: HubWebhookTargetsUpdatedPayload;
+      topic: 'hub.webhook_targets.updated';
+    }
+  | {
       payload: HubWidgetDeletedPayload;
       topic: 'hub.widget.deleted';
     }
@@ -284,9 +288,17 @@ export type HubTopic =
   | 'hub.notification.rules.updated'
   | 'hub.scheduled_triggers.updated'
   | 'hub.shared_resolvers.updated'
+  | 'hub.webhook_targets.updated'
   | 'hub.widget.deleted'
   | 'hub.widget.updated'
   | 'hub.zones.updated';
+
+export interface HubWebhookTargetsUpdatedPayload {
+  action: string;
+  enabled?: boolean | null;
+  targetId?: string | null;
+  updatedAt?: number | null;
+}
 
 export interface HubWidgetDeletedPayload {
   action?: string | null;

@@ -7,6 +7,26 @@
       "default": false,
       "type": "boolean"
     },
+    "awayApprovalTimeoutEnabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "awayApprovalTimeoutThresholdSec": {
+      "default": 180,
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "awayLongTaskEnabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "awayLongTaskThresholdSec": {
+      "default": 60,
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "notificationsMuted": {
       "default": false,
       "type": "boolean"

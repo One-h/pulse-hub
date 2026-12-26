@@ -51,6 +51,10 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   osNotifyOnAcpPermission: true,
   osNotifyOnAcpComplete: true,
   osNotifyOnlyWhenUnfocused: true,
+  awayLongTaskEnabled: true,
+  awayLongTaskThresholdSec: 60,
+  awayApprovalTimeoutEnabled: true,
+  awayApprovalTimeoutThresholdSec: 180,
 };
 
 interface InternalRuleRuntime {
@@ -219,6 +223,10 @@ export function loadPreviewNotifSettings(): NotificationSettings {
         osNotifyOnAcpPermission: parsed.osNotifyOnAcpPermission ?? true,
         osNotifyOnAcpComplete: parsed.osNotifyOnAcpComplete ?? true,
         osNotifyOnlyWhenUnfocused: parsed.osNotifyOnlyWhenUnfocused ?? true,
+        awayLongTaskEnabled: parsed.awayLongTaskEnabled ?? true,
+        awayLongTaskThresholdSec: parsed.awayLongTaskThresholdSec ?? 60,
+        awayApprovalTimeoutEnabled: parsed.awayApprovalTimeoutEnabled ?? true,
+        awayApprovalTimeoutThresholdSec: parsed.awayApprovalTimeoutThresholdSec ?? 180,
       };
     }
   } catch {
@@ -977,6 +985,10 @@ export function previewUpdateNotificationSettings(
     osNotifyOnAcpPermission: settings.osNotifyOnAcpPermission ?? true,
     osNotifyOnAcpComplete: settings.osNotifyOnAcpComplete ?? true,
     osNotifyOnlyWhenUnfocused: settings.osNotifyOnlyWhenUnfocused ?? true,
+    awayLongTaskEnabled: settings.awayLongTaskEnabled ?? true,
+    awayLongTaskThresholdSec: settings.awayLongTaskThresholdSec ?? 60,
+    awayApprovalTimeoutEnabled: settings.awayApprovalTimeoutEnabled ?? true,
+    awayApprovalTimeoutThresholdSec: settings.awayApprovalTimeoutThresholdSec ?? 180,
   };
   savePreviewNotifSettings(normalized);
   emitPreviewHostEvent(HOST_EVENT_NAMES.notificationSettingsChanged, normalized);

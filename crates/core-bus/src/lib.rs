@@ -10,6 +10,7 @@ pub mod resolvers;
 pub mod schedules;
 pub mod server;
 pub mod shared_resolvers;
+pub mod webhooks;
 
 pub use agent_monitor::{
     normalize_engine_id, AgentMonitorSnapshot, AgentTaskState, EngineStatusSummary, ProbeRoots,
@@ -47,4 +48,8 @@ pub use schedules::{
 pub use server::{
     bind_local_listener, build_bus_router, build_bus_router_with_ws_sync, verify_bearer_header,
     BusServerState, WsInitialSyncProvider,
+};
+pub use webhooks::{
+    build_webhook_dispatch_summary, format_webhook_payload, WebhookDeliveryOutcome,
+    WebhookDispatcher,
 };

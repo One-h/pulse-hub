@@ -161,6 +161,13 @@ export const TAURI_COMMANDS = {
   setScheduledTriggerEnabled: 'set_scheduled_trigger_enabled',
   deleteScheduledTrigger: 'delete_scheduled_trigger',
   testFireScheduledTrigger: 'test_fire_scheduled_trigger',
+  listWebhookTargets: 'list_webhook_targets',
+  saveWebhookTarget: 'save_webhook_target',
+  setWebhookTargetEnabled: 'set_webhook_target_enabled',
+  deleteWebhookTarget: 'delete_webhook_target',
+  testSendWebhookTarget: 'test_send_webhook_target',
+  listWebhookDeliveries: 'list_webhook_deliveries',
+  clearWebhookDeliveries: 'clear_webhook_deliveries',
 
   // HITL
   listHitlCards: 'list_hitl_cards',

@@ -186,7 +186,9 @@ pub fn init_app_context() -> AppContext {
         export_dir: export_dir.clone(),
         acp_attachments_dir: acp_attachments_dir.clone(),
     };
-    let hitl = Arc::new(HitlCoordinator::new(store.clone(), bus.event_sender()));
+    let hitl = Arc::new(
+        HitlCoordinator::new(store.clone(), bus.event_sender()).with_event_bus(bus.clone()),
+    );
     let artifact_service = Arc::new(ArtifactService::new(
         store.clone(),
         bus.clone(),

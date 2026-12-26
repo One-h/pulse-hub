@@ -4,6 +4,7 @@ use super::evaluator::{
 };
 use super::{EngineState, NotificationRuleEngine, PendingRuleState, ScheduleBaselineProvider};
 use crate::error::BusError;
+use crate::webhooks::build_webhook_dispatch_summary;
 use hub_contracts::bus::BusEvent;
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -11,6 +12,7 @@ use hub_contracts::notifications::{
     DEFAULT_ACP_PROMPT_TEMPLATE,
 };
 use hub_contracts::series::MAX_SERIES_BASELINE_CONTEXT_CHARS;
+use hub_contracts::webhooks::WebhookDispatchRequest;
 use hub_store::StateStore;
 use tracing::warn;
 use uuid::Uuid;
@@ -31,6 +33,7 @@ impl NotificationRuleEngine {
             Vec::new();
         let mut fired_routes: Vec<(AcpRouteDispatchEvent, AcpRoutingHistoryEntry)> = Vec::new();
         let mut skipped_routes: Vec<AcpRoutingHistoryEntry> = Vec::new();
+        let mut fired_webhooks: Vec<WebhookDispatchRequest> = Vec::new();
         let mut notify_timer = false;
 
         let baseline_provider = self.baseline_provider();
@@ -106,6 +109,7 @@ impl NotificationRuleEngine {
                     &mut fired_alerts,
                     &mut fired_routes,
                     &mut skipped_routes,
+                    &mut fired_webhooks,
                 );
             }
         }
@@ -114,7 +118,13 @@ impl NotificationRuleEngine {
             self.inner.pending_notify.notify_one();
         }
 
-        self.commit_and_broadcast(fired_alerts, fired_routes, skipped_routes, true)
+        self.commit_and_broadcast(
+            fired_alerts,
+            fired_routes,
+            skipped_routes,
+            fired_webhooks,
+            true,
+        )
     }
 
     /// Manually test-fire a saved or draft rule immediately (bypasses `forSec`, `cooldownSec`,
@@ -141,10 +151,11 @@ impl NotificationRuleEngine {
             .is_some_and(|os| os.enabled)
             || normalized.actions.highlight_widget_id.is_some()
             || normalized.actions.summon_edge.is_some();
+        let has_webhook_targets = !normalized.actions.webhook_target_ids.is_empty();
 
         let (trigger, notif_history) = build_trigger_and_history(&normalized, &event, now, true);
         let mut fired_alerts = Vec::new();
-        if has_explicit_alert_action || acp_action.is_none() {
+        if has_explicit_alert_action || (acp_action.is_none() && !has_webhook_targets) {
             fired_alerts.push((trigger.clone(), notif_history));
         }
 
@@ -162,8 +173,15 @@ impl NotificationRuleEngine {
             ));
         }
 
-        let (mut emitted, _) =
-            self.commit_and_broadcast(fired_alerts, fired_routes, Vec::new(), false);
+        let fired_webhooks = build_webhook_dispatches(&normalized, &event, now, true);
+
+        let (mut emitted, _) = self.commit_and_broadcast(
+            fired_alerts,
+            fired_routes,
+            Vec::new(),
+            fired_webhooks,
+            false,
+        );
         Ok(emitted.pop().unwrap_or(trigger))
     }
 
@@ -177,6 +195,7 @@ impl NotificationRuleEngine {
         let mut fired_routes = Vec::new();
         let mut skipped_routes = Vec::new();
         let baseline_provider = self.baseline_provider();
+        let mut fired_webhooks = Vec::new();
         {
             let Ok(mut guard) = self.inner.state.lock() else {
                 return Vec::new();
@@ -220,12 +239,19 @@ impl NotificationRuleEngine {
                     &mut fired_alerts,
                     &mut fired_routes,
                     &mut skipped_routes,
+                    &mut fired_webhooks,
                 );
             }
         }
 
-        self.commit_and_broadcast(fired_alerts, fired_routes, skipped_routes, true)
-            .0
+        self.commit_and_broadcast(
+            fired_alerts,
+            fired_routes,
+            skipped_routes,
+            fired_webhooks,
+            true,
+        )
+        .0
     }
 }
 
@@ -242,12 +268,15 @@ fn evaluate_matched_rule_actions(
     fired_alerts: &mut Vec<(NotificationTriggerEvent, NotificationHistoryEntry)>,
     fired_routes: &mut Vec<(AcpRouteDispatchEvent, AcpRoutingHistoryEntry)>,
     skipped_routes: &mut Vec<AcpRoutingHistoryEntry>,
+    fired_webhooks: &mut Vec<WebhookDispatchRequest>,
 ) {
     let acp_action = rule
         .actions
         .route_to_acp_session
         .as_ref()
         .filter(|a| a.enabled && !a.target_session_id.trim().is_empty());
+
+    let has_webhook_targets = !rule.actions.webhook_target_ids.is_empty();
 
     let has_explicit_alert_action = rule
         .actions
@@ -258,14 +287,16 @@ fn evaluate_matched_rule_actions(
         || rule.actions.summon_edge.is_some();
 
     let is_legacy_alert_rule = acp_action.is_none()
+        && !has_webhook_targets
         && rule.actions.os_notification.is_none()
         && rule.actions.highlight_widget_id.is_none()
         && rule.actions.summon_edge.is_none();
 
     let will_fire_alert = !alert_suppressed && (has_explicit_alert_action || is_legacy_alert_rule);
+    let will_fire_webhook = !alert_suppressed && has_webhook_targets;
     let will_fire_acp = !routing_paused && acp_action.is_some();
 
-    if !will_fire_alert && !will_fire_acp {
+    if !will_fire_alert && !will_fire_acp && !will_fire_webhook {
         return;
     }
 
@@ -338,6 +369,10 @@ fn evaluate_matched_rule_actions(
 
     if will_fire_alert {
         fired_alerts.push(build_trigger_and_history(rule, event, fire_ts, false));
+    }
+
+    if will_fire_webhook {
+        fired_webhooks.extend(build_webhook_dispatches(rule, event, fire_ts, false));
     }
 
     if let (true, Some(acp)) = (will_fire_acp, acp_action) {
@@ -587,4 +622,35 @@ fn build_trigger_and_history(
         fired_at,
     };
     (trigger, history)
+}
+
+fn build_webhook_dispatches(
+    rule: &NotificationRule,
+    event: &BusEvent,
+    requested_at: i64,
+    is_test: bool,
+) -> Vec<WebhookDispatchRequest> {
+    if rule.actions.webhook_target_ids.is_empty() {
+        return Vec::new();
+    }
+    let (event_type, title, summary, duration_sec) = build_webhook_dispatch_summary(rule, event);
+    rule.actions
+        .webhook_target_ids
+        .iter()
+        .map(|tid| tid.trim())
+        .filter(|tid| !tid.is_empty())
+        .map(|target_id| WebhookDispatchRequest {
+            delivery_id: format!("whd-{}", &Uuid::new_v4().simple().to_string()[..12]),
+            target_id: target_id.to_string(),
+            rule_id: (!rule.id.is_empty()).then(|| rule.id.clone()),
+            rule_name: Some(rule.name.clone()),
+            topic: event.topic.clone(),
+            event_type: event_type.clone(),
+            title: title.clone(),
+            summary: summary.clone(),
+            duration_sec,
+            is_test,
+            requested_at,
+        })
+        .collect()
 }
