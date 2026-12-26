@@ -34,9 +34,13 @@ import {
 } from '@features/agent';
 import { useAppKeyboardShortcuts } from './useAppKeyboardShortcuts';
 import { useAppUpdater, useEdgeSummon } from '@features/desktop';
-import { useArtifactGraphFork } from '@features/artifacts';
+import {
+  useArtifactGraphFork,
+  useOffscreenArtifactLocate,
+  type ArtifactInlineCommentSubmitHandler,
+} from '@features/artifacts';
+import { useArtifactInlineComment } from './workspace/useArtifactInlineComment';
 import { useBusEvents } from './useBusEvents';
-import { useOffscreenArtifactLocate } from '@features/artifacts';
 import { useCardAiActions, useSharedResolvers } from '@features/widgets';
 import { useCommandPalette } from '@features/search';
 import { useConfirmDialog } from '@shared/hooks/useConfirmDialog';
@@ -87,6 +91,7 @@ export interface AppWorkspaceValue {
   bus: ReturnType<typeof useBusEvents>;
   updater: ReturnType<typeof useAppUpdater>;
   graphFork: ReturnType<typeof useArtifactGraphFork>;
+  submitInlineComment: ArtifactInlineCommentSubmitHandler;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
   sessionCascade: ReturnType<typeof useSessionCascadeDialog>;
   batchArchive: {
@@ -503,6 +508,22 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   onZonesUpdatedRef.current = canvasZones.replaceZones;
   loadZonesRef.current = canvasZones.loadZones;
 
+  const { submitInlineComment } = useArtifactInlineComment({
+    activeCanvasId: desktop.activeCanvasId,
+    activeCanvasName: activeCanvasDisplayName,
+    resolvedLocale: desktop.resolvedLocale,
+    bundlesRef: canvas.bundlesRef,
+    zonesRef: canvasZones.zonesRef,
+    configsRef: canvas.configsRef,
+    widgetRuntimeStore,
+    acpSessions,
+    acpFocus,
+    agent,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    closeArtifactFocus,
+    showToast,
+  });
+
   const acpStatusVersion = useAcpStatusVersion(true, acpRuntimeStore);
   const archivableCompletedSessions = useMemo(() => {
     void acpStatusVersion;
@@ -790,6 +811,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       bus,
       updater,
       graphFork,
+      submitInlineComment,
       confirmDialog,
       sessionCascade,
       batchArchive,
@@ -819,6 +841,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       desktop,
       edgeSummon,
       graphFork,
+      submitInlineComment,
       handleChangeLocalePreference,
       hitl,
       minimap,

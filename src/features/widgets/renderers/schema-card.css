@@ -975,3 +975,92 @@
   justify-content: center;
   padding: var(--ph-space-sm);
 }
+
+/* Opt-in hover/focus block-level inline comment triggers (strictly 0 FPS idle) */
+.schema-block-item-commentable,
+.schema-commentable-subitem {
+  position: relative;
+}
+
+.schema-table-last-cell-commentable {
+  position: relative;
+}
+
+.schema-inline-comment-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 34%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-surface-elevated) 94%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.schema-inline-comment-btn--corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+}
+
+.schema-inline-comment-btn--row {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  z-index: 4;
+}
+
+.schema-inline-comment-btn--inline {
+  margin-left: 6px;
+  flex-shrink: 0;
+  box-shadow: none;
+}
+
+.schema-block-item-commentable:hover > .schema-inline-comment-btn--corner,
+.schema-block-item-commentable:focus-within > .schema-inline-comment-btn--corner,
+.schema-commentable-subitem:hover > .schema-inline-comment-btn--corner,
+.schema-commentable-subitem:focus-within > .schema-inline-comment-btn--corner,
+.schema-table-row-commentable:hover .schema-inline-comment-btn--row,
+.schema-table-row-commentable:focus-within .schema-inline-comment-btn--row,
+.schema-checklist-item-commentable:hover .schema-inline-comment-btn--inline,
+.schema-checklist-item-commentable:focus-within .schema-inline-comment-btn--inline,
+.schema-inline-comment-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.schema-inline-comment-btn:hover,
+.schema-inline-comment-btn:focus-visible {
+  color: var(--ph-accent);
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent-soft) 72%, var(--ph-surface-elevated));
+  outline: none;
+}
+
+.schema-table-row-commentable:hover > td {
+  background: color-mix(in srgb, var(--ph-accent-soft) 24%, transparent);
+}
+
+.schema-checklist-item-commentable:hover {
+  background: color-mix(in srgb, var(--ph-accent-soft) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-inline-comment-btn {
+    transition: none;
+  }
+}

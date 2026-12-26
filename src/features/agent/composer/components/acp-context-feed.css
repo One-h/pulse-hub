@@ -57,6 +57,30 @@
   color: var(--ph-success);
 }
 
+.acp-context-chip.is-inline-anchor.anchor-selection {
+  border-color: color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent) 12%, var(--ph-surface));
+}
+
+.acp-context-chip.is-inline-anchor.anchor-selection .acp-context-chip-badge {
+  color: var(--ph-accent);
+}
+
+.acp-context-chip.is-inline-anchor.anchor-block {
+  border-color: color-mix(in srgb, var(--ph-warning) 44%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-warning) 11%, var(--ph-surface));
+}
+
+.acp-context-chip.is-inline-anchor.anchor-block .acp-context-chip-badge {
+  color: var(--ph-warning);
+}
+
+.acp-context-chip.is-inline-anchor .acp-context-chip-meta {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .acp-context-chip-title {
   min-width: 0;
   max-width: 112px;

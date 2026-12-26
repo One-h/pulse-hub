@@ -28,6 +28,12 @@ import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
 } from '../source-files/components/ArtifactSourceFileControls';
+import {
+  ArtifactVersionControls,
+  ArtifactVersionPreviewBanner,
+} from '../inline-comment/components/ArtifactVersionControls';
+import { useArtifactVersionTrack } from '../inline-comment/hooks/useArtifactVersionTrack';
+import type { ArtifactInlineCommentSubmitHandler } from '../inline-comment/model/artifactInlineComment';
 import { FocusModalResizeHandles } from '@shared/ui/FocusModalResizeHandles';
 import { useResizableFocusModal } from '@shared/hooks/useResizableFocusModal';
 import './artifact-card.css';
@@ -57,6 +63,8 @@ export interface ArtifactFocusModalProps {
   onClose: () => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenWidgetConfig?: (bundle: WidgetBundle) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
@@ -92,6 +100,8 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   onClose,
   onFocusSourceSession,
   onRequestGraphFork,
+  onSubmitInlineComment,
+  onOpenWidgetConfig,
   onUpdateWidgetState,
   onSandboxStateUpdate,
   onTriggerActionById,
@@ -140,6 +150,15 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   }, [bundle, onClose]);
 
   const artifact = bundle?.package.manifest.artifact ?? null;
+  const resolvedTitle = bundle ? resolveWidgetName(bundle.package.manifest, resolvedLocale) : '';
+  const currentVersion = artifact?.version ?? 1;
+  const versionTrack = useArtifactVersionTrack({
+    artifactId: artifact?.artifactId ?? '',
+    version: currentVersion,
+    title: resolvedTitle,
+    widgetState,
+    locale: resolvedLocale,
+  });
   const {
     modalRef,
     isMaximized,
@@ -160,9 +179,8 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
 
   const manifest = bundle.package.manifest;
   const widgetId = manifest.id;
-  const title = resolveWidgetName(manifest, resolvedLocale);
+  const title = resolvedTitle;
   const kindLabel = getArtifactKindBadgeLabel(artifact.kind, resolvedLocale);
-  const versionLabel = ac.versionBadge(artifact.version ?? 1);
   const safeSourceUrl = isSafeArtifactUrl(artifact.sourceUrl);
   const sourceCopy = sourceInfo ? formatArtifactSourceCopy(sourceInfo, resolvedLocale) : null;
   const liveStatus = getArtifactLiveStatus(artifact);
@@ -218,9 +236,14 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
             >
               {kindLabel}
             </span>
-            <span className="artifact-version-pill" data-testid="artifact-focus-version-pill">
-              {versionLabel}
-            </span>
+            <ArtifactVersionControls
+              record={versionTrack.record}
+              currentVersion={currentVersion}
+              viewingVersion={versionTrack.viewingVersion}
+              pillTestId="artifact-focus-version-pill"
+              onSelectVersion={versionTrack.selectVersion}
+              onDismissNotice={versionTrack.dismissNotice}
+            />
             {archived && (
               <span
                 className="artifact-archived-status-pill"
@@ -386,9 +409,23 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="focus" />
         )}
 
+        {versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
+          <ArtifactVersionPreviewBanner
+            viewingVersion={versionTrack.previewSnapshot.version}
+            latestVersion={currentVersion}
+            onBackToLatest={() => versionTrack.selectVersion(null)}
+          />
+        )}
+
         <ArtifactPreviewBody
           bundle={bundle}
-          widgetState={widgetStateProp}
+          widgetState={
+            versionTrack.isPreviewingHistory && versionTrack.previewSnapshot
+              ? versionTrack.previewSnapshot.state
+              : widgetStateProp
+          }
+          sourceInfo={sourceInfo}
+          isHistoricalVersionPreview={versionTrack.isPreviewingHistory}
           tokens={tokens}
           windowHidden={windowHidden}
           lowPower={lowPower}
@@ -398,6 +435,8 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           variant="focus"
           bodyTestId="artifact-focus-body"
           onRequestGraphFork={onRequestGraphFork}
+          onSubmitInlineComment={onSubmitInlineComment}
+          onOpenSettings={onOpenWidgetConfig ? () => onOpenWidgetConfig(bundle) : undefined}
           onUpdateWidgetState={onUpdateWidgetState}
           onSandboxStateUpdate={onSandboxStateUpdate}
           onTriggerActionById={onTriggerActionById}

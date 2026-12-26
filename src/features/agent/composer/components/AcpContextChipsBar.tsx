@@ -62,8 +62,10 @@ export const AcpContextChipsBar: React.FC<AcpContextChipsBarProps> = React.memo(
         {chips.length > 0 && (
           <div className="acp-context-chips-row">
             {chips.map((chip) => {
-              const badge =
-                chip.kind === 'zone'
+              const inlineAnchor = chip.inlineAnchor;
+              const badge = inlineAnchor
+                ? cf.inlineAnchorBadges[inlineAnchor.type]
+                : chip.kind === 'zone'
                   ? cf.zoneBadge
                   : chip.kind === 'artifact'
                     ? cf.artifactBadge
@@ -72,20 +74,37 @@ export const AcpContextChipsBar: React.FC<AcpContextChipsBarProps> = React.memo(
                 chip.kind === 'zone' && chip.memberCount !== undefined
                   ? cf.zoneCountMeta(chip.memberCount, chip.skippedBlockedCount ?? 0)
                   : null;
+              const inlineMeta = inlineAnchor
+                ? [
+                    chip.artifactVersion ? `v${chip.artifactVersion}` : null,
+                    inlineAnchor.label,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : null;
               const tooltipParts = [chip.title];
+              if (inlineMeta) tooltipParts.push(inlineMeta);
+              if (inlineAnchor?.excerpt) tooltipParts.push(inlineAnchor.excerpt);
               if (zoneMeta) tooltipParts.push(zoneMeta);
-              if (isDevMode) tooltipParts.push(chip.id);
+              if (isDevMode) {
+                if (chip.artifactId) tooltipParts.push(chip.artifactId);
+                if (inlineAnchor?.anchorId) tooltipParts.push(inlineAnchor.anchorId);
+                tooltipParts.push(chip.id);
+              }
               return (
                 <span
                   key={chip.key}
-                  className={`acp-context-chip is-${chip.kind}${chip.zoneColor ? ` tone-${chip.zoneColor}` : ''}`}
+                  className={`acp-context-chip is-${chip.kind}${inlineAnchor ? ` is-inline-anchor anchor-${inlineAnchor.type}` : ''}${chip.zoneColor ? ` tone-${chip.zoneColor}` : ''}`}
                   data-testid="acp-context-chip"
                   data-chip-kind={chip.kind}
                   data-chip-id={chip.id}
+                  data-anchor-type={inlineAnchor?.type}
+                  data-anchor-id={inlineAnchor?.anchorId}
                   title={tooltipParts.join(' · ')}
                 >
                   <span className="acp-context-chip-badge">{badge}</span>
                   <span className="acp-context-chip-title">{chip.title}</span>
+                  {inlineMeta && <span className="acp-context-chip-meta">{inlineMeta}</span>}
                   {zoneMeta && <span className="acp-context-chip-meta">{zoneMeta}</span>}
                   <button
                     type="button"

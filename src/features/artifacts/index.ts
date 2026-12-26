@@ -37,6 +37,22 @@ import {
 } from './model/offscreenArtifactLocate';
 import { extractGraphSnapshotFromState } from './graph/model/artifactGraph';
 import { isFileBackedArtifact } from './source-files/model/artifactSourceFiles';
+import {
+  buildBlockInlineAnchor,
+  buildGraphNodeInlineAnchor,
+  buildInlineCommentChipKey,
+  buildInlineCommentDisplayPrefix,
+  buildInlineCommentWireBlock,
+  buildSelectionInlineAnchor,
+  formatInlineCommentDisplayText,
+  redactSensitiveInlineText,
+  resolveInlineCommentSourceState,
+  validateInlineCommentSubmission,
+} from './inline-comment/model/artifactInlineComment';
+import {
+  defaultArtifactVersionHistoryStore,
+  summarizeArtifactStateDiff,
+} from './inline-comment/model/artifactVersionHistory';
 
 // 1-8: Components
 export { ArchivedArtifactsSection } from './archive/components/ArchivedArtifactsSection';
@@ -74,10 +90,18 @@ export const artifactHelpers = {
   ARTIFACT_WIDGET_ID_PREFIX,
   DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
   artifactFeedbackRuleId,
+  artifactVersionHistoryStore: defaultArtifactVersionHistoryStore,
+  buildBlockInlineAnchor,
+  buildGraphNodeInlineAnchor,
+  buildInlineCommentChipKey,
+  buildInlineCommentDisplayPrefix,
+  buildInlineCommentWireBlock,
+  buildSelectionInlineAnchor,
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   extractArtifactCopyText,
   extractGraphSnapshotFromState,
+  formatInlineCommentDisplayText,
   getArtifactKindBadgeLabel,
   getArtifactLiveStatus,
   getLinkedArtifactsForSession,
@@ -87,13 +111,25 @@ export const artifactHelpers = {
   isArtifactWidgetId,
   isFileBackedArtifact,
   normalizeAcpFeedbackList,
+  redactSensitiveInlineText,
   resolveArtifactDisplayTitle,
   resolveArtifactSourceInfo,
+  resolveInlineCommentSourceState,
   resolvePrimaryFeedbackTopic,
+  summarizeArtifactStateDiff,
+  validateInlineCommentSubmission,
 } as const;
 
-// 21-29: Public Types
+// 21-35: Public Types
 export type { ArtifactFrameExtensionData } from './frame/artifactFrameExtension';
+export type {
+  ArtifactInlineAnchor,
+  ArtifactInlineAnchorType,
+  ArtifactInlineCommentRequest,
+  ArtifactInlineCommentSubmitHandler,
+  ArtifactInlineCommentSubmitMode,
+  ArtifactInlineCommentSubmitResult,
+} from './inline-comment/model/artifactInlineComment';
 export type { ArtifactLiveCoordinator } from './live/hooks/useArtifactLive';
 export type { ArtifactLocateTarget } from './hooks/useOffscreenArtifactLocate';
 export type { ArtifactSourceUiState } from './source-files/model/artifactSourceFiles';

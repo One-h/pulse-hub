@@ -120,12 +120,17 @@ export async function packCanvasContextForPrompt(params: {
   const zoneMap = resolveZoneBundlesForCanvas(zones, bundles, canvasId);
   const zoneById = new Map(zones.map((z) => [z.id, z]));
 
-  const targets: Array<{ bundle: WidgetBundle; source: string }> = [];
-  const seenIds = new Set<string>();
+  const targets: Array<{ bundle: WidgetBundle; source: string; chip: CanvasContextChip }> = [];
+  const seenWholeCardIds = new Set<string>();
+  const seenInlineKeys = new Set<string>();
   const skippedBlocked: Array<{ widgetId: string; title: string }> = [];
   const seenBlockedIds = new Set<string>();
 
-  const pushCandidate = (bundle: WidgetBundle | undefined, source: string) => {
+  const pushCandidate = (
+    bundle: WidgetBundle | undefined,
+    source: string,
+    chip: CanvasContextChip,
+  ) => {
     if (!bundle) return;
     const widgetId = bundle.package.manifest.id;
     const title = resolveWidgetName(bundle.package.manifest, locale);
@@ -137,9 +142,15 @@ export async function packCanvasContextForPrompt(params: {
       }
       return;
     }
-    if (seenIds.has(widgetId)) return;
-    seenIds.add(widgetId);
-    targets.push({ bundle, source });
+    if (chip.inlineAnchor) {
+      if (seenInlineKeys.has(chip.key)) return;
+      seenInlineKeys.add(chip.key);
+      targets.push({ bundle, source, chip });
+      return;
+    }
+    if (seenWholeCardIds.has(widgetId)) return;
+    seenWholeCardIds.add(widgetId);
+    targets.push({ bundle, source, chip });
   };
 
   for (const chip of chips) {
@@ -148,13 +159,20 @@ export async function packCanvasContextForPrompt(params: {
       const zoneLabel = zone ? `zone:${zone.title}` : `zone:${chip.title}`;
       const members = zoneMap.get(chip.id) ?? [];
       for (const member of members) {
-        pushCandidate(member, zoneLabel);
+        pushCandidate(member, zoneLabel, {
+          key: `zone-member:${member.package.manifest.id}`,
+          kind: member.package.manifest.artifact ? 'artifact' : 'widget',
+          id: member.package.manifest.id,
+          title: resolveWidgetName(member.package.manifest, locale),
+        });
       }
     } else {
-      const source = chip.sourceZoneId
-        ? `zone:${zoneById.get(chip.sourceZoneId)?.title ?? chip.sourceZoneId}`
-        : 'direct';
-      pushCandidate(bundleById.get(chip.id), source);
+      const source = chip.inlineAnchor
+        ? `inline:${chip.inlineAnchor.type}`
+        : chip.sourceZoneId
+          ? `zone:${zoneById.get(chip.sourceZoneId)?.title ?? chip.sourceZoneId}`
+          : 'direct';
+      pushCandidate(bundleById.get(chip.id), source, chip);
     }
   }
 
@@ -173,7 +191,7 @@ export async function packCanvasContextForPrompt(params: {
       : maxSingleCardChars;
 
   const extracted = await Promise.all(
-    selected.map(async ({ bundle, source }): Promise<PackedCanvasContextCard> => {
+    selected.map(async ({ bundle, source, chip }): Promise<PackedCanvasContextCard> => {
       const manifest = bundle.package.manifest;
       const widgetId = manifest.id;
       const title = resolveWidgetName(manifest, locale);
@@ -189,6 +207,31 @@ export async function packCanvasContextForPrompt(params: {
         unknown
       >;
       const updatedAt = Math.max(bundle.state?.updatedAt ?? 0, bundle.config?.updatedAt ?? 0);
+
+      if (chip.inlineAnchor && manifest.artifact) {
+        const inlineBlock = artifactHelpers.buildInlineCommentWireBlock({
+          widgetId,
+          artifactId: chip.artifactId ?? manifest.artifact.artifactId,
+          artifactKind: chip.artifactKind ?? manifest.artifact.kind,
+          title,
+          version: chip.artifactVersion ?? manifest.artifact.version ?? 1,
+          anchor: chip.inlineAnchor,
+          comment: chip.inlineCommentText,
+        });
+        const boundedInline = truncateWithMarker(inlineBlock, maxSingleCardChars);
+        return {
+          widgetId,
+          title,
+          kind: 'artifact',
+          renderer: manifest.renderer,
+          artifactKind: manifest.artifact.kind,
+          source,
+          hasCustomContext: false,
+          truncated: boundedInline.truncated,
+          updatedAt,
+          contextText: boundedInline.text,
+        };
+      }
 
       let hasCustomContext = false;
       let contextText = '';

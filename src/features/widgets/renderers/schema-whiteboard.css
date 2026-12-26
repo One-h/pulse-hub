@@ -18,7 +18,8 @@
   gap: 10px;
 }
 
-.rich-artifact-root--focus .rich-artifact-card-body > .schema-card.schema-surface-whiteboard {
+.rich-artifact-root--focus .rich-artifact-card-body > .schema-card.schema-surface-whiteboard,
+.rich-artifact-root--focus .rich-artifact-card-body > .artifact-inline-comment-surface > .schema-card.schema-surface-whiteboard {
   padding: 18px 20px;
   border-radius: 12px;
   border: 1px solid var(--ph-wb-border);

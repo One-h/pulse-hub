@@ -49,6 +49,13 @@ import {
   type RichReplayMotionSignal,
   type RichSurfaceMode,
 } from './schemaBlocks';
+import {
+  buildGenericBlockCommentTarget,
+  buildChecklistItemCommentTarget,
+  buildKpiItemCommentTarget,
+  buildTableRowCommentTarget,
+  type SchemaBlockCommentTarget,
+} from './schemaBlockComment';
 import './schema-card.css';
 import './schema-rich-blocks-viz.css';
 
@@ -90,6 +97,10 @@ export interface SchemaBlockListProps {
   surfaceMode?: RichSurfaceMode;
   /** Card-level whiteboard ink style override (`clean` | `hand`). */
   inkStyle?: RichSketchStyle;
+  /** Optional opt-in handler for block-level inline comments (disabled when `compact` is true). */
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  /** Localized tooltip / accessible label for block-level inline comment buttons. */
+  blockCommentLabel?: string;
   className?: string;
 }
 
@@ -159,6 +170,42 @@ export function isInteractiveSchemaBlockTarget(target: EventTarget | null): bool
   if (!(target instanceof Element)) return false;
   return Boolean(target.closest(INTERACTIVE_BLOCK_CONTROL_SELECTOR));
 }
+
+const InlineCommentGlyph: React.FC = () => (
+  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M2.5 3.75A1.75 1.75 0 0 1 4.25 2h7.5a1.75 1.75 0 0 1 1.75 1.75v5.5A1.75 1.75 0 0 1 11.75 11H7.2L4 13.75V11h-.25A1.75 1.75 0 0 1 2 9.25V3.75h.5Z"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const BlockCommentIconBtn: React.FC<{
+  testId: string;
+  label: string;
+  className?: string;
+  dataAttrs?: Record<string, string | number | undefined>;
+  onTrigger: (anchorEl: HTMLElement) => void;
+}> = ({ testId, label, className = '', dataAttrs, onTrigger }) => (
+  <button
+    type="button"
+    className={`schema-inline-comment-btn ${className}`.trim()}
+    data-testid={testId}
+    title={label}
+    aria-label={label}
+    {...dataAttrs}
+    onPointerDown={(e) => e.stopPropagation()}
+    onClick={(e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onTrigger(e.currentTarget);
+    }}
+  >
+    <InlineCommentGlyph />
+  </button>
+);
 
 const CalloutBlockView: React.FC<{ block: RichCalloutBlock }> = ({ block }) => {
   const title = typeof block.title === 'string' ? block.title.trim() : '';
@@ -235,10 +282,13 @@ const SingleKpiView: React.FC<{ item: RichKpiItem }> = ({ item }) => {
   );
 };
 
-const KpiBlockView: React.FC<{ block: RichKpiBlock; compact?: boolean }> = ({
-  block,
-  compact = false,
-}) => {
+const KpiBlockView: React.FC<{
+  block: RichKpiBlock;
+  blockPath: BlockPath;
+  compact?: boolean;
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
+}> = ({ block, blockPath, compact = false, onRequestBlockComment, blockCommentLabel }) => {
   if (Array.isArray(block.items) && block.items.length > 0) {
     const validItems = block.items.filter(
       (entry): entry is RichKpiItem =>
@@ -252,6 +302,7 @@ const KpiBlockView: React.FC<{ block: RichKpiBlock; compact?: boolean }> = ({
     );
     const label =
       typeof block.label === 'string' && block.label.trim() ? block.label.trim() : undefined;
+    const commentHandler = !compact ? onRequestBlockComment : undefined;
     return (
       <div className="schema-kpi-group" data-testid="schema-kpi-group">
         {label && <div className="schema-block-caption">{label}</div>}
@@ -264,8 +315,22 @@ const KpiBlockView: React.FC<{ block: RichKpiBlock; compact?: boolean }> = ({
           }}
         >
           {validItems.map((item, idx) => (
-            <div key={item.id ?? `${item.label}-${idx}`} className="schema-layout-cell">
+            <div
+              key={item.id ?? `${item.label}-${idx}`}
+              className={`schema-layout-cell ${commentHandler ? 'schema-commentable-subitem' : ''}`}
+            >
               <SingleKpiView item={item} />
+              {commentHandler && (
+                <BlockCommentIconBtn
+                  testId="schema-kpi-comment-btn"
+                  className="schema-inline-comment-btn--corner"
+                  label={blockCommentLabel ?? 'Comment'}
+                  dataAttrs={{ 'data-kpi-index': idx }}
+                  onTrigger={(el) =>
+                    commentHandler(buildKpiItemCommentTarget(item, blockPath, idx, label), el)
+                  }
+                />
+              )}
             </div>
           ))}
         </div>
@@ -525,16 +590,28 @@ function isTableCellObject(val: unknown): val is RichTableCellObject {
 
 const TableBlockView: React.FC<{
   block: RichTableBlock;
+  blockPath: BlockPath;
   compact?: boolean;
   maxCompactRows?: number;
   overflowLabel?: (remaining: number) => string;
-}> = ({ block, compact = false, maxCompactRows = 6, overflowLabel }) => {
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
+}> = ({
+  block,
+  blockPath,
+  compact = false,
+  maxCompactRows = 6,
+  overflowLabel,
+  onRequestBlockComment,
+  blockCommentLabel,
+}) => {
   const { t } = useI18n();
   const columns = Array.isArray(block.columns) ? block.columns : [];
   const allRows = Array.isArray(block.rows) ? block.rows : [];
   const shouldTruncate = compact && maxCompactRows > 0 && allRows.length > maxCompactRows;
   const visibleRows = shouldTruncate ? allRows.slice(0, maxCompactRows) : allRows;
   const hiddenRowCount = allRows.length - visibleRows.length;
+  const commentHandler = !compact ? onRequestBlockComment : undefined;
 
   if (columns.length === 0) {
     return <div className="schema-empty">{t.cards.tableEmpty}</div>;
@@ -562,9 +639,14 @@ const TableBlockView: React.FC<{
           </thead>
           <tbody>
             {visibleRows.map((row, rIdx) => (
-              <tr key={rIdx}>
+              <tr
+                key={rIdx}
+                className={commentHandler ? 'schema-table-row-commentable' : undefined}
+                data-row-index={rIdx}
+              >
                 {columns.map((col, cIdx) => {
                   const rawCell = resolveTableCellValue(row, col, cIdx);
+                  const isLastCol = cIdx === columns.length - 1;
 
                   let text = '—';
                   let tone: RichTone | null = null;
@@ -583,7 +665,14 @@ const TableBlockView: React.FC<{
                   return (
                     <td
                       key={`${col.key}-${cIdx}`}
-                      className={isMultiline ? 'schema-table-cell-multiline' : undefined}
+                      className={
+                        [
+                          isMultiline ? 'schema-table-cell-multiline' : '',
+                          isLastCol && commentHandler ? 'schema-table-last-cell-commentable' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
                       style={{ textAlign: col.align ?? 'left' }}
                       title={text}
                     >
@@ -595,6 +684,17 @@ const TableBlockView: React.FC<{
                         >
                           {text}
                         </span>
+                      )}
+                      {isLastCol && commentHandler && (
+                        <BlockCommentIconBtn
+                          testId="schema-table-row-comment-btn"
+                          className="schema-inline-comment-btn--row"
+                          label={blockCommentLabel ?? 'Comment'}
+                          dataAttrs={{ 'data-row-index': rIdx }}
+                          onTrigger={(el) =>
+                            commentHandler(buildTableRowCommentTarget(block, blockPath, rIdx), el)
+                          }
+                        />
                       )}
                     </td>
                   );
@@ -761,10 +861,14 @@ const ImageBlockView: React.FC<{
 const ChecklistBlockView: React.FC<{
   block: RichChecklistBlock;
   blockPath: BlockPath;
+  compact?: boolean;
   onToggle: (path: BlockPath, itemIndex: number) => void;
-}> = ({ block, blockPath, onToggle }) => {
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
+}> = ({ block, blockPath, compact = false, onToggle, onRequestBlockComment, blockCommentLabel }) => {
   const items = Array.isArray(block.items) ? block.items : [];
   const checkedCount = items.filter((item) => item.checked === true).length;
+  const commentHandler = !compact ? onRequestBlockComment : undefined;
 
   return (
     <div className="schema-checklist-block">
@@ -783,7 +887,8 @@ const ChecklistBlockView: React.FC<{
           return (
             <label
               key={item.id ?? `${item.label}-${idx}`}
-              className={`schema-checklist-item ${checked ? 'is-checked' : ''}`}
+              className={`schema-checklist-item ${checked ? 'is-checked' : ''} ${commentHandler ? 'schema-checklist-item-commentable' : ''}`.trim()}
+              data-checklist-index={idx}
               onClick={(e) => e.stopPropagation()}
             >
               <input
@@ -804,6 +909,17 @@ const ChecklistBlockView: React.FC<{
                 <span className={`schema-checklist-meta ${tone ? `schema-value-${tone}` : ''}`}>
                   {item.meta}
                 </span>
+              )}
+              {commentHandler && (
+                <BlockCommentIconBtn
+                  testId="schema-checklist-item-comment-btn"
+                  className="schema-inline-comment-btn--inline"
+                  label={blockCommentLabel ?? 'Comment'}
+                  dataAttrs={{ 'data-item-index': idx }}
+                  onTrigger={(el) =>
+                    commentHandler(buildChecklistItemCommentTarget(block, blockPath, idx), el)
+                  }
+                />
               )}
             </label>
           );
@@ -834,6 +950,8 @@ interface InternalBlockListProps {
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: RichSketchStyle;
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
 }
 
 const TabsBlockView: React.FC<{
@@ -857,6 +975,8 @@ const TabsBlockView: React.FC<{
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: RichSketchStyle;
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
 }> = ({
   block,
   blockPath,
@@ -878,6 +998,8 @@ const TabsBlockView: React.FC<{
   isExportingVideo,
   surfaceMode,
   inkStyle,
+  onRequestBlockComment,
+  blockCommentLabel,
 }) => {
   const tabsRootRef = useRef<HTMLDivElement | null>(null);
   const validTabs = useMemo(
@@ -967,6 +1089,8 @@ const TabsBlockView: React.FC<{
           isExportingVideo={isExportingVideo}
           surfaceMode={surfaceMode}
           inkStyle={inkStyle}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
         />
       </div>
     </div>
@@ -1043,6 +1167,8 @@ const SchemaBlockItem: React.FC<{
   isExportingVideo?: boolean;
   surfaceMode: RichSurfaceMode;
   inkStyle?: RichSketchStyle;
+  onRequestBlockComment?: (target: SchemaBlockCommentTarget, anchorEl: HTMLElement) => void;
+  blockCommentLabel?: string;
 }> = ({
   block,
   blockPath,
@@ -1064,6 +1190,8 @@ const SchemaBlockItem: React.FC<{
   isExportingVideo,
   surfaceMode,
   inkStyle,
+  onRequestBlockComment,
+  blockCommentLabel,
 }) => {
   if (!isObjectRecord(block) || typeof block.type !== 'string') {
     return null;
@@ -1084,7 +1212,15 @@ const SchemaBlockItem: React.FC<{
   const renderInner = (): React.ReactNode => {
   switch (block.type) {
     case 'kpi':
-      return <KpiBlockView block={block as RichKpiBlock} compact={compact} />;
+      return (
+        <KpiBlockView
+          block={block as RichKpiBlock}
+          blockPath={blockPath}
+          compact={compact}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
+        />
+      );
     case 'progress':
       return typeof block.label === 'string' ? (
         <ProgressBlockView block={block as unknown as RichProgressBlock} />
@@ -1099,9 +1235,12 @@ const SchemaBlockItem: React.FC<{
       return (
         <TableBlockView
           block={block as RichTableBlock}
+          blockPath={blockPath}
           compact={compact}
           maxCompactRows={maxCompactTableRows}
           overflowLabel={compactOverflowLabels?.moreRows}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
         />
       );
     case 'log':
@@ -1167,7 +1306,10 @@ const SchemaBlockItem: React.FC<{
         <ChecklistBlockView
           block={block as RichChecklistBlock}
           blockPath={blockPath}
+          compact={compact}
           onToggle={onToggleChecklist}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
         />
       );
     case 'row': {
@@ -1218,6 +1360,8 @@ const SchemaBlockItem: React.FC<{
                 isExportingVideo={isExportingVideo}
                 surfaceMode={surfaceMode}
                 inkStyle={inkStyle}
+                onRequestBlockComment={onRequestBlockComment}
+                blockCommentLabel={blockCommentLabel}
               />
             </div>
           ))}
@@ -1271,6 +1415,8 @@ const SchemaBlockItem: React.FC<{
                 isExportingVideo={isExportingVideo}
                 surfaceMode={surfaceMode}
                 inkStyle={inkStyle}
+                onRequestBlockComment={onRequestBlockComment}
+                blockCommentLabel={blockCommentLabel}
               />
             </div>
           ))}
@@ -1300,6 +1446,8 @@ const SchemaBlockItem: React.FC<{
           isExportingVideo={isExportingVideo}
           surfaceMode={surfaceMode}
           inkStyle={inkStyle}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
         />
       );
     default:
@@ -1310,10 +1458,24 @@ const SchemaBlockItem: React.FC<{
   const inner = renderInner();
   if (!inner) return null;
   const isFaded = block.faded === true;
+  const kpiItems = (block as { items?: unknown }).items;
+  const hasGroupKpiItems =
+    blockType === 'kpi' && Array.isArray(kpiItems) && kpiItems.length > 0;
+  const showBlockCommentBtn =
+    !compact &&
+    Boolean(onRequestBlockComment) &&
+    blockType !== 'row' &&
+    blockType !== 'grid' &&
+    blockType !== 'tabs' &&
+    blockType !== 'table' &&
+    blockType !== 'checklist' &&
+    !hasGroupKpiItems;
+
   return (
     <div
       className={[
         'schema-block-item',
+        showBlockCommentBtn ? 'schema-block-item-commentable' : '',
         isBlockEntering ? 'schema-block-replay-wrap is-rich-block-entering' : '',
         isFaded ? 'schema-block-faded' : '',
       ]
@@ -1321,8 +1483,20 @@ const SchemaBlockItem: React.FC<{
         .join(' ')}
       data-rich-block-entering={isBlockEntering ? 'true' : undefined}
       data-block-faded={isFaded ? 'true' : undefined}
+      data-block-type={blockType}
     >
       {inner}
+      {showBlockCommentBtn && onRequestBlockComment && (
+        <BlockCommentIconBtn
+          testId="schema-block-comment-btn"
+          className="schema-inline-comment-btn--corner"
+          label={blockCommentLabel ?? 'Comment'}
+          dataAttrs={{ 'data-block-type': blockType }}
+          onTrigger={(el) =>
+            onRequestBlockComment(buildGenericBlockCommentTarget(block, blockPath), el)
+          }
+        />
+      )}
     </div>
   );
 };
@@ -1348,6 +1522,8 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
   isExportingVideo,
   surfaceMode,
   inkStyle,
+  onRequestBlockComment,
+  blockCommentLabel,
 }) => (
   <div className={`schema-block-stack ${compact ? 'schema-block-stack--compact' : ''}`}>
     {blocks.map((block, idx) => (
@@ -1373,6 +1549,8 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
         isExportingVideo={isExportingVideo}
         surfaceMode={surfaceMode}
         inkStyle={inkStyle}
+        onRequestBlockComment={onRequestBlockComment}
+        blockCommentLabel={blockCommentLabel}
       />
     ))}
   </div>
@@ -1397,6 +1575,8 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
   isExportingVideo = false,
   surfaceMode = 'card',
   inkStyle,
+  onRequestBlockComment,
+  blockCommentLabel,
   className,
 }) {
   const [localBlocks, setLocalBlocks] = useState<RichBlock[]>(blocks);
@@ -1517,6 +1697,8 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
         isExportingVideo={isExportingVideo}
         surfaceMode={surfaceMode}
         inkStyle={inkStyle}
+        onRequestBlockComment={onRequestBlockComment}
+        blockCommentLabel={blockCommentLabel}
       />
     </div>
   );
