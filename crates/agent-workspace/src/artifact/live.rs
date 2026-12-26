@@ -60,6 +60,7 @@ fn build_managed_feedback_rule(
                 target_session_id: fb.target_session_id.clone(),
                 prompt_template: fb.prompt_template.clone(),
             }),
+            webhook_target_ids: Vec::new(),
         },
         source_widget_id: Some(widget_id.to_string()),
         created_at: 0,

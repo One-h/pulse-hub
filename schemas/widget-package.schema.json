@@ -496,6 +496,12 @@
               "type": "null"
             }
           ]
+        },
+        "webhookTargetIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

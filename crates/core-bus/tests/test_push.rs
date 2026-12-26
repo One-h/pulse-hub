@@ -122,6 +122,7 @@ fn publish_test_push_emits_to_bus_samples_and_evaluates_notification_rules() {
             highlight_widget_id: Some("com.pulsehub.pulse-radar".into()),
             summon_edge: None,
             route_to_acp_session: None,
+            webhook_target_ids: Vec::new(),
         },
         source_widget_id: None,
         created_at: 1,

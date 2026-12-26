@@ -11,6 +11,7 @@ pub mod search;
 pub mod shared_resolvers;
 pub mod storage;
 pub mod updater;
+pub mod webhooks;
 pub mod widgets;
 pub mod zones;
 
@@ -27,5 +28,6 @@ pub use search::*;
 pub use shared_resolvers::*;
 pub use storage::*;
 pub use updater::*;
+pub use webhooks::*;
 pub use widgets::*;
 pub use zones::*;

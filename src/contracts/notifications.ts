@@ -46,6 +46,7 @@ export interface NotificationActions {
   osNotification?: OsNotificationAction | null;
   routeToAcpSession?: RouteToAcpSessionAction | null;
   summonEdge?: EdgeDirection | null;
+  webhookTargetIds?: string[];
 }
 
 export interface NotificationCondition {
@@ -102,6 +103,10 @@ export interface NotificationRule {
 
 export interface NotificationSettings {
   autoRoutingPaused?: boolean;
+  awayApprovalTimeoutEnabled?: boolean;
+  awayApprovalTimeoutThresholdSec?: number;
+  awayLongTaskEnabled?: boolean;
+  awayLongTaskThresholdSec?: number;
   notificationsMuted?: boolean;
   osNotifyOnAcpComplete?: boolean;
   osNotifyOnAcpPermission?: boolean;
@@ -213,4 +218,87 @@ export interface TopicSummary {
   lastTs: number;
   sampleCount: number;
   topic: string;
+}
+
+/**
+ * Redacted audit record for a single outbound webhook delivery attempt.
+ */
+export interface WebhookDeliveryEntry {
+  attempts: number;
+  deliveredAt: number;
+  durationSec?: number | null;
+  errorMessage?: string | null;
+  eventType: string;
+  httpStatus?: number | null;
+  id: string;
+  isTest?: boolean;
+  preset: WebhookPreset;
+  ruleId?: string | null;
+  ruleName?: string | null;
+  status: WebhookDeliveryStatus;
+  summary: string;
+  targetId: string;
+  targetName: string;
+  title: string;
+  topic: string;
+}
+
+/**
+ * Delivery lifecycle state recorded in `webhook_deliveries` and `webhook_targets`.
+ */
+export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
+
+/**
+ * Privacy-restrained outbound webhook dispatch message produced by the notification rule engine.
+ */
+export interface WebhookDispatchRequest {
+  deliveryId: string;
+  durationSec?: number | null;
+  eventType: string;
+  isTest?: boolean;
+  requestedAt: number;
+  ruleId?: string | null;
+  ruleName?: string | null;
+  summary: string;
+  targetId: string;
+  title: string;
+  topic: string;
+}
+
+/**
+ * Built-in lightweight outbound webhook payload format presets.
+ */
+export type WebhookPreset = 'generic_json' | 'feishu' | 'slack' | 'wecom' | 'bark' | 'telegram';
+
+/**
+ * Configured outbound webhook destination. Sensitive tokens inside `url` or `headers` must use `{{secret:key_name}}` placeholders referencing the AES-256-GCM Secret Vault.
+ */
+export interface WebhookTarget {
+  createdAt?: number;
+  enabled?: boolean;
+  headers?: {
+    [k: string]: string;
+  };
+  id?: string;
+  lastDeliveryAt?: number | null;
+  lastDeliveryError?: string | null;
+  lastDeliveryHttpStatus?: number | null;
+  lastDeliveryStatus?: WebhookDeliveryStatus | null;
+  name: string;
+  preset?: WebhookPreset;
+  updatedAt?: number;
+  url: string;
+}
+
+/**
+ * Synchronous summary returned by the "Send Test Message" command.
+ */
+export interface WebhookTestSendResult {
+  attempts: number;
+  delivered: boolean;
+  deliveredAt: number;
+  errorMessage?: string | null;
+  httpStatus?: number | null;
+  targetId: string;
+  targetName: string;
 }

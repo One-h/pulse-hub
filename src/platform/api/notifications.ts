@@ -10,6 +10,9 @@ import type {
   ScheduleTestFireResult,
   ScheduledTrigger,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
+  WebhookTestSendResult,
 } from '@contracts';
 import { TAURI_COMMANDS } from './commands';
 
@@ -121,4 +124,44 @@ export function testFireScheduledTrigger(args: {
   trigger?: ScheduledTrigger | null;
 }): Promise<ScheduleTestFireResult> {
   return invokeTransport(TAURI_COMMANDS.testFireScheduledTrigger, args);
+}
+
+export function listWebhookTargets(): Promise<WebhookTarget[]> {
+  return invokeTransport(TAURI_COMMANDS.listWebhookTargets);
+}
+
+export function saveWebhookTarget(target: WebhookTarget): Promise<WebhookTarget> {
+  return invokeTransport(TAURI_COMMANDS.saveWebhookTarget, { target });
+}
+
+export function setWebhookTargetEnabled(args: {
+  id: string;
+  enabled: boolean;
+}): Promise<WebhookTarget | null> {
+  return invokeTransport(TAURI_COMMANDS.setWebhookTargetEnabled, args);
+}
+
+export function deleteWebhookTarget(id: string): Promise<boolean> {
+  return invokeTransport(TAURI_COMMANDS.deleteWebhookTarget, { id });
+}
+
+export function testSendWebhookTarget(args: {
+  id?: string | null;
+  target?: WebhookTarget | null;
+}): Promise<WebhookTestSendResult> {
+  return invokeTransport(TAURI_COMMANDS.testSendWebhookTarget, args);
+}
+
+export function listWebhookDeliveries(args?: {
+  targetId?: string | null;
+  limit?: number | null;
+}): Promise<WebhookDeliveryEntry[]> {
+  return invokeTransport(TAURI_COMMANDS.listWebhookDeliveries, {
+    targetId: args?.targetId ?? null,
+    limit: args?.limit ?? null,
+  });
+}
+
+export function clearWebhookDeliveries(): Promise<number> {
+  return invokeTransport(TAURI_COMMANDS.clearWebhookDeliveries);
 }

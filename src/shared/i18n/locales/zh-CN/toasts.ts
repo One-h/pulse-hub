@@ -59,6 +59,17 @@ export const zhCNToasts: ToastsLocaleMessages = {
         ? `已试跑「${name}」，命中 ${ruleCount} 条规则`
         : `已试跑「${name}」`,
     scheduleTestFailed: '试跑定时触发器失败',
+    webhookSaved: (name) => `已保存出站提醒「${name}」`,
+    webhookSaveFailed: '保存出站提醒失败',
+    webhookToggleFailed: '切换出站提醒状态失败',
+    webhookDeleted: '已删除出站提醒目标',
+    webhookDeleteFailed: '删除出站提醒失败',
+    webhookTestSent: (name, httpStatus) =>
+      httpStatus
+        ? `测试消息已送达「${name}」（状态码 ${httpStatus}）`
+        : `测试消息已送达「${name}」`,
+    webhookTestFailed: (name) => `向「${name}」发送测试消息失败`,
+    webhookDeliveriesCleared: '已清空出站投递记录',
     osNotifPermGranted: '系统通知权限已授权',
     osNotifPermDenied: '系统通知未授权，请前往「系统设置 → 通知 → Pulse Hub」开启',
     osNotifPermUnknown: '当前无法直接读取系统权限，可点击「发送测试系统通知」验证',

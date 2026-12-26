@@ -29,15 +29,18 @@ import {
   type WidgetNotificationPresetEntry,
 } from './notifications';
 import { SchedulesSection } from './schedules';
+import { WebhooksSection } from './webhooks';
 
 export type { NotificationTopicFilter };
-export type NotificationsSubView = 'system' | 'rules' | 'schedules';
+export type NotificationsSubView = 'system' | 'rules' | 'schedules' | 'webhooks';
 
 export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> = ({
   bundles,
   acpSessions = [],
   rules,
   scheduledTriggers = [],
+  webhookTargets = [],
+  webhookDeliveries = [],
   settings,
   unreadCount = 0,
   busTopics,
@@ -52,6 +55,11 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onToggleScheduledTrigger,
   onDeleteScheduledTrigger,
   onTestFireScheduledTrigger,
+  onSaveWebhookTarget,
+  onToggleWebhookTarget,
+  onDeleteWebhookTarget,
+  onTestSendWebhookTarget,
+  onClearWebhookDeliveries,
   onUpdateSettings,
   onRequestOsPermission,
   onSendTestOsNotification,
@@ -152,6 +160,16 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   const enabledCount = useMemo(
     () => localizedRules.filter((r) => r.enabled).length,
     [localizedRules],
+  );
+
+  const webhookTargetNameById = useMemo(
+    () =>
+      new Map(
+        webhookTargets
+          .filter((item): item is typeof item & { id: string } => Boolean(item.id))
+          .map((item) => [item.id, item.name]),
+      ),
+    [webhookTargets],
   );
 
   const openNewRuleEditor = (presetTopic?: string, presetWidgetId?: string) => {
@@ -296,6 +314,17 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
           <span>{isDevMode ? t.schedulesTab.subtabLabelDev : t.schedulesTab.subtabLabel}</span>
           <span className="notif-subtab-count">{scheduledTriggers.length}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubView === 'webhooks'}
+          data-testid="notif-subtab-webhooks"
+          className={`notif-subtab-btn ${activeSubView === 'webhooks' ? 'active' : ''}`}
+          onClick={() => setActiveSubView('webhooks')}
+        >
+          <span>{isDevMode ? t.webhooksTab.subtabLabelDev : t.webhooksTab.subtabLabel}</span>
+          <span className="notif-subtab-count">{webhookTargets.length}</span>
+        </button>
       </div>
 
       {activeSubView === 'system' ? (
@@ -330,6 +359,34 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
             await onTestFireScheduledTrigger?.(target);
           }}
           onRefreshData={onRefreshData}
+        />
+      ) : activeSubView === 'webhooks' ? (
+        <WebhooksSection
+          targets={webhookTargets}
+          deliveries={webhookDeliveries}
+          rules={localizedRules}
+          settings={settings}
+          isDevMode={isDevMode}
+          onSaveTarget={async (target) =>
+            onSaveWebhookTarget ? onSaveWebhookTarget(target) : null
+          }
+          onToggleTarget={async (id, enabled) => {
+            await onToggleWebhookTarget?.(id, enabled);
+          }}
+          onDeleteTarget={async (id) => {
+            await onDeleteWebhookTarget?.(id);
+          }}
+          onTestSendTarget={async (target) =>
+            onTestSendWebhookTarget ? onTestSendWebhookTarget(target) : null
+          }
+          onClearDeliveries={async () => {
+            await onClearWebhookDeliveries?.();
+          }}
+          onSaveRule={onSaveRule}
+          onToggleRule={onToggleRule}
+          onUpdateSettings={onUpdateSettings}
+          onRefreshData={onRefreshData}
+          onNotify={onNotify}
         />
       ) : (
         <>
@@ -404,6 +461,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                 bundles={bundles}
                 activeAcpSessions={activeAcpSessions}
                 acpSessionLabelById={acpSessionLabelById}
+                webhookTargets={webhookTargets}
                 onUpdateDraft={handleUpdateDraft}
                 onSubmit={handleSubmitEditor}
                 onTestDraft={handleTestDraft}
@@ -418,6 +476,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               filteredWidgetName={filteredWidgetName}
               widgetNameById={widgetNameById}
               acpSessionLabelById={acpSessionLabelById}
+              webhookTargetNameById={webhookTargetNameById}
               isDevMode={isDevMode}
               busy={busy}
               onToggleRule={onToggleRule}

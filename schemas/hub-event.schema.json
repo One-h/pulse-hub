@@ -245,6 +245,24 @@
       ],
       "properties": {
         "payload": {
+          "$ref": "#/definitions/HubWebhookTargetsUpdatedPayload"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "hub.webhook_targets.updated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "payload",
+        "topic"
+      ],
+      "properties": {
+        "payload": {
           "$ref": "#/definitions/HubWidgetDeletedPayload"
         },
         "topic": {
@@ -2450,6 +2468,36 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "HubWebhookTargetsUpdatedPayload": {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "targetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
         }
       }
     },

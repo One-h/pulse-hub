@@ -269,6 +269,7 @@ async fn notification_settings_persist_os_notify_flags() {
         os_notify_on_acp_permission: true,
         os_notify_on_acp_complete: false,
         os_notify_only_when_unfocused: false,
+        ..NotificationSettings::default()
     };
     let saved = bus
         .notifications()

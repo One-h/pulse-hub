@@ -66,6 +66,7 @@ pub struct HitlCoordinator {
     event_tx: broadcast::Sender<BusEvent>,
     hitl_event_tx: broadcast::Sender<HitlEvent>,
     inner: StdMutex<HitlInner>,
+    bus: Option<EventBus>,
 }
 
 struct PendingAskGuard {
@@ -196,7 +197,14 @@ impl HitlCoordinator {
                 pending_asks: HashMap::new(),
                 ephemeral_cards,
             }),
+            bus: None,
         }
+    }
+
+    /// Attach an `EventBus` so pending `ui_ask` requests can emit away-from-desk wait-timeout alerts.
+    pub fn with_event_bus(mut self, bus: EventBus) -> Self {
+        self.bus = Some(bus);
+        self
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<HitlEvent> {
@@ -266,7 +274,58 @@ impl HitlCoordinator {
             active: true,
         };
 
-        match tokio::time::timeout(timeout_dur, &mut rx).await {
+        let alert_threshold_sec = self
+            .bus
+            .as_ref()
+            .and_then(|bus| bus.notifications().get_settings().ok())
+            .filter(|s| s.away_approval_timeout_enabled)
+            .map(|s| s.away_approval_timeout_threshold_sec.max(1));
+        let ask_sleep = tokio::time::sleep(timeout_dur);
+        tokio::pin!(ask_sleep);
+        let mut alert_emitted = alert_threshold_sec.is_none();
+        let alert_dur = Duration::from_secs(alert_threshold_sec.unwrap_or(1));
+        let alert_sleep = tokio::time::sleep(alert_dur);
+        tokio::pin!(alert_sleep);
+
+        let wait_outcome = loop {
+            tokio::select! {
+                res = &mut rx => break Ok(res),
+                _ = &mut ask_sleep => break Err(()),
+                _ = &mut alert_sleep, if !alert_emitted => {
+                    alert_emitted = true;
+                    if let Some(ref bus) = self.bus {
+                        let still_pending = self
+                            .inner
+                            .lock()
+                            .ok()
+                            .is_some_and(|inner| inner.pending_asks.contains_key(&request_id));
+                        let still_enabled = bus
+                            .notifications()
+                            .get_settings()
+                            .map(|s| s.away_approval_timeout_enabled)
+                            .unwrap_or(true);
+                        if still_pending && still_enabled {
+                            let clean_title: String = normalized.title.trim().chars().take(48).collect();
+                            bus.publish(
+                                hub_contracts::webhooks::AWAY_APPROVAL_TIMEOUT_TOPIC,
+                                serde_json::json!({
+                                    "eventType": "approval_timeout",
+                                    "kind": "hitl_ask",
+                                    "requestId": request_id,
+                                    "sourceAgent": normalized.source_agent,
+                                    "title": clean_title,
+                                    "waitSec": alert_threshold_sec.unwrap_or(0),
+                                    "timedOutAt": now_epoch_ms(),
+                                }),
+                                format!("hitl:{request_id}"),
+                            );
+                        }
+                    }
+                }
+            }
+        };
+
+        match wait_outcome {
             Ok(Ok(result)) => {
                 guard.active = false;
                 Ok(result)

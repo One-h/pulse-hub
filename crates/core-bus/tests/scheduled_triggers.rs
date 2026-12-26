@@ -307,6 +307,7 @@ async fn schedule_event_hits_notification_rule_routes_to_acp_and_records_history
                 target_session_id: "acp-ops-1".into(),
                 prompt_template: "Run audit for {{payload.repo}} (test={{isTest}})".into(),
             }),
+            webhook_target_ids: Vec::new(),
         },
         source_widget_id: None,
         created_at: 0,

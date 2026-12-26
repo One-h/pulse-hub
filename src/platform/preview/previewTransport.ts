@@ -79,6 +79,15 @@ import {
   previewTestFireScheduledTrigger,
 } from './previewScheduleHandlers';
 import {
+  previewClearWebhookDeliveries,
+  previewDeleteWebhookTarget,
+  previewListWebhookDeliveries,
+  previewListWebhookTargets,
+  previewSaveWebhookTarget,
+  previewSetWebhookTargetEnabled,
+  previewTestSendWebhookTarget,
+} from './previewWebhookHandlers';
+import {
   previewQuickCaptureDispatch,
   previewQuickCaptureGetContext,
   previewQuickCaptureReadClipboard,
@@ -651,6 +660,30 @@ async function dispatchPreviewCommand<C extends CommandName>(
       const a = args as CommandArgs<'test_fire_scheduled_trigger'>;
       return previewTestFireScheduledTrigger(a) as CommandResult<C>;
     }
+    case TAURI_COMMANDS.listWebhookTargets:
+      return previewListWebhookTargets() as CommandResult<C>;
+    case TAURI_COMMANDS.saveWebhookTarget: {
+      const a = args as CommandArgs<'save_webhook_target'>;
+      return previewSaveWebhookTarget(a.target) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.setWebhookTargetEnabled: {
+      const a = args as CommandArgs<'set_webhook_target_enabled'>;
+      return previewSetWebhookTargetEnabled(a.id, a.enabled) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.deleteWebhookTarget: {
+      const a = args as CommandArgs<'delete_webhook_target'>;
+      return previewDeleteWebhookTarget(a.id) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.testSendWebhookTarget: {
+      const a = args as CommandArgs<'test_send_webhook_target'>;
+      return previewTestSendWebhookTarget(a) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.listWebhookDeliveries: {
+      const a = args as CommandArgs<'list_webhook_deliveries'>;
+      return previewListWebhookDeliveries(a?.targetId, a?.limit) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.clearWebhookDeliveries:
+      return previewClearWebhookDeliveries() as CommandResult<C>;
 
     // HITL
     case TAURI_COMMANDS.listHitlCards:
