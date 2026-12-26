@@ -28,13 +28,17 @@ import { resolveTimelineArtifact } from './timeline/model/acpTimelineArtifactLin
 import { selectArchivableCompletedSessions } from './session/model/batchArchive';
 import {
   bundleToContextChip,
+  buildInlineCommentContextChip,
   CANVAS_CONTEXT_DRAG_MIME,
   MAX_CONTEXT_CHIPS_PER_SESSION,
   resolveZoneFeedMembers,
   writeContextDragData,
 } from './composer/model/canvasContextChips';
 import { defaultAcpContextChipsStore } from './composer/model/acpContextChipsStore';
-import { packCanvasContextForPrompt } from './composer/model/canvasContextPacker';
+import {
+  buildCanvasContextWirePrompt,
+  packCanvasContextForPrompt,
+} from './composer/model/canvasContextPacker';
 
 // 1-7: Components
 export { AcpDrawer } from './drawer/components/AcpDrawer';
@@ -81,6 +85,8 @@ export { agentBusHandlers } from './busHandlers';
 export const agentHelpers = {
   acpContextChipsStore: defaultAcpContextChipsStore,
   acpRecordToCanvasLayoutItem,
+  buildCanvasContextWirePrompt,
+  buildInlineCommentContextChip,
   bundleToContextChip,
   CANVAS_CONTEXT_DRAG_MIME,
   deriveDefaultAcpCardTitle,

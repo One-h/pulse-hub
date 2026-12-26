@@ -414,6 +414,7 @@ export interface AcpLocaleMessages {
     widgetBadge: string;
     artifactBadge: string;
     zoneBadge: string;
+    inlineAnchorBadges: Record<'selection' | 'block' | 'node', string>;
     clearAllBtn: string;
     clearAllTitle: string;
     removeChipAria: (title: string) => string;

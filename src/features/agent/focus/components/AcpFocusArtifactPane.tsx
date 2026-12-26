@@ -5,8 +5,10 @@ import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
   artifactHelpers,
+  type ArtifactInlineCommentSubmitHandler,
   type ArtifactSourceUiState,
   type GraphForkRequestPayload,
+  type ParentCardResolution,
 } from '@features/artifacts';
 import type { ActionAdoptSignal, ActionExecutionOutcome } from '@features/widgets';
 import type { WidgetBundle } from '@contracts';
@@ -25,6 +27,7 @@ export interface AcpFocusArtifactPaneProps {
   developerMode?: boolean;
   liveBusy?: boolean;
   sourceFileState?: ArtifactSourceUiState | null;
+  sourceInfo?: ParentCardResolution | null;
   onReloadSourceFile?: (widgetId: string) => void;
   onRevealSourceFile?: (widgetId: string) => void;
   onExportSourceFile?: (widgetId: string) => void;
@@ -37,6 +40,8 @@ export interface AcpFocusArtifactPaneProps {
   onRefreshLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenWidgetConfig?: (bundle: WidgetBundle) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
@@ -60,6 +65,7 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   developerMode,
   liveBusy = false,
   sourceFileState = null,
+  sourceInfo = null,
   onReloadSourceFile,
   onRevealSourceFile,
   onExportSourceFile,
@@ -72,6 +78,8 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   onRefreshLive,
   onPromoteArtifact,
   onRequestGraphFork,
+  onSubmitInlineComment,
+  onOpenWidgetConfig,
   onUpdateWidgetState,
   onSandboxStateUpdate,
   onTriggerActionById,
@@ -216,6 +224,7 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
 
       <ArtifactPreviewBody
         bundle={bundle}
+        sourceInfo={sourceInfo}
         tokens={tokens}
         windowHidden={windowHidden}
         lowPower={lowPower}
@@ -225,6 +234,8 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
         variant="split"
         bodyTestId="acp-focus-artifact-body"
         onRequestGraphFork={onRequestGraphFork}
+        onSubmitInlineComment={onSubmitInlineComment}
+        onOpenSettings={onOpenWidgetConfig ? () => onOpenWidgetConfig(bundle) : undefined}
         onUpdateWidgetState={onUpdateWidgetState}
         onSandboxStateUpdate={onSandboxStateUpdate}
         onTriggerActionById={onTriggerActionById}

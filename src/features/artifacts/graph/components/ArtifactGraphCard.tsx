@@ -38,6 +38,16 @@ import {
   SchemaBlockList,
   widgetSchemaHelpers,
 } from '@features/widgets';
+import {
+  ArtifactInlineCommentPopover,
+  type AnchorViewportRect,
+} from '../../inline-comment/components/ArtifactInlineCommentPopover';
+import {
+  buildGraphNodeInlineAnchor,
+  type ArtifactInlineAnchor,
+  type ArtifactInlineCommentSubmitHandler,
+} from '../../inline-comment/model/artifactInlineComment';
+import type { ParentCardResolution } from '../../model/sessionPort';
 
 type SchemaCompactOverflowLabels = NonNullable<
   React.ComponentProps<typeof SchemaBlockList>['compactOverflowLabels']
@@ -49,8 +59,11 @@ import './vertical-scroll-reading.css';
 export interface ArtifactGraphCardProps {
   widgetId: string;
   artifactId: string;
+  artifactVersion?: number;
   title: string;
   sourceSessionId?: string | null;
+  sourceInfo?: ParentCardResolution | null;
+  allowAiRead?: boolean;
   widgetState: Record<string, unknown>;
   permissions?: WidgetPermissions;
   mode: 'card' | 'focus';
@@ -59,6 +72,8 @@ export interface ArtifactGraphCardProps {
   isCanvasZoomPassThrough?: boolean;
   onActivateCard?: () => void;
   onRequestFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenSettings?: () => void;
   onOpenFocus?: () => void;
 }
 
@@ -107,8 +122,11 @@ interface StagePanDragState {
 export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   widgetId,
   artifactId,
+  artifactVersion = 1,
   title,
   sourceSessionId = null,
+  sourceInfo = null,
+  allowAiRead = true,
   widgetState,
   permissions,
   mode,
@@ -117,6 +135,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   isCanvasZoomPassThrough = false,
   onActivateCard,
   onRequestFork,
+  onSubmitInlineComment,
+  onOpenSettings,
   onOpenFocus,
 }) => {
   const { resolvedLocale, t } = useI18n();
@@ -175,6 +195,10 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const [copiedNodeFileId, setCopiedNodeFileId] = useState<string | null>(null);
   const [replayExpanded, setReplayExpanded] = useState<boolean>(mode === 'focus');
   const [directionPref, setDirectionPref] = useState<GraphLayoutDirectionPreference>('auto');
+  const [commentPopover, setCommentPopover] = useState<{
+    anchor: ArtifactInlineAnchor;
+    rect: AnchorViewportRect;
+  } | null>(null);
 
   const copiedTimerRef = useRef<number | null>(null);
   const nodeCopiedTimerRef = useRef<number | null>(null);
@@ -729,6 +753,36 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       nodeCopiedTimerRef.current = null;
       setCopiedNodeFileId((cur) => (cur === nodeId ? null : cur));
     }, 1500);
+  };
+
+  const handleTriggerNodeComment = (targetEl: HTMLElement) => {
+    if (!onSubmitInlineComment || !selectedNode || !projection) return;
+    setIsPlaying(false);
+    const domRect = targetEl.getBoundingClientRect();
+    const anchor: ArtifactInlineAnchor = allowAiRead
+      ? buildGraphNodeInlineAnchor({
+          node: selectedNode,
+          nodes: projection.nodes ?? [],
+          edges: projection.edges ?? [],
+          branchId: effectiveBranchId,
+          stepSeq: currentStep,
+          locale: resolvedLocale,
+        })
+      : {
+          type: 'node',
+          anchorId: selectedNode.id,
+          label: selectedNode.title,
+          excerpt: '',
+        };
+    setCommentPopover({
+      anchor,
+      rect: {
+        top: domRect.top,
+        left: domRect.left,
+        bottom: domRect.bottom,
+        right: domRect.right,
+      },
+    });
   };
 
   const triggerFork = (focusNode?: { id: string; title: string } | null) => {
@@ -1652,23 +1706,56 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
               )}
             </div>
 
-            {onRequestFork && (
+            {(onSubmitInlineComment || onRequestFork) && (
               <div className="artifact-graph-detail-footer">
-                <button
-                  type="button"
-                  className="artifact-graph-fork-btn"
-                  data-testid="graph-node-detail-fork-btn"
-                  onClick={() =>
-                    triggerFork({ id: selectedNode.id, title: selectedNode.title })
-                  }
-                >
-                  ⑂ {g.forkFromNodeBtn}
-                </button>
+                {onSubmitInlineComment && (
+                  <button
+                    type="button"
+                    className={`artifact-graph-comment-btn ${!allowAiRead ? 'is-blocked' : ''}`}
+                    data-testid="graph-node-detail-comment-btn"
+                    data-ai-read-allowed={allowAiRead ? 'true' : 'false'}
+                    onClick={(e) => handleTriggerNodeComment(e.currentTarget)}
+                  >
+                    <span aria-hidden="true">{allowAiRead ? '✎' : '🔒'}</span>
+                    <span>{g.askOrReviseNodeBtn}</span>
+                  </button>
+                )}
+                {onRequestFork && (
+                  <button
+                    type="button"
+                    className="artifact-graph-fork-btn"
+                    data-testid="graph-node-detail-fork-btn"
+                    onClick={() =>
+                      triggerFork({ id: selectedNode.id, title: selectedNode.title })
+                    }
+                  >
+                    ⑂ {g.forkFromNodeBtn}
+                  </button>
+                )}
               </div>
             )}
           </aside>
         )}
       </div>
+
+      {onSubmitInlineComment && (
+        <ArtifactInlineCommentPopover
+          open={commentPopover !== null}
+          anchorRect={commentPopover?.rect ?? null}
+          widgetId={widgetId}
+          artifactId={snapshot?.artifactId ?? artifactId}
+          artifactTitle={title}
+          artifactKind="graph"
+          version={artifactVersion}
+          sourceSessionId={activeBranchMeta?.sourceSessionId ?? sourceSessionId}
+          sourceInfo={sourceInfo}
+          allowAiRead={allowAiRead}
+          anchor={commentPopover?.anchor ?? null}
+          onSubmit={onSubmitInlineComment}
+          onOpenSettings={onOpenSettings}
+          onClose={() => setCommentPopover(null)}
+        />
+      )}
 
       {/* Inline Video Export Completion / Error Feedback Banner */}
       {(exportState.phase === 'done' || exportState.phase === 'error') && (

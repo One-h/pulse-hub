@@ -44,6 +44,9 @@ export interface GraphLocaleMessages {
     forkFromStepBtn: (seq: number) => string;
     forkFromStepShortBtn: string;
     forkFromNodeBtn: string;
+    askOrReviseNodeBtn: string;
+    neighborUpstreamLabel: string;
+    neighborDownstreamLabel: string;
     nodeDetailCloseAria: string;
     nodeSummaryLabel: string;
     nodeDetailsLabel: string;

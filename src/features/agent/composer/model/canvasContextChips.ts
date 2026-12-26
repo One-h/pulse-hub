@@ -5,7 +5,11 @@ import type {
   WidgetArtifactKind,
   WidgetBundle,
 } from '@contracts';
-import { artifactHelpers } from '@features/artifacts';
+import {
+  artifactHelpers,
+  type ArtifactInlineAnchor,
+  type ArtifactInlineCommentRequest,
+} from '@features/artifacts';
 import { canvasGeometry } from '@features/canvas';
 import { widgetHelpers } from '@features/widgets';
 import { resolveWidgetName, type ResolvedLocale } from '@shared/i18n';
@@ -29,6 +33,11 @@ export interface CanvasContextChip {
   skippedBlockedCount?: number;
   skippedBlockedNames?: string[];
   sourceZoneId?: string;
+  /** Optional inline comment anchor (Issue #474) for localized artifact revision / drill-down. */
+  artifactId?: string;
+  artifactVersion?: number;
+  inlineAnchor?: ArtifactInlineAnchor;
+  inlineCommentText?: string;
 }
 
 export interface CanvasContextDragRef {
@@ -392,9 +401,35 @@ export function mergeContextChips(
   return { chips: ordered, addedCount, hitLimit };
 }
 
+export function buildInlineCommentContextChip(
+  request: ArtifactInlineCommentRequest,
+): CanvasContextChip {
+  return {
+    key: artifactHelpers.buildInlineCommentChipKey(request.widgetId, request.anchor),
+    kind: 'artifact',
+    id: request.widgetId,
+    title: request.artifactTitle,
+    artifactKind: request.artifactKind,
+    artifactId: request.artifactId,
+    artifactVersion: request.version,
+    inlineAnchor: request.anchor,
+    ...(request.comment.trim() ? { inlineCommentText: request.comment.trim() } : {}),
+  };
+}
+
 export function formatContextChipsDisplayPrefix(chips: readonly CanvasContextChip[]): string {
   if (chips.length === 0) return '';
-  return chips.map((chip) => `[@${chip.title}]`).join(' ');
+  return chips
+    .map((chip) =>
+      chip.inlineAnchor
+        ? artifactHelpers.buildInlineCommentDisplayPrefix({
+            title: chip.title,
+            version: chip.artifactVersion,
+            anchor: chip.inlineAnchor,
+          })
+        : `[@${chip.title}]`,
+    )
+    .join(' ');
 }
 
 export function writeContextDragData(

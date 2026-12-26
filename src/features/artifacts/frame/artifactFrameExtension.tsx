@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { WidgetArtifactMeta, WidgetBundle } from '@contracts';
-import type {
-  WidgetFrameExtension,
-  WidgetFrameExtensionContext,
-} from '@features/widgets';
+import { SchemaCard, type WidgetFrameExtension, type WidgetFrameExtensionContext } from '@features/widgets';
+import { ArtifactInlineCommentSurface } from '../inline-comment/components/ArtifactInlineCommentSurface';
+import {
+  ArtifactVersionControls,
+  ArtifactVersionPreviewBanner,
+} from '../inline-comment/components/ArtifactVersionControls';
+import { useArtifactVersionTrack } from '../inline-comment/hooks/useArtifactVersionTrack';
+import type { ArtifactInlineCommentSubmitHandler } from '../inline-comment/model/artifactInlineComment';
 import { useI18n } from '@shared/i18n';
 import { copyTextToClipboard } from '@shared/lib/clipboard';
 import { ArtifactGraphCard } from '../graph/components/ArtifactGraphCard';
@@ -40,6 +44,8 @@ export interface ArtifactFrameExtensionData {
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenWidgetConfig?: (bundle: WidgetBundle) => void;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
@@ -58,6 +64,8 @@ export interface ArtifactFrameCardSlice extends Record<string, unknown> {
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenWidgetConfig?: (bundle: WidgetBundle) => void;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
@@ -88,6 +96,8 @@ function resolveArtifactSlice(
       onFocusSourceSession: candidate.onFocusSourceSession,
       onOpenArtifactFocus: candidate.onOpenArtifactFocus,
       onRequestGraphFork: candidate.onRequestGraphFork,
+      onSubmitInlineComment: candidate.onSubmitInlineComment,
+      onOpenWidgetConfig: candidate.onOpenWidgetConfig,
       onRequestActivateArtifactLive: candidate.onRequestActivateArtifactLive,
       onPauseArtifactLive: candidate.onPauseArtifactLive,
       onRefreshArtifactLive: candidate.onRefreshArtifactLive,
@@ -348,6 +358,14 @@ const ArtifactFrameSubHeader: React.FC<{
     : null;
   const artifactLiveBusy = Boolean(slice?.liveBusy);
   const artifactSourceState = slice?.sourceState ?? null;
+  const currentVersion = artifact.version ?? 1;
+  const versionTrack = useArtifactVersionTrack({
+    artifactId: artifact.artifactId,
+    version: currentVersion,
+    title: widgetTitle,
+    widgetState,
+    locale: resolvedLocale,
+  });
 
   return (
     <>
@@ -363,13 +381,15 @@ const ArtifactFrameSubHeader: React.FC<{
         >
           {getArtifactKindBadgeLabel(artifact.kind, resolvedLocale)}
         </span>
-        <span
-          className="artifact-version-pill"
-          data-testid="artifact-version-pill"
-          title={developerMode ? `${artifact.artifactId} · v${artifact.version}` : undefined}
-        >
-          {ac.versionBadge(artifact.version ?? 1)}
-        </span>
+        <ArtifactVersionControls
+          record={versionTrack.record}
+          currentVersion={currentVersion}
+          viewingVersion={versionTrack.viewingVersion}
+          pillTestId="artifact-version-pill"
+          titleTooltip={developerMode ? `${artifact.artifactId} · v${currentVersion}` : undefined}
+          onSelectVersion={versionTrack.selectVersion}
+          onDismissNotice={versionTrack.dismissNotice}
+        />
         {artifactSourceCopy &&
           artifactSourceInfo &&
           (artifactSourceInfo.clickable && slice?.onFocusSourceSession ? (
@@ -495,6 +515,14 @@ const ArtifactFrameSubHeader: React.FC<{
       {isFileBackedArtifact(artifact) && artifactSourceState?.status === 'missing' && (
         <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="card" />
       )}
+
+      {versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
+        <ArtifactVersionPreviewBanner
+          viewingVersion={versionTrack.previewSnapshot.version}
+          latestVersion={currentVersion}
+          onBackToLatest={() => versionTrack.selectVersion(null)}
+        />
+      )}
     </>
   );
 };
@@ -584,13 +612,21 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
       const artifact = ctx.bundle.package.manifest.artifact;
       if (!artifact) return null;
       const slice = resolveArtifactSlice(ctx);
+      const allowAiRead = ctx.bundle.allowAiRead ?? ctx.bundle.package.manifest.allowAiRead ?? true;
+      const artifactVersion = artifact.version ?? 1;
+      const openSettings = slice?.onOpenWidgetConfig
+        ? () => slice.onOpenWidgetConfig?.(ctx.bundle)
+        : undefined;
       if (artifact.kind === 'graph') {
         return (
           <ArtifactGraphCard
             widgetId={ctx.widgetId}
             artifactId={artifact.artifactId}
+            artifactVersion={artifactVersion}
             title={ctx.widgetTitle}
             sourceSessionId={artifact.sourceSessionId ?? null}
+            sourceInfo={slice?.sourceInfo ?? null}
+            allowAiRead={allowAiRead}
             widgetState={ctx.widgetState}
             permissions={ctx.bundle.package.manifest.permissions}
             mode="card"
@@ -601,6 +637,8 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
               ctx.onActivateCard ? () => ctx.onActivateCard?.(ctx.widgetId) : undefined
             }
             onRequestFork={slice?.onRequestGraphFork}
+            onSubmitInlineComment={slice?.onSubmitInlineComment}
+            onOpenSettings={openSettings}
             onOpenFocus={
               slice?.onOpenArtifactFocus
                 ? () => slice.onOpenArtifactFocus?.(ctx.widgetId)
@@ -614,20 +652,23 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
       }
       if (artifact.kind === 'rich') {
         return (
-          <RichArtifactView
-            widgetId={ctx.widgetId}
-            artifactId={artifact.artifactId}
-            artifactVersion={artifact.version ?? 1}
-            title={ctx.widgetTitle}
-            widgetState={ctx.widgetState}
-            permissions={ctx.bundle.package.manifest.permissions}
-            mode="card"
-            windowHidden={ctx.windowHidden}
-            onStateChange={
-              ctx.onUpdateWidgetState
-                ? (nextState) => ctx.onUpdateWidgetState?.(ctx.widgetId, nextState)
-                : undefined
-            }
+          <ArtifactVersionedRichContent
+            ctx={ctx}
+            artifact={artifact}
+            allowAiRead={allowAiRead}
+            slice={slice}
+            openSettings={openSettings}
+          />
+        );
+      }
+      if (artifact.kind === 'markdown' || artifact.kind === 'pr') {
+        return (
+          <ArtifactVersionedSchemaContent
+            ctx={ctx}
+            artifact={artifact}
+            allowAiRead={allowAiRead}
+            slice={slice}
+            openSettings={openSettings}
           />
         );
       }
@@ -635,3 +676,99 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
     },
   };
 }
+
+const ArtifactVersionedRichContent: React.FC<{
+  ctx: WidgetFrameExtensionContext;
+  artifact: WidgetArtifactMeta;
+  allowAiRead: boolean;
+  slice: ArtifactFrameCardSlice | null;
+  openSettings?: () => void;
+}> = ({ ctx, artifact, allowAiRead, slice, openSettings }) => {
+  const versionTrack = useArtifactVersionTrack({
+    artifactId: artifact.artifactId,
+    version: artifact.version ?? 1,
+    title: ctx.widgetTitle,
+    widgetState: ctx.widgetState,
+    locale: ctx.resolvedLocale,
+  });
+  const effectiveState =
+    versionTrack.isPreviewingHistory && versionTrack.previewSnapshot
+      ? versionTrack.previewSnapshot.state
+      : ctx.widgetState;
+  return (
+    <RichArtifactView
+      widgetId={ctx.widgetId}
+      artifactId={artifact.artifactId}
+      artifactVersion={artifact.version ?? 1}
+      title={ctx.widgetTitle}
+      sourceSessionId={artifact.sourceSessionId ?? null}
+      sourceInfo={slice?.sourceInfo ?? null}
+      allowAiRead={allowAiRead}
+      isHistoricalVersionPreview={versionTrack.isPreviewingHistory}
+      widgetState={effectiveState}
+      permissions={ctx.bundle.package.manifest.permissions}
+      mode="card"
+      windowHidden={ctx.windowHidden}
+      onSubmitInlineComment={versionTrack.isPreviewingHistory ? undefined : slice?.onSubmitInlineComment}
+      onOpenSettings={openSettings}
+      onStateChange={
+        !versionTrack.isPreviewingHistory && ctx.onUpdateWidgetState
+          ? (nextState) => ctx.onUpdateWidgetState?.(ctx.widgetId, nextState)
+          : undefined
+      }
+    />
+  );
+};
+
+const ArtifactVersionedSchemaContent: React.FC<{
+  ctx: WidgetFrameExtensionContext;
+  artifact: WidgetArtifactMeta;
+  allowAiRead: boolean;
+  slice: ArtifactFrameCardSlice | null;
+  openSettings?: () => void;
+}> = ({ ctx, artifact, allowAiRead, slice, openSettings }) => {
+  const currentVersion = artifact.version ?? 1;
+  const versionTrack = useArtifactVersionTrack({
+    artifactId: artifact.artifactId,
+    version: currentVersion,
+    title: ctx.widgetTitle,
+    widgetState: ctx.widgetState,
+    locale: ctx.resolvedLocale,
+  });
+  const effectiveState =
+    versionTrack.isPreviewingHistory && versionTrack.previewSnapshot
+      ? versionTrack.previewSnapshot.state
+      : ctx.widgetState;
+  return (
+    <ArtifactInlineCommentSurface
+      widgetId={ctx.widgetId}
+      artifactId={artifact.artifactId}
+      artifactTitle={ctx.widgetTitle}
+      artifactKind={artifact.kind}
+      version={currentVersion}
+      sourceSessionId={artifact.sourceSessionId ?? null}
+      sourceInfo={slice?.sourceInfo ?? null}
+      allowAiRead={allowAiRead}
+      enabled={Boolean(slice?.onSubmitInlineComment) && !versionTrack.isPreviewingHistory}
+      enableTextSelection
+      enableBlockComments={artifact.kind === 'pr'}
+      onSubmitInlineComment={slice?.onSubmitInlineComment}
+      onOpenSettings={openSettings}
+    >
+      {({ onRequestBlockComment, blockCommentLabel }) => (
+        <SchemaCard
+          title={ctx.widgetTitle}
+          state={effectiveState}
+          permissions={ctx.bundle.package.manifest.permissions}
+          onRequestBlockComment={onRequestBlockComment}
+          blockCommentLabel={blockCommentLabel}
+          onStateChange={
+            !versionTrack.isPreviewingHistory && ctx.onUpdateWidgetState
+              ? (nextState) => ctx.onUpdateWidgetState?.(ctx.widgetId, nextState)
+              : undefined
+          }
+        />
+      )}
+    </ArtifactInlineCommentSurface>
+  );
+};

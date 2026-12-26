@@ -15,6 +15,7 @@ import {
 import {
   artifactHelpers,
   type ArtifactFrameExtensionData,
+  type ArtifactInlineCommentSubmitHandler,
   type ArtifactSourceUiState,
   type GraphForkRequestPayload,
   type ParentCardResolution,
@@ -174,6 +175,7 @@ export interface HybridCanvasProps {
   onMarkAcpSessionRead?: (sessionId: string) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
   artifactLiveBusyWidgetId?: string | null;
   artifactLivePulseByWidget?: Record<string, number>;
   monitorFeedbackPillByWidgetId?: ReadonlyMap<string, MonitorFeedbackPillState>;
@@ -303,6 +305,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onMarkAcpSessionRead,
   onOpenArtifactFocus,
   onRequestGraphFork,
+  onSubmitInlineComment,
   artifactLiveBusyWidgetId = null,
   artifactLivePulseByWidget,
   monitorFeedbackPillByWidgetId,
@@ -796,6 +799,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onFocusSourceSession: onFocusParentAcpSession,
         onOpenArtifactFocus,
         onRequestGraphFork,
+        onSubmitInlineComment,
+        onOpenWidgetConfig: onOpenConfig,
         onRequestActivateArtifactLive,
         onPauseArtifactLive,
         onRefreshArtifactLive,
@@ -823,12 +828,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onFocusParentAcpSession,
       onLocateFeedbackSession,
       onOpenArtifactFocus,
+      onOpenConfig,
       onPauseArtifactLive,
       onPromoteArtifact,
       onRefreshArtifactLive,
       onReloadArtifactSource,
       onRequestActivateArtifactLive,
       onRequestGraphFork,
+      onSubmitInlineComment,
       onRevealArtifactSourceFile,
       onToggleArtifactFeedback,
     ],

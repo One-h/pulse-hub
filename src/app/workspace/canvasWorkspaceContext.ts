@@ -10,6 +10,7 @@ import type {
   useTimelineArtifactLocate,
 } from '@features/agent';
 import type {
+  ArtifactInlineCommentSubmitHandler,
   useArtifactGraphFork,
   useOffscreenArtifactLocate,
 } from '@features/artifacts';
@@ -50,6 +51,7 @@ export interface CanvasWorkspaceValue {
   acpSessions: ReturnType<typeof useAcpSessions>;
   acpFocus: ReturnType<typeof useAcpFocusNavigation>;
   graphFork: ReturnType<typeof useArtifactGraphFork>;
+  submitInlineComment: ArtifactInlineCommentSubmitHandler;
   sessionCascade: ReturnType<typeof useSessionCascadeDialog>;
   batchArchive: {
     open: boolean;

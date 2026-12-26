@@ -14,8 +14,11 @@ import {
   getPendingPermissions,
   type AcpSessionRuntimeState,
 } from '../../timeline/model/acpSessionTimeline';
-import type { GraphForkRequestPayload } from '@features/artifacts';
-import type { ArtifactSourceUiState } from '@features/artifacts';
+import type {
+  ArtifactInlineCommentSubmitHandler,
+  ArtifactSourceUiState,
+  GraphForkRequestPayload,
+} from '@features/artifacts';
 import { useI18n } from '@shared/i18n';
 import type { RunQueuedPromptOptions } from '../../session/model/acpTypes';
 import { useAcpFocusLinkedArtifacts } from '../hooks/useAcpFocusLinkedArtifacts';
@@ -106,6 +109,8 @@ export interface AcpFocusModalProps {
   onRefreshLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onSubmitInlineComment?: ArtifactInlineCommentSubmitHandler;
+  onOpenWidgetConfig?: (bundle: WidgetBundle) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSandboxStateUpdate?: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById?: (
@@ -159,6 +164,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onRefreshLive,
   onPromoteArtifact,
   onRequestGraphFork,
+  onSubmitInlineComment,
+  onOpenWidgetConfig,
   onUpdateWidgetState,
   onSandboxStateUpdate = NOOP_SANDBOX_STATE_UPDATE,
   onTriggerActionById = NOOP_TRIGGER_ACTION,
@@ -546,6 +553,19 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           {shouldRenderArtifactPane && selectedBundle && (
             <AcpFocusArtifactPane
               bundle={selectedBundle}
+              sourceInfo={
+                session
+                  ? {
+                      parentSessionId: session.sessionId,
+                      status: 'same-canvas',
+                      title: session.title || session.sessionId,
+                      canvasId: session.canvasId ?? activeCanvasId ?? null,
+                      canvasName: activeCanvasName ?? null,
+                      clickable: true,
+                      parentSession: session,
+                    }
+                  : null
+              }
               tokens={tokens}
               windowHidden={windowHidden}
               lowPower={lowPower}
@@ -568,6 +588,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               onRefreshLive={onRefreshLive}
               onPromoteArtifact={onPromoteArtifact}
               onRequestGraphFork={onRequestGraphFork}
+              onSubmitInlineComment={onSubmitInlineComment}
+              onOpenWidgetConfig={onOpenWidgetConfig}
               onUpdateWidgetState={onUpdateWidgetState}
               onSandboxStateUpdate={onSandboxStateUpdate}
               onTriggerActionById={onTriggerActionById}

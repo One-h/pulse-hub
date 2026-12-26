@@ -59,6 +59,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     acpSessions,
     acpFocus,
     graphFork,
+    submitInlineComment,
     sessionCascade,
     batchArchive,
     minimap,
@@ -868,6 +869,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onMarkAcpSessionRead={markSessionRead}
         onOpenArtifactFocus={onOpenArtifactFocus}
         onRequestGraphFork={onRequestGraphFork}
+        onSubmitInlineComment={submitInlineComment}
         artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
         artifactLivePulseByWidget={canvas.livePulseByWidget}
         monitorFeedbackPillByWidgetId={monitorFeedbackPillByWidgetId}
