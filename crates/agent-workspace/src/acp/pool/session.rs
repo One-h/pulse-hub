@@ -9,9 +9,10 @@ use hub_contracts::acp::{
 };
 use hub_contracts::desktop::ResolvedLocale;
 use hub_contracts::ipc::{AcpEvent, AcpQueuedPromptItem};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Instant;
 use tokio::sync::{oneshot, Mutex, Notify};
 use tokio::task::JoinHandle;
 
@@ -109,6 +110,8 @@ pub(super) struct ManagedAcpSession {
     pub(super) route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
     pub(super) cancel_tx: StdMutex<Option<(u64, oneshot::Sender<()>)>>,
     pub(super) active_turn_generation: AtomicU64,
+    pub(super) active_turn_started_at: StdMutex<Option<Instant>>,
+    pub(super) pending_permission_alerts: StdMutex<HashMap<String, oneshot::Sender<()>>>,
     pub(super) turn_settlement: StdMutex<TurnSettlementState>,
     pub(super) turn_settled_notify: Arc<Notify>,
     pub(super) turn_idle_notify: Arc<Notify>,
@@ -227,6 +230,8 @@ impl ManagedAcpSession {
             route_tx: StdMutex::new(None),
             cancel_tx: StdMutex::new(None),
             active_turn_generation: AtomicU64::new(0),
+            active_turn_started_at: StdMutex::new(None),
+            pending_permission_alerts: StdMutex::new(HashMap::new()),
             turn_settlement: StdMutex::new(TurnSettlementState::default()),
             turn_settled_notify: Arc::new(Notify::new()),
             turn_idle_notify: Arc::new(Notify::new()),
@@ -243,7 +248,49 @@ impl ManagedAcpSession {
             .store(gen, std::sync::atomic::Ordering::SeqCst);
         self.turn_cancelled
             .store(false, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut guard) = self.active_turn_started_at.lock() {
+            *guard = Some(Instant::now());
+        }
         gen
+    }
+
+    pub(super) fn take_turn_elapsed_sec(&self) -> Option<u64> {
+        let started = self.active_turn_started_at.lock().ok()?.take()?;
+        Some(started.elapsed().as_secs())
+    }
+
+    pub(super) fn register_permission_alert(
+        &self,
+        request_id: String,
+    ) -> Option<oneshot::Receiver<()>> {
+        let mut guard = self.pending_permission_alerts.lock().ok()?;
+        if guard.contains_key(&request_id) {
+            return None;
+        }
+        let (tx, rx) = oneshot::channel();
+        guard.insert(request_id, tx);
+        Some(rx)
+    }
+
+    pub(super) fn take_permission_alert(&self, request_id: &str) -> Option<oneshot::Sender<()>> {
+        self.pending_permission_alerts
+            .lock()
+            .ok()?
+            .remove(request_id)
+    }
+
+    pub(super) fn cancel_permission_alert(&self, request_id: &str) {
+        if let Some(tx) = self.take_permission_alert(request_id) {
+            let _ = tx.send(());
+        }
+    }
+
+    pub(super) fn cancel_all_permission_alerts(&self) {
+        if let Ok(mut guard) = self.pending_permission_alerts.lock() {
+            for (_, tx) in guard.drain() {
+                let _ = tx.send(());
+            }
+        }
     }
 
     pub(super) fn take_cancel_sender_for_generation(

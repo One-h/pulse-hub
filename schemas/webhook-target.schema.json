@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebhookTarget",
+  "description": "Configured outbound webhook destination. Sensitive tokens inside `url` or `headers` must use `{{secret:key_name}}` placeholders referencing the AES-256-GCM Secret Vault.",
+  "type": "object",
+  "required": [
+    "name",
+    "url"
+  ],
+  "properties": {
+    "createdAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "headers": {
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "id": {
+      "default": "",
+      "type": "string"
+    },
+    "lastDeliveryAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "lastDeliveryError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastDeliveryHttpStatus": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0.0
+    },
+    "lastDeliveryStatus": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WebhookDeliveryStatus"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "preset": {
+      "default": "generic_json",
+      "allOf": [
+        {
+          "$ref": "#/definitions/WebhookPreset"
+        }
+      ]
+    },
+    "updatedAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "WebhookDeliveryStatus": {
+      "description": "Delivery lifecycle state recorded in `webhook_deliveries` and `webhook_targets`.",
+      "type": "string",
+      "enum": [
+        "pending",
+        "delivered",
+        "failed"
+      ]
+    },
+    "WebhookPreset": {
+      "description": "Built-in lightweight outbound webhook payload format presets.",
+      "type": "string",
+      "enum": [
+        "generic_json",
+        "feishu",
+        "slack",
+        "wecom",
+        "bark",
+        "telegram"
+      ]
+    }
+  }
+}

@@ -292,6 +292,39 @@ impl AcpSessionPool {
                 status,
                 error_message.as_deref(),
             );
+            let was_active = matches!(prev, AcpSessionStatus::Running | AcpSessionStatus::Waiting);
+            if was_active && matches!(status, AcpSessionStatus::Done | AcpSessionStatus::Error) {
+                session.cancel_all_permission_alerts();
+                if let Some(elapsed_sec) = session.take_turn_elapsed_sec() {
+                    let settings = bus.notifications().get_settings().unwrap_or_default();
+                    if settings.away_long_task_enabled
+                        && elapsed_sec >= settings.away_long_task_threshold_sec
+                    {
+                        let clean_title = if title.trim().is_empty() {
+                            fallback_title.clone()
+                        } else {
+                            title.trim().chars().take(48).collect()
+                        };
+                        bus.publish(
+                            hub_contracts::webhooks::AWAY_LONG_TASK_FINISHED_TOPIC,
+                            serde_json::json!({
+                                "eventType": "long_task_finished",
+                                "sessionId": session.session_id,
+                                "engine": engine,
+                                "title": clean_title,
+                                "status": status.as_str(),
+                                "durationSec": elapsed_sec,
+                                "hasError": status == AcpSessionStatus::Error,
+                                "finishedAt": now_ms,
+                            }),
+                            format!("acp:{}", session.session_id),
+                        );
+                    }
+                }
+            } else if status == AcpSessionStatus::Idle {
+                session.cancel_all_permission_alerts();
+                let _ = session.take_turn_elapsed_sec();
+            }
             if emit_status_event {
                 let seq = event_seq.fetch_add(1, Ordering::Relaxed);
                 let _ = events_tx.send(AcpSessionEvent {

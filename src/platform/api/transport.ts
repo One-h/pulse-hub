@@ -98,6 +98,9 @@ import type {
   StorageCompactResultDto,
   StorageStatsDto,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
+  WebhookTestSendResult,
   WidgetBundle,
   WidgetConfigRecord,
   WidgetPackage,
@@ -519,6 +522,22 @@ export interface CommandSpecMap {
     args: { id?: string | null; trigger?: ScheduledTrigger | null };
     result: ScheduleTestFireResult;
   };
+  list_webhook_targets: { args: undefined; result: WebhookTarget[] };
+  save_webhook_target: { args: { target: WebhookTarget }; result: WebhookTarget };
+  set_webhook_target_enabled: {
+    args: { id: string; enabled: boolean };
+    result: WebhookTarget | null;
+  };
+  delete_webhook_target: { args: { id: string }; result: boolean };
+  test_send_webhook_target: {
+    args: { id?: string | null; target?: WebhookTarget | null };
+    result: WebhookTestSendResult;
+  };
+  list_webhook_deliveries: {
+    args: { targetId?: string | null; limit?: number | null };
+    result: WebhookDeliveryEntry[];
+  };
+  clear_webhook_deliveries: { args: undefined; result: number };
 
   // HITL
   list_hitl_cards: { args: undefined; result: HitlInboxSnapshot };

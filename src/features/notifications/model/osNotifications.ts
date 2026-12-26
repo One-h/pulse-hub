@@ -41,6 +41,10 @@ export function normalizeNotificationSettings(
     osNotifyOnAcpPermission: raw?.osNotifyOnAcpPermission ?? true,
     osNotifyOnAcpComplete: raw?.osNotifyOnAcpComplete ?? true,
     osNotifyOnlyWhenUnfocused: raw?.osNotifyOnlyWhenUnfocused ?? true,
+    awayLongTaskEnabled: raw?.awayLongTaskEnabled ?? true,
+    awayLongTaskThresholdSec: raw?.awayLongTaskThresholdSec ?? 60,
+    awayApprovalTimeoutEnabled: raw?.awayApprovalTimeoutEnabled ?? true,
+    awayApprovalTimeoutThresholdSec: raw?.awayApprovalTimeoutThresholdSec ?? 180,
   };
 }
 

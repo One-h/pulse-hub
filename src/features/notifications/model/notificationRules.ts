@@ -39,6 +39,10 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   osNotifyOnAcpPermission: true,
   osNotifyOnAcpComplete: true,
   osNotifyOnlyWhenUnfocused: true,
+  awayLongTaskEnabled: true,
+  awayLongTaskThresholdSec: 60,
+  awayApprovalTimeoutEnabled: true,
+  awayApprovalTimeoutThresholdSec: 180,
 };
 
 export const CONDITION_OPERATOR_OPTIONS: Array<{

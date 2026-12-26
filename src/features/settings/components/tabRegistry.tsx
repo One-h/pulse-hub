@@ -5,6 +5,8 @@ import type {
   NotificationRule,
   ScheduledTrigger,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
   WidgetBundle,
 } from '@contracts';
 import {
@@ -28,6 +30,8 @@ const EMPTY_BUNDLES: WidgetBundle[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
 const EMPTY_SCHEDULES: ScheduledTrigger[] = [];
+const EMPTY_WEBHOOK_TARGETS: WebhookTarget[] = [];
+const EMPTY_WEBHOOK_DELIVERIES: WebhookDeliveryEntry[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];
 
 export const SETTINGS_TAB_GROUP_ORDER: readonly SettingsTabGroupId[] = [
@@ -71,6 +75,8 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         acpSessions={ctx.acpSessions ?? EMPTY_ACP_SESSIONS}
         rules={ctx.notificationRules ?? EMPTY_RULES}
         scheduledTriggers={ctx.scheduledTriggers ?? EMPTY_SCHEDULES}
+        webhookTargets={ctx.webhookTargets ?? EMPTY_WEBHOOK_TARGETS}
+        webhookDeliveries={ctx.webhookDeliveries ?? EMPTY_WEBHOOK_DELIVERIES}
         settings={ctx.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS}
         unreadCount={ctx.unreadNotificationCount ?? 0}
         busTopics={ctx.busTopics ?? EMPTY_TOPICS}
@@ -100,6 +106,21 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         }}
         onTestFireScheduledTrigger={async (target) => {
           await ctx.onTestFireScheduledTrigger?.(target);
+        }}
+        onSaveWebhookTarget={async (target) =>
+          ctx.onSaveWebhookTarget ? ctx.onSaveWebhookTarget(target) : null
+        }
+        onToggleWebhookTarget={async (id, enabled) => {
+          await ctx.onToggleWebhookTarget?.(id, enabled);
+        }}
+        onDeleteWebhookTarget={async (id) => {
+          await ctx.onDeleteWebhookTarget?.(id);
+        }}
+        onTestSendWebhookTarget={async (target) =>
+          ctx.onTestSendWebhookTarget ? ctx.onTestSendWebhookTarget(target) : null
+        }
+        onClearWebhookDeliveries={async () => {
+          await ctx.onClearWebhookDeliveries?.();
         }}
         onUpdateSettings={async (next) => {
           await ctx.onUpdateNotificationSettings?.(next);

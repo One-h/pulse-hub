@@ -17,6 +17,7 @@
     "hub.notification.rules.updated",
     "hub.scheduled_triggers.updated",
     "hub.shared_resolvers.updated",
+    "hub.webhook_targets.updated",
     "hub.widget.deleted",
     "hub.widget.updated",
     "hub.zones.updated"

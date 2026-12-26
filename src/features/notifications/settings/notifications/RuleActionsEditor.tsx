@@ -1,5 +1,10 @@
 import React from 'react';
-import type { AcpSessionCardRecord, EdgeDirection, WidgetBundle } from '@contracts';
+import type {
+  AcpSessionCardRecord,
+  EdgeDirection,
+  WebhookTarget,
+  WidgetBundle,
+} from '@contracts';
 import { resolveWidgetName, useI18n } from '@shared/i18n';
 import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '@shared/config/desktopSettings';
 import type { RuleEditorDraft } from './ruleDraft';
@@ -9,6 +14,7 @@ export interface RuleActionsEditorProps {
   bundles: readonly WidgetBundle[];
   activeAcpSessions: readonly AcpSessionCardRecord[];
   acpSessionLabelById: ReadonlyMap<string, string>;
+  webhookTargets: readonly WebhookTarget[];
   isDevMode: boolean;
   onUpdateDraft: (updater: (prev: RuleEditorDraft) => RuleEditorDraft) => void;
 }
@@ -18,6 +24,7 @@ export const RuleActionsEditor: React.FC<RuleActionsEditorProps> = ({
   bundles,
   activeAcpSessions,
   acpSessionLabelById,
+  webhookTargets,
   isDevMode,
   onUpdateDraft,
 }) => {
@@ -182,6 +189,44 @@ export const RuleActionsEditor: React.FC<RuleActionsEditorProps> = ({
           </label>
         </div>
       )}
+
+      <div className="webhook-rule-bindings" data-testid="notif-webhook-bindings">
+        <span className="edge-control-label">
+          {isDevMode ? nt.webhookTargetsLabelDev : nt.webhookTargetsLabel}
+        </span>
+        {webhookTargets.length === 0 ? (
+          <span className="webhook-field-hint">{nt.webhookTargetsEmptyHint}</span>
+        ) : (
+          <div className="webhook-rule-binding-list">
+            {webhookTargets.map((target) => {
+              const targetId = target.id ?? '';
+              if (!targetId) return null;
+              const checked = draft.webhookTargetIds.includes(targetId);
+              return (
+                <label key={targetId} className="edge-mini-check">
+                  <input
+                    type="checkbox"
+                    data-testid={`notif-webhook-bind-${targetId}`}
+                    checked={checked}
+                    onChange={(e) =>
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        webhookTargetIds: e.target.checked
+                          ? Array.from(new Set([...prev.webhookTargetIds, targetId]))
+                          : prev.webhookTargetIds.filter((id) => id !== targetId),
+                      }))
+                    }
+                  />
+                  <span>
+                    {target.name}
+                    {!target.enabled ? nt.webhookTargetDisabledSuffix : ''}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -2,21 +2,28 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   clearAcpRoutingHistory,
   clearNotificationHistory,
+  clearWebhookDeliveries,
   deleteNotificationRule,
   deleteScheduledTrigger,
+  deleteWebhookTarget,
   getNotificationSettings,
   listAcpRoutingHistory,
   listBusTopics,
   listNotificationHistory,
   listNotificationRules,
   listScheduledTriggers,
+  listWebhookDeliveries,
+  listWebhookTargets,
   markNotificationHistoryRead,
   saveNotificationRule,
   saveScheduledTrigger,
+  saveWebhookTarget,
   setNotificationRuleEnabled,
   setScheduledTriggerEnabled,
+  setWebhookTargetEnabled,
   testFireNotificationRule,
   testFireScheduledTrigger,
+  testSendWebhookTarget,
   updateNotificationSettings,
 } from '@platform/api/notifications';
 import { publishLocalBusEvents } from '@platform/events/busSocket';
@@ -51,6 +58,9 @@ import type {
   OsNotificationPermissionInfo,
   ScheduledTrigger,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
+  WebhookTestSendResult,
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
@@ -121,6 +131,8 @@ export function useNotifications({
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
   const [notificationRules, setNotificationRules] = useState<NotificationRule[]>([]);
   const [scheduledTriggers, setScheduledTriggers] = useState<ScheduledTrigger[]>([]);
+  const [webhookTargets, setWebhookTargets] = useState<WebhookTarget[]>([]);
+  const [webhookDeliveries, setWebhookDeliveries] = useState<WebhookDeliveryEntry[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
     DEFAULT_NOTIFICATION_SETTINGS,
   );
@@ -154,14 +166,17 @@ export function useNotifications({
   const refreshNotificationData = useCallback(async () => {
     void refreshOsNotificationPermission();
     try {
-      const [rules, triggers, nSettings, history, routingHistory, topics] = await Promise.all([
-        listNotificationRules(),
-        listScheduledTriggers().catch(() => []),
-        getNotificationSettings(),
-        listNotificationHistory(100),
-        listAcpRoutingHistory(100).catch(() => []),
-        listBusTopics(),
-      ]);
+      const [rules, triggers, webhooks, deliveries, nSettings, history, routingHistory, topics] =
+        await Promise.all([
+          listNotificationRules(),
+          listScheduledTriggers().catch(() => []),
+          listWebhookTargets().catch(() => []),
+          listWebhookDeliveries({ limit: 100 }).catch(() => []),
+          getNotificationSettings(),
+          listNotificationHistory(100),
+          listAcpRoutingHistory(100).catch(() => []),
+          listBusTopics(),
+        ]);
       const normalizedSettings = normalizeNotificationSettings(nSettings);
       notificationRulesRef.current = rules;
       notificationSettingsRef.current = normalizedSettings;
@@ -169,6 +184,8 @@ export function useNotifications({
       acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
       setScheduledTriggers(triggers);
+      setWebhookTargets(webhooks);
+      setWebhookDeliveries(deliveries);
       setNotificationSettings(normalizedSettings);
       setNotificationHistory(history);
       setAcpRoutingHistory(routingHistory);
@@ -383,6 +400,90 @@ export function useNotifications({
     },
     [refreshNotificationData, scheduledTriggers, showToast],
   );
+
+  const handleSaveWebhookTarget = useCallback(
+    async (target: WebhookTarget): Promise<WebhookTarget | null> => {
+      try {
+        const saved = await saveWebhookTarget(target);
+        await refreshNotificationData();
+        showToast(getDictionary().toasts.webhookSaved(saved.name), 'success');
+        return saved;
+      } catch (err) {
+        showToast(getDictionary().toasts.webhookSaveFailed, 'error', { details: err });
+        return null;
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleToggleWebhookTarget = useCallback(
+    async (id: string, enabled: boolean) => {
+      try {
+        await setWebhookTargetEnabled({ id, enabled });
+        await refreshNotificationData();
+      } catch (err) {
+        showToast(getDictionary().toasts.webhookToggleFailed, 'error', { details: err });
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleDeleteWebhookTarget = useCallback(
+    async (id: string) => {
+      try {
+        await deleteWebhookTarget(id);
+        await refreshNotificationData();
+        showToast(getDictionary().toasts.webhookDeleted);
+      } catch (err) {
+        showToast(getDictionary().toasts.webhookDeleteFailed, 'error', { details: err });
+      }
+    },
+    [refreshNotificationData, showToast],
+  );
+
+  const handleTestSendWebhookTarget = useCallback(
+    async (target: {
+      id?: string;
+      target?: WebhookTarget;
+    }): Promise<WebhookTestSendResult | null> => {
+      const targetName =
+        target.target?.name ??
+        webhookTargets.find((item) => item.id === target.id)?.name ??
+        'Webhook';
+      try {
+        const res = await testSendWebhookTarget({
+          id: target.id ?? null,
+          target: target.target ?? null,
+        });
+        await refreshNotificationData();
+        const { toasts } = getDictionary();
+        if (res.delivered) {
+          showToast(toasts.webhookTestSent(res.targetName || targetName, res.httpStatus ?? null), 'success');
+        } else {
+          showToast(toasts.webhookTestFailed(res.targetName || targetName), 'error', {
+            details: res.errorMessage ?? undefined,
+          });
+        }
+        return res;
+      } catch (err) {
+        showToast(getDictionary().toasts.webhookTestFailed(targetName), 'error', {
+          details: err,
+        });
+        return null;
+      }
+    },
+    [refreshNotificationData, showToast, webhookTargets],
+  );
+
+  const handleClearWebhookDeliveries = useCallback(async () => {
+    try {
+      await clearWebhookDeliveries();
+      setWebhookDeliveries([]);
+      showToast(getDictionary().toasts.webhookDeliveriesCleared);
+    } catch (err) {
+      showToast(getDictionary().toasts.notifClearHistoryFailed, 'error', { details: err });
+    }
+  }, [showToast]);
 
   const handleUpdateNotificationSettings = useCallback(
     async (next: NotificationSettings) => {
@@ -650,6 +751,8 @@ export function useNotifications({
     highlightedWidgets,
     notificationRules,
     scheduledTriggers,
+    webhookTargets,
+    webhookDeliveries,
     notificationSettings,
     notificationHistory,
     acpRoutingHistory,
@@ -672,6 +775,11 @@ export function useNotifications({
     handleToggleScheduledTrigger,
     handleDeleteScheduledTrigger,
     handleTestFireScheduledTrigger,
+    handleSaveWebhookTarget,
+    handleToggleWebhookTarget,
+    handleDeleteWebhookTarget,
+    handleTestSendWebhookTarget,
+    handleClearWebhookDeliveries,
     handleUpdateNotificationSettings,
     handleRequestOsNotificationPermission,
     handleSendTestOsNotification,

@@ -6,12 +6,16 @@ use hub_contracts::canvas::DEFAULT_CANVAS_ID;
 use hub_contracts::desktop::{DesktopSettings, EdgeDirection, ResolvedLocale};
 use hub_contracts::events::{
     HubEvent, HubNotificationRulesUpdatedPayload, HubScheduledTriggersUpdatedPayload,
+    HubWebhookTargetsUpdatedPayload,
 };
 use hub_contracts::notifications::{
     AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 use hub_contracts::schedules::{ScheduleTestFireResult, ScheduledTrigger};
+use hub_contracts::webhooks::{
+    WebhookDeliveryEntry, WebhookTarget, WebhookTestSendResult, MAX_WEBHOOK_DELIVERY_HISTORY,
+};
 use hub_store::StateStore;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -464,6 +468,125 @@ impl SettingsService {
             dispatched_acp_count,
         })
     }
+
+    pub fn list_webhook_targets(&self) -> Result<Vec<WebhookTarget>, AppError> {
+        Ok(self.store.list_webhook_targets()?)
+    }
+
+    pub fn save_webhook_target(
+        &self,
+        target: &WebhookTarget,
+        origin: Origin,
+    ) -> Result<WebhookTarget, AppError> {
+        let saved = self
+            .store
+            .upsert_webhook_target(target, EventBus::now_ms())?;
+        self.bus.publish_hub(
+            HubEvent::WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload {
+                action: "upsert".to_string(),
+                target_id: Some(saved.id.clone()),
+                enabled: Some(saved.enabled),
+                updated_at: Some(saved.updated_at),
+            }),
+            origin.as_str(),
+        );
+        Ok(saved)
+    }
+
+    pub fn set_webhook_target_enabled(
+        &self,
+        id: &str,
+        enabled: bool,
+        origin: Origin,
+    ) -> Result<Option<WebhookTarget>, AppError> {
+        let clean_id = id.trim();
+        let now_ms = EventBus::now_ms();
+        let updated = self
+            .store
+            .set_webhook_target_enabled(clean_id, enabled, now_ms)?;
+        if !updated {
+            return Ok(None);
+        }
+        let target = self.store.get_webhook_target(clean_id)?;
+        self.bus.publish_hub(
+            HubEvent::WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload {
+                action: "toggle".to_string(),
+                target_id: Some(clean_id.to_string()),
+                enabled: Some(enabled),
+                updated_at: Some(now_ms),
+            }),
+            origin.as_str(),
+        );
+        Ok(target)
+    }
+
+    pub fn delete_webhook_target(&self, id: &str, origin: Origin) -> Result<bool, AppError> {
+        let clean_id = id.trim();
+        let deleted = self.store.delete_webhook_target(clean_id)?;
+        if deleted {
+            self.bus.publish_hub(
+                HubEvent::WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload {
+                    action: "delete".to_string(),
+                    target_id: Some(clean_id.to_string()),
+                    ..Default::default()
+                }),
+                origin.as_str(),
+            );
+        }
+        Ok(deleted)
+    }
+
+    pub async fn test_send_webhook_target(
+        &self,
+        id: Option<&str>,
+        target: Option<WebhookTarget>,
+        origin: Origin,
+    ) -> Result<WebhookTestSendResult, AppError> {
+        let resolved = if let Some(draft) = target {
+            draft.normalized()?
+        } else if let Some(target_id) = id.map(str::trim).filter(|s| !s.is_empty()) {
+            self.store.get_webhook_target(target_id)?.ok_or_else(|| {
+                AppError::InvalidInput(format!("webhook target '{target_id}' not found"))
+            })?
+        } else {
+            return Err(AppError::InvalidInput("id or target is required".into()));
+        };
+        let result = self.bus.webhooks().send_test(&resolved).await;
+        self.bus.publish_hub(
+            HubEvent::WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload {
+                action: "test".to_string(),
+                target_id: (!result.target_id.is_empty()).then(|| result.target_id.clone()),
+                enabled: None,
+                updated_at: Some(result.delivered_at),
+            }),
+            origin.as_str(),
+        );
+        Ok(result)
+    }
+
+    pub fn list_webhook_deliveries(
+        &self,
+        target_id: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<WebhookDeliveryEntry>, AppError> {
+        Ok(self
+            .store
+            .list_webhook_deliveries(target_id, limit.unwrap_or(MAX_WEBHOOK_DELIVERY_HISTORY))?)
+    }
+
+    pub fn clear_webhook_deliveries(&self, origin: Origin) -> Result<usize, AppError> {
+        let cleared = self.store.clear_webhook_deliveries()?;
+        self.bus.publish_hub(
+            HubEvent::WebhookTargetsUpdated(HubWebhookTargetsUpdatedPayload {
+                action: "clear_history".to_string(),
+                target_id: None,
+                enabled: None,
+                updated_at: Some(EventBus::now_ms()),
+            }),
+            origin.as_str(),
+        );
+        Ok(cleared)
+    }
 }
 
 pub const ALLOWED_RULE_FIELDS: &[&str] = &[
@@ -490,6 +613,7 @@ pub const ALLOWED_ACTION_FIELDS: &[&str] = &[
     "highlightWidgetId",
     "summonEdge",
     "routeToAcpSession",
+    "webhookTargetIds",
 ];
 pub const ALLOWED_OS_NOTIFICATION_FIELDS: &[&str] = &["enabled", "title", "body"];
 pub const ALLOWED_ROUTE_ACP_FIELDS: &[&str] = &["enabled", "targetSessionId", "promptTemplate"];

@@ -18,6 +18,9 @@ import type {
   SharedResolverSummary,
   SharedResolverTestResult,
   TopicSummary,
+  WebhookDeliveryEntry,
+  WebhookTarget,
+  WebhookTestSendResult,
   WidgetBundle,
   WidgetPackage,
 } from '@contracts';
@@ -60,6 +63,8 @@ export interface SettingsModalProps {
   acpSessions?: AcpSessionCardRecord[];
   notificationRules?: NotificationRule[];
   scheduledTriggers?: ScheduledTrigger[];
+  webhookTargets?: WebhookTarget[];
+  webhookDeliveries?: WebhookDeliveryEntry[];
   notificationSettings?: NotificationSettings;
   unreadNotificationCount?: number;
   busTopics?: TopicSummary[];
@@ -78,6 +83,14 @@ export interface SettingsModalProps {
   onToggleScheduledTrigger?: (id: string, enabled: boolean) => Promise<void>;
   onDeleteScheduledTrigger?: (id: string) => Promise<void>;
   onTestFireScheduledTrigger?: (target: { id?: string; trigger?: ScheduledTrigger }) => Promise<void>;
+  onSaveWebhookTarget?: (target: WebhookTarget) => Promise<WebhookTarget | null>;
+  onToggleWebhookTarget?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteWebhookTarget?: (id: string) => Promise<void>;
+  onTestSendWebhookTarget?: (target: {
+    id?: string;
+    target?: WebhookTarget;
+  }) => Promise<WebhookTestSendResult | null>;
+  onClearWebhookDeliveries?: () => Promise<void>;
   onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
   onRequestOsNotificationPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;

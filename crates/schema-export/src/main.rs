@@ -39,8 +39,8 @@ use hub_contracts::events::{
     HubGraphPatchedPayload, HubInternalPayload, HubLayoutUpdatedPayload,
     HubNotificationRoutedPayload, HubNotificationRulesUpdatedPayload,
     HubScheduledTriggersUpdatedPayload, HubSharedResolversUpdatedPayload, HubTopic,
-    HubWidgetDeletedPayload, HubWidgetUpdatedPayload, HubZonesUpdatedPayload,
-    HUB_NOTIFICATION_TOPIC_PREFIX, HUB_SYNTHETIC_AI_ACTION_TOPIC,
+    HubWebhookTargetsUpdatedPayload, HubWidgetDeletedPayload, HubWidgetUpdatedPayload,
+    HubZonesUpdatedPayload, HUB_NOTIFICATION_TOPIC_PREFIX, HUB_SYNTHETIC_AI_ACTION_TOPIC,
     HUB_SYNTHETIC_CONFIG_UPDATED_TOPIC, HUB_SYNTHETIC_LOCALE_CHANGED_TOPIC, HUB_TOPIC_PREFIX,
     HUB_TOPIC_WILDCARD,
 };
@@ -87,6 +87,13 @@ use hub_contracts::schedules::{
 };
 use hub_contracts::search::{
     WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+};
+use hub_contracts::webhooks::{
+    WebhookDeliveryEntry, WebhookDeliveryStatus, WebhookDispatchRequest, WebhookPreset,
+    WebhookTarget, WebhookTestSendResult, AWAY_APPROVAL_TIMEOUT_TOPIC,
+    AWAY_LONG_TASK_FINISHED_TOPIC, DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC,
+    DEFAULT_AWAY_APPROVAL_TIMEOUT_RULE_ID, DEFAULT_AWAY_LONG_TASK_RULE_ID,
+    DEFAULT_LONG_TASK_THRESHOLD_SEC, DEFAULT_WEBHOOK_MAX_RETRIES, DEFAULT_WEBHOOK_TIMEOUT_MS,
 };
 use schemars::schema_for;
 use std::fs;
@@ -400,6 +407,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "schedule-test-fire-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(ScheduleTestFireResult))?,
+        ),
+        (
+            "webhook-preset.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookPreset))?,
+        ),
+        (
+            "webhook-delivery-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookDeliveryStatus))?,
+        ),
+        (
+            "webhook-target.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookTarget))?,
+        ),
+        (
+            "webhook-delivery-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookDeliveryEntry))?,
+        ),
+        (
+            "webhook-test-send-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookTestSendResult))?,
+        ),
+        (
+            "webhook-dispatch-request.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WebhookDispatchRequest))?,
+        ),
+        (
+            "hub-webhook-targets-updated-payload.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HubWebhookTargetsUpdatedPayload))?,
         ),
         (
             "hitl-ask-request.schema.json",
@@ -948,6 +983,8 @@ fn exported_constants() -> serde_json::Value {
         "ACP_OBSERVER_SESSION_PREFIX": ACP_OBSERVER_SESSION_PREFIX,
         "ACP_TIMELINE_PAGE_LIMIT": DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
         "ARTIFACT_SOURCE_BAR_CHROME_HEIGHT": ARTIFACT_SOURCE_BAR_CHROME_HEIGHT,
+        "AWAY_APPROVAL_TIMEOUT_TOPIC": AWAY_APPROVAL_TIMEOUT_TOPIC,
+        "AWAY_LONG_TASK_FINISHED_TOPIC": AWAY_LONG_TASK_FINISHED_TOPIC,
         "CANVAS_DEFAULT_ORIGIN_X": CANVAS_DEFAULT_ORIGIN_X,
         "CANVAS_DEFAULT_ORIGIN_Y": CANVAS_DEFAULT_ORIGIN_Y,
         "CANVAS_GRID_SNAP": CANVAS_GRID_SNAP,
@@ -957,11 +994,17 @@ fn exported_constants() -> serde_json::Value {
         "DEFAULT_ACP_CARD_HEIGHT": DEFAULT_ACP_CARD_HEIGHT,
         "DEFAULT_ACP_CARD_WIDTH": DEFAULT_ACP_CARD_WIDTH,
         "DEFAULT_ACTION_BAR_HEIGHT": DEFAULT_ACTION_BAR_HEIGHT,
+        "DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC": DEFAULT_APPROVAL_TIMEOUT_THRESHOLD_SEC,
+        "DEFAULT_AWAY_APPROVAL_TIMEOUT_RULE_ID": DEFAULT_AWAY_APPROVAL_TIMEOUT_RULE_ID,
+        "DEFAULT_AWAY_LONG_TASK_RULE_ID": DEFAULT_AWAY_LONG_TASK_RULE_ID,
         "DEFAULT_CANVAS_ID": DEFAULT_CANVAS_ID,
+        "DEFAULT_LONG_TASK_THRESHOLD_SEC": DEFAULT_LONG_TASK_THRESHOLD_SEC,
         "DEFAULT_MAX_ACTIVE_HTML_SANDBOXES": DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
         "DEFAULT_MAX_CONCURRENT_ACP_SESSIONS": DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
         "DEFAULT_QUICK_CAPTURE_HOTKEY": DEFAULT_QUICK_CAPTURE_HOTKEY,
         "DEFAULT_SCHEDULE_TIMEZONE": DEFAULT_SCHEDULE_TIMEZONE,
+        "DEFAULT_WEBHOOK_MAX_RETRIES": DEFAULT_WEBHOOK_MAX_RETRIES,
+        "DEFAULT_WEBHOOK_TIMEOUT_MS": DEFAULT_WEBHOOK_TIMEOUT_MS,
         "EDGE_SIZE_PERCENT_MAX": EDGE_SIZE_PERCENT_MAX,
         "EDGE_SIZE_PERCENT_MIN": EDGE_SIZE_PERCENT_MIN,
         "QUICK_CAPTURE_WINDOW_HEIGHT": QUICK_CAPTURE_WINDOW_HEIGHT,
@@ -987,6 +1030,7 @@ fn exported_constants() -> serde_json::Value {
             "notificationRulesUpdated": HubTopic::NotificationRulesUpdated.as_str(),
             "scheduledTriggersUpdated": HubTopic::ScheduledTriggersUpdated.as_str(),
             "sharedResolversUpdated": HubTopic::SharedResolversUpdated.as_str(),
+            "webhookTargetsUpdated": HubTopic::WebhookTargetsUpdated.as_str(),
             "widgetDeleted": HubTopic::WidgetDeleted.as_str(),
             "widgetUpdated": HubTopic::WidgetUpdated.as_str(),
             "zonesUpdated": HubTopic::ZonesUpdated.as_str(),
