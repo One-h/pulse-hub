@@ -132,6 +132,8 @@ export const TAURI_COMMANDS = {
   // Rich
   artifactRichHistoryMeta: 'artifact_rich_history_meta',
   artifactRichStepRead: 'artifact_rich_step_read',
+  artifactSeriesCounts: 'artifact_series_counts',
+  artifactSeriesHistoryRead: 'artifact_series_history_read',
 
   // Search
   searchWorkspaceContent: 'search_workspace_content',

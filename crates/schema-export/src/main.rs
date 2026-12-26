@@ -66,14 +66,14 @@ use hub_contracts::ipc::{
     AcpSyncSessionTimelineArgs, AcpTimelineItemRecord, AcpUpdateSessionConfigArgs,
     AcpUpdateSessionLayoutArgs, ActionExecutionResult, AdoptWidgetAiActionArgs,
     AiActionBackfillOutcome, ArtifactGraphForkArgs, ArtifactGraphReadArgs,
-    ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, AutoLayoutCanvasResult, DesktopStateDto,
-    DetectedAcpAgent, EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload,
-    ExportedMediaFileResult, GatherSessionArtifactsResult, HotkeyRuntimeStatus, PlaceCardArgs,
-    PlaceCardResult, QuickCaptureAttachmentPreview, QuickCaptureClipboardSnapshot,
-    QuickCaptureContextDto, QuickCaptureDispatchArgs, QuickCaptureDispatchOutcome,
-    QuickCaptureMode, QuickCaptureSaveNoteArgs, QuickCaptureSaveNoteOutcome, RuntimeInfo,
-    StartWidgetAiActionArgs, StartWidgetAiActionOutcome, WidgetAiActionStreamEvent,
-    WidgetAiActionStreamEventKind,
+    ArtifactRichHistoryMetaArgs, ArtifactRichStepReadArgs, ArtifactSeriesCountsArgs,
+    ArtifactSeriesReadArgs, AutoLayoutCanvasResult, DesktopStateDto, DetectedAcpAgent,
+    EdgeDrawerResizeDto, EdgeHotkeysStatus, EdgeModeChangedPayload, ExportedMediaFileResult,
+    GatherSessionArtifactsResult, HotkeyRuntimeStatus, PlaceCardArgs, PlaceCardResult,
+    QuickCaptureAttachmentPreview, QuickCaptureClipboardSnapshot, QuickCaptureContextDto,
+    QuickCaptureDispatchArgs, QuickCaptureDispatchOutcome, QuickCaptureMode,
+    QuickCaptureSaveNoteArgs, QuickCaptureSaveNoteOutcome, RuntimeInfo, StartWidgetAiActionArgs,
+    StartWidgetAiActionOutcome, WidgetAiActionStreamEvent, WidgetAiActionStreamEventKind,
 };
 use hub_contracts::notifications::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, NotificationHistoryEntry,
@@ -87,6 +87,11 @@ use hub_contracts::schedules::{
 };
 use hub_contracts::search::{
     WorkspaceSearchHit, WorkspaceSearchHitKind, WorkspaceSearchMatchRange, WorkspaceSearchQuery,
+};
+use hub_contracts::series::{
+    ArtifactSeriesDelta, ArtifactSeriesHistoryResponse, ArtifactSeriesMetaSummary,
+    ArtifactSeriesMetric, ArtifactSeriesMetricTrend, ArtifactSeriesPoint, ArtifactSeriesSnapshot,
+    SeriesMetricKind, MAX_ARTIFACT_SERIES_SNAPSHOTS, MAX_SERIES_BASELINE_CONTEXT_CHARS,
 };
 use hub_contracts::webhooks::{
     WebhookDeliveryEntry, WebhookDeliveryStatus, WebhookDispatchRequest, WebhookPreset,
@@ -956,6 +961,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "rich-block.schema.json",
             serde_json::to_string_pretty(&schema_for!(RichBlock))?,
         ),
+        (
+            "artifact-series-counts-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesCountsArgs))?,
+        ),
+        (
+            "artifact-series-read-args.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesReadArgs))?,
+        ),
+        (
+            "series-metric-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SeriesMetricKind))?,
+        ),
+        (
+            "artifact-series-metric.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesMetric))?,
+        ),
+        (
+            "artifact-series-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesSnapshot))?,
+        ),
+        (
+            "artifact-series-delta.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesDelta))?,
+        ),
+        (
+            "artifact-series-point.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesPoint))?,
+        ),
+        (
+            "artifact-series-metric-trend.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesMetricTrend))?,
+        ),
+        (
+            "artifact-series-meta-summary.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesMetaSummary))?,
+        ),
+        (
+            "artifact-series-history-response.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactSeriesHistoryResponse))?,
+        ),
     ];
 
     let count = schemas.len();
@@ -1037,7 +1082,9 @@ fn exported_constants() -> serde_json::Value {
         },
         "HUB_TOPIC_PREFIX": HUB_TOPIC_PREFIX,
         "HUB_TOPIC_WILDCARD": HUB_TOPIC_WILDCARD,
+        "MAX_ARTIFACT_SERIES_SNAPSHOTS": MAX_ARTIFACT_SERIES_SNAPSHOTS,
         "MAX_RECENT_ACP_CWDS": MAX_RECENT_ACP_CWDS,
+        "MAX_SERIES_BASELINE_CONTEXT_CHARS": MAX_SERIES_BASELINE_CONTEXT_CHARS,
         "MIN_SCHEDULE_INTERVAL_SEC": MIN_SCHEDULE_INTERVAL_SEC,
         "SCHEDULE_TOPIC_PREFIX": SCHEDULE_TOPIC_PREFIX,
         "TASK_ZONE_ID_PREFIX": TASK_ZONE_ID_PREFIX,

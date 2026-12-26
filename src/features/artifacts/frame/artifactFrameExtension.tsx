@@ -25,6 +25,12 @@ import {
 import { extractArtifactSemanticModel } from '../model/artifactSemantic';
 import type { ParentCardResolution } from '../model/sessionPort';
 import { RichArtifactView } from '../rich/components/RichArtifactView';
+import { ArtifactSeriesTrendPanel } from '../series/components/ArtifactSeriesTrendPanel';
+import {
+  useArtifactSeriesCount,
+  useArtifactViewMode,
+} from '../series/hooks/useArtifactSeries';
+import { resolveArtifactSeriesKey } from '../series/model/artifactSeries';
 import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
@@ -358,6 +364,11 @@ const ArtifactFrameSubHeader: React.FC<{
     : null;
   const artifactLiveBusy = Boolean(slice?.liveBusy);
   const artifactSourceState = slice?.sourceState ?? null;
+  const seriesKey = resolveArtifactSeriesKey(artifact);
+  const seriesCount = useArtifactSeriesCount(seriesKey);
+  const [viewMode, setViewMode] = useArtifactViewMode(widgetId);
+  const showTrendToggle = seriesCount >= 2;
+  const isTrendActive = showTrendToggle && viewMode === 'trend';
   const currentVersion = artifact.version ?? 1;
   const versionTrack = useArtifactVersionTrack({
     artifactId: artifact.artifactId,
@@ -510,13 +521,27 @@ const ArtifactFrameSubHeader: React.FC<{
             onExportFile={slice?.onExportArtifactFile}
           />
         )}
+        {showTrendToggle && (
+          <button
+            type="button"
+            className={`artifact-trend-toggle-btn ${isTrendActive ? 'is-active' : ''}`}
+            data-testid="artifact-trend-toggle-btn"
+            data-trend-active={isTrendActive ? 'true' : 'false'}
+            aria-pressed={isTrendActive}
+            title={isTrendActive ? ac.trend.toggleToLatestTitle : ac.trend.toggleToTrendTitle}
+            onClick={() => setViewMode(isTrendActive ? 'latest' : 'trend')}
+          >
+            <span>{isTrendActive ? ac.trend.latestTabLabel : ac.trend.trendTabLabel}</span>
+            <span className="artifact-trend-count-pill">{seriesCount}</span>
+          </button>
+        )}
       </div>
 
       {isFileBackedArtifact(artifact) && artifactSourceState?.status === 'missing' && (
         <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="card" />
       )}
 
-      {versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
+      {!isTrendActive && versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
         <ArtifactVersionPreviewBanner
           viewingVersion={versionTrack.previewSnapshot.version}
           latestVersion={currentVersion}
@@ -525,6 +550,88 @@ const ArtifactFrameSubHeader: React.FC<{
       )}
     </>
   );
+};
+
+const ArtifactFrameContentSlot: React.FC<{
+  artifact: WidgetArtifactMeta;
+  ctx: WidgetFrameExtensionContext;
+  slice: ArtifactFrameCardSlice | null;
+  renderDefaultContent?: () => React.ReactNode;
+}> = ({ artifact, ctx, slice, renderDefaultContent }) => {
+  const seriesKey = resolveArtifactSeriesKey(artifact);
+  const seriesCount = useArtifactSeriesCount(seriesKey);
+  const [viewMode] = useArtifactViewMode(ctx.widgetId);
+  if (seriesCount >= 2 && viewMode === 'trend') {
+    return (
+      <ArtifactSeriesTrendPanel
+        artifactId={artifact.artifactId}
+        seriesKey={artifact.seriesKey ?? null}
+        artifactVersion={artifact.version ?? 1}
+        mode="card"
+      />
+    );
+  }
+  const allowAiRead = ctx.bundle.allowAiRead ?? ctx.bundle.package.manifest.allowAiRead ?? true;
+  const artifactVersion = artifact.version ?? 1;
+  const openSettings = slice?.onOpenWidgetConfig
+    ? () => slice.onOpenWidgetConfig?.(ctx.bundle)
+    : undefined;
+  if (artifact.kind === 'graph') {
+    return (
+      <ArtifactGraphCard
+        widgetId={ctx.widgetId}
+        artifactId={artifact.artifactId}
+        artifactVersion={artifactVersion}
+        title={ctx.widgetTitle}
+        sourceSessionId={artifact.sourceSessionId ?? null}
+        sourceInfo={slice?.sourceInfo ?? null}
+        allowAiRead={allowAiRead}
+        widgetState={ctx.widgetState}
+        permissions={ctx.bundle.package.manifest.permissions}
+        mode="card"
+        windowHidden={ctx.windowHidden}
+        isCardSelected={ctx.isSelected}
+        isCanvasZoomPassThrough={ctx.isCanvasZoomPassThrough}
+        onActivateCard={
+          ctx.onActivateCard ? () => ctx.onActivateCard?.(ctx.widgetId) : undefined
+        }
+        onRequestFork={slice?.onRequestGraphFork}
+        onSubmitInlineComment={slice?.onSubmitInlineComment}
+        onOpenSettings={openSettings}
+        onOpenFocus={
+          slice?.onOpenArtifactFocus
+            ? () => slice.onOpenArtifactFocus?.(ctx.widgetId)
+            : undefined
+        }
+      />
+    );
+  }
+  if (ctx.bundle.package.manifest.renderer === 'svg') {
+    return renderDefaultContent?.() ?? null;
+  }
+  if (artifact.kind === 'rich') {
+    return (
+      <ArtifactVersionedRichContent
+        ctx={ctx}
+        artifact={artifact}
+        allowAiRead={allowAiRead}
+        slice={slice}
+        openSettings={openSettings}
+      />
+    );
+  }
+  if (artifact.kind === 'markdown' || artifact.kind === 'pr') {
+    return (
+      <ArtifactVersionedSchemaContent
+        ctx={ctx}
+        artifact={artifact}
+        allowAiRead={allowAiRead}
+        slice={slice}
+        openSettings={openSettings}
+      />
+    );
+  }
+  return renderDefaultContent?.() ?? null;
 };
 
 export function createArtifactFrameExtension(): WidgetFrameExtension {
@@ -608,71 +715,18 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
         />
       );
     },
-    renderContent: (ctx) => {
+    renderContent: (ctx, renderDefaultContent) => {
       const artifact = ctx.bundle.package.manifest.artifact;
       if (!artifact) return null;
       const slice = resolveArtifactSlice(ctx);
-      const allowAiRead = ctx.bundle.allowAiRead ?? ctx.bundle.package.manifest.allowAiRead ?? true;
-      const artifactVersion = artifact.version ?? 1;
-      const openSettings = slice?.onOpenWidgetConfig
-        ? () => slice.onOpenWidgetConfig?.(ctx.bundle)
-        : undefined;
-      if (artifact.kind === 'graph') {
-        return (
-          <ArtifactGraphCard
-            widgetId={ctx.widgetId}
-            artifactId={artifact.artifactId}
-            artifactVersion={artifactVersion}
-            title={ctx.widgetTitle}
-            sourceSessionId={artifact.sourceSessionId ?? null}
-            sourceInfo={slice?.sourceInfo ?? null}
-            allowAiRead={allowAiRead}
-            widgetState={ctx.widgetState}
-            permissions={ctx.bundle.package.manifest.permissions}
-            mode="card"
-            windowHidden={ctx.windowHidden}
-            isCardSelected={ctx.isSelected}
-            isCanvasZoomPassThrough={ctx.isCanvasZoomPassThrough}
-            onActivateCard={
-              ctx.onActivateCard ? () => ctx.onActivateCard?.(ctx.widgetId) : undefined
-            }
-            onRequestFork={slice?.onRequestGraphFork}
-            onSubmitInlineComment={slice?.onSubmitInlineComment}
-            onOpenSettings={openSettings}
-            onOpenFocus={
-              slice?.onOpenArtifactFocus
-                ? () => slice.onOpenArtifactFocus?.(ctx.widgetId)
-                : undefined
-            }
-          />
-        );
-      }
-      if (ctx.bundle.package.manifest.renderer === 'svg') {
-        return null;
-      }
-      if (artifact.kind === 'rich') {
-        return (
-          <ArtifactVersionedRichContent
-            ctx={ctx}
-            artifact={artifact}
-            allowAiRead={allowAiRead}
-            slice={slice}
-            openSettings={openSettings}
-          />
-        );
-      }
-      if (artifact.kind === 'markdown' || artifact.kind === 'pr') {
-        return (
-          <ArtifactVersionedSchemaContent
-            ctx={ctx}
-            artifact={artifact}
-            allowAiRead={allowAiRead}
-            slice={slice}
-            openSettings={openSettings}
-          />
-        );
-      }
-      return null;
+      return (
+        <ArtifactFrameContentSlot
+          artifact={artifact}
+          ctx={ctx}
+          slice={slice}
+          renderDefaultContent={renderDefaultContent}
+        />
+      );
     },
   };
 }

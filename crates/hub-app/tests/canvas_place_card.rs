@@ -117,6 +117,8 @@ fn make_artifact(
         live_proposal: None,
         archived_at: archived_from_canvas_id.map(|_| 100),
         archived_from_canvas_id: archived_from_canvas_id.map(str::to_string),
+        schedule_id: None,
+        series_key: None,
     });
     pkg
 }

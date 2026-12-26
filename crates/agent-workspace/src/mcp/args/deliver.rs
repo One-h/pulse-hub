@@ -234,6 +234,12 @@ pub struct CanvasDeliverArgs {
     pub source_path: Option<String>,
     /// Live proposal ({resolvers?,sources?,topics?,permissions?,actions?,acpFeedback?})
     pub live_proposal: Option<LiveProposalArg>,
+    /// Optional scheduled trigger ID linking periodic deliveries into a baseline history
+    #[serde(default)]
+    pub schedule_id: Option<String>,
+    /// Optional logical time-series key (defaults to artifactId)
+    #[serde(default)]
+    pub series_key: Option<String>,
     #[schemars(range(min = 240, max = 1600))]
     pub w: Option<u32>,
     #[schemars(range(min = 160, max = 1200))]

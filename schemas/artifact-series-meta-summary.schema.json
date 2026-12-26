@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArtifactSeriesMetaSummary",
+  "description": "Lightweight count/recency metadata for a time series (used in batch header queries).",
+  "type": "object",
+  "required": [
+    "latestRecordedAt",
+    "seriesKey",
+    "snapshotCount"
+  ],
+  "properties": {
+    "latestRecordedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "seriesKey": {
+      "type": "string"
+    },
+    "snapshotCount": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    }
+  }
+}

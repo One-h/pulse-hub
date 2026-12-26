@@ -145,6 +145,10 @@ export interface NotificationsLocaleMessages {
     acpPromptTemplateLabelDev: string;
     acpPromptTemplateAria: string;
     acpPromptTemplatePlaceholder: string;
+    acpIncludeBaselineLabel: string;
+    acpIncludeBaselineLabelDev: string;
+    acpBaselineSeriesLabel: string;
+    acpBaselineSeriesPlaceholder: string;
     webhookTargetsLabel: string;
     webhookTargetsLabelDev: string;
     webhookTargetsEmptyHint: string;
@@ -289,6 +293,12 @@ export interface NotificationsLocaleMessages {
     quickBindNoSessions: string;
     quickBindPromptLabel: string;
     quickBindPromptPlaceholder: string;
+    quickBindBaselineToggle: string;
+    quickBindBaselineToggleDev: string;
+    quickBindBaselineHint: string;
+    quickBindBaselineSeriesLabel: string;
+    quickBindBaselineSeriesPlaceholder: string;
+    baselineEnabledChip: string;
     quickBindDefaultRuleName: (scheduleName: string) => string;
     quickBindDefaultPrompt: (scheduleName: string) => string;
     saveBtn: string;

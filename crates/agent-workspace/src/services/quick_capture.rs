@@ -529,6 +529,8 @@ impl QuickCaptureService {
                 w: Some(QUICK_CAPTURE_NOTE_DEFAULT_WIDTH),
                 h: Some(QUICK_CAPTURE_NOTE_DEFAULT_HEIGHT),
                 live_proposal: None,
+                schedule_id: None,
+                series_key: None,
                 caller_session_id: None,
                 caller_is_observer: false,
             },

@@ -142,6 +142,8 @@ fn search_service_dynamically_projects_unprojected_graph_ops() {
                 live_proposal: None,
                 archived_at: None,
                 archived_from_canvas_id: None,
+                schedule_id: None,
+                series_key: None,
             }),
         },
         logic_js: None,

@@ -272,6 +272,8 @@ export interface WidgetArtifactMeta {
   kind: WidgetArtifactKind;
   liveProposal?: ArtifactLiveProposal | null;
   liveStatus?: ArtifactLiveStatus;
+  scheduleId?: string | null;
+  seriesKey?: string | null;
   sourceHash?: string | null;
   sourceManaged?: boolean | null;
   sourceMtimeMs?: number | null;

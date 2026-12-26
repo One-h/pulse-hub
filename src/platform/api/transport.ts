@@ -43,6 +43,10 @@ import type {
   ArtifactGraphReadArgs,
   ArtifactRichHistoryMetaArgs,
   ArtifactRichStepReadArgs,
+  ArtifactSeriesCountsArgs,
+  ArtifactSeriesHistoryResponse,
+  ArtifactSeriesMetaSummary,
+  ArtifactSeriesReadArgs,
   ArtifactSourceReloadResult,
   AutoLayoutCanvasResult,
   BusEvent,
@@ -479,6 +483,14 @@ export interface CommandSpecMap {
   artifact_rich_step_read: {
     args: { args: ArtifactRichStepReadArgs };
     result: RichArtifactStepSnapshot;
+  };
+  artifact_series_counts: {
+    args: { args: ArtifactSeriesCountsArgs };
+    result: ArtifactSeriesMetaSummary[];
+  };
+  artifact_series_history_read: {
+    args: { args: ArtifactSeriesReadArgs };
+    result: ArtifactSeriesHistoryResponse;
   };
 
   // Search

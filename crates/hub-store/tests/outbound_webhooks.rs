@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 #[test]
 fn webhook_targets_crud_preserves_created_at_and_last_delivery_metadata() {
     let store = StateStore::open_in_memory().expect("open store");
-    assert_eq!(LATEST_SCHEMA_VERSION, 4);
+    const {
+        assert!(LATEST_SCHEMA_VERSION >= 4);
+    }
 
     let mut headers = BTreeMap::new();
     headers.insert("Authorization".into(), "Bearer {{secret:whk_tok}}".into());

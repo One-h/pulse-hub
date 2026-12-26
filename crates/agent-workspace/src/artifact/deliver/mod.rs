@@ -16,6 +16,7 @@ use crate::artifact::content::{
     MAX_ARTIFACT_WIDTH, MIN_ARTIFACT_HEIGHT, MIN_ARTIFACT_WIDTH,
 };
 use crate::artifact::error::ArtifactServiceError;
+use crate::artifact::series::extract_series_snapshot;
 use crate::artifact::source::{
     managed_extension_for_kind, read_validated_artifact_source, sanitize_managed_path_segment,
     sha256_hex, write_managed_artifact_source,
@@ -31,6 +32,9 @@ use hub_app::{
 use hub_contracts::artifact::{validate_artifact_source_url, WidgetArtifactKind};
 use hub_contracts::canvas::{CanvasInfo, CanvasLayoutItem, DEFAULT_CANVAS_ID};
 use hub_contracts::events::HubWidgetUpdatedPayload;
+use hub_contracts::series::{
+    validate_schedule_id, validate_series_key, MAX_ARTIFACT_SERIES_SNAPSHOTS,
+};
 use hub_contracts::validation::contains_control_chars;
 use hub_store::StateStore;
 use serde_json::{json, Value};
@@ -239,6 +243,24 @@ impl DeliverService {
                 Some(raw) => Some(validate_artifact_source_url(&raw)?),
                 None => None,
             };
+        let explicit_schedule_id = match req
+            .schedule_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw) => Some(validate_schedule_id(raw)?),
+            None => None,
+        };
+        let explicit_series_key = match req
+            .series_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw) => Some(validate_series_key(raw)?),
+            None => None,
+        };
         let requested_w = req
             .w
             .map(|v| v.clamp(MIN_ARTIFACT_WIDTH, MAX_ARTIFACT_WIDTH));
@@ -281,6 +303,18 @@ impl DeliverService {
             .as_ref()
             .and_then(|pkg| pkg.manifest.artifact.as_ref())
             .map_or(1, |meta| meta.version.saturating_add(1));
+        let resolved_schedule_id = explicit_schedule_id.or_else(|| {
+            existing_widget
+                .as_ref()
+                .and_then(|pkg| pkg.manifest.artifact.as_ref())
+                .and_then(|meta| meta.schedule_id.clone())
+        });
+        let resolved_series_key = explicit_series_key.or_else(|| {
+            existing_widget
+                .as_ref()
+                .and_then(|pkg| pkg.manifest.artifact.as_ref())
+                .and_then(|meta| meta.series_key.clone())
+        });
 
         let source_session_id = if is_observer_caller {
             let target_sid = req.caller_session_id.clone();
@@ -478,6 +512,8 @@ impl DeliverService {
             live_status: live_state.live_status,
             archived_at: None,
             archived_from_canvas_id: None,
+            schedule_id: resolved_schedule_id.clone(),
+            series_key: resolved_series_key.clone(),
         };
 
         let logic_js = build_logic_js_for_meta(&artifact_meta, title, summary.as_deref())?;
@@ -629,6 +665,29 @@ impl DeliverService {
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));
         let has_live_proposal = artifact_meta.live_proposal.is_some();
 
+        let effective_series_key = resolved_series_key
+            .clone()
+            .unwrap_or_else(|| effective_artifact_id.clone());
+        let series_snapshot_count = if let Some(snapshot) = extract_series_snapshot(
+            kind,
+            &effective_series_key,
+            &effective_artifact_id,
+            &widget_id,
+            resolved_schedule_id.as_deref(),
+            next_version,
+            title,
+            summary.as_deref(),
+            &final_state,
+            now_ms,
+        ) {
+            let (_saved, count) = self
+                .store
+                .append_artifact_series_snapshot(&snapshot, MAX_ARTIFACT_SERIES_SNAPSHOTS)?;
+            Some(count)
+        } else {
+            None
+        };
+
         let widget_updated_payload = HubWidgetUpdatedPayload {
             widget_id: Some(widget_id.clone()),
             artifact_id: Some(effective_artifact_id.clone()),
@@ -653,6 +712,11 @@ impl DeliverService {
                 .source_path
                 .as_ref()
                 .and(artifact_meta.source_managed),
+            series_key: series_snapshot_count
+                .is_some()
+                .then(|| effective_series_key.clone()),
+            schedule_id: resolved_schedule_id.clone(),
+            series_snapshot_count,
             ..Default::default()
         };
 
@@ -745,6 +809,11 @@ impl DeliverService {
             source_hash: artifact_meta.source_hash,
             source_managed: artifact_meta.source_managed,
             step_seq: outcome.rich_step_seq,
+            series_key: series_snapshot_count
+                .is_some()
+                .then_some(effective_series_key),
+            schedule_id: resolved_schedule_id,
+            series_snapshot_count,
             sketch_block_ids,
             flow_block_ids,
             flow_blocks,

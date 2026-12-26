@@ -133,6 +133,7 @@ fn make_rule(id: &str, topic: &str, enabled: bool, acp_target: Option<&str>) -> 
                 enabled: true,
                 target_session_id: sid.into(),
                 prompt_template: "handle".into(),
+                ..Default::default()
             }),
             ..NotificationActions::default()
         },

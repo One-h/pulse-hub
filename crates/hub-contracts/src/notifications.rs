@@ -83,6 +83,10 @@ pub struct RouteToAcpSessionAction {
     pub target_session_id: String,
     #[serde(default)]
     pub prompt_template: String,
+    #[serde(default)]
+    pub include_previous_baseline: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_series_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -620,6 +624,12 @@ fn normalize_actions(
     if let Some(mut acp) = actions.route_to_acp_session {
         acp.target_session_id = acp.target_session_id.trim().to_string();
         acp.prompt_template = acp.prompt_template.trim().to_string();
+        acp.baseline_series_key = match acp.baseline_series_key {
+            Some(ref raw) if !raw.trim().is_empty() => {
+                Some(crate::series::validate_series_key(raw)?)
+            }
+            _ => None,
+        };
         if acp.enabled {
             if acp.target_session_id.is_empty() {
                 return Err(ContractError::InvalidManifest(
@@ -630,7 +640,11 @@ fn normalize_actions(
                 acp.prompt_template = DEFAULT_ACP_PROMPT_TEMPLATE.to_string();
             }
             actions.route_to_acp_session = Some(acp);
-        } else if acp.target_session_id.is_empty() && acp.prompt_template.is_empty() {
+        } else if acp.target_session_id.is_empty()
+            && acp.prompt_template.is_empty()
+            && !acp.include_previous_baseline
+            && acp.baseline_series_key.is_none()
+        {
             actions.route_to_acp_session = None;
         } else {
             actions.route_to_acp_session = Some(acp);

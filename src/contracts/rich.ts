@@ -9,6 +9,98 @@ export interface ArtifactRichStepReadArgs {
   upToSeq?: number | null;
 }
 
+export interface ArtifactSeriesCountsArgs {
+  seriesKeys?: string[];
+}
+
+/**
+ * Change between the latest value and the immediately preceding period.
+ */
+export interface ArtifactSeriesDelta {
+  abs: number;
+  percent?: number | null;
+}
+
+/**
+ * Response payload returned by `artifact_series_history_read`.
+ */
+export interface ArtifactSeriesHistoryResponse {
+  artifactId: string;
+  metricTrends?: ArtifactSeriesMetricTrend[];
+  scheduleId?: string | null;
+  seriesKey: string;
+  snapshots?: ArtifactSeriesSnapshot[];
+  totalSnapshots: number;
+  widgetId: string;
+}
+
+/**
+ * Lightweight count/recency metadata for a time series (used in batch header queries).
+ */
+export interface ArtifactSeriesMetaSummary {
+  latestRecordedAt: number;
+  seriesKey: string;
+  snapshotCount: number;
+}
+
+/**
+ * Lightweight structured numeric metric stored inside an [`ArtifactSeriesSnapshot`].
+ */
+export interface ArtifactSeriesMetric {
+  key: string;
+  kind: SeriesMetricKind;
+  label: string;
+  unit?: string | null;
+  value: number;
+}
+
+/**
+ * Aggregated multi-period series for one metric key, ready for sparkline/bar rendering.
+ */
+export interface ArtifactSeriesMetricTrend {
+  delta?: ArtifactSeriesDelta | null;
+  key: string;
+  kind: SeriesMetricKind;
+  label: string;
+  latestValue: number;
+  points?: ArtifactSeriesPoint[];
+  previousValue?: number | null;
+  unit?: string | null;
+}
+
+/**
+ * Single timestamped data point within an [`ArtifactSeriesMetricTrend`].
+ */
+export interface ArtifactSeriesPoint {
+  recordedAt: number;
+  seq: number;
+  unit?: string | null;
+  value: number;
+  version: number;
+}
+
+export interface ArtifactSeriesReadArgs {
+  artifactId: string;
+  limit?: number | null;
+  seriesKey?: string | null;
+}
+
+/**
+ * Compact historical snapshot for one versioned delivery in a time-series deliverable.
+ */
+export interface ArtifactSeriesSnapshot {
+  artifactId: string;
+  metrics?: ArtifactSeriesMetric[];
+  recordedAt: number;
+  scheduleId?: string | null;
+  seq: number;
+  seriesKey: string;
+  summary?: string;
+  title: string;
+  version: number;
+  widgetId: string;
+}
+
 export interface RichArtifactHistoryMeta {
   artifactId: string;
   latestSeq: number;
@@ -451,3 +543,8 @@ export interface RichTimelineItem {
 export type RichTimelineItemStatus = 'done' | 'active' | 'pending' | 'warning' | 'error';
 
 export type RichTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
+
+/**
+ * Kind of structured numeric block from which a time-series metric was extracted.
+ */
+export type SeriesMetricKind = 'kpi' | 'progress' | 'bar_chart';

@@ -20,7 +20,7 @@ use hub_contracts::webhooks::{WebhookDeliveryEntry, WebhookDispatchRequest};
 use hub_store::StateStore;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
@@ -40,6 +40,17 @@ pub trait AcpRouteDeliverer: Send + Sync {
         &self,
         dispatch: &AcpRouteDispatchEvent,
     ) -> Result<AcpRouteDeliveryOutcome, BusError>;
+}
+
+/// Read-only context provider allowing `core-bus` to attach a bounded `[Previous Baseline]`
+/// snapshot to scheduled `routeToAcpSession` prompts without depending on `agent-workspace`.
+pub trait ScheduleBaselineProvider: Send + Sync {
+    fn load_baseline_context(
+        &self,
+        schedule_id: &str,
+        series_key: Option<&str>,
+        max_chars: usize,
+    ) -> Option<String>;
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +74,7 @@ pub(super) struct EngineInner {
     pub(super) trigger_tx: broadcast::Sender<NotificationTriggerEvent>,
     pub(super) route_dispatch_tx: broadcast::Sender<AcpRouteDispatchEvent>,
     pub(super) routing_history_tx: broadcast::Sender<AcpRoutingHistoryEntry>,
+    pub(super) baseline_provider: RwLock<Option<Arc<dyn ScheduleBaselineProvider>>>,
     pub(super) webhook_dispatch_tx: broadcast::Sender<WebhookDispatchRequest>,
     pub(super) webhook_delivery_tx: broadcast::Sender<WebhookDeliveryEntry>,
     pub(super) pending_notify: Notify,
@@ -99,6 +111,7 @@ impl NotificationRuleEngine {
                 trigger_tx,
                 route_dispatch_tx,
                 routing_history_tx,
+                baseline_provider: RwLock::new(None),
                 webhook_dispatch_tx,
                 webhook_delivery_tx,
                 pending_notify: Notify::new(),
@@ -162,6 +175,20 @@ impl NotificationRuleEngine {
 
     pub fn subscribe_routing_updates(&self) -> broadcast::Receiver<AcpRoutingHistoryEntry> {
         self.inner.routing_history_tx.subscribe()
+    }
+
+    pub fn set_baseline_provider(&self, provider: Arc<dyn ScheduleBaselineProvider>) {
+        if let Ok(mut guard) = self.inner.baseline_provider.write() {
+            *guard = Some(provider);
+        }
+    }
+
+    pub(super) fn baseline_provider(&self) -> Option<Arc<dyn ScheduleBaselineProvider>> {
+        self.inner
+            .baseline_provider
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
     }
 
     pub fn subscribe_webhook_dispatches(&self) -> broadcast::Receiver<WebhookDispatchRequest> {

@@ -158,7 +158,9 @@ export interface QuietHoursConfig {
 }
 
 export interface RouteToAcpSessionAction {
+  baselineSeriesKey?: string | null;
   enabled?: boolean;
+  includePreviousBaseline?: boolean;
   promptTemplate?: string;
   targetSessionId?: string;
 }

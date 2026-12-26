@@ -1,6 +1,6 @@
 use super::EventBus;
 use crate::agent_monitor::{sanitize_label, AgentTaskState, ACP_SESSION_STATUS_TOPIC};
-use crate::notifications::AcpRouteDeliverer;
+use crate::notifications::{AcpRouteDeliverer, ScheduleBaselineProvider};
 use hub_contracts::acp::AcpSessionStatus;
 use hub_contracts::events::{HubEvent, HubNotificationRoutedPayload};
 use hub_contracts::notifications::{AcpRouteDispatchEvent, AcpRouteStatus};
@@ -18,6 +18,11 @@ impl EventBus {
             *guard = Some(deliverer);
         }
         self.ensure_acp_route_worker_started();
+    }
+
+    /// Attach the read-only previous-baseline provider used by scheduled `routeToAcpSession` actions.
+    pub fn set_schedule_baseline_provider(&self, provider: Arc<dyn ScheduleBaselineProvider>) {
+        self.notifications.set_baseline_provider(provider);
     }
 
     pub(super) fn ensure_acp_route_worker_started(&self) {

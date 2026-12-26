@@ -16,6 +16,12 @@ import { useDeveloperMode } from '@shared/lib/developerMode';
 import type { DesignTokens } from '@shared/theme/tokens';
 import { ArtifactGraphCard } from '../graph/components/ArtifactGraphCard';
 import { RichArtifactView } from '../rich/components/RichArtifactView';
+import { ArtifactSeriesTrendPanel } from '../series/components/ArtifactSeriesTrendPanel';
+import {
+  useArtifactSeriesCount,
+  useArtifactViewMode,
+} from '../series/hooks/useArtifactSeries';
+import { resolveArtifactSeriesKey } from '../series/model/artifactSeries';
 import { ArtifactInlineCommentSurface } from '../inline-comment/components/ArtifactInlineCommentSurface';
 import type { ArtifactInlineCommentSubmitHandler } from '../inline-comment/model/artifactInlineComment';
 import type { ParentCardResolution } from '../model/sessionPort';
@@ -79,6 +85,9 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
   const manifest = bundle.package.manifest;
   const artifact = manifest.artifact;
   const widgetId = manifest.id;
+  const seriesKey = artifact ? resolveArtifactSeriesKey(artifact) : null;
+  const seriesCount = useArtifactSeriesCount(seriesKey);
+  const [viewMode] = useArtifactViewMode(widgetId);
 
   const subscribedWidgetState = useWidgetState(
     widgetStateProp === undefined ? widgetId : null,
@@ -145,7 +154,14 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
       data-artifact-kind={artifact.kind}
       data-artifact-widget-id={widgetId}
     >
-      {isHtmlRenderer ? (
+      {seriesCount >= 2 && viewMode === 'trend' ? (
+        <ArtifactSeriesTrendPanel
+          artifactId={artifact.artifactId}
+          seriesKey={artifact.seriesKey ?? null}
+          artifactVersion={artifact.version ?? 1}
+          mode="focus"
+        />
+      ) : isHtmlRenderer ? (
         <div ref={htmlStageRef} className="artifact-focus-html-stage">
           <HtmlSandboxCard
             key={`${widgetId}${sandboxSuffix}`}

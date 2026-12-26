@@ -49,6 +49,8 @@ export interface RuleEditorDraft {
   acpRouteEnabled: boolean;
   acpTargetSessionId: string;
   acpPromptTemplate: string;
+  acpIncludeBaseline: boolean;
+  acpBaselineSeriesKey: string;
   webhookTargetIds: string[];
   sourceWidgetId: string | null;
 }
@@ -127,6 +129,8 @@ export function createDraftFromRule(
       acpRouteEnabled: false,
       acpTargetSessionId: '',
       acpPromptTemplate: nt.acpPromptTemplatePlaceholder,
+      acpIncludeBaseline: false,
+      acpBaselineSeriesKey: '',
       webhookTargetIds: [],
       sourceWidgetId: null,
     };
@@ -158,6 +162,8 @@ export function createDraftFromRule(
     acpTargetSessionId: actions.routeToAcpSession?.targetSessionId ?? '',
     acpPromptTemplate:
       actions.routeToAcpSession?.promptTemplate ?? nt.acpPromptTemplatePlaceholder,
+    acpIncludeBaseline: Boolean(actions.routeToAcpSession?.includePreviousBaseline),
+    acpBaselineSeriesKey: actions.routeToAcpSession?.baselineSeriesKey ?? '',
     webhookTargetIds: [...(actions.webhookTargetIds ?? [])],
     sourceWidgetId: rule.sourceWidgetId ?? null,
   };
@@ -230,12 +236,19 @@ export function draftToRule(
               enabled: true,
               targetSessionId: acpTargetSessionId,
               promptTemplate: acpPromptTemplate,
+              includePreviousBaseline: draft.acpIncludeBaseline,
+              baselineSeriesKey: draft.acpBaselineSeriesKey.trim() || null,
             }
-          : acpTargetSessionId || draft.acpPromptTemplate.trim()
+          : acpTargetSessionId ||
+              draft.acpPromptTemplate.trim() ||
+              draft.acpIncludeBaseline ||
+              draft.acpBaselineSeriesKey.trim()
             ? {
                 enabled: false,
                 targetSessionId: acpTargetSessionId,
                 promptTemplate: draft.acpPromptTemplate.trim(),
+                includePreviousBaseline: draft.acpIncludeBaseline,
+                baselineSeriesKey: draft.acpBaselineSeriesKey.trim() || null,
               }
             : null,
         webhookTargetIds: draft.webhookTargetIds

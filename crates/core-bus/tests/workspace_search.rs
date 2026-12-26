@@ -47,6 +47,8 @@ fn make_artifact(
         live_proposal: None,
         archived_at,
         archived_from_canvas_id: archived_at.map(|_| "focus".to_string()),
+        schedule_id: None,
+        series_key: None,
     });
     pkg
 }

@@ -22,6 +22,7 @@ import {
   type WidgetPackage,
 } from '@contracts';
 import { getDictionary, type ResolvedLocale } from '@shared/i18n';
+import { previewLoadBaselineContextForSchedule } from './previewSeriesHandlers';
 import {
   emitPreviewAcpRoutingUpdated,
   emitPreviewBusEvent,
@@ -540,10 +541,26 @@ function resolveSourceWidgetId(rule: NotificationRule, event: BusEvent): string 
   return null;
 }
 
+function resolveScheduleIdForPreviewEvent(event: BusEvent): string {
+  const src = (event.source ?? '').trim();
+  if (src.startsWith('schedule:')) {
+    const id = src.slice('schedule:'.length).trim();
+    if (id) return id;
+  }
+  const payload = event.payload as Record<string, unknown> | undefined;
+  return typeof payload?.triggerId === 'string' ? payload.triggerId.trim() : '';
+}
+
 function renderAcpPrompt(action: RouteToAcpSessionAction, event: BusEvent): string {
   const tmpl = (action.promptTemplate ?? '').trim() || DEFAULT_ACP_PROMPT_TEMPLATE;
   const rendered = interpolateTemplate(tmpl, event);
-  return rendered.trim() ? rendered : interpolateTemplate(DEFAULT_ACP_PROMPT_TEMPLATE, event);
+  const base = rendered.trim() ? rendered : interpolateTemplate(DEFAULT_ACP_PROMPT_TEMPLATE, event);
+  if (!action.includePreviousBaseline) return base;
+  const scheduleId = resolveScheduleIdForPreviewEvent(event);
+  const seriesKey = action.baselineSeriesKey?.trim() || null;
+  if (!scheduleId && !seriesKey) return base;
+  const baseline = previewLoadBaselineContextForSchedule(scheduleId, seriesKey);
+  return baseline ? `${base}\n\n${baseline}` : base;
 }
 
 function truncatePrompt(raw: string, maxChars = 240): string {

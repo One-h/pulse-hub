@@ -2,7 +2,7 @@ use super::evaluator::{
     build_redacted_payload_preview, build_synthetic_sample_event, evaluate_conditions,
     interpolate_template, is_in_quiet_hours_for_minute, topic_matches,
 };
-use super::{EngineState, NotificationRuleEngine, PendingRuleState};
+use super::{EngineState, NotificationRuleEngine, PendingRuleState, ScheduleBaselineProvider};
 use crate::error::BusError;
 use crate::webhooks::build_webhook_dispatch_summary;
 use hub_contracts::bus::BusEvent;
@@ -11,6 +11,7 @@ use hub_contracts::notifications::{
     NotificationRule, NotificationTriggerEvent, RouteToAcpSessionAction,
     DEFAULT_ACP_PROMPT_TEMPLATE,
 };
+use hub_contracts::series::MAX_SERIES_BASELINE_CONTEXT_CHARS;
 use hub_contracts::webhooks::WebhookDispatchRequest;
 use hub_store::StateStore;
 use tracing::warn;
@@ -35,6 +36,7 @@ impl NotificationRuleEngine {
         let mut fired_webhooks: Vec<WebhookDispatchRequest> = Vec::new();
         let mut notify_timer = false;
 
+        let baseline_provider = self.baseline_provider();
         {
             let Ok(mut guard) = self.inner.state.lock() else {
                 return (Vec::new(), Vec::new());
@@ -97,6 +99,7 @@ impl NotificationRuleEngine {
 
                 evaluate_matched_rule_actions(
                     &self.inner.store,
+                    baseline_provider.as_deref(),
                     &mut guard,
                     rule,
                     event,
@@ -158,10 +161,12 @@ impl NotificationRuleEngine {
 
         let mut fired_routes = Vec::new();
         if let Some(acp) = acp_action {
+            let baseline_provider = self.baseline_provider();
             fired_routes.push(build_acp_dispatch_and_history(
                 &normalized,
                 &event,
                 acp,
+                baseline_provider.as_deref(),
                 None,
                 now,
                 true,
@@ -189,6 +194,7 @@ impl NotificationRuleEngine {
         let mut fired_alerts = Vec::new();
         let mut fired_routes = Vec::new();
         let mut skipped_routes = Vec::new();
+        let baseline_provider = self.baseline_provider();
         let mut fired_webhooks = Vec::new();
         {
             let Ok(mut guard) = self.inner.state.lock() else {
@@ -223,6 +229,7 @@ impl NotificationRuleEngine {
 
                 evaluate_matched_rule_actions(
                     &self.inner.store,
+                    baseline_provider.as_deref(),
                     &mut guard,
                     &rule,
                     &event,
@@ -251,6 +258,7 @@ impl NotificationRuleEngine {
 #[allow(clippy::too_many_arguments)]
 fn evaluate_matched_rule_actions(
     store: &StateStore,
+    baseline_provider: Option<&dyn ScheduleBaselineProvider>,
     state: &mut EngineState,
     rule: &NotificationRule,
     event: &BusEvent,
@@ -372,6 +380,7 @@ fn evaluate_matched_rule_actions(
             rule,
             event,
             acp,
+            baseline_provider,
             active_dedup,
             fire_ts,
             false,
@@ -452,16 +461,79 @@ fn build_acp_history_entry(
     }
 }
 
+fn resolve_schedule_id_for_event(event: &BusEvent) -> Option<String> {
+    if let Some(rest) = event.source.trim().strip_prefix("schedule:") {
+        let id = rest.trim();
+        if !id.is_empty() {
+            return Some(id.to_string());
+        }
+    }
+    event
+        .payload
+        .get("triggerId")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn truncate_baseline_chars(raw: &str, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let marker = "\n...[truncated]";
+    let budget = max_chars.saturating_sub(marker.chars().count());
+    let prefix: String = trimmed.chars().take(budget).collect();
+    format!("{prefix}{marker}")
+}
+
+fn render_acp_prompt_with_baseline(
+    acp: &RouteToAcpSessionAction,
+    event: &BusEvent,
+    baseline_provider: Option<&dyn ScheduleBaselineProvider>,
+) -> String {
+    let base = render_acp_prompt(acp, event);
+    if !acp.include_previous_baseline {
+        return base;
+    }
+    let Some(provider) = baseline_provider else {
+        return base;
+    };
+    let explicit_series_key = acp
+        .baseline_series_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let schedule_id = resolve_schedule_id_for_event(event).unwrap_or_default();
+    if schedule_id.is_empty() && explicit_series_key.is_none() {
+        return base;
+    }
+    let Some(raw_baseline) = provider.load_baseline_context(
+        &schedule_id,
+        explicit_series_key,
+        MAX_SERIES_BASELINE_CONTEXT_CHARS,
+    ) else {
+        return base;
+    };
+    let bounded = truncate_baseline_chars(&raw_baseline, MAX_SERIES_BASELINE_CONTEXT_CHARS);
+    if bounded.is_empty() {
+        return base;
+    }
+    format!("{base}\n\n{bounded}")
+}
+
 fn build_acp_dispatch_and_history(
     rule: &NotificationRule,
     event: &BusEvent,
     acp: &RouteToAcpSessionAction,
+    baseline_provider: Option<&dyn ScheduleBaselineProvider>,
     dedup_key: Option<String>,
     routed_at: i64,
     is_test: bool,
 ) -> (AcpRouteDispatchEvent, AcpRoutingHistoryEntry) {
     let history_id = format!("rte-{}", &Uuid::new_v4().simple().to_string()[..12]);
-    let rendered_prompt = render_acp_prompt(acp, event);
+    let rendered_prompt = render_acp_prompt_with_baseline(acp, event, baseline_provider);
     let source_widget_id = resolve_source_widget_id(rule, event);
     let target_session_id = acp.target_session_id.trim().to_string();
     let history = build_acp_history_entry(

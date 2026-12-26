@@ -391,6 +391,12 @@ pub struct HubWidgetUpdatedPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_count: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_snapshot_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Value>,

@@ -257,6 +257,28 @@ export interface WidgetsLocaleMessages {
       exportFailedSummary: string;
       exportFailedSuggestion: string;
     };
+    trend: {
+      latestTabLabel: string;
+      trendTabLabel: string;
+      toggleToTrendTitle: string;
+      toggleToLatestTitle: string;
+      range7Label: string;
+      range30Label: string;
+      chartLineLabel: string;
+      chartBarLabel: string;
+      loadingLabel: string;
+      emptyMetricsLabel: string;
+      errorSummary: string;
+      errorSuggestion: string;
+      deltaVsPrev: string;
+      noPrevDelta: string;
+      periodsCount: (count: number) => string;
+      snapshotSectionTitle: string;
+      snapshotVersionLabel: (version: number) => string;
+      snapshotNoSummary: string;
+      snapshotNodeAria: (label: string, value: string, date: string) => string;
+      snapshotMetricsHeading: string;
+    };
     live: {
       enableBtn: string;
       resumeBtn: string;

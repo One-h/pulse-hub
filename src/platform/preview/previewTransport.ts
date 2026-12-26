@@ -72,6 +72,10 @@ import {
   previewUpdateNotificationSettings,
 } from './previewNotificationHandlers';
 import {
+  previewArtifactSeriesCounts,
+  previewArtifactSeriesHistoryRead,
+} from './previewSeriesHandlers';
+import {
   previewDeleteScheduledTrigger,
   previewListScheduledTriggers,
   previewSaveScheduledTrigger,
@@ -573,6 +577,14 @@ async function dispatchPreviewCommand<C extends CommandName>(
     case TAURI_COMMANDS.artifactRichStepRead: {
       const a = args as CommandArgs<'artifact_rich_step_read'>;
       return previewRichStepRead(a.args) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.artifactSeriesCounts: {
+      const a = args as CommandArgs<'artifact_series_counts'>;
+      return previewArtifactSeriesCounts(a.args.seriesKeys ?? []) as CommandResult<C>;
+    }
+    case TAURI_COMMANDS.artifactSeriesHistoryRead: {
+      const a = args as CommandArgs<'artifact_series_history_read'>;
+      return previewArtifactSeriesHistoryRead(a.args) as CommandResult<C>;
     }
 
     // Search

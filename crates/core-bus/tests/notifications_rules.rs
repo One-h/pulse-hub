@@ -765,6 +765,7 @@ fn notification_dedup_persists_across_sqlite_reopen_and_coordinates_with_for_sec
                         target_session_id: "sess-ops".into(),
                         prompt_template: "Inspect item {{item.id}} ({{severity}}): {{payload}}"
                             .into(),
+                        ..Default::default()
                     }),
                     ..Default::default()
                 },

@@ -589,6 +589,12 @@
                   ],
                   "type": "string"
                 },
+                "scheduleId": {
+                  "type": "string"
+                },
+                "seriesKey": {
+                  "type": "string"
+                },
                 "sourceHash": {
                   "type": "string"
                 },
@@ -742,7 +748,14 @@
                       },
                       "routeToAcpSession": {
                         "properties": {
+                          "baselineSeriesKey": {
+                            "type": "string"
+                          },
                           "enabled": {
+                            "default": false,
+                            "type": "boolean"
+                          },
+                          "includePreviousBaseline": {
                             "default": false,
                             "type": "boolean"
                           },

@@ -25,6 +25,11 @@ import { useWidgetState, widgetStores } from '@features/widgets';
 import { ArtifactLiveControls } from '../live/components/ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
 import {
+  useArtifactSeriesCount,
+  useArtifactViewMode,
+} from '../series/hooks/useArtifactSeries';
+import { resolveArtifactSeriesKey } from '../series/model/artifactSeries';
+import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
 } from '../source-files/components/ArtifactSourceFileControls';
@@ -159,6 +164,11 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
     widgetState,
     locale: resolvedLocale,
   });
+  const focusSeriesKey = artifact ? resolveArtifactSeriesKey(artifact) : null;
+  const focusSeriesCount = useArtifactSeriesCount(focusSeriesKey);
+  const [focusViewMode, setFocusViewMode] = useArtifactViewMode(bundle?.package.manifest.id ?? '');
+  const showFocusTrendToggle = focusSeriesCount >= 2;
+  const isFocusTrendActive = showFocusTrendToggle && focusViewMode === 'trend';
   const {
     modalRef,
     isMaximized,
@@ -267,6 +277,26 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           </div>
 
           <div className="artifact-focus-actions">
+            {showFocusTrendToggle && (
+              <button
+                type="button"
+                className={`ghost-btn artifact-focus-action-btn ${isFocusTrendActive ? 'is-copied' : ''}`}
+                data-testid="artifact-focus-trend-toggle-btn"
+                aria-pressed={isFocusTrendActive}
+                title={
+                  isFocusTrendActive
+                    ? ac.trend.toggleToLatestTitle
+                    : ac.trend.toggleToTrendTitle
+                }
+                onClick={() => setFocusViewMode(isFocusTrendActive ? 'latest' : 'trend')}
+              >
+                <span>
+                  {isFocusTrendActive
+                    ? ac.trend.latestTabLabel
+                    : `${ac.trend.trendTabLabel} (${focusSeriesCount})`}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               className={`ghost-btn artifact-focus-action-btn ${copied ? 'is-copied' : ''}`}
@@ -409,7 +439,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="focus" />
         )}
 
-        {versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
+        {!isFocusTrendActive && versionTrack.isPreviewingHistory && versionTrack.previewSnapshot && (
           <ArtifactVersionPreviewBanner
             viewingVersion={versionTrack.previewSnapshot.version}
             latestVersion={currentVersion}

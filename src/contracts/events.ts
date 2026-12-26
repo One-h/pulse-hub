@@ -329,6 +329,9 @@ export interface HubWidgetUpdatedPayload {
   promoted?: boolean | null;
   promotedSharedResolverId?: string | null;
   reloadedFromSource?: boolean | null;
+  scheduleId?: string | null;
+  seriesKey?: string | null;
+  seriesSnapshotCount?: number | null;
   sourceHash?: string | null;
   sourceManaged?: boolean | null;
   sourceMtimeMs?: number | null;

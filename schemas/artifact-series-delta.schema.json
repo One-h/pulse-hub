@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArtifactSeriesDelta",
+  "description": "Change between the latest value and the immediately preceding period.",
+  "type": "object",
+  "required": [
+    "abs"
+  ],
+  "properties": {
+    "abs": {
+      "type": "number",
+      "format": "double"
+    },
+    "percent": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    }
+  }
+}

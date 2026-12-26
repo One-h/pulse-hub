@@ -469,9 +469,21 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
     });
   }, [clampedOrigin.x, clampedOrigin.y, displayW, onDiveInCard, semanticShellHeight]);
 
-  const renderExtensionBody = (): React.ReactNode | null => {
+  const renderDefaultBody = (): React.ReactNode =>
+    bundle.package.manifest.renderer === 'svg' ? (
+      <SvgCard title={widgetTitle} state={widgetState} />
+    ) : (
+      <SchemaCard
+        title={widgetTitle}
+        state={widgetState}
+        permissions={bundle.package.manifest.permissions}
+        onStateChange={onUpdateWidgetState ? handleSchemaStateChange : undefined}
+      />
+    );
+
+  const renderExtensionBody = (renderDefault: () => React.ReactNode): React.ReactNode | null => {
     for (const ext of extensions) {
-      const node = ext.renderContent?.(extensionContext);
+      const node = ext.renderContent?.(extensionContext, renderDefault);
       if (node !== null && node !== undefined) {
         return node;
       }
@@ -750,17 +762,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
                 onTriggerActionById={onTriggerActionById}
               />
             ) : (
-              renderExtensionBody() ??
-              (bundle.package.manifest.renderer === 'svg' ? (
-                <SvgCard title={widgetTitle} state={widgetState} />
-              ) : (
-                <SchemaCard
-                  title={widgetTitle}
-                  state={widgetState}
-                  permissions={bundle.package.manifest.permissions}
-                  onStateChange={onUpdateWidgetState ? handleSchemaStateChange : undefined}
-                />
-              ))
+              renderExtensionBody(renderDefaultBody) ?? renderDefaultBody()
             )}
             {readiness.ready && aiRun && (
               <CardAiResultPanel

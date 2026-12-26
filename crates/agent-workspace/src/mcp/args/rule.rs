@@ -47,6 +47,9 @@ pub struct RuleRouteToAcpSessionActionArg {
     pub enabled: bool,
     pub target_session_id: String,
     pub prompt_template: String,
+    pub include_previous_baseline: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_series_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

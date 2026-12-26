@@ -220,6 +220,8 @@ fn main() {
             commands::artifact_graph_fork,
             commands::artifact_rich_history_meta,
             commands::artifact_rich_step_read,
+            commands::artifact_series_counts,
+            commands::artifact_series_history_read,
             commands::start_widget_ai_action,
             commands::cancel_widget_ai_action,
             commands::adopt_widget_ai_action,
