@@ -102,9 +102,23 @@ export const ArtifactVersionControls: React.FC<ArtifactVersionControlsProps> = (
           onClick={toggleMenu}
         >
           <span>{ac.versionBadge(displayVersion)}</span>
-          <span className="artifact-version-caret" aria-hidden="true">
-            ▾
-          </span>
+          <svg
+            className="artifact-version-caret"
+            viewBox="0 0 8 8"
+            width="8"
+            height="8"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M1.5 2.75 4 5.25 6.5 2.75"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       ) : (
         <span
