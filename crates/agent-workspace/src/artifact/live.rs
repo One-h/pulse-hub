@@ -59,6 +59,7 @@ fn build_managed_feedback_rule(
                 enabled: true,
                 target_session_id: fb.target_session_id.clone(),
                 prompt_template: fb.prompt_template.clone(),
+                ..Default::default()
             }),
         },
         source_widget_id: Some(widget_id.to_string()),

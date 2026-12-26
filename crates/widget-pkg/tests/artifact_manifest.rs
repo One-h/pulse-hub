@@ -97,6 +97,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     };
     assert!(matches!(
         bad_version.validate(),
@@ -117,6 +119,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     };
     assert!(matches!(
         empty_id.validate(),
@@ -137,6 +141,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         live_status: ArtifactLiveStatus::Static,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     };
     assert!(matches!(
         bad_session.validate(),

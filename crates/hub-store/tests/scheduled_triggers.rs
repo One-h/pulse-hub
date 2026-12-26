@@ -53,10 +53,10 @@ fn v2_database_upgrades_to_v3_and_persists_scheduled_triggers_crud() {
     }
     assert_eq!(read_user_version(&db_path), 2);
 
-    // Opening runs v3 migration automatically and idempotently.
-    let store = StateStore::open_file(&db_path).expect("upgrade v2 -> v3");
-    assert_eq!(LATEST_SCHEMA_VERSION, 3);
-    assert_eq!(read_user_version(&db_path), 3);
+    // Opening runs v3+ migrations automatically and idempotently.
+    let store = StateStore::open_file(&db_path).expect("upgrade v2 -> latest");
+    assert!(LATEST_SCHEMA_VERSION >= 3);
+    assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
     assert!(store.list_scheduled_triggers().unwrap().is_empty());
 
     let input = ScheduledTrigger {
@@ -94,8 +94,8 @@ fn v2_database_upgrades_to_v3_and_persists_scheduled_triggers_crud() {
     drop(store);
 
     // Reopen and verify persistence
-    let reopened = StateStore::open_file(&db_path).expect("reopen v3 store");
-    assert_eq!(read_user_version(&db_path), 3);
+    let reopened = StateStore::open_file(&db_path).expect("reopen migrated store");
+    assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
     let fetched = reopened
         .get_scheduled_trigger("daily-brief")
         .expect("get trigger")

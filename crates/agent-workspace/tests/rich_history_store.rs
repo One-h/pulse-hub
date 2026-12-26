@@ -244,6 +244,8 @@ fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete()
         live_proposal: None,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     });
     store.upsert_widget(&pkg, 1_000).expect("upsert widget");
     store
@@ -304,6 +306,8 @@ fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete()
         live_proposal: None,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     });
     store.upsert_widget(&pkg2, 1_000).expect("upsert widget 2");
     store

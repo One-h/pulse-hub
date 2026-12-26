@@ -23,6 +23,8 @@ export interface ScheduleEditorDraft {
   quickBindEnabled: boolean;
   quickBindTargetSessionId: string;
   quickBindPromptTemplate: string;
+  quickBindIncludeBaseline: boolean;
+  quickBindBaselineSeriesKey: string;
 }
 
 export function createDraftFromTrigger(
@@ -45,6 +47,8 @@ export function createDraftFromTrigger(
       quickBindEnabled: false,
       quickBindTargetSessionId: '',
       quickBindPromptTemplate: st.quickBindDefaultPrompt(''),
+      quickBindIncludeBaseline: false,
+      quickBindBaselineSeriesKey: '',
     };
   }
   const hasPayload =
@@ -66,6 +70,8 @@ export function createDraftFromTrigger(
     quickBindTargetSessionId: route?.targetSessionId?.trim() ?? '',
     quickBindPromptTemplate:
       route?.promptTemplate?.trim() || st.quickBindDefaultPrompt(trigger.name),
+    quickBindIncludeBaseline: Boolean(route?.includePreviousBaseline),
+    quickBindBaselineSeriesKey: route?.baselineSeriesKey?.trim() ?? '',
   };
 }
 
@@ -233,6 +239,8 @@ export function buildQuickBoundNotificationRule(
         enabled: true,
         targetSessionId: draft.quickBindTargetSessionId.trim(),
         promptTemplate,
+        includePreviousBaseline: draft.quickBindIncludeBaseline,
+        baselineSeriesKey: draft.quickBindBaselineSeriesKey.trim() || null,
       },
     },
     sourceWidgetId: existingRule?.sourceWidgetId ?? null,

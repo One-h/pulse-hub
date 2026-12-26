@@ -15,6 +15,7 @@ pub mod notifications;
 pub mod rich;
 pub mod schedules;
 pub mod search;
+pub mod series;
 pub mod sketch;
 pub mod validation;
 

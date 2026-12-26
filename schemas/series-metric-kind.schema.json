@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SeriesMetricKind",
+  "description": "Kind of structured numeric block from which a time-series metric was extracted.",
+  "type": "string",
+  "enum": [
+    "kpi",
+    "progress",
+    "bar_chart"
+  ]
+}

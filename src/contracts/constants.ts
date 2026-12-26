@@ -47,7 +47,9 @@ export const HUB_TOPICS = {
 } as const;
 export const HUB_TOPIC_PREFIX = 'hub.';
 export const HUB_TOPIC_WILDCARD = 'hub.*';
+export const MAX_ARTIFACT_SERIES_SNAPSHOTS = 60;
 export const MAX_RECENT_ACP_CWDS = 15;
+export const MAX_SERIES_BASELINE_CONTEXT_CHARS = 800;
 export const MIN_SCHEDULE_INTERVAL_SEC = 60;
 export const QUICK_CAPTURE_WINDOW_HEIGHT = 240;
 export const QUICK_CAPTURE_WINDOW_LABEL = 'quick-capture';

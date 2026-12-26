@@ -137,6 +137,11 @@ export const ScheduleList: React.FC<ScheduleListProps> = ({
                   {st.linkedAgentChip(linkedSessionLabel)}
                 </span>
               )}
+              {linkedRule?.actions?.routeToAcpSession?.includePreviousBaseline && (
+                <span className="gallery-meta-chip" data-testid="schedule-baseline-chip">
+                  {st.baselineEnabledChip}
+                </span>
+              )}
             </div>
           </div>
         );

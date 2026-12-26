@@ -21,6 +21,12 @@ import {
 import { extractArtifactSemanticModel } from '../model/artifactSemantic';
 import type { ParentCardResolution } from '../model/sessionPort';
 import { RichArtifactView } from '../rich/components/RichArtifactView';
+import { ArtifactSeriesTrendPanel } from '../series/components/ArtifactSeriesTrendPanel';
+import {
+  useArtifactSeriesCount,
+  useArtifactViewMode,
+} from '../series/hooks/useArtifactSeries';
+import { resolveArtifactSeriesKey } from '../series/model/artifactSeries';
 import {
   ArtifactSourceFileControls,
   ArtifactSourceMissingBanner,
@@ -348,6 +354,11 @@ const ArtifactFrameSubHeader: React.FC<{
     : null;
   const artifactLiveBusy = Boolean(slice?.liveBusy);
   const artifactSourceState = slice?.sourceState ?? null;
+  const seriesKey = resolveArtifactSeriesKey(artifact);
+  const seriesCount = useArtifactSeriesCount(seriesKey);
+  const [viewMode, setViewMode] = useArtifactViewMode(widgetId);
+  const showTrendToggle = seriesCount >= 2;
+  const isTrendActive = showTrendToggle && viewMode === 'trend';
 
   return (
     <>
@@ -490,6 +501,20 @@ const ArtifactFrameSubHeader: React.FC<{
             onExportFile={slice?.onExportArtifactFile}
           />
         )}
+        {showTrendToggle && (
+          <button
+            type="button"
+            className={`artifact-trend-toggle-btn ${isTrendActive ? 'is-active' : ''}`}
+            data-testid="artifact-trend-toggle-btn"
+            data-trend-active={isTrendActive ? 'true' : 'false'}
+            aria-pressed={isTrendActive}
+            title={isTrendActive ? ac.trend.toggleToLatestTitle : ac.trend.toggleToTrendTitle}
+            onClick={() => setViewMode(isTrendActive ? 'latest' : 'trend')}
+          >
+            <span>{isTrendActive ? ac.trend.latestTabLabel : ac.trend.trendTabLabel}</span>
+            <span className="artifact-trend-count-pill">{seriesCount}</span>
+          </button>
+        )}
       </div>
 
       {isFileBackedArtifact(artifact) && artifactSourceState?.status === 'missing' && (
@@ -497,6 +522,74 @@ const ArtifactFrameSubHeader: React.FC<{
       )}
     </>
   );
+};
+
+const ArtifactFrameContentSlot: React.FC<{
+  artifact: WidgetArtifactMeta;
+  ctx: WidgetFrameExtensionContext;
+  slice: ArtifactFrameCardSlice | null;
+}> = ({ artifact, ctx, slice }) => {
+  const seriesKey = resolveArtifactSeriesKey(artifact);
+  const seriesCount = useArtifactSeriesCount(seriesKey);
+  const [viewMode] = useArtifactViewMode(ctx.widgetId);
+  if (seriesCount >= 2 && viewMode === 'trend') {
+    return (
+      <ArtifactSeriesTrendPanel
+        artifactId={artifact.artifactId}
+        seriesKey={artifact.seriesKey ?? null}
+        artifactVersion={artifact.version ?? 1}
+        mode="card"
+      />
+    );
+  }
+  if (artifact.kind === 'graph') {
+    return (
+      <ArtifactGraphCard
+        widgetId={ctx.widgetId}
+        artifactId={artifact.artifactId}
+        title={ctx.widgetTitle}
+        sourceSessionId={artifact.sourceSessionId ?? null}
+        widgetState={ctx.widgetState}
+        permissions={ctx.bundle.package.manifest.permissions}
+        mode="card"
+        windowHidden={ctx.windowHidden}
+        isCardSelected={ctx.isSelected}
+        isCanvasZoomPassThrough={ctx.isCanvasZoomPassThrough}
+        onActivateCard={
+          ctx.onActivateCard ? () => ctx.onActivateCard?.(ctx.widgetId) : undefined
+        }
+        onRequestFork={slice?.onRequestGraphFork}
+        onOpenFocus={
+          slice?.onOpenArtifactFocus
+            ? () => slice.onOpenArtifactFocus?.(ctx.widgetId)
+            : undefined
+        }
+      />
+    );
+  }
+  if (ctx.bundle.package.manifest.renderer === 'svg') {
+    return null;
+  }
+  if (artifact.kind === 'rich') {
+    return (
+      <RichArtifactView
+        widgetId={ctx.widgetId}
+        artifactId={artifact.artifactId}
+        artifactVersion={artifact.version ?? 1}
+        title={ctx.widgetTitle}
+        widgetState={ctx.widgetState}
+        permissions={ctx.bundle.package.manifest.permissions}
+        mode="card"
+        windowHidden={ctx.windowHidden}
+        onStateChange={
+          ctx.onUpdateWidgetState
+            ? (nextState) => ctx.onUpdateWidgetState?.(ctx.widgetId, nextState)
+            : undefined
+        }
+      />
+    );
+  }
+  return null;
 };
 
 export function createArtifactFrameExtension(): WidgetFrameExtension {
@@ -584,54 +677,9 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
       const artifact = ctx.bundle.package.manifest.artifact;
       if (!artifact) return null;
       const slice = resolveArtifactSlice(ctx);
-      if (artifact.kind === 'graph') {
-        return (
-          <ArtifactGraphCard
-            widgetId={ctx.widgetId}
-            artifactId={artifact.artifactId}
-            title={ctx.widgetTitle}
-            sourceSessionId={artifact.sourceSessionId ?? null}
-            widgetState={ctx.widgetState}
-            permissions={ctx.bundle.package.manifest.permissions}
-            mode="card"
-            windowHidden={ctx.windowHidden}
-            isCardSelected={ctx.isSelected}
-            isCanvasZoomPassThrough={ctx.isCanvasZoomPassThrough}
-            onActivateCard={
-              ctx.onActivateCard ? () => ctx.onActivateCard?.(ctx.widgetId) : undefined
-            }
-            onRequestFork={slice?.onRequestGraphFork}
-            onOpenFocus={
-              slice?.onOpenArtifactFocus
-                ? () => slice.onOpenArtifactFocus?.(ctx.widgetId)
-                : undefined
-            }
-          />
-        );
-      }
-      if (ctx.bundle.package.manifest.renderer === 'svg') {
-        return null;
-      }
-      if (artifact.kind === 'rich') {
-        return (
-          <RichArtifactView
-            widgetId={ctx.widgetId}
-            artifactId={artifact.artifactId}
-            artifactVersion={artifact.version ?? 1}
-            title={ctx.widgetTitle}
-            widgetState={ctx.widgetState}
-            permissions={ctx.bundle.package.manifest.permissions}
-            mode="card"
-            windowHidden={ctx.windowHidden}
-            onStateChange={
-              ctx.onUpdateWidgetState
-                ? (nextState) => ctx.onUpdateWidgetState?.(ctx.widgetId, nextState)
-                : undefined
-            }
-          />
-        );
-      }
-      return null;
+      return (
+        <ArtifactFrameContentSlot artifact={artifact} ctx={ctx} slice={slice} />
+      );
     },
   };
 }

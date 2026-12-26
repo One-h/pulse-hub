@@ -80,6 +80,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
                     enabled: true,
                     target_session_id: "sess-live".into(),
                     prompt_template: "Handle {{ticket}} on {{service}}".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },
@@ -198,6 +199,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
                     enabled: true,
                     target_session_id: "missing-session".into(),
                     prompt_template: "Should fail softly".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },

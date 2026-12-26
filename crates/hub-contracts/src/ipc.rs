@@ -1025,6 +1025,23 @@ pub struct ArtifactRichStepReadArgs {
     pub up_to_seq: Option<u64>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactSeriesCountsArgs {
+    #[serde(default)]
+    pub series_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactSeriesReadArgs {
+    pub artifact_id: String,
+    #[serde(default)]
+    pub series_key: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
 pub use crate::events::{
     HubAcpDispatchedPayload, HubGraphPatchedPayload, HubLayoutUpdatedPayload,
     HubWidgetDeletedPayload, HubWidgetUpdatedPayload,

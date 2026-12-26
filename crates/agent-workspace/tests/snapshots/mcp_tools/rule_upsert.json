@@ -29,7 +29,14 @@
         "routeToAcpSession": {
           "additionalProperties": false,
           "properties": {
+            "baselineSeriesKey": {
+              "type": "string"
+            },
             "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "includePreviousBaseline": {
               "default": false,
               "type": "boolean"
             },

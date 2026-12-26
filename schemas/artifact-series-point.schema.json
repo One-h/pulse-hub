@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArtifactSeriesPoint",
+  "description": "Single timestamped data point within an [`ArtifactSeriesMetricTrend`].",
+  "type": "object",
+  "required": [
+    "recordedAt",
+    "seq",
+    "value",
+    "version"
+  ],
+  "properties": {
+    "recordedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "value": {
+      "type": "number",
+      "format": "double"
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  }
+}

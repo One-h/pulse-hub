@@ -1,4 +1,5 @@
 import { HUB_TOPICS, type BusEvent, type HubBusEvent } from '@contracts';
+import { updateArtifactSeriesCount } from './series/model/seriesHistory';
 
 export type BusArtifactSignalKind = 'widget_updated' | 'layout_updated' | 'widget_deleted';
 
@@ -31,6 +32,17 @@ export const artifactsBusHandlers = {
     return true;
   },
   onWidgetUpdatedSignal: (event: BusEvent, deps: ArtifactsBusHandlerDeps): boolean => {
+    const payload = event.payload as Record<string, unknown> | undefined;
+    const rawCount = payload?.seriesSnapshotCount;
+    const rawSeriesKey =
+      typeof payload?.seriesKey === 'string' && payload.seriesKey.trim()
+        ? payload.seriesKey.trim()
+        : typeof payload?.artifactId === 'string'
+          ? payload.artifactId.trim()
+          : '';
+    if (rawSeriesKey && typeof rawCount === 'number' && Number.isFinite(rawCount)) {
+      updateArtifactSeriesCount(rawSeriesKey, rawCount);
+    }
     deps.emitArtifactSignal?.('widget_updated', event);
     return false;
   },

@@ -29,7 +29,7 @@ pub use error::BusError;
 pub use hub_analytics::AnalyticsProvider;
 pub use notifications::{
     is_in_quiet_hours_for_minute, AcpRouteDeliverer, AcpRouteDeliveryOutcome,
-    NotificationRuleEngine,
+    NotificationRuleEngine, ScheduleBaselineProvider,
 };
 pub use privacy::{
     collect_secret_field_names, is_sensitive_key, redact_sensitive_string, sanitize_context_value,

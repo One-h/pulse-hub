@@ -62,6 +62,8 @@ fn legacy_widgets_table_without_archived_at_migrates_non_destructively() {
                 live_proposal: None,
                 archived_at: None,
                 archived_from_canvas_id: None,
+                schedule_id: None,
+                series_key: None,
             }),
         })
         .expect("serialize manifest");

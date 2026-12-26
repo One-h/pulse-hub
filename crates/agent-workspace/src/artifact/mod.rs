@@ -4,6 +4,7 @@ pub mod deliver;
 pub mod error;
 pub mod live;
 pub mod logic_js;
+pub mod series;
 pub mod source;
 
 pub use content::{
@@ -19,6 +20,10 @@ pub use deliver::{
 };
 pub use error::ArtifactServiceError;
 pub use logic_js::{build_artifact_live_logic_js, build_artifact_static_logic_js};
+pub use series::{
+    compute_metric_trends, extract_series_snapshot, format_previous_baseline_context,
+    parse_scalar_metric,
+};
 pub use source::{
     extract_artifact_export_content, is_file_backed_artifact_kind, managed_extension_for_kind,
     read_validated_artifact_source, sanitize_managed_path_segment, sha256_hex,
@@ -26,9 +31,12 @@ pub use source::{
     MAX_ARTIFACT_SOURCE_BYTES,
 };
 
-use core_bus::{BusError, EventBus};
+use core_bus::{BusError, EventBus, ScheduleBaselineProvider};
 use hub_app::{AppError, AppPaths, CanvasService, WidgetLifecycleHook};
 use hub_contracts::artifact::{ArtifactFileExportResult, WidgetArtifactKind};
+use hub_contracts::series::{
+    ArtifactSeriesHistoryResponse, ArtifactSeriesMetaSummary, MAX_ARTIFACT_SERIES_SNAPSHOTS,
+};
 use hub_store::StateStore;
 use std::path::{Path, PathBuf};
 use widget_pkg::WidgetBundle;
@@ -216,6 +224,70 @@ impl ArtifactService {
             filename: resolved_name,
             size_bytes: content.len(),
         })
+    }
+
+    pub fn series_counts(
+        &self,
+        series_keys: &[String],
+    ) -> Result<Vec<ArtifactSeriesMetaSummary>, AppError> {
+        Ok(self.store.batch_artifact_series_meta(series_keys)?)
+    }
+
+    pub fn series_history(
+        &self,
+        artifact_id: &str,
+        series_key_override: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<ArtifactSeriesHistoryResponse, AppError> {
+        let clean_artifact_id = artifact_id.trim();
+        let slug = sanitize_artifact_slug(clean_artifact_id)
+            .map_err(|e| AppError::InvalidInput(e.to_string()))?;
+        let widget_id = format!("{ARTIFACT_WIDGET_ID_PREFIX}{slug}");
+        let widget = self.store.get_widget(&widget_id)?;
+        let meta = widget.as_ref().and_then(|w| w.manifest.artifact.as_ref());
+
+        let resolved_series_key = series_key_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .or_else(|| meta.and_then(|m| m.series_key.clone()))
+            .unwrap_or_else(|| clean_artifact_id.to_string());
+
+        let clamped_limit = limit.unwrap_or(30).clamp(1, MAX_ARTIFACT_SERIES_SNAPSHOTS);
+        let (snapshots, total_snapshots) = self
+            .store
+            .list_artifact_series_snapshots(&resolved_series_key, clamped_limit)?;
+        let metric_trends = compute_metric_trends(&snapshots);
+        let resolved_schedule_id = snapshots
+            .last()
+            .and_then(|s| s.schedule_id.clone())
+            .or_else(|| meta.and_then(|m| m.schedule_id.clone()));
+
+        Ok(ArtifactSeriesHistoryResponse {
+            series_key: resolved_series_key,
+            artifact_id: clean_artifact_id.to_string(),
+            widget_id,
+            schedule_id: resolved_schedule_id,
+            total_snapshots,
+            snapshots,
+            metric_trends,
+        })
+    }
+}
+
+impl ScheduleBaselineProvider for ArtifactService {
+    fn load_baseline_context(
+        &self,
+        schedule_id: &str,
+        series_key: Option<&str>,
+        max_chars: usize,
+    ) -> Option<String> {
+        let snapshot = self
+            .store
+            .get_latest_series_snapshot_for_schedule(schedule_id, series_key)
+            .ok()
+            .flatten()?;
+        Some(format_previous_baseline_context(&snapshot, max_chars))
     }
 }
 

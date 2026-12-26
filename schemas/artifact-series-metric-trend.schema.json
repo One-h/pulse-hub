@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArtifactSeriesMetricTrend",
+  "description": "Aggregated multi-period series for one metric key, ready for sparkline/bar rendering.",
+  "type": "object",
+  "required": [
+    "key",
+    "kind",
+    "label",
+    "latestValue"
+  ],
+  "properties": {
+    "delta": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ArtifactSeriesDelta"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "key": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/definitions/SeriesMetricKind"
+    },
+    "label": {
+      "type": "string"
+    },
+    "latestValue": {
+      "type": "number",
+      "format": "double"
+    },
+    "points": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ArtifactSeriesPoint"
+      }
+    },
+    "previousValue": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "ArtifactSeriesDelta": {
+      "description": "Change between the latest value and the immediately preceding period.",
+      "type": "object",
+      "required": [
+        "abs"
+      ],
+      "properties": {
+        "abs": {
+          "type": "number",
+          "format": "double"
+        },
+        "percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "ArtifactSeriesPoint": {
+      "description": "Single timestamped data point within an [`ArtifactSeriesMetricTrend`].",
+      "type": "object",
+      "required": [
+        "recordedAt",
+        "seq",
+        "value",
+        "version"
+      ],
+      "properties": {
+        "recordedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "SeriesMetricKind": {
+      "description": "Kind of structured numeric block from which a time-series metric was extracted.",
+      "type": "string",
+      "enum": [
+        "kpi",
+        "progress",
+        "bar_chart"
+      ]
+    }
+  }
+}

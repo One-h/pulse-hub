@@ -746,6 +746,7 @@ rl.on('line', (line) => {
                     enabled: true,
                     target_session_id: "sess-route-live".into(),
                     prompt_template: "Diagnose {{fingerprint}} in {{component}}".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },
@@ -827,6 +828,7 @@ rl.on('line', (line) => {
                     enabled: true,
                     target_session_id: "sess-route-archived".into(),
                     prompt_template: "Never arrives".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },

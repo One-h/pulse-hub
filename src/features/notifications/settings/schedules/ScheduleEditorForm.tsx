@@ -247,6 +247,41 @@ export const ScheduleEditorForm: React.FC<ScheduleEditorFormProps> = ({
                 aria-label={st.quickBindPromptLabel}
               />
             </label>
+
+            <label className="schedule-quick-bind-toggle">
+              <input
+                type="checkbox"
+                className="setting-switch"
+                data-testid="schedule-quick-bind-baseline-checkbox"
+                checked={draft.quickBindIncludeBaseline}
+                onChange={(e) =>
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    quickBindIncludeBaseline: e.target.checked,
+                  }))
+                }
+              />
+              <span>{isDevMode ? st.quickBindBaselineToggleDev : st.quickBindBaselineToggle}</span>
+            </label>
+            <span className="schedule-field-hint">{st.quickBindBaselineHint}</span>
+
+            {draft.quickBindIncludeBaseline && isDevMode && (
+              <label className="edge-control-field">
+                <span className="edge-control-label">{st.quickBindBaselineSeriesLabel}</span>
+                <input
+                  data-testid="schedule-quick-bind-baseline-series-input"
+                  value={draft.quickBindBaselineSeriesKey}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      quickBindBaselineSeriesKey: e.target.value,
+                    }))
+                  }
+                  placeholder={st.quickBindBaselineSeriesPlaceholder}
+                  aria-label={st.quickBindBaselineSeriesLabel}
+                />
+              </label>
+            )}
           </div>
         )}
       </div>

@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, Transaction};
 use serde_json::Value;
 use std::collections::HashSet;
 
-pub const LATEST_SCHEMA_VERSION: i32 = 3;
+pub const LATEST_SCHEMA_VERSION: i32 = 4;
 
 type MigrationFn = fn(&Transaction<'_>) -> Result<(), StoreError>;
 
@@ -14,6 +14,7 @@ const MIGRATIONS: &[(i32, MigrationFn)] = &[
     (1, migrate_v1_baseline),
     (2, migrate_v2_normalize_rich_blocks),
     (3, migrate_v3_scheduled_triggers),
+    (4, migrate_v4_artifact_series_snapshots),
 ];
 
 const BASELINE_SCHEMA_SQL: &str = "
@@ -629,6 +630,31 @@ fn migrate_v3_scheduled_triggers(tx: &Transaction<'_>) -> Result<(), StoreError>
         );
         CREATE INDEX IF NOT EXISTS idx_scheduled_triggers_enabled_next_fire
             ON scheduled_triggers(enabled, next_fire_at);
+        ",
+    )?;
+    Ok(())
+}
+
+/// `v4` migration: create the lightweight `artifact_series_snapshots` table for time-series deliverables.
+fn migrate_v4_artifact_series_snapshots(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS artifact_series_snapshots (
+            series_key TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            artifact_id TEXT NOT NULL,
+            widget_id TEXT NOT NULL,
+            schedule_id TEXT,
+            version INTEGER NOT NULL DEFAULT 1,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            metrics_json TEXT NOT NULL DEFAULT '[]',
+            recorded_at INTEGER NOT NULL,
+            PRIMARY KEY (series_key, seq)
+        );
+        CREATE INDEX IF NOT EXISTS idx_artifact_series_schedule_recorded
+            ON artifact_series_snapshots(schedule_id, recorded_at DESC)
+            WHERE schedule_id IS NOT NULL;
         ",
     )?;
     Ok(())

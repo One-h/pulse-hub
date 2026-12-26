@@ -492,7 +492,13 @@ pub const ALLOWED_ACTION_FIELDS: &[&str] = &[
     "routeToAcpSession",
 ];
 pub const ALLOWED_OS_NOTIFICATION_FIELDS: &[&str] = &["enabled", "title", "body"];
-pub const ALLOWED_ROUTE_ACP_FIELDS: &[&str] = &["enabled", "targetSessionId", "promptTemplate"];
+pub const ALLOWED_ROUTE_ACP_FIELDS: &[&str] = &[
+    "enabled",
+    "targetSessionId",
+    "promptTemplate",
+    "includePreviousBaseline",
+    "baselineSeriesKey",
+];
 pub const ALLOWED_SUMMON_EDGES: &[&str] = &["left", "right", "top", "bottom"];
 pub const ALLOWED_RULE_LIST_FIELDS: &[&str] = &["topic", "targetSessionId"];
 pub const ALLOWED_RULE_DELETE_FIELDS: &[&str] = &["id", "confirmed"];

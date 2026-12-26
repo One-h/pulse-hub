@@ -192,7 +192,7 @@ fn v1_fixture_with_legacy_rich_blocks_migrates_to_v2_cleanly_and_preserves_unkno
     // 2. Opening with StateStore runs v2 migration automatically.
     let store = StateStore::open_file(&db_path).expect("migrate v1 fixture to v2");
     assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 3);
+    assert!(LATEST_SCHEMA_VERSION >= 2);
 
     // 3. Verify widget_states rich card blocks are normalized and parse cleanly as Vec<RichBlock>.
     let rich_state = store
@@ -286,8 +286,8 @@ fn v1_fixture_with_legacy_rich_blocks_migrates_to_v2_cleanly_and_preserves_unkno
     drop(store);
 
     // 6. Verify strict idempotency on reopen.
-    let reopened = StateStore::open_file(&db_path).expect("reopen migrated v3 db");
-    assert_eq!(read_user_version(&db_path), 3);
+    let reopened = StateStore::open_file(&db_path).expect("reopen migrated db");
+    assert_eq!(read_user_version(&db_path), LATEST_SCHEMA_VERSION);
     let reopened_state = reopened
         .get_widget_state("com.pulsehub.artifact.legacy-rich")
         .expect("re-read state")

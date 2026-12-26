@@ -2620,6 +2620,26 @@
             "null"
           ]
         },
+        "scheduleId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seriesKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seriesSnapshotCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
         "sourceHash": {
           "type": [
             "string",

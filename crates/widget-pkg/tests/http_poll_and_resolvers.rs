@@ -682,6 +682,8 @@ fn validates_live_proposal_with_resolvers_and_blocks_pending_approval_escalation
         live_status: ArtifactLiveStatus::PendingApproval,
         archived_at: None,
         archived_from_canvas_id: None,
+        schedule_id: None,
+        series_key: None,
     });
     assert!(matches!(
         pending.validate(),

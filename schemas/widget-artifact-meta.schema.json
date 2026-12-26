@@ -39,6 +39,18 @@
     "liveStatus": {
       "$ref": "#/definitions/ArtifactLiveStatus"
     },
+    "scheduleId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seriesKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "sourceHash": {
       "type": [
         "string",

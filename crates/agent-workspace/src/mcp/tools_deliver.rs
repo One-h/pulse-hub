@@ -39,6 +39,8 @@ fn parse_deliver_request(
         source_url: parsed.source_url,
         source_path: parsed.source_path,
         live_proposal: parsed.live_proposal.map(|lp| lp.0),
+        schedule_id: parsed.schedule_id,
+        series_key: parsed.series_key,
         w: parsed.w,
         h: parsed.h,
         caller_session_id: caller.map(|c| c.session_id.clone()),
@@ -90,6 +92,15 @@ fn deliver_outcome_to_json(out: DeliverOutcome) -> Value {
     }
     if let (Some(obj), Some(seq)) = (response.as_object_mut(), out.step_seq) {
         obj.insert("stepSeq".into(), json!(seq));
+    }
+    if let (Some(obj), Some(count)) = (response.as_object_mut(), out.series_snapshot_count) {
+        if let Some(ref key) = out.series_key {
+            obj.insert("seriesKey".into(), json!(key));
+        }
+        if let Some(ref sid) = out.schedule_id {
+            obj.insert("scheduleId".into(), json!(sid));
+        }
+        obj.insert("seriesSnapshotCount".into(), json!(count));
     }
     if out.kind == WidgetArtifactKind::Rich && !out.sketch_block_ids.is_empty() {
         if let Some(obj) = response.as_object_mut() {

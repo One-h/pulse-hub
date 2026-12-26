@@ -896,7 +896,17 @@
     "RouteToAcpSessionAction": {
       "type": "object",
       "properties": {
+        "baselineSeriesKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "includePreviousBaseline": {
           "default": false,
           "type": "boolean"
         },
@@ -958,6 +968,18 @@
         },
         "liveStatus": {
           "$ref": "#/definitions/ArtifactLiveStatus"
+        },
+        "scheduleId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seriesKey": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "sourceHash": {
           "type": [

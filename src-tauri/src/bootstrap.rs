@@ -236,6 +236,7 @@ pub fn init_app_context() -> AppContext {
         acp_pool.hydrate_from_store().await;
     });
     bus.set_acp_route_deliverer(acp_pool.clone());
+    bus.set_schedule_baseline_provider(artifact_service.clone());
     bus.start_schedule_scheduler();
     let canvas_service = Arc::new(
         CanvasService::new(store.clone(), bus.clone(), app_paths)

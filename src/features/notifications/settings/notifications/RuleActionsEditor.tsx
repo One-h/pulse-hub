@@ -180,6 +180,35 @@ export const RuleActionsEditor: React.FC<RuleActionsEditorProps> = ({
               }
             />
           </label>
+
+          <label className="edge-mini-check">
+            <input
+              type="checkbox"
+              data-testid="notif-acp-include-baseline-checkbox"
+              checked={draft.acpIncludeBaseline}
+              onChange={(e) =>
+                onUpdateDraft((prev) => ({ ...prev, acpIncludeBaseline: e.target.checked }))
+              }
+            />
+            <span>
+              {isDevMode ? nt.acpIncludeBaselineLabelDev : nt.acpIncludeBaselineLabel}
+            </span>
+          </label>
+
+          {draft.acpIncludeBaseline && isDevMode && (
+            <label className="edge-control-field">
+              <span className="edge-control-label">{nt.acpBaselineSeriesLabel}</span>
+              <input
+                data-testid="notif-acp-baseline-series-input"
+                value={draft.acpBaselineSeriesKey}
+                onChange={(e) =>
+                  onUpdateDraft((prev) => ({ ...prev, acpBaselineSeriesKey: e.target.value }))
+                }
+                placeholder={nt.acpBaselineSeriesPlaceholder}
+                aria-label={nt.acpBaselineSeriesLabel}
+              />
+            </label>
+          )}
         </div>
       )}
     </div>

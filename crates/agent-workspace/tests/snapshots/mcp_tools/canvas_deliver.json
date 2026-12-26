@@ -1847,6 +1847,16 @@
       "description": "Live proposal ({resolvers?,sources?,topics?,permissions?,actions?,acpFeedback?})",
       "type": "object"
     },
+    "scheduleId": {
+      "default": null,
+      "description": "Optional scheduled trigger ID linking periodic deliveries into a baseline history",
+      "type": "string"
+    },
+    "seriesKey": {
+      "default": null,
+      "description": "Optional logical time-series key (defaults to artifactId)",
+      "type": "string"
+    },
     "sourcePath": {
       "description": "Local file path (md/html can omit content)",
       "type": "string"

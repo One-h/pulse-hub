@@ -59,6 +59,8 @@ fn make_artifact(artifact_id: &str, kind: WidgetArtifactKind) -> WidgetPackage {
                 live_status: ArtifactLiveStatus::Static,
                 archived_at: None,
                 archived_from_canvas_id: None,
+                schedule_id: None,
+                series_key: None,
             }),
         },
         logic_js: None,

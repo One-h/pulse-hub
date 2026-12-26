@@ -149,6 +149,10 @@ export const zhCNNotifications: NotificationsLocaleMessages = {
     acpPromptTemplateLabelDev: '投递模板 promptTemplate（支持 {{field}} / {{payload}}）',
     acpPromptTemplateAria: '事件投递消息模板',
     acpPromptTemplatePlaceholder: '[{{topic}}] 请排查以下事件：{{payload}}',
+    acpIncludeBaselineLabel: '附带上次产出快照作为对比基线',
+    acpIncludeBaselineLabelDev: '附带上次产出快照（注入 [Previous Baseline] 上下文）',
+    acpBaselineSeriesLabel: '指定基线序列（可选）',
+    acpBaselineSeriesPlaceholder: '留空则按当前定时任务自动匹配上一期',
     testDraftBtn: '测试触发当前草稿',
     saveRuleBtn: '保存规则',
     emptyFilteredRules: (widgetName) =>
@@ -294,6 +298,12 @@ export const zhCNNotifications: NotificationsLocaleMessages = {
     quickBindNoSessions: '画布暂无活动的 AI 助手卡片，保存后仍可手动关联规则',
     quickBindPromptLabel: '执行指令模板',
     quickBindPromptPlaceholder: '请汇总当前画布进展并生成今日简报。',
+    quickBindBaselineToggle: '附带上次产出快照作为对比基线',
+    quickBindBaselineToggleDev: '附带上次产出快照（注入受控截断的 [Previous Baseline]）',
+    quickBindBaselineHint: '每次触发时自动附上上一期的核心指标与摘要，方便直接输出变化趋势与波动说明。',
+    quickBindBaselineSeriesLabel: '对比序列标识（可选）',
+    quickBindBaselineSeriesPlaceholder: '留空则自动关联本定时任务的上一期快照',
+    baselineEnabledChip: '含基线对比',
     quickBindDefaultRuleName: (scheduleName) => `定时 · ${scheduleName}`,
     quickBindDefaultPrompt: (scheduleName) =>
       `[定时任务：${scheduleName}] 请执行例行检查并汇报关键结论。`,

@@ -1237,6 +1237,10 @@ pub struct WidgetArtifactMeta {
     pub archived_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_from_canvas_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_key: Option<String>,
 }
 
 impl WidgetArtifactMeta {
@@ -1287,6 +1291,12 @@ impl WidgetArtifactMeta {
                     "artifact.sourceHash cannot be empty or contain control characters".into(),
                 ));
             }
+        }
+        if let Some(sched_id) = &self.schedule_id {
+            hub_contracts::series::validate_schedule_id(sched_id)?;
+        }
+        if let Some(s_key) = &self.series_key {
+            hub_contracts::series::validate_series_key(s_key)?;
         }
         if self.live_status == ArtifactLiveStatus::PendingApproval && self.live_proposal.is_none() {
             return Err(WidgetPkgError::InvalidManifest(
@@ -1968,6 +1978,7 @@ mod tests {
                     enabled: true,
                     target_session_id: "   ".into(),
                     prompt_template: "Check {{topic}}".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },
@@ -1996,6 +2007,7 @@ mod tests {
                     enabled: true,
                     target_session_id: "  sess-1  ".into(),
                     prompt_template: "  ".into(),
+                    ..Default::default()
                 }),
                 ..Default::default()
             },
