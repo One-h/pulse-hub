@@ -528,7 +528,8 @@ const ArtifactFrameContentSlot: React.FC<{
   artifact: WidgetArtifactMeta;
   ctx: WidgetFrameExtensionContext;
   slice: ArtifactFrameCardSlice | null;
-}> = ({ artifact, ctx, slice }) => {
+  renderDefaultContent?: () => React.ReactNode;
+}> = ({ artifact, ctx, slice, renderDefaultContent }) => {
   const seriesKey = resolveArtifactSeriesKey(artifact);
   const seriesCount = useArtifactSeriesCount(seriesKey);
   const [viewMode] = useArtifactViewMode(ctx.widgetId);
@@ -568,7 +569,7 @@ const ArtifactFrameContentSlot: React.FC<{
     );
   }
   if (ctx.bundle.package.manifest.renderer === 'svg') {
-    return null;
+    return renderDefaultContent?.() ?? null;
   }
   if (artifact.kind === 'rich') {
     return (
@@ -589,7 +590,7 @@ const ArtifactFrameContentSlot: React.FC<{
       />
     );
   }
-  return null;
+  return renderDefaultContent?.() ?? null;
 };
 
 export function createArtifactFrameExtension(): WidgetFrameExtension {
@@ -673,12 +674,17 @@ export function createArtifactFrameExtension(): WidgetFrameExtension {
         />
       );
     },
-    renderContent: (ctx) => {
+    renderContent: (ctx, renderDefaultContent) => {
       const artifact = ctx.bundle.package.manifest.artifact;
       if (!artifact) return null;
       const slice = resolveArtifactSlice(ctx);
       return (
-        <ArtifactFrameContentSlot artifact={artifact} ctx={ctx} slice={slice} />
+        <ArtifactFrameContentSlot
+          artifact={artifact}
+          ctx={ctx}
+          slice={slice}
+          renderDefaultContent={renderDefaultContent}
+        />
       );
     },
   };

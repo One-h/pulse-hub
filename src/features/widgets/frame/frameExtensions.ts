@@ -71,7 +71,10 @@ export interface WidgetFrameExtension {
   /** Sub-header bars rendered immediately below `.widget-drag-bar`. */
   renderSubHeader?: (ctx: WidgetFrameExtensionContext) => React.ReactNode;
   /** Custom body content override inside `.widget-content` when readinessReady is true. */
-  renderContent?: (ctx: WidgetFrameExtensionContext) => React.ReactNode | null | undefined;
+  renderContent?: (
+    ctx: WidgetFrameExtensionContext,
+    renderDefaultContent?: () => React.ReactNode,
+  ) => React.ReactNode | null | undefined;
   /** Optional footer slot rendered below the content / action bar. */
   renderFooter?: (ctx: WidgetFrameExtensionContext) => React.ReactNode;
   /** Optional extra export items rendered in the card export slot. */
