@@ -8,12 +8,14 @@
     <a href="https://github.com/One-h/pulse-hub/releases/latest"><img src="https://img.shields.io/github/v/release/One-h/pulse-hub?label=Latest%20Release" alt="Latest Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/github/license/One-h/pulse-hub?label=License" alt="MIT License" /></a>
     <a href="#30-秒极速上手"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-555555" alt="macOS: Apple Silicon / Intel" /></a>
+    <a href="https://pulse-hub.cloud.run"><img src="https://img.shields.io/badge/Website-pulse--hub.cloud.run-7c8cf8" alt="官网与在线体验" /></a>
     <a href="https://github.com/One-h/homebrew-tap/blob/main/Casks/pulse-hub.rb"><img src="https://img.shields.io/badge/Homebrew-Cask-fbb040" alt="Homebrew Cask" /></a>
   </p>
   <p>
     <strong>用空间桌面画布（spatial desktop canvas）实现本地多智能体编排（multi-agent orchestration）。</strong>
   </p>
   <p>
+    <a href="https://pulse-hub.cloud.run"><strong>官网与在线体验</strong></a> •
     <a href="#30-秒极速上手">30 秒上手</a> •
     <a href="#核心能力">核心能力</a> •
     <a href="#演示">演示</a> •

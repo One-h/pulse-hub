@@ -8,12 +8,14 @@
     <a href="https://github.com/One-h/pulse-hub/releases/latest"><img src="https://img.shields.io/github/v/release/One-h/pulse-hub?label=Latest%20Release" alt="Latest Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/github/license/One-h/pulse-hub?label=License" alt="MIT License" /></a>
     <a href="#quick-start-30s"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-555555" alt="macOS: Apple Silicon / Intel" /></a>
+    <a href="https://pulse-hub.cloud.run"><img src="https://img.shields.io/badge/Website-pulse--hub.cloud.run-7c8cf8" alt="Website &amp; Live Demo" /></a>
     <a href="https://github.com/One-h/homebrew-tap/blob/main/Casks/pulse-hub.rb"><img src="https://img.shields.io/badge/Homebrew-Cask-fbb040" alt="Homebrew Cask" /></a>
   </p>
   <p>
     <strong>A spatial desktop canvas for multi-agent orchestration.</strong>
   </p>
   <p>
+    <a href="https://pulse-hub.cloud.run"><strong>Website &amp; Demo</strong></a> •
     <a href="#quick-start-30s">Quick Start</a> •
     <a href="#core-capabilities">Capabilities</a> •
     <a href="#demos">Demos</a> •
