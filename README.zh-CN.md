@@ -34,6 +34,16 @@
 
 > **它不是用来替代 IDE 或终端的。** Pulse Hub 是一个轻量级的本地多 CLI Agent 空间视觉画布与结构化交付工作台——把原本淹没在终端滚动日志里的报告、架构图和评审结果，变成画布上可版本化、可回放的独立卡片，闲置时自动降为 `0 FPS`。
 
+**macOS 通过 Homebrew 安装**
+
+```bash
+brew install --cask One-h/tap/pulse-hub
+```
+
+Pulse Hub 尚未通过 Apple 公证。请先确认你信任[发布者和 Tap](https://github.com/One-h/homebrew-tap)，并核对下载文件。若 Homebrew 提示需要信任，请仅授权该 Cask（`brew trust --cask One-h/tap/pulse-hub`），再重试安装。若首次启动时 macOS 无法验证开发者，可在「系统设置 → 隐私与安全性」中选择[仍要打开](https://support.apple.com/zh-cn/102445)。
+
+仅在仍支持该选项的旧版 Homebrew 上，才可用 `brew install --cask --no-quarantine One-h/tap/pulse-hub` 跳过下载隔离。该选项在 5.0 弃用、[5.1 禁用](https://github.com/Homebrew/brew/commit/20762967fc8c6ac82bbc26508dc93f3ee3db176e)、6.0 移除。
+
 **下载最新版本（[`v0.1.26`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.26)）：**
 
 | 平台 | 直链下载 |
@@ -44,9 +54,9 @@
 | **Linux** | `v0.1.26` 暂未打包预编译安装包，请参考[从源码构建与运行](#从源码构建与运行) |
 | **校验与历史版本** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/SHA256SUMS.txt) · [全部 Releases](https://github.com/One-h/pulse-hub/releases) |
 
-**3 步跑出你的第一张画布卡片：**
+**无需 CLI 即可查看默认画布上的 CPU 脉冲雷达和系统指标。要创建 Agent 交付卡片，请按以下 3 步操作。**
 
-1. **下载安装** `v0.1.26` 对应平台安装包并启动（若遇未签名系统拦截提示，见下方[首次启动说明](#预编译安装包)）。
+1. **启动 Pulse Hub**，可通过 Homebrew 或对应平台的安装包安装（若遇未签名系统拦截提示，见下方[首次启动说明](#预编译安装包)）。
 2. **按 `⌘N` / `Ctrl+N`**，选择本机已安装的 CLI Agent：`claude`、`codex`、`opencode`、`agy` 或 `dsh`。
 3. **触发一次交付**，让 Agent 输出评审报告、排查图谱或状态总览，看结构化、可交互的卡片直接落在会话旁边。
 
@@ -258,10 +268,7 @@ curl -X POST http://127.0.0.1:4820/api/v1/push/ci.build \
 - **Windows**：`x64` NSIS（`.exe`）与 WiX（`.msi`）
 
 > **未签名构建首次启动提示：**
-> - **macOS**：在「系统设置 → 隐私与安全性」点击**仍要打开**，或执行：
->   ```bash
->   xattr -cr "/Applications/Pulse Hub.app"
->   ```
+> - **macOS** 仅在信任来源并验证下载后，按[首次启动说明](#30-秒极速上手)操作。
 > - **Windows**：在 SmartScreen 弹窗中点击**更多信息 → 仍要运行**。
 
 ### 从源码构建与运行
@@ -293,6 +300,8 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --w
 ---
 
 ## 版本发布与自动更新
+
+**可选的 Homebrew 更新** 在本仓库的 Actions Secrets 中设置 `HOMEBREW_TAP_TOKEN`，使用仅授权 `One-h/homebrew-tap` 的细粒度个人访问令牌，授予 **Contents 读写** 权限并确保允许直接提交到 `main`。正式版发布后，工作流会下载已发布的 `SHA256SUMS.txt` 和两种架构的 DMG，校验通过才更新 `Casks/pulse-hub.rb`。未设置令牌或预发布时跳过。更新失败不影响已发布版本，可在 Actions 中查看原因。
 
 桌面端打包与发布由 [`.github/workflows/release.yml`](./.github/workflows/release.yml) 驱动，自动基于 Conventional Commits（[`scripts/generate-release-notes.mjs`](./scripts/generate-release-notes.mjs)）生成变更日志与 `SHA256SUMS.txt`，并支持基于 **Ed25519** 签名的 Tauri v2 应用内确认式更新（读取 `latest.json`，无静默重启）。
 
