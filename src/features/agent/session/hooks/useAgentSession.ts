@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { shutdownAllAcpHosts } from '@platform/api/acp';
 import type { DetectedAcpAgent } from '@contracts';
 import {
   loadAgentPreference,
   saveAgentPreference,
+  resolveActiveAgentSpec,
   type TargetWidgetContext,
 } from '../../model/agentConfig';
 import type { AgentPreference } from '@shared/config/desktopSettings';
@@ -30,6 +31,11 @@ export interface UseAgentSessionParams {
 export function useAgentSession({ runtime, coordinator, showToast }: UseAgentSessionParams) {
   const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
+  // A configured command is selectable without claiming it passed local detection.
+  const sessionAgents = useMemo(() => {
+    const custom = resolveActiveAgentSpec([], { ...agentPref, selectedId: 'custom' });
+    return custom ? [...agents, { ...custom, installed: false }] : agents;
+  }, [agents, agentPref]);
   const [acpOpen, setAcpOpen] = useState(false);
   const [targetWidget, setTargetWidget] = useState<TargetWidgetContext | null>(null);
 
@@ -74,6 +80,7 @@ export function useAgentSession({ runtime, coordinator, showToast }: UseAgentSes
 
   return {
     agents,
+    sessionAgents,
     agentPref,
     acpOpen,
     setAcpOpen,

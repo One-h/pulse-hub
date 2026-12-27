@@ -124,6 +124,7 @@ interface BottomDockProps {
   agents?: DetectedAcpAgent[];
   acpSessions?: readonly AcpSessionCardRecord[];
   defaultAcpEngine?: string;
+  onOpenAgentSettings?: () => void;
   defaultAcpCwd?: string;
   defaultAcpPermissionMode?: DefaultAcpPermissionMode;
   defaultAcpAutoDeliverArtifacts?: boolean;
@@ -179,6 +180,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
   agents = [],
   acpSessions = [],
   defaultAcpEngine,
+  onOpenAgentSettings,
   defaultAcpCwd = '~/workspace/pulse-hub',
   defaultAcpPermissionMode = 'ask',
   defaultAcpAutoDeliverArtifacts = false,
@@ -601,6 +603,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomD
                 agents={agents}
                 sessions={acpSessions}
                 defaultEngine={defaultAcpEngine}
+                onOpenAgentSettings={onOpenAgentSettings}
                 defaultCwd={defaultAcpCwd}
                 defaultPermissionMode={defaultAcpPermissionMode}
                 defaultAutoDeliverArtifacts={defaultAcpAutoDeliverArtifacts}

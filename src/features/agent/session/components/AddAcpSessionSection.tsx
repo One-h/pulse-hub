@@ -14,6 +14,7 @@ import {
   normalizeAcpEngineId,
 } from '../../timeline/model/acpSessionTimeline';
 import { getNewAcpSessionShortcutHint } from '../model/acpShortcuts';
+import { openExternalUrlFromBridge } from '@shared/lib/externalUrl';
 import { isMacPlatform } from '@shared/lib/platformInfo';
 import type {
   AcpPermissionMode,
@@ -31,6 +32,14 @@ import './acp-session-card.css';
 import './acp-auto-deliver.css';
 import './acp-create-defaults.css';
 
+const INSTALL_GUIDES: Record<string, string> = {
+  claude: 'https://code.claude.com/docs/en/setup',
+  codex: 'https://developers.openai.com/codex/cli/',
+  opencode: 'https://opencode.ai/docs/',
+  agy: 'https://antigravity.google/docs/install/?tab=cli',
+  dsh: 'https://github.com/deepseek-ai/deepseek-harness',
+};
+
 interface EngineDraftSelection {
   modelId: string;
   thoughtLevel: string;
@@ -40,6 +49,7 @@ export interface AddAcpSessionSectionProps {
   agents: readonly DetectedAcpAgent[];
   sessions?: readonly AcpSessionCardRecord[];
   defaultEngine?: string;
+  onOpenAgentSettings?: () => void;
   defaultCwd: string;
   defaultPermissionMode?: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts?: boolean;
@@ -69,6 +79,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   agents,
   sessions = [],
   defaultEngine,
+  onOpenAgentSettings,
   defaultCwd,
   defaultPermissionMode = 'ask',
   defaultAutoDeliverArtifacts = false,
@@ -102,7 +113,20 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   );
   const initialForm = initialBootstrap.form;
 
-  const [selectedEngine, setSelectedEngine] = useState<string>(initialForm.engine);
+  const [choice, setChoice] = useState<string>();
+  const [allowNpx, setAllowNpx] = useState(false);
+  const hasCustom = agents.some((a) => a.id === 'custom' && a.command.trim());
+  const preferred = defaultEngine === 'custom' && hasCustom ? 'custom' : initialForm.engine;
+  const firstInstalled = agents.find((a) => a.installed);
+  const preferredMissing = agents.some(
+    (a) => normalizeAcpEngineId(a.id) === preferred && !a.installed,
+  );
+  // Detection can finish after opening the form. Keep explicit choices for install help.
+  const selectedEngine = choice ?? (
+    preferred !== 'custom' && preferredMissing && firstInstalled
+      ? normalizeAcpEngineId(firstInstalled.id)
+      : preferred
+  );
   const [cwd, setCwd] = useState<string>(initialForm.cwd);
   const [cwdDirty, setCwdDirty] = useState(initialForm.hasStoredCwd);
   const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(
@@ -189,16 +213,14 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const selectedThoughtLevel = currentEngineDraft.thoughtLevel;
   const desktopHost = getRuntimeMode() === 'tauri';
 
-  const selectedDetectedAgent = useMemo(
-    () =>
-      agents.find(
-        (a) =>
-          normalizeAcpEngineId(a.id) === normalizeAcpEngineId(selectedEngine) ||
-          resolveEnginePreferenceKey(a.id) === engineKey,
-      ),
-    [agents, engineKey, selectedEngine],
-  );
+  const selectedDetectedAgent = agents.find((a) => resolveEnginePreferenceKey(a.id) === engineKey);
   const isSelectedEngineInstalled = Boolean(selectedDetectedAgent?.installed);
+  const custom = selectedEngine === 'custom';
+  const missing = !custom && selectedDetectedAgent?.installed === false;
+  const needsAdapter = selectedEngine === 'claude' || selectedEngine === 'codex';
+  // A resolved npx can still run the adapter without the vendor CLI on PATH.
+  const canTryNpx = needsAdapter && /[\\/]npx(?:\.cmd|\.exe)?$/i.test(selectedDetectedAgent?.command ?? '');
+  const blocked = custom ? !hasCustom : missing && !(canTryNpx && allowNpx);
 
   const candidates = useMemo(
     () =>
@@ -285,7 +307,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCwd = cwd.trim();
-    if (!cleanCwd || creating) return;
+    if (!cleanCwd || creating || blocked) return;
     const cleanModelId = selectedModelId.trim();
     const cleanThoughtLevel = selectedThoughtLevel.trim();
     const created = await onCreateSessionCard({
@@ -339,7 +361,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       </div>
 
       <div className="add-card-acp-engines" role="radiogroup" aria-label={s.selectEngineAria}>
-        {ACP_ENGINE_IDS.map((engineId) => {
+        {[...ACP_ENGINE_IDS, ...(hasCustom ? ['custom'] : [])].map((engineId) => {
           const meta = getAcpEngineMeta(engineId, resolvedLocale);
           const detected = agents.find((a) => normalizeAcpEngineId(a.id) === engineId);
           const isSelected = selectedEngine === engineId;
@@ -351,14 +373,55 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
               aria-checked={isSelected}
               data-engine-id={engineId}
               className={`add-card-acp-engine-chip ${isSelected ? 'is-selected' : ''}`}
-              onClick={() => setSelectedEngine(engineId)}
+              onClick={() => {
+                setChoice(engineId);
+                setAllowNpx(false);
+              }}
             >
-              <span>{meta.label}</span>
+              <span>{engineId === 'custom' ? s.customAgentFallback : meta.label}</span>
+              {engineId !== 'custom' && detected?.installed === false && (
+                <span className="acp-missing-badge">{t.agentTab.missingBadge}</span>
+              )}
               {detected?.installed && <span title={s.installedBadgeTitle}>●</span>}
             </button>
           );
         })}
       </div>
+
+      {(missing || custom) && (
+        <div className="acp-install-guide">
+          {missing && (
+            <>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => void openExternalUrlFromBridge(INSTALL_GUIDES[selectedEngine])}
+              >
+                {s.installAgent(getAcpEngineMeta(selectedEngine, resolvedLocale).label)} ↗
+              </button>
+              {needsAdapter && !canTryNpx && (
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() => void openExternalUrlFromBridge('https://nodejs.org/en/download')}
+                >
+                  {s.installAgent('Node.js (npx)')} ↗
+                </button>
+              )}
+              <span>{s.retryDetection}</span>
+            </>
+          )}
+          {onOpenAgentSettings && (
+            <button type="button" className="ghost-btn" onClick={onOpenAgentSettings}>{s.agentSettings}</button>
+          )}
+          {missing && canTryNpx && (
+            <label>
+              <input type="checkbox" checked={allowNpx} onChange={(e) => setAllowNpx(e.target.checked)} />
+              {s.useNpx}
+            </label>
+          )}
+        </div>
+      )}
 
       <div className="add-card-acp-cwd-block" ref={cwdWrapRef}>
         <div className="add-card-acp-cwd-row">
@@ -592,7 +655,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         <button
           type="submit"
           className="primary-btn"
-          disabled={creating || !cwd.trim()}
+          disabled={creating || !cwd.trim() || blocked}
         >
           {creating ? s.creatingBtn : s.createBtn}
         </button>

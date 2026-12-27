@@ -23,6 +23,8 @@ pub const MCP_ROLE_OBSERVER: &str = "observer";
 pub enum AcpError {
     #[error("failed to spawn ACP agent '{0}': {1}")]
     Spawn(String, std::io::Error),
+    #[error("ACP command not found: {0}")]
+    MissingCommand(String),
     #[error("ACP stdio error: {0}")]
     Io(#[from] std::io::Error),
     #[error("ACP JSON error: {0}")]

@@ -298,9 +298,16 @@ impl AcpEngineHost {
             cmd.env("PATH", path_env);
         }
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| AcpError::Spawn(key.command.clone(), e))?;
+        let mut child = cmd.spawn().map_err(|err| {
+            // ENOENT can also come from chdir, not just the executable lookup.
+            if !base_cwd.is_dir() {
+                AcpError::InvalidCwd(base_cwd.display().to_string())
+            } else if err.kind() == std::io::ErrorKind::NotFound {
+                AcpError::MissingCommand(key.command.clone())
+            } else {
+                AcpError::Spawn(key.command.clone(), err)
+            }
+        })?;
         let pid = child.id();
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or(AcpError::Closed)?));
         let stdout = child.stdout.take().ok_or(AcpError::Closed)?;
