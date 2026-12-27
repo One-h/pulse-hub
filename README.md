@@ -5,7 +5,13 @@
   <img src="./assets/icon.png" alt="Pulse Hub Icon" width="108" height="108" />
   <h1>Pulse Hub</h1>
   <p>
-    <strong>Spatial desktop canvas to orchestrate local AI coding agents (Claude Code, Codex, OpenCode, Antigravity) and turn their outputs into interactive deliverables.</strong>
+    <a href="https://github.com/One-h/pulse-hub/releases/latest"><img src="https://img.shields.io/github/v/release/One-h/pulse-hub?label=Latest%20Release" alt="Latest Release" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/github/license/One-h/pulse-hub?label=License" alt="MIT License" /></a>
+    <a href="#quick-start-30s"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-555555" alt="macOS: Apple Silicon / Intel" /></a>
+    <a href="https://github.com/One-h/homebrew-tap/blob/main/Casks/pulse-hub.rb"><img src="https://img.shields.io/badge/Homebrew-Cask-fbb040" alt="Homebrew Cask" /></a>
+  </p>
+  <p>
+    <strong>A spatial desktop canvas for multi-agent orchestration.</strong>
   </p>
   <p>
     <a href="#quick-start-30s">Quick Start</a> •
@@ -33,7 +39,9 @@
 
 ## Quick Start (30s)
 
-> **Not a replacement for your IDE or terminal.** Pulse Hub is a lightweight spatial desktop canvas and structured deliverable workbench for local multi-CLI AI agents — turning scrolling terminal chat logs into versioned, replayable cards on a quiet canvas that drops to `0 FPS` when idle.
+> **Review a PR in parallel.** Ask Claude Code to spot regressions and Codex to find missing tests. Compare their cards side by side without switching terminal tabs or scrolling through a single-agent IDE chat.
+>
+> Pulse Hub runs local agents, including OpenCode and Antigravity, in **ACP** sessions. Ask each agent to use the **MCP** tool `canvas_deliver` to post its findings as a versioned card.
 
 **Install on macOS with Homebrew**
 
@@ -41,19 +49,19 @@
 brew install --cask One-h/tap/pulse-hub
 ```
 
-Pulse Hub is not notarized by Apple. Proceed only if you trust the [publisher and tap](https://github.com/One-h/homebrew-tap) and have verified the download. If Homebrew requires trust, authorize just this cask with `brew trust --cask One-h/tap/pulse-hub` and retry. If macOS cannot verify the developer on first launch, use [Open Anyway](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**.
+Pulse Hub is not notarized by Apple. Proceed only if you trust the [publisher and tap](https://github.com/One-h/homebrew-tap) and have verified the download. If Homebrew reports a missing tap, run `brew tap One-h/tap` and retry. If Homebrew requires trust, authorize just this cask with `brew trust --cask One-h/tap/pulse-hub` and retry. If macOS cannot verify the developer on first launch, use [Open Anyway](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**.
 
 Only on older Homebrew versions that still support it, `brew install --cask --no-quarantine One-h/tap/pulse-hub` skips download quarantine. Homebrew deprecated the option in 5.0, [disabled it in 5.1](https://github.com/Homebrew/brew/commit/20762967fc8c6ac82bbc26508dc93f3ee3db176e) and removed it in 6.0.
 
-**Download Latest Release ([`v0.1.26`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.26)):**
+**Download Latest Release ([`v0.1.27`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.27)):**
 
 | Platform | Direct Download |
 | :--- | :--- |
-| **macOS (Apple Silicon)** | [Pulse-Hub_0.1.26_aarch64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_aarch64.dmg) |
-| **macOS (Intel)** | [Pulse-Hub_0.1.26_x64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64.dmg) |
-| **Windows (x64)** | [Pulse-Hub_0.1.26_x64-setup.exe](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64-setup.exe) · [MSI installer](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64_en-US.msi) |
-| **Linux** | Not bundled in `v0.1.26` yet — [build from source](#build--run-locally-from-source) |
-| **Checksums** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/SHA256SUMS.txt) · [All Releases](https://github.com/One-h/pulse-hub/releases) |
+| **macOS (Apple Silicon)** | [Pulse-Hub_0.1.27_aarch64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_aarch64.dmg) |
+| **macOS (Intel)** | [Pulse-Hub_0.1.27_x64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64.dmg) |
+| **Windows (x64)** | [Pulse-Hub_0.1.27_x64-setup.exe](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64-setup.exe) · [MSI installer](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64_en-US.msi) |
+| **Linux** | Not bundled in `v0.1.27` yet — [build from source](#build--run-locally-from-source) |
+| **Checksums** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/SHA256SUMS.txt) · [All Releases](https://github.com/One-h/pulse-hub/releases) |
 
 **No CLI is needed for the CPU radar and system metrics on the default canvas. To create an agent deliverable, follow these three steps.**
 
@@ -374,7 +382,7 @@ Verified directly against [`src/features/canvas/engine/canvasShortcuts.ts`](./sr
 
 ### Prerequisites
 
-- **Rust** (stable, 1.80+)
+- **Rust** (latest stable)
 - **Node.js** 22+ and **pnpm** 10+
 
 ### Download Prebuilt Installers
@@ -433,19 +441,20 @@ Desktop packaging and release publication are handled by [`.github/workflows/rel
     3. Add the Base64 public key as `TAURI_UPDATER_PUBKEY` in GitHub **Actions Variables** (or `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
     4. Push a version tag (after bumping `package.json`, `Cargo.toml`, and `src-tauri/tauri.conf.json`):
        ```bash
-       git tag v0.1.9 && git push origin v0.1.9
+       tag="v$(node -p 'require("./package.json").version')"
+       git tag "$tag" && git push origin "$tag"
        ```
        The workflow publishes signed `.app.tar.gz.sig` / `-setup.exe.sig` artifacts alongside `latest.json`.
-- **One-click GitHub Actions release (recommended)**: Trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) directly on `main` with `release_version` (`patch`, `minor`, `major`, or an explicit semver such as `0.1.10`):
+- **One-click GitHub Actions release (recommended)**: Trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) directly on `main` with `release_version` (`patch`, `minor`, `major`, or a new explicit semver):
   ```bash
   # Auto-verify green main CI, bump all manifests + Cargo.lock, tag, build, and publish Release in one run (~6 min)
   gh workflow run release.yml --ref main -f release_version=patch
   # Or specify minor / major / an explicit version (add -f skip_ci_check=true only if intentionally bypassing the main CI gate)
-  gh workflow run release.yml --ref main -f release_version=0.1.10
+  gh workflow run release.yml --ref main -f release_version=minor
   ```
   The `prepare-release` job checks that `main` HEAD has a green `CI` run, updates `package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`, and `Cargo.lock` atomically via [`scripts/bump-version.mjs`](./scripts/bump-version.mjs), commits with `[skip ci]`, pushes the annotated `v<version>` tag, and continues straight into the 3-platform build and GitHub Release publication within the same workflow run.
 - **Manual preview builds (`workflow_dispatch`)**: Run **Release Build** with `release_version` left empty (or `gh workflow run release.yml`) for downloadable Actions Artifacts; set `create_release=true` to publish a preview GitHub Release.
-- **Manual tag push (compatible fallback)**: You can still bump locally with `node scripts/bump-version.mjs patch && node scripts/bump-version.mjs --check`, merge to `main`, and push a `v*` tag (`git tag v0.1.10 && git push origin v0.1.10`).
+- **Manual tag push (compatible fallback)**: You can still bump locally with `node scripts/bump-version.mjs patch && node scripts/bump-version.mjs --check`, merge to `main`, and push a `v*` tag matching the new version as shown above.
 
 ---
 

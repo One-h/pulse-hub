@@ -5,7 +5,13 @@
   <img src="./assets/icon.png" alt="Pulse Hub Icon" width="108" height="108" />
   <h1>Pulse Hub</h1>
   <p>
-    <strong>轻量桌面信息画布，也是本地多 Agent（ACP）编排与结构化交付工作台。</strong>
+    <a href="https://github.com/One-h/pulse-hub/releases/latest"><img src="https://img.shields.io/github/v/release/One-h/pulse-hub?label=Latest%20Release" alt="Latest Release" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/github/license/One-h/pulse-hub?label=License" alt="MIT License" /></a>
+    <a href="#30-秒极速上手"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20Intel-555555" alt="macOS: Apple Silicon / Intel" /></a>
+    <a href="https://github.com/One-h/homebrew-tap/blob/main/Casks/pulse-hub.rb"><img src="https://img.shields.io/badge/Homebrew-Cask-fbb040" alt="Homebrew Cask" /></a>
+  </p>
+  <p>
+    <strong>用空间桌面画布（spatial desktop canvas）实现本地多智能体编排（multi-agent orchestration）。</strong>
   </p>
   <p>
     <a href="#30-秒极速上手">30 秒上手</a> •
@@ -32,7 +38,9 @@
 
 ## 30 秒极速上手
 
-> **它不是用来替代 IDE 或终端的。** Pulse Hub 是一个轻量级的本地多 CLI Agent 空间视觉画布与结构化交付工作台——把原本淹没在终端滚动日志里的报告、架构图和评审结果，变成画布上可版本化、可回放的独立卡片，闲置时自动降为 `0 FPS`。
+> **并行评审同一个 PR。** 让 Claude Code 排查回归风险，让 Codex 找出漏测场景。两张结果卡并排看，不用来回切换终端标签页，也不用在单 Agent IDE 里翻聊天记录。
+>
+> Pulse Hub 通过 **ACP** 启动本地会话，也支持 OpenCode 和 Antigravity。让每个 Agent 调用 **MCP** 工具 `canvas_deliver`，就能把评审结果放到画布上，保留每一版。
 
 **macOS 通过 Homebrew 安装**
 
@@ -40,19 +48,19 @@
 brew install --cask One-h/tap/pulse-hub
 ```
 
-Pulse Hub 尚未通过 Apple 公证。请先确认你信任[发布者和 Tap](https://github.com/One-h/homebrew-tap)，并核对下载文件。若 Homebrew 提示需要信任，请仅授权该 Cask（`brew trust --cask One-h/tap/pulse-hub`），再重试安装。若首次启动时 macOS 无法验证开发者，可在「系统设置 → 隐私与安全性」中选择[仍要打开](https://support.apple.com/zh-cn/102445)。
+Pulse Hub 尚未通过 Apple 公证。请先确认你信任[发布者和 Tap](https://github.com/One-h/homebrew-tap)，并核对下载文件。若提示缺少 Tap，运行 `brew tap One-h/tap` 后重试。若 Homebrew 提示需要信任，请仅授权该 Cask（`brew trust --cask One-h/tap/pulse-hub`），再重试安装。若首次启动时 macOS 无法验证开发者，可在「系统设置 → 隐私与安全性」中选择[仍要打开](https://support.apple.com/zh-cn/102445)。
 
 仅在仍支持该选项的旧版 Homebrew 上，才可用 `brew install --cask --no-quarantine One-h/tap/pulse-hub` 跳过下载隔离。该选项在 5.0 弃用、[5.1 禁用](https://github.com/Homebrew/brew/commit/20762967fc8c6ac82bbc26508dc93f3ee3db176e)、6.0 移除。
 
-**下载最新版本（[`v0.1.26`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.26)）：**
+**下载最新版本（[`v0.1.27`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.27)）：**
 
 | 平台 | 直链下载 |
 | :--- | :--- |
-| **macOS（Apple Silicon）** | [Pulse-Hub_0.1.26_aarch64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_aarch64.dmg) |
-| **macOS（Intel）** | [Pulse-Hub_0.1.26_x64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64.dmg) |
-| **Windows（x64）** | [Pulse-Hub_0.1.26_x64-setup.exe](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64-setup.exe) · [MSI 安装包](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/Pulse-Hub_0.1.26_x64_en-US.msi) |
-| **Linux** | `v0.1.26` 暂未打包预编译安装包，请参考[从源码构建与运行](#从源码构建与运行) |
-| **校验与历史版本** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/SHA256SUMS.txt) · [全部 Releases](https://github.com/One-h/pulse-hub/releases) |
+| **macOS（Apple Silicon）** | [Pulse-Hub_0.1.27_aarch64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_aarch64.dmg) |
+| **macOS（Intel）** | [Pulse-Hub_0.1.27_x64.dmg](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64.dmg) |
+| **Windows（x64）** | [Pulse-Hub_0.1.27_x64-setup.exe](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64-setup.exe) · [MSI 安装包](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/Pulse-Hub_0.1.27_x64_en-US.msi) |
+| **Linux** | `v0.1.27` 暂未打包预编译安装包，请参考[从源码构建与运行](#从源码构建与运行) |
+| **校验与历史版本** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.27/SHA256SUMS.txt) · [全部 Releases](https://github.com/One-h/pulse-hub/releases) |
 
 **无需 CLI 即可查看默认画布上的 CPU 脉冲雷达和系统指标。要创建 Agent 交付卡片，请按以下 3 步操作。**
 
@@ -263,7 +271,7 @@ curl -X POST http://127.0.0.1:4820/api/v1/push/ci.build \
 
 ### 预编译安装包
 
-从 [`v0.1.26` Release](https://github.com/One-h/pulse-hub/releases/tag/v0.1.26) 或 [GitHub Releases](https://github.com/One-h/pulse-hub/releases) 下载对应安装包（含 `SHA256SUMS.txt` 校验文件）：
+从 [`v0.1.27` Release](https://github.com/One-h/pulse-hub/releases/tag/v0.1.27) 或 [GitHub Releases](https://github.com/One-h/pulse-hub/releases) 下载对应安装包（含 `SHA256SUMS.txt` 校验文件）：
 - **macOS**：Apple Silicon（`aarch64`）与 Intel（`x86_64`）`.dmg`
 - **Windows**：`x64` NSIS（`.exe`）与 WiX（`.msi`）
 
@@ -273,7 +281,7 @@ curl -X POST http://127.0.0.1:4820/api/v1/push/ci.build \
 
 ### 从源码构建与运行
 
-环境要求：**Rust**（stable 1.80+）、**Node.js** 22+、**pnpm** 10+。
+环境要求：**Rust**（最新稳定版）、**Node.js** 22+、**pnpm** 10+。
 
 ```bash
 git clone https://github.com/One-h/pulse-hub.git
