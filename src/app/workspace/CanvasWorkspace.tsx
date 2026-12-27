@@ -968,7 +968,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onRemoveWidgetFromCanvas={handleRemoveWidget}
         onInstallBuiltinWidget={handleInstallUserBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
-        agents={agent.agents}
+        agents={agent.sessionAgents}
+        onOpenAgentSettings={() => overlays.openSettingsAt('agent')}
         acpSessions={acpSessions.sessions}
         defaultAcpEngine={agent.agentPref.selectedId}
         defaultAcpCwd={acpSessions.defaultCwd}

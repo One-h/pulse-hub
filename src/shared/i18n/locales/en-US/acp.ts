@@ -329,6 +329,13 @@ export const enUSAcp: AcpLocaleMessages = {
       summary: 'Working directory unavailable',
       hint: 'Verify that the selected project directory exists and is accessible.',
     },
+    missingCommand: (command) => `Command not found: ${command}`,
+    installCommand: (command) => `Install the tool that provides ${command} or edit the command path in Agent settings, then retry.`,
+    installNode: 'Install Node.js with npm and npx, then restart Pulse Hub.',
+    installAgent: (label) => `Install ${label}`,
+    agentSettings: 'Agent settings',
+    retryDetection: 'Restart Pulse Hub after installing.',
+    useNpx: 'Try downloading and running the adapter with npx',
     errMissingCli: {
       summary: 'Local Agent CLI not found',
       hint: 'Install the CLI first or configure a custom command path in Settings.',

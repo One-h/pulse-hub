@@ -327,22 +327,25 @@ export function formatFriendlyAcpError(
   const s = getDictionary(locale).acpSession;
   const text = raw.trim();
   const lower = text.toLowerCase();
-  if (
-    lower.includes('invalid working directory') ||
-    lower.includes('no such file or directory') ||
-    text.includes('工作目录不存在')
-  ) {
+  // Older timelines persisted the OS message instead of the cause from the host.
+  const missing = /^(?:acp error: )?ACP command not found: (.+)$/i.exec(text)
+    ?? /^(?:acp error: )?failed to spawn ACP agent '(.+)': (?:no such file or directory|ENOENT|.*\(os error 2\))/i.exec(text);
+  const command = missing?.[1].split(/[\\/]/).pop();
+  if (command) {
+    return {
+      summary: s.missingCommand(command),
+      hint: /^npx(?:\.cmd|\.exe)?$/i.test(command) ? s.installNode : s.installCommand(command),
+      technicalDetail: text,
+    };
+  }
+  if (lower.includes('invalid working directory') || text.includes('工作目录不存在')) {
     return {
       summary: s.errInvalidDir.summary,
       hint: s.errInvalidDir.hint,
       technicalDetail: text,
     };
   }
-  if (
-    lower.includes('failed to spawn') ||
-    lower.includes('enoent') ||
-    lower.includes('not found')
-  ) {
+  if (lower.includes('failed to spawn') && lower.includes('enoent')) {
     return {
       summary: s.errMissingCli.summary,
       hint: s.errMissingCli.hint,

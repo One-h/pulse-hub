@@ -29,6 +29,7 @@ export interface CanvasWorkspaceBusController {
 }
 
 export interface CanvasWorkspaceOverlaysController {
+  openSettingsAt: (tab: 'agent') => void;
   showToast: ShowToastFn;
   setFocusArtifactWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
   locatedWidgetId: string | null;

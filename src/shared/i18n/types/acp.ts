@@ -263,6 +263,13 @@ export interface AcpLocaleMessages {
     scrollToBottomBtn: string;
     scrollToBottomTitle: string;
     errInvalidDir: { summary: string; hint: string };
+    missingCommand: (command: string) => string;
+    installCommand: (command: string) => string;
+    installNode: string;
+    installAgent: (label: string) => string;
+    agentSettings: string;
+    retryDetection: string;
+    useNpx: string;
     errMissingCli: { summary: string; hint: string };
     errClosed: { summary: string; hint: string };
     errUnknown: { summary: string; hint: string };

@@ -1651,6 +1651,24 @@
   color: var(--ph-text-primary);
 }
 
+.acp-missing-badge,
+.acp-install-guide {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.acp-install-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.acp-install-guide .ghost-btn {
+  color: var(--ph-accent);
+  font-size: inherit;
+}
+
 .add-card-acp-cwd-block {
   position: relative;
   display: flex;

@@ -299,6 +299,13 @@ export const zhCNAcp: AcpLocaleMessages = {
       summary: '工作目录不可用',
       hint: '请检查所选项目目录是否存在或可访问。',
     },
+    missingCommand: (command) => `找不到命令「${command}」`,
+    installCommand: (command) => `请安装提供 ${command} 的工具，或在助手设置中修改命令路径，然后重试。`,
+    installNode: '请安装含 npm 和 npx 的 Node.js，然后重启 Pulse Hub。',
+    installAgent: (label) => `安装 ${label}`,
+    agentSettings: '助手设置',
+    retryDetection: '安装后请重启 Pulse Hub。',
+    useNpx: '尝试用 npx 下载并运行适配器',
     errMissingCli: {
       summary: '未检测到本地 Agent 命令',
       hint: '请先安装对应 CLI，或在设置中配置自定义命令路径。',

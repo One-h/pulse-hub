@@ -39,6 +39,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../../timeline/model/acpSessionTimeline';
 import { getDictionary } from '@shared/i18n';
+import { resolveEnginePreferenceKey } from '../model/acpCreateDefaults';
 import type { AcpRuntimeStore } from '../model/acpRuntimeStore';
 import type {
   AcpRecordPatch,
@@ -225,7 +226,7 @@ export function useAcpSessionActions({
       const explicitTitle = input.title ? sanitizeAcpTitleInput(input.title) : null;
       const title = explicitTitle || defaultTitle;
       const matchedAgent = agentsRef.current.find(
-        (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
+        (a) => resolveEnginePreferenceKey(a.id) === resolveEnginePreferenceKey(effectiveEngine),
       );
       const parentSessionId = input.parentSessionId?.trim() || null;
       const viewportWorldRect =
@@ -347,7 +348,7 @@ export function useAcpSessionActions({
       let updated: AcpSessionCardRecord | null = null;
       try {
         const matchedAgent = agentsRef.current.find(
-          (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(normalizedEngine),
+          (a) => resolveEnginePreferenceKey(a.id) === resolveEnginePreferenceKey(normalizedEngine),
         );
         updated = await updateAcpSessionConfig({
           sessionId,

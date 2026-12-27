@@ -282,7 +282,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     settingsHydrated: desktop.settingsHydrated,
     defaultEngine: agent.agentPref.selectedId,
     bundles: canvas.bundles,
-    agents: agent.agents,
+    agents: agent.sessionAgents,
     acpRuntimeStore,
     coordinator,
     deferInitialTauriLoad: true,
