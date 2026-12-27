@@ -447,6 +447,9 @@ jobs:
 
   release:
     name: Publish GitHub Release
+    outputs:
+      tag: ${{ steps.meta.outputs.tag_name }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     needs: [prepare-release, build]
     if: always() && !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
     runs-on: ubuntu-latest
@@ -575,3 +578,52 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: ${{ steps.meta.outputs.release_files }}
+
+  update-homebrew:
+    name: Update Homebrew cask (optional)
+    needs: release
+    if: >-
+      !cancelled() && github.repository == 'One-h/pulse-hub' &&
+      needs.release.result == 'success' && needs.release.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - name: Skip when the tap token is absent
+        if: env.HAS_TAP_TOKEN != 'true'
+        run: echo "::notice::HOMEBREW_TAP_TOKEN is unset. Skipping Homebrew update."
+
+      - name: Load the updater from main
+        if: env.HAS_TAP_TOKEN == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Download published macOS assets
+        if: env.HAS_TAP_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          published="$(gh release view "$RELEASE_TAG" --repo One-h/pulse-hub \
+            --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')"
+          [[ "$published" == "$RELEASE_TAG" ]]
+          version="${RELEASE_TAG#v}"
+          gh release download "$RELEASE_TAG" --repo One-h/pulse-hub --dir "$RUNNER_TEMP/dmgs" \
+            --pattern SHA256SUMS.txt \
+            --pattern "Pulse-Hub_${version}_aarch64.dmg" \
+            --pattern "Pulse-Hub_${version}_x64.dmg"
+
+      - name: Verify both DMGs and update the tap
+        if: env.HAS_TAP_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: node scripts/update-homebrew.mjs "$RELEASE_TAG" "$RUNNER_TEMP/dmgs"

@@ -35,6 +35,16 @@
 
 > **Not a replacement for your IDE or terminal.** Pulse Hub is a lightweight spatial desktop canvas and structured deliverable workbench for local multi-CLI AI agents — turning scrolling terminal chat logs into versioned, replayable cards on a quiet canvas that drops to `0 FPS` when idle.
 
+**Install on macOS with Homebrew**
+
+```bash
+brew install --cask One-h/tap/pulse-hub
+```
+
+Pulse Hub is not notarized by Apple. Proceed only if you trust the [publisher and tap](https://github.com/One-h/homebrew-tap) and have verified the download. If Homebrew requires trust, authorize just this cask with `brew trust --cask One-h/tap/pulse-hub` and retry. If macOS cannot verify the developer on first launch, use [Open Anyway](https://support.apple.com/en-us/102445) in **System Settings → Privacy & Security**.
+
+Only on older Homebrew versions that still support it, `brew install --cask --no-quarantine One-h/tap/pulse-hub` skips download quarantine. Homebrew deprecated the option in 5.0, [disabled it in 5.1](https://github.com/Homebrew/brew/commit/20762967fc8c6ac82bbc26508dc93f3ee3db176e) and removed it in 6.0.
+
 **Download Latest Release ([`v0.1.26`](https://github.com/One-h/pulse-hub/releases/tag/v0.1.26)):**
 
 | Platform | Direct Download |
@@ -45,9 +55,9 @@
 | **Linux** | Not bundled in `v0.1.26` yet — [build from source](#build--run-locally-from-source) |
 | **Checksums** | [SHA256SUMS.txt](https://github.com/One-h/pulse-hub/releases/download/v0.1.26/SHA256SUMS.txt) · [All Releases](https://github.com/One-h/pulse-hub/releases) |
 
-**Get your first card on the canvas in 3 steps:**
+**No CLI is needed for the CPU radar and system metrics on the default canvas. To create an agent deliverable, follow these three steps.**
 
-1. **Install & launch** the `v0.1.26` installer for your OS (if unsigned, see the [first-launch tip](#download-prebuilt-installers)).
+1. **Launch Pulse Hub** after installing via Homebrew or the installer for your OS (if unsigned, see the [first-launch tip](#download-prebuilt-installers)).
 2. **Press `⌘N` / `Ctrl+N`** and pick a locally installed CLI agent — `claude`, `codex`, `opencode`, `agy`, or `dsh`.
 3. **Trigger a deliverable** — ask the agent for a review, architecture diagram, or status summary and watch a structured, versioned card land right beside your session on the canvas.
 
@@ -374,10 +384,7 @@ Download ready-to-run desktop installers from [GitHub Releases](https://github.c
 - **Windows**: `x64` NSIS (`.exe`) & WiX (`.msi`)
 
 > **First-launch note for unsigned macOS / Windows builds:** When a release is built without a paid Apple Developer ID or Authenticode certificate:
-> - **macOS**: Go to **System Settings → Privacy & Security → Open Anyway**, or clear the quarantine attribute via:
->   ```bash
->   xattr -cr "/Applications/Pulse Hub.app"
->   ```
+> - **macOS** Follow the [first-launch instructions](#quick-start-30s) only after verifying the download and trusting its source.
 > - **Windows**: Click **More info → Run anyway** on the SmartScreen dialog.
 
 ### Build & Run Locally From Source
@@ -410,6 +417,8 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --w
 ---
 
 ## Releases & Signed In-App Updates
+
+**Optional Homebrew updates** Set the Actions secret `HOMEBREW_TAP_TOKEN` in this repository to a fine-grained personal access token scoped only to `One-h/homebrew-tap` with **Contents read and write** and permission to commit directly to `main`. After a stable release, the workflow downloads the published `SHA256SUMS.txt` and both DMGs and verifies them before updating `Casks/pulse-hub.rb`. The update is skipped for prereleases or when the token is absent. A failed tap update leaves the release intact. Check Actions for details.
 
 Desktop packaging and release publication are handled by [`.github/workflows/release.yml`](./.github/workflows/release.yml) (accompanied by [`.github/workflows/release-cache-warm.yml`](./.github/workflows/release-cache-warm.yml) for warming `--release` Rust caches on dependency changes without slowing PR CI):
 
