@@ -3,6 +3,7 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const sensitive = [
+  /(?:^|\/)(?:Cargo\.(?:toml|lock)|package(?:-lock)?\.json|pnpm-lock\.yaml)$/,
   /^\.github\/workflows\//,
   /^\.semgrep(?:\/|ignore$)/,
   /^scripts\/(?:bump-version|update-homebrew|generate-updater-latest|detect-ci-changes)\.[^/]+$/,

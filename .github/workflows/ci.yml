@@ -346,8 +346,10 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e '
             .changes.result == "success" and
+            .["docs-check"].result == "success" and
+            .["semgrep-check"].result == "success" and
             (.changes.outputs.AUTO_MERGE_RISK | . == "low" or . == "high") and
             (.changes.outputs | [.rust, .web, .browser, .tauri_build] | all(. == "true" or . == "false")) and
-            ([.["rust-check", "web-check", "browser-smoke", "build-matrix", "docs-check", "semgrep-check"].result]
+            ([.["rust-check", "web-check", "browser-smoke", "build-matrix"].result]
               | all(. == "success" or . == "skipped"))
           ' <<< "$NEEDS"
