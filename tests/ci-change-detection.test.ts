@@ -478,6 +478,24 @@ describe('L1: Deterministic CI Path Change Detection (Issue #214)', () => {
 });
 
 describe('L1: CI Workflow Structure & Timeouts (Issue #214)', () => {
+  it('runs security checks on every diff and aggregates every job even after failure', () => {
+    const workflow = parseWorkflowYaml(fs.readFileSync(CI_WORKFLOW_PATH, 'utf8'));
+    const jobs = asObject(workflow.jobs, 'ci.jobs');
+    const changes = asObject(jobs.changes, 'changes');
+    const outputs = asObject(changes.outputs, 'outputs');
+    expect(outputs.AUTO_MERGE_RISK).toBe('${{ steps.risk.outputs.AUTO_MERGE_RISK }}');
+    expect(outputs.AUTO_MERGE_REASONS).toBe('${{ steps.risk.outputs.AUTO_MERGE_REASONS }}');
+    expect(getSteps(changes, 'changes').find(step => step.id === 'risk')?.run)
+      .toContain('node scripts/classify-diff.mjs');
+    const scan = asObject(jobs['semgrep-check'], 'semgrep-check');
+    expect(scan.if).toBeUndefined();
+    expect(getSteps(scan, 'semgrep-check').some(step => step.run === 'bash scripts/check-semgrep.sh')).toBe(true);
+    const gate = asObject(jobs['ci-gate'], 'ci-gate');
+    expect(gate.if).toBe('always()');
+    expect(gate.needs).toEqual(['changes', 'rust-check', 'web-check', 'browser-smoke',
+      'build-matrix', 'docs-check', 'semgrep-check']);
+  });
+
   it('removes dorny/paths-filter, uses scripts/detect-ci-changes.mjs, and sets timeout-minutes across jobs', () => {
     const rawYaml = fs.readFileSync(CI_WORKFLOW_PATH, 'utf8');
     expect(rawYaml).not.toContain('dorny/paths-filter');

@@ -468,20 +468,17 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
     expect(createReleaseInput.required).toBe(false);
     expect(createReleaseInput.default).toBe(false);
 
-    const skipCiCheckInput = asObject(inputs.skip_ci_check, 'inputs.skip_ci_check');
-    expect(skipCiCheckInput.type).toBe('boolean');
-    expect(skipCiCheckInput.required).toBe(false);
-    expect(skipCiCheckInput.default).toBe(false);
+    expect(inputs).not.toHaveProperty('skip_ci_check');
   });
 
-  it('configures prepare-release job with main ref guard, CI green gate, bump/check, [skip ci] commit, annotated tag, and atomic push', () => {
+  it('configures prepare-release job with main ref guard, CI green gate, bump/check, commit, annotated tag, and atomic push', () => {
     const prepareJob = asObject(jobs['prepare-release'], 'release.jobs.prepare-release');
     expect(prepareJob.if).toBe("github.event_name == 'workflow_dispatch' && inputs.release_version != ''");
     expect(prepareJob['runs-on']).toBe('ubuntu-latest');
 
     const perms = asObject(prepareJob.permissions, 'prepare-release.permissions');
     expect(perms.contents).toBe('write');
-    expect(perms.actions).toBe('read');
+    expect(prepareJob.needs).toEqual(['verify-ci']);
 
     const outputs = asObject(prepareJob.outputs, 'prepare-release.outputs');
     expect(outputs.version).toBe('${{ steps.bump.outputs.version }}');
@@ -493,10 +490,12 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
     expect(checkout.with?.['fetch-depth']).toBe(0);
     expect(checkout.with?.['fetch-tags']).toBe(true);
 
-    const ciCheckStep = steps.find((s) => s.name === 'Verify main HEAD CI status');
-    expect(ciCheckStep?.if).toBe('${{ !inputs.skip_ci_check }}');
-    expect(ciCheckStep?.run).toContain('actions/workflows/ci.yml/runs');
-    expect(ciCheckStep?.run).toContain('conclusion !== "success"');
+    const verify = asObject(jobs['verify-ci'], 'release.jobs.verify-ci');
+    expect(verify.if).toBeUndefined();
+    expect(asObject(verify.permissions, 'verify.permissions').actions).toBe('read');
+    const check = getSteps(verify, 'verify-ci').find((s) => s.name === 'Verify main HEAD CI status');
+    expect(check?.if).toBeUndefined();
+    expect(check?.run).toContain('actions/workflows/ci.yml/runs');
 
     const bumpStep = steps.find((s) => s.id === 'bump');
     expect(bumpStep?.run).toContain('node scripts/bump-version.mjs');
@@ -504,23 +503,26 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
 
     const commitStep = steps.find((s) => s.id === 'commit');
     expect(commitStep?.run).toContain('git ls-remote --exit-code --tags origin');
-    expect(commitStep?.run).toContain('chore(release): bump version to ${TAG_NAME} [skip ci]');
+    expect(commitStep?.run).toContain('chore(release): bump version to ${TAG_NAME}');
+    expect(commitStep?.run).not.toContain('[skip ci]');
     expect(commitStep?.run).toContain('git tag -a "${TAG_NAME}"');
     expect(commitStep?.run).toContain('git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${TAG_NAME}"');
   });
 
-  it('wires build and release jobs with safe prepare-release needs conditions and prepared tag checkout/metadata passthrough', () => {
+  it('wires build and release jobs with safe prepare-release needs conditions and pinned commit checkout/metadata passthrough', () => {
     const buildJob = asObject(jobs.build, 'release.jobs.build');
-    expect(buildJob.needs).toEqual(['prepare-release']);
+    expect(buildJob.needs).toEqual(['verify-ci', 'prepare-release']);
+    expect(String(buildJob.if)).toContain("needs.verify-ci.result == 'success'");
     expect(String(buildJob.if)).toContain("needs.prepare-release.result == 'success'");
     expect(String(buildJob.if)).toContain("needs.prepare-release.result == 'skipped'");
     expect(String(buildJob.if)).toContain('!cancelled()');
 
     const buildCheckout = findStepByUsesPrefix(getSteps(buildJob, 'build'), 'actions/checkout@');
-    expect(buildCheckout.with?.ref).toBe('${{ needs.prepare-release.outputs.tag_name || github.ref }}');
+    expect(buildCheckout.with?.ref).toBe('${{ needs.prepare-release.outputs.commit_sha || github.sha }}');
 
     const releaseJob = asObject(jobs.release, 'release.jobs.release');
-    expect(releaseJob.needs).toEqual(['prepare-release', 'build']);
+    expect(releaseJob.needs).toEqual(['verify-ci', 'prepare-release', 'build']);
+    expect(String(releaseJob.if)).toContain("needs.verify-ci.result == 'success'");
     const releaseIf = String(releaseJob.if);
     expect(releaseIf).toContain("needs.prepare-release.result == 'success'");
     expect(releaseIf).toContain("needs.prepare-release.result == 'skipped'");
@@ -531,7 +533,7 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
 
     const releaseSteps = getSteps(releaseJob, 'release');
     const releaseCheckout = findStepByUsesPrefix(releaseSteps, 'actions/checkout@');
-    expect(releaseCheckout.with?.ref).toBe('${{ needs.prepare-release.outputs.tag_name || github.ref }}');
+    expect(releaseCheckout.with?.ref).toBe('${{ needs.prepare-release.outputs.commit_sha || github.sha }}');
     expect(releaseCheckout.with?.['fetch-depth']).toBe(0);
     expect(releaseCheckout.with?.['fetch-tags']).toBe(true);
 
