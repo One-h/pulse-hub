@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -497,35 +496,14 @@ describe('L1: CI Workflow Structure & Timeouts (Issue #214)', () => {
       'build-matrix', 'docs-check', 'semgrep-check']);
   });
 
-  it('only allows path-filtered jobs to skip the CI gate', () => {
+  it('runs both mandatory checks without path filters and exercises the gate in CI', () => {
     const workflow = parseWorkflowYaml(fs.readFileSync(CI_WORKFLOW_PATH, 'utf8'));
     const jobs = asObject(workflow.jobs, 'ci.jobs');
-    const gate = asObject(jobs['ci-gate'], 'ci-gate');
-    const script = getSteps(gate, 'ci-gate')[0].run;
-    if (!script) throw new Error('Missing ci-gate script');
-    const required = ['changes', 'docs-check', 'semgrep-check'];
-    const optional = ['rust-check', 'web-check', 'browser-smoke', 'build-matrix'];
-    const outputs = {
-      AUTO_MERGE_RISK: 'high', rust: 'false', web: 'false', browser: 'false', tauri_build: 'false',
-    };
-    const check = (job?: string, result = 'skipped') => {
-      const needs = Object.fromEntries([...required, ...optional].map(name => [
-        name, { result: name === job ? result : 'success', outputs: name === 'changes' ? outputs : {} },
-      ]));
-      const run = spawnSync('bash', ['-e', '-c', script], {
-        env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs) },
-        encoding: 'utf8',
-      });
-      if (run.error) throw run.error;
-      expect(run.stderr).toBe('');
-      return run.status;
-    };
-    expect(check()).toBe(0);
-    for (const job of [...required, ...optional]) {
-      expect(check(job), job).toBe(required.includes(job) ? 1 : 0);
-      expect(check(job, 'failure'), job).toBe(1);
-      expect(check(job, 'cancelled'), job).toBe(1);
+    for (const job of ['docs-check', 'semgrep-check']) {
+      expect(asObject(jobs[job], job).if).toBeUndefined();
     }
+    const web = asObject(jobs['web-check'], 'web-check');
+    expect(getSteps(web, 'web-check').some(step => step.run?.includes('scripts/ci-gate.test.mjs'))).toBe(true);
   });
 
   it('removes dorny/paths-filter, uses scripts/detect-ci-changes.mjs, and sets timeout-minutes across jobs', () => {
