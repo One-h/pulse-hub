@@ -1,0 +1,50 @@
+rules:
+  - id: web-raw-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Render text or use the sandbox protocol instead of injecting HTML.
+    patterns:
+      - pattern-either:
+          - pattern: <$TAG ... dangerouslySetInnerHTML={$HTML} ... />
+          - pattern: <$TAG ... dangerouslySetInnerHTML={$HTML} ...>...</$TAG>
+          - pattern: '({ ..., dangerouslySetInnerHTML: $HTML, ... })'
+      # Existing SvgCard renders only the result of its sanitizer.
+      - pattern-not-inside: |
+          const safeSvg = sanitizeSvgMarkup(rawSvg);
+          return <div ... className="svg-card-wrap" ... dangerouslySetInnerHTML={{ __html: safeSvg }} ... />;
+
+  - id: web-dynamic-code
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Keep code evaluation inside the existing isolated compilers.
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: $OBJ.eval(...)
+          - pattern: new Function(...)
+          - pattern: Function(...)
+      # Only the existing compiler factories with shadowed globals, plus the
+      # strict-mode onEvent test harness for the bundled GitHub widget.
+      - pattern-not-regex: |-
+          (?x)new\s+Function\(\s*'fetch',\s*'XMLHttpRequest',\s*'WebSocket',\s*
+          'EventSource',\s*'importScripts',\s*'self',\s*'globalThis',\s*
+          `"use\x20strict";\\n\$\{transformed\}\\nreturn\x20\{\\n[^\x60]*`,?\s*\)
+      - pattern-not-regex: 'new Function\(\s*`"use strict";\\n\$\{transformed\}\\nreturn onEvent;`,?\s*\)'
+
+  - id: web-wildcard-message
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Set a concrete target origin outside the opaque sandbox bridge.
+    patterns:
+      - pattern-either:
+          - pattern: $WIN.postMessage($DATA, "*", ...)
+          - pattern: postMessage($DATA, "*", ...)
+          - pattern: '$WIN.postMessage($DATA, { ..., targetOrigin: "*", ... })'
+          - pattern: 'postMessage($DATA, { ..., targetOrigin: "*", ... })'
+      # Opaque-origin iframe. HtmlSandboxCard pins the frame and validates ev.source.
+      - pattern-not-inside: |
+          const postToSandbox = (payload: Record<string, unknown>) => {
+            try {
+              iframeRef.current?.contentWindow?.postMessage(payload, '*');
+            } catch { }
+          };

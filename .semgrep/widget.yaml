@@ -1,0 +1,11 @@
+rules:
+  - id: widget-raw-invoke
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Use the widget sandbox protocol instead of the Tauri bridge.
+    paths:
+      include: ['**/widgets/**', '**/sandbox/**', '**/widget/**', 'widget.ts']
+    pattern-either:
+      - pattern: invoke(...)
+      - pattern: $TAURI.invoke(...)
+      - pattern: import { invoke as $CALL } from "@tauri-apps/api/core"

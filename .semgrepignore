@@ -1,0 +1,1 @@
+# Override Semgrep's default exclusions so tracked tests and fixtures are scanned.

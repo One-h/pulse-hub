@@ -16,11 +16,6 @@ on:
         required: false
         default: false
         type: boolean
-      skip_ci_check:
-        description: 'Skip verifying that the latest CI workflow run on main HEAD succeeded before releasing'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -33,14 +28,42 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  verify-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify main HEAD CI status
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/${GITHUB_REPOSITORY}"
+          head_sha="$(gh api "$repo/commits/main" --jq .sha)"
+          if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ || "$GITHUB_SHA" != "$head_sha" ]]; then
+            echo "::error::Release ref must point to current main HEAD."
+            exit 1
+          fi
+          gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$head_sha&per_page=1" |
+            jq -e --arg sha "$head_sha" '
+              .workflow_runs | arrays | select(length == 1) | .[0] |
+              .head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .path == ".github/workflows/ci.yml" and
+              .status == "completed" and .conclusion == "success"
+            '
+          echo "Verified ci.yml for main HEAD $head_sha"
+
   prepare-release:
+    needs: [verify-ci]
     name: Prepare Release (Bump & Tag)
     if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: read
     outputs:
       version: ${{ steps.bump.outputs.version }}
       tag_name: ${{ steps.bump.outputs.tag_name }}
@@ -73,38 +96,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Verify main HEAD CI status
-        if: ${{ !inputs.skip_ci_check }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          head_sha="$(git rev-parse HEAD)"
-          echo "Checking CI workflow status for main HEAD (${head_sha})..."
-          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${head_sha}&branch=main&per_page=20" | HEAD_SHA="${head_sha}" node -e '
-            const fs = require("node:fs");
-            const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
-            const runs = Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
-            const headSha = process.env.HEAD_SHA || "";
-            if (runs.length === 0) {
-              console.error(`::error::No CI workflow run found on main for commit ${headSha}. Wait for CI to complete or pass skip_ci_check=true to override.`);
-              process.exit(1);
-            }
-            const sorted = [...runs].sort(
-              (a, b) =>
-                Date.parse(b.updated_at || b.created_at || 0) -
-                Date.parse(a.updated_at || a.created_at || 0),
-            );
-            const latest = sorted[0];
-            console.log(`Latest CI run #${latest.id}: status=${latest.status}, conclusion=${latest.conclusion}, url=${latest.html_url}`);
-            if (latest.status !== "completed" || latest.conclusion !== "success") {
-              console.error(`::error::Latest CI workflow run on main (${headSha}) is not green (status=${latest.status}, conclusion=${latest.conclusion}, url=${latest.html_url}). Pass skip_ci_check=true to override.`);
-              process.exit(1);
-            }
-            console.log("CI gate passed: main HEAD is green.");
-          '
-
       - name: Bump version and verify consistency
         id: bump
         shell: bash
@@ -123,7 +114,6 @@ jobs:
           PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
           VERSION: ${{ steps.bump.outputs.version }}
           TAG_NAME: ${{ steps.bump.outputs.tag_name }}
-          SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
         run: |
           set -euo pipefail
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
@@ -136,7 +126,7 @@ jobs:
 
           git status --short
           git add -u
-          git commit -m "chore(release): bump version to ${TAG_NAME} [skip ci]"
+          git commit -m "chore(release): bump version to ${TAG_NAME}"
           git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
 
           commit_sha="$(git rev-parse HEAD)"
@@ -149,18 +139,14 @@ jobs:
               echo "- **Version**: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
               echo "- **Tag**: \`${TAG_NAME}\`"
               echo "- **Commit**: \`${commit_sha}\`"
-              if [ "${SKIP_CI_CHECK}" = "true" ]; then
-                echo "- **CI Gate**: \`skipped\`"
-              else
-                echo "- **CI Gate**: \`verified green\`"
-              fi
+              echo "- **CI Gate**: \`verified green\`"
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
 
   build:
     name: Build Installer (${{ matrix.label }})
-    needs: [prepare-release]
-    if: always() && !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
+    needs: [verify-ci, prepare-release]
+    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -189,7 +175,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare-release.outputs.tag_name || github.ref }}
+          ref: ${{ needs.prepare-release.outputs.commit_sha || github.sha }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -450,8 +436,8 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag_name }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
-    needs: [prepare-release, build]
-    if: always() && !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
+    needs: [verify-ci, prepare-release, build]
+    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -459,7 +445,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare-release.outputs.tag_name || github.ref }}
+          ref: ${{ needs.prepare-release.outputs.commit_sha || github.sha }}
           fetch-depth: 0
           fetch-tags: true
 

@@ -27,6 +27,8 @@ jobs:
       tauri_build: ${{ steps.filter.outputs.tauri_build }}
       web: ${{ steps.filter.outputs.web }}
       browser: ${{ steps.filter.outputs.browser }}
+      AUTO_MERGE_RISK: ${{ steps.risk.outputs.AUTO_MERGE_RISK }}
+      AUTO_MERGE_REASONS: ${{ steps.risk.outputs.AUTO_MERGE_REASONS }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -45,6 +47,27 @@ jobs:
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
+
+      - name: Test and classify diff (informational)
+        id: risk
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test scripts/classify-diff.test.mjs
+          node scripts/classify-diff.mjs
+
+  semgrep-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install semgrep==1.190.0
+      - run: bash scripts/check-semgrep.sh
 
   rust-check:
     name: Rust Format, Clippy & Unit Tests
@@ -309,3 +332,22 @@ jobs:
 
       - name: Check documentation relative links and anchors
         run: node scripts/check-doc-links.mjs
+
+  ci-gate:
+    if: always()
+    needs: [changes, rust-check, web-check, browser-smoke, build-matrix, docs-check, semgrep-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify classification and required job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            .changes.result == "success" and
+            (.changes.outputs.AUTO_MERGE_RISK | . == "low" or . == "high") and
+            (.changes.outputs | [.rust, .web, .browser, .tauri_build] | all(. == "true" or . == "false")) and
+            ([.["rust-check", "web-check", "browser-smoke", "build-matrix", "docs-check", "semgrep-check"].result]
+              | all(. == "success" or . == "skipped"))
+          ' <<< "$NEEDS"

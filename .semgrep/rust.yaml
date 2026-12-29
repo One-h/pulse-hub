@@ -1,0 +1,76 @@
+rules:
+  - id: rust-shell-input
+    languages: [rust]
+    severity: ERROR
+    message: Pass arguments directly to an executable. Shell programs must be literals.
+    patterns:
+      - pattern-either:
+          - pattern: Command::new($SH).arg($FLAG).arg($CODE)
+          - pattern: Command::new($SH).args([$FLAG, $CODE, ...])
+          - pattern: Command::new($SH).args(&[$FLAG, $CODE, ...])
+          - pattern: std::process::Command::new($SH).arg($FLAG).arg($CODE)
+          - pattern: std::process::Command::new($SH).args([$FLAG, $CODE, ...])
+          - pattern: std::process::Command::new($SH).args(&[$FLAG, $CODE, ...])
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      let mut $CMD = Command::new($SH);
+                      ...
+                  - pattern-inside: |
+                      let mut $CMD = std::process::Command::new($SH);
+                      ...
+              - pattern-either:
+                  - pattern: $CMD.arg($FLAG).arg($CODE)
+                  - pattern: $CMD.args([$FLAG, $CODE, ...])
+                  - pattern: $CMD.args(&[$FLAG, $CODE, ...])
+                  - pattern: |
+                      $CMD.arg($FLAG);
+                      $CMD.arg($CODE);
+      - metavariable-regex:
+          metavariable: $SH
+          regex: '(?i)^"(?:.*[/\\])?(?:sh|bash|cmd(?:\.exe)?)"$'
+      - metavariable-regex:
+          metavariable: $FLAG
+          regex: '^"(?:-c|/[Cc])"$'
+      - metavariable-regex:
+          metavariable: $CODE
+          regex: '^(?!"(?:[^"\\]|\\.)*"$|r#*".*"#*$)'
+
+  - id: rust-invalid-tls
+    languages: [rust]
+    severity: ERROR
+    message: Keep certificate validation enabled.
+    pattern: $CLIENT.danger_accept_invalid_certs(true)
+
+  - id: rust-formatted-sql
+    languages: [rust]
+    severity: ERROR
+    message: Bind SQLite parameters instead of interpolating values.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: format!(...)
+          # Existing projections, baseline column definitions and timeout are static.
+          - pattern-not-regex: 'format!\(\s*"(?:SELECT \{SELECT_[A-Z_]+_COLS\}[^"{}]*"|SELECT \{\}[^"{}]*",\s*Self::ACP_SESSION_COLUMNS|ALTER TABLE acp_sessions ADD COLUMN \{col_name\} \{col_def\}"|PRAGMA busy_timeout = \{SQLITE_BUSY_TIMEOUT_MS\};")\s*\)'
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.$METHOD($SQL, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: '^(?:execute|execute_batch|query|query_row|query_map|query_and_then)$'
+          - focus-metavariable: $SQL
+
+  - id: rust-unsafe-safety
+    languages: [rust]
+    severity: ERROR
+    message: Explain the invariants in a SAFETY comment immediately before unsafe.
+    patterns:
+      - pattern-regex: '\bunsafe\s*\{'
+      - pattern-not-inside:
+          pattern-regex: '(?m)^[ \t]*//\s*SAFETY:[ \t]*\S[^\n]*\n(?:[ \t]*//[^\n]*\n)*[ \t]*[^;{}\n]*?\bunsafe\s*\{'
+
+  - id: rust-log-secret
+    languages: [rust]
+    severity: ERROR
+    message: Do not log credentials or authorization fields.
+    pattern-regex: '(?is)\b(?:trace|debug|info|warn|error|e?print(?:ln)?|dbg)!\s*(?:\((?:[^();]|\([^();]*\))*?[(,{=.%?&]|\()\s*\b(?:[a-z0-9]+_)*(?:(?:access|refresh|auth|bearer)?token|(?:client)?secret|password|api_?key|authorization|private_?key)\b'
