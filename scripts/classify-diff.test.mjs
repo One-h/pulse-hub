@@ -22,6 +22,18 @@ test('core budget is strictly over eight, including binary files', () => {
   assert.match(classifyDiff(diff + entry('widgets/x/icon.png', '-', '-')).reasons[0], /9 core/);
 });
 
+test('each dependency manifest or lockfile is high risk at any depth', () => {
+  for (const name of ['package.json', 'package-lock.json', 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock']) {
+    for (const prefix of ['', 'crates/hub-app/', 'src-tauri/']) {
+      const path = prefix + name;
+      const result = classifyDiff(entry(path));
+      assert.equal(result.risk, 'high', path);
+      assert.ok(result.reasons[0].includes(path));
+    }
+  }
+  assert.equal(classifyDiff(entry('my-package.json') + entry('src-tauri/Cargo.lock.bak')).risk, 'low');
+});
+
 test('sensitive paths override size, extension and test exclusions even on deletion', () => {
   for (const path of [
     '.github/workflows/ci.yml', '.semgrep/tests/a.rs', '.semgrepignore', 'scripts/check-semgrep.sh',

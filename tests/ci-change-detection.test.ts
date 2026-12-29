@@ -496,6 +496,16 @@ describe('L1: CI Workflow Structure & Timeouts (Issue #214)', () => {
       'build-matrix', 'docs-check', 'semgrep-check']);
   });
 
+  it('runs both mandatory checks without path filters and exercises the gate in CI', () => {
+    const workflow = parseWorkflowYaml(fs.readFileSync(CI_WORKFLOW_PATH, 'utf8'));
+    const jobs = asObject(workflow.jobs, 'ci.jobs');
+    for (const job of ['docs-check', 'semgrep-check']) {
+      expect(asObject(jobs[job], job).if).toBeUndefined();
+    }
+    const web = asObject(jobs['web-check'], 'web-check');
+    expect(getSteps(web, 'web-check').some(step => step.run?.includes('scripts/ci-gate.test.mjs'))).toBe(true);
+  });
+
   it('removes dorny/paths-filter, uses scripts/detect-ci-changes.mjs, and sets timeout-minutes across jobs', () => {
     const rawYaml = fs.readFileSync(CI_WORKFLOW_PATH, 'utf8');
     expect(rawYaml).not.toContain('dorny/paths-filter');
