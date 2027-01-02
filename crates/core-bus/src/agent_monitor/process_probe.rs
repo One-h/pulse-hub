@@ -1,6 +1,75 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+/// Default TTL for caching `ProbeRoots::detect_from_system()` results.
+pub const DEFAULT_PROBE_ROOTS_CACHE_TTL: Duration = Duration::from_secs(90);
+
+/// Lazy TTL cache around `ProbeRoots::detect_from_system()` to avoid repeated environment and PATH
+/// `fstatat` scans on every `agent_monitor` poll tick.
+#[derive(Debug)]
+pub struct ProbeRootsCache {
+    ttl: Duration,
+    cached: Option<(Instant, ProbeRoots)>,
+    detect_count: u64,
+}
+
+impl Default for ProbeRootsCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ProbeRootsCache {
+    pub fn new() -> Self {
+        Self::with_ttl(DEFAULT_PROBE_ROOTS_CACHE_TTL)
+    }
+
+    pub fn with_ttl(ttl: Duration) -> Self {
+        Self {
+            ttl,
+            cached: None,
+            detect_count: 0,
+        }
+    }
+
+    pub fn ttl(&self) -> Duration {
+        self.ttl
+    }
+
+    /// Number of times the underlying detector has been executed.
+    pub fn detect_count(&self) -> u64 {
+        self.detect_count
+    }
+
+    /// Clear the cached roots so the next lookup performs a fresh system scan.
+    pub fn invalidate(&mut self) {
+        self.cached = None;
+    }
+
+    /// Return cached system `ProbeRoots`, refreshing via `ProbeRoots::detect_from_system()` once
+    /// the TTL expires or after `invalidate()`.
+    pub fn get_or_detect(&mut self) -> ProbeRoots {
+        self.get_or_detect_with(Instant::now(), ProbeRoots::detect_from_system)
+    }
+
+    /// Return cached `ProbeRoots` at `now`, invoking `detect` only on cache miss or expiration.
+    pub fn get_or_detect_with<F>(&mut self, now: Instant, detect: F) -> ProbeRoots
+    where
+        F: FnOnce() -> ProbeRoots,
+    {
+        if let Some((captured_at, roots)) = &self.cached {
+            if now.saturating_duration_since(*captured_at) < self.ttl {
+                return roots.clone();
+            }
+        }
+        let roots = detect();
+        self.detect_count += 1;
+        self.cached = Some((now, roots.clone()));
+        roots
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct ProcessSnapshot {

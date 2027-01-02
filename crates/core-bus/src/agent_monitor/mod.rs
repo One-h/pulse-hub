@@ -5,13 +5,15 @@ mod tests;
 
 pub use process_probe::{
     classify_process, collect_process_snapshot, collect_process_snapshot_with, ProbeRoots,
-    ProcessSnapshot,
+    ProbeRootsCache, ProcessSnapshot, DEFAULT_PROBE_ROOTS_CACHE_TTL,
 };
+pub use session_probe::SessionProbeStats;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use session_probe::{
     probe_agy_sessions, probe_claude_sessions, probe_codex_sessions, probe_opencode_sessions,
+    SessionProbeCache,
 };
 use std::collections::{HashMap, HashSet};
 use tracing::debug;
@@ -173,14 +175,25 @@ pub(super) fn normalize_ts_ms(raw: i64, now_ms: i64) -> i64 {
     }
 }
 
-/// Thread-localizable in-memory registry storing exact Push hook events and Pulse Hub ACP sessions.
+/// Thread-localizable in-memory registry storing exact Push hook events, Pulse Hub ACP sessions,
+/// and incremental `(mtime, len)` probe caches.
 #[derive(Debug, Default)]
 pub struct AgentMonitorRegistry {
     push_sessions: HashMap<(String, String), TrackedSession>,
     acp_sessions: HashMap<(String, String), TrackedSession>,
+    session_cache: SessionProbeCache,
 }
 
 impl AgentMonitorRegistry {
+    /// Cumulative file/DB reads vs. incremental cache hits across session probes.
+    pub fn probe_stats(&self) -> SessionProbeStats {
+        self.session_cache.stats()
+    }
+
+    /// Current cached entry counts `(claude_files, codex_files, agy_rows)` for boundedness checks.
+    pub fn probe_cache_lens(&self) -> (usize, usize, usize) {
+        self.session_cache.cache_lens()
+    }
     pub fn ingest_push_value(&mut self, payload: &Value, now_ms: i64) -> bool {
         let Some(obj) = payload.as_object() else {
             return false;
@@ -373,9 +386,21 @@ pub fn collect_agent_snapshot(
 
     for engine in &target_engines {
         let probed = match engine.as_str() {
-            "claude" => probe_claude_sessions(roots, procs, now_ms),
-            "codex" => probe_codex_sessions(roots, procs, now_ms, stale_ttl_ms),
-            "agy" => probe_agy_sessions(roots, procs, now_ms, stale_ttl_ms),
+            "claude" => probe_claude_sessions(roots, procs, now_ms, &mut registry.session_cache),
+            "codex" => probe_codex_sessions(
+                roots,
+                procs,
+                now_ms,
+                stale_ttl_ms,
+                &mut registry.session_cache,
+            ),
+            "agy" => probe_agy_sessions(
+                roots,
+                procs,
+                now_ms,
+                stale_ttl_ms,
+                &mut registry.session_cache,
+            ),
             "opencode" => probe_opencode_sessions(roots, procs, now_ms, stale_ttl_ms),
             _ => Vec::new(),
         };

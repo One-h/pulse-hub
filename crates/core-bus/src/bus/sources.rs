@@ -1,7 +1,7 @@
 use super::EventBus;
 use crate::agent_monitor::{
     collect_agent_snapshot, collect_process_snapshot_with, AgentMonitorRegistry,
-    AgentMonitorSnapshot, ProbeRoots,
+    AgentMonitorSnapshot, ProbeRoots, SessionProbeStats,
 };
 use crate::error::BusError;
 use crate::hub_analytics::AnalyticsProvider;
@@ -23,6 +23,10 @@ use widget_pkg::{
 };
 
 const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
+const AGENT_MONITOR_HIDDEN_THROTTLE_MULTIPLIER: u32 = 5;
+/// Minimum polling interval for non-high-priority, unsubscribed `agent_monitor` sources when the
+/// application window is hidden.
+pub const AGENT_MONITOR_HIDDEN_MIN_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Compute the effective poll interval: throttles non-high-priority sources 4x when hidden in tray.
 pub fn effective_poll_interval(
@@ -38,10 +42,54 @@ pub fn effective_poll_interval(
     }
 }
 
+/// Compute the effective poll interval for an `agent_monitor` source.
+/// High-priority sources and sources matched by an enabled notification or ACP routing rule keep
+/// `base_interval` even when the window is hidden.
+pub fn effective_agent_monitor_poll_interval(
+    base_interval: Duration,
+    window_hidden: bool,
+    priority: Option<&str>,
+    has_enabled_rule: bool,
+) -> Duration {
+    let is_high = priority == Some("high");
+    if window_hidden && !is_high && !has_enabled_rule {
+        base_interval
+            .saturating_mul(AGENT_MONITOR_HIDDEN_THROTTLE_MULTIPLIER)
+            .max(AGENT_MONITOR_HIDDEN_MIN_INTERVAL)
+    } else {
+        base_interval
+    }
+}
+
 impl EventBus {
     pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
         if let Ok(mut guard) = self.scheduler.probe_roots_override.write() {
             *guard = roots;
+        }
+    }
+
+    /// Clear the cached `ProbeRoots` snapshot so the next `agent_monitor` sample re-detects
+    /// installed local agent CLIs and directories immediately.
+    pub fn invalidate_agent_probe_roots_cache(&self) {
+        match self.scheduler.probe_roots_cache.lock() {
+            Ok(mut cache) => cache.invalidate(),
+            Err(poisoned) => poisoned.into_inner().invalidate(),
+        }
+    }
+
+    /// Total number of underlying `ProbeRoots::detect_from_system()` executions performed.
+    pub fn agent_probe_roots_detect_count(&self) -> u64 {
+        match self.scheduler.probe_roots_cache.lock() {
+            Ok(cache) => cache.detect_count(),
+            Err(poisoned) => poisoned.into_inner().detect_count(),
+        }
+    }
+
+    /// Cumulative file/DB reads vs. incremental `(mtime, len)` cache hits for `agent_monitor`.
+    pub fn agent_probe_stats(&self) -> SessionProbeStats {
+        match self.scheduler.agent_registry.read() {
+            Ok(reg) => reg.probe_stats(),
+            Err(poisoned) => poisoned.into_inner().probe_stats(),
         }
     }
 
@@ -69,7 +117,11 @@ impl EventBus {
                     Ok(mut sys) => collect_process_snapshot_with(&mut sys),
                     Err(poisoned) => collect_process_snapshot_with(&mut poisoned.into_inner()),
                 };
-                (ProbeRoots::detect_from_system(), procs)
+                let roots = match self.scheduler.probe_roots_cache.lock() {
+                    Ok(mut cache) => cache.get_or_detect(),
+                    Err(poisoned) => poisoned.into_inner().get_or_detect(),
+                };
+                (roots, procs)
             }
         };
         let now_ms = Self::now_ms();
@@ -102,6 +154,46 @@ impl EventBus {
     pub(super) async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
         self.sleep_for_poll_with_pause(base_interval, priority, false)
             .await;
+    }
+
+    fn has_enabled_rule_for_topic(&self, topic: &str) -> bool {
+        match self.notifications().list_rules() {
+            Ok(rules) => rules
+                .iter()
+                .any(|rule| rule.enabled && topic_matches(&rule.topic, topic)),
+            Err(err) => {
+                warn!(
+                    topic = %topic,
+                    error = %err,
+                    "failed to inspect notification rules for agent_monitor throttling; keeping base interval"
+                );
+                true
+            }
+        }
+    }
+
+    async fn sleep_for_agent_monitor_poll(
+        &self,
+        base_interval: Duration,
+        priority: Option<&str>,
+        topic: &str,
+    ) {
+        let is_high = priority == Some("high");
+        if is_high || !self.is_window_hidden() || self.has_enabled_rule_for_topic(topic) {
+            tokio::time::sleep(base_interval).await;
+            return;
+        }
+        let notified = self.scheduler.visibility_notify.notified();
+        tokio::pin!(notified);
+        // Re-check after registering the waiter so a visibility restore cannot slip past.
+        if !self.is_window_hidden() {
+            return;
+        }
+        let interval = effective_agent_monitor_poll_interval(base_interval, true, priority, false);
+        tokio::select! {
+            _ = tokio::time::sleep(interval) => {},
+            _ = &mut notified => {},
+        }
     }
 
     pub(super) async fn sleep_for_poll_with_pause(
@@ -217,6 +309,15 @@ impl EventBus {
                         error = %err,
                         "failed to sync widget sources after rule mutation"
                     );
+                }
+                if pkg.manifest.sources.iter().any(|src| {
+                    src.source_type == "agent_monitor"
+                        && clean_patterns
+                            .iter()
+                            .any(|pattern| topic_matches(pattern, &src.topic))
+                        && self.has_enabled_rule_for_topic(&src.topic)
+                }) {
+                    self.scheduler.agent_notify.notify_waiters();
                 }
             }
         }
@@ -692,7 +793,11 @@ impl EventBus {
                 }
 
                 tokio::select! {
-                    _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
+                    _ = bus.sleep_for_agent_monitor_poll(
+                        base_interval,
+                        source.priority.as_deref(),
+                        &source.topic,
+                    ) => {},
                     _ = bus.scheduler.agent_notify.notified() => {},
                 }
             }
