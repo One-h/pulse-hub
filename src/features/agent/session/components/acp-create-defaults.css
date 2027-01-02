@@ -89,6 +89,18 @@
   }
 }
 
+[data-window-hidden='true'] .add-card-acp-probe-dot,
+[data-low-power='true'] .add-card-acp-probe-dot,
+.paused .add-card-acp-probe-dot {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-card-acp-probe-dot {
+    animation: none !important;
+  }
+}
+
 .add-card-acp-probe-refresh-btn {
   display: inline-flex;
   align-items: center;

@@ -511,10 +511,16 @@
   }
 }
 
+[data-window-hidden='true'] .app-update-progress-fill.is-indeterminate,
+[data-low-power='true'] .app-update-progress-fill.is-indeterminate,
+.paused .app-update-progress-fill.is-indeterminate {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-update-backdrop,
   .app-update-modal,
   .app-update-progress-fill.is-indeterminate {
-    animation: none;
+    animation: none !important;
   }
 }

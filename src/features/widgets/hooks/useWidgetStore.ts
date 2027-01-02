@@ -17,6 +17,7 @@ export interface WidgetStoreCoordinatorPort {
   setLastWidgetEvent(widgetId: string, event: BusEvent): void;
   getRecentTopicEvent(topic: string): BusEvent | undefined;
   setRecentTopicEvent(topic: string, event: BusEvent): void;
+  pruneWidgets?: (validWidgetIds: ReadonlySet<string>) => number;
   dispatchEventsToWidgets(
     events: BusEvent[],
     targetBundles: WidgetBundle[],
@@ -409,7 +410,10 @@ export function useWidgetStore({
         if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
           return;
         }
-        getPersister().pruneNotIn(new Set(list.map((b) => b.package.manifest.id)));
+        const validWidgetIds = new Set(list.map((b) => b.package.manifest.id));
+        getPersister().pruneNotIn(validWidgetIds);
+        widgetRuntimeStore.pruneNotIn(validWidgetIds);
+        coordinator.pruneWidgets?.(validWidgetIds);
         applyBundles(list);
         const { states: nextStates, configs: nextConfigs } = extractBundleStatesAndConfigs(list);
         setConfigs(nextConfigs);

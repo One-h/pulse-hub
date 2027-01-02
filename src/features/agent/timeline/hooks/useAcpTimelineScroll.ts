@@ -384,6 +384,14 @@ export function useAcpTimelineScroll({
       }
 
       if (anyChanged) {
+        if (measuredHeightsRef.current.size > currentBlocks.length + 120) {
+          const validIds = new Set(currentBlocks.map((b) => b.id));
+          for (const key of Array.from(measuredHeightsRef.current.keys())) {
+            if (!validIds.has(key)) {
+              measuredHeightsRef.current.delete(key);
+            }
+          }
+        }
         setMeasureVersion((v) => v + 1);
       }
     },

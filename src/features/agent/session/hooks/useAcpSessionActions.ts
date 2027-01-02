@@ -40,7 +40,10 @@ import {
 } from '../../timeline/model/acpSessionTimeline';
 import { getDictionary } from '@shared/i18n';
 import { resolveEnginePreferenceKey } from '../model/acpCreateDefaults';
-import type { AcpRuntimeStore } from '../model/acpRuntimeStore';
+import {
+  compactArchivedSessionRecord,
+  type AcpRuntimeStore,
+} from '../model/acpRuntimeStore';
 import type {
   AcpRecordPatch,
   CreateAcpSessionCardInput,
@@ -498,6 +501,10 @@ export function useAcpSessionActions({
       delete nextMapAfterDelete[sessionId];
       runtimeRef.current = nextMapAfterDelete;
       acpRuntimeStore.delete(sessionId);
+      manuallyRenamedIdsRef?.current.delete(sessionId);
+      autoTitledIdsRef?.current.delete(sessionId);
+      cancelledPreviewRef.current.delete(sessionId);
+      suppressAutoQueueRef.current.delete(sessionId);
       setFocusSessionId((cur) => (cur === sessionId ? null : cur));
       if (target && cascadeArtifacts !== 'keep' && linkedCount > 0) {
         showToast(
@@ -555,7 +562,7 @@ export function useAcpSessionActions({
       const mapArchived = (list: AcpSessionCardRecord[]) =>
         list.map((rec) => {
           if (rec.sessionId !== sessionId) return rec;
-          return (
+          const nextRec =
             archivedRecord ?? {
               ...rec,
               visible: false,
@@ -564,8 +571,8 @@ export function useAcpSessionActions({
               archivedAt,
               timeline,
               updatedAt: archivedAt,
-            }
-          );
+            };
+          return compactArchivedSessionRecord(nextRec, timeline.length);
         });
       sessionsRef.current = mapArchived(sessionsRef.current);
       setSessions((prev) => {
@@ -785,6 +792,10 @@ export function useAcpSessionActions({
       const nextMapAfterCanvasDelete = { ...runtimeRef.current };
       for (const sid of removedIds) {
         delete nextMapAfterCanvasDelete[sid];
+        manuallyRenamedIdsRef?.current.delete(sid);
+        autoTitledIdsRef?.current.delete(sid);
+        cancelledPreviewRef.current.delete(sid);
+        suppressAutoQueueRef.current.delete(sid);
       }
       runtimeRef.current = nextMapAfterCanvasDelete;
       acpRuntimeStore.deleteMany(removedIds);

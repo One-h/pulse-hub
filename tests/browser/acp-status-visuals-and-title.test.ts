@@ -189,7 +189,9 @@ describe('Issue #262: ACP Multi-Status Visuals, Unread State, Inline Rename & Pr
                   barHeight: number;
                   barBg: string;
                   barAnim: string;
+                  barAfterAnim: string;
                   cardAnim: string;
+                  cardAfterAnim: string;
                   headerBg: string;
                   pillText: string;
                   titleText: string;
@@ -220,7 +222,9 @@ describe('Issue #262: ACP Multi-Status Visuals, Unread State, Inline Rename & Pr
                   barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
                   barBg: bar ? getComputedStyle(bar).backgroundColor : '',
                   barAnim: bar ? getComputedStyle(bar).animationName : '',
+                  barAfterAnim: bar ? getComputedStyle(bar, '::after').animationName : '',
                   cardAnim: el ? getComputedStyle(el).animationName : '',
+                  cardAfterAnim: el ? getComputedStyle(el, '::after').animationName : '',
                   headerBg: header ? getComputedStyle(header).backgroundColor : '',
                   pillText: pill?.textContent?.trim() ?? '',
                   titleText: title?.textContent?.trim() ?? '',
@@ -240,13 +244,15 @@ describe('Issue #262: ACP Multi-Status Visuals, Unread State, Inline Rename & Pr
 
             expect(snapshot.cards['acp-vis-running'].status).toBe('running');
             expect(snapshot.cards['acp-vis-running'].barHeight).toBe(3);
-            expect(snapshot.cards['acp-vis-running'].barAnim).toBe('acp-running-shimmer');
+            expect(snapshot.cards['acp-vis-running'].barAnim).toBe('none');
+            expect(snapshot.cards['acp-vis-running'].barAfterAnim).toBe('acp-running-shimmer');
             expect(snapshot.cards['acp-vis-running'].outerHeight).toBe(472);
             expect(snapshot.cards['acp-vis-running'].hasDuplicateCwdPill).toBe(false);
 
             expect(snapshot.cards['acp-vis-waiting'].status).toBe('waiting');
             expect(snapshot.cards['acp-vis-waiting'].barHeight).toBe(3);
-            expect(snapshot.cards['acp-vis-waiting'].cardAnim).toBe('acp-waiting-ring-pulse');
+            expect(snapshot.cards['acp-vis-waiting'].cardAnim).toBe('none');
+            expect(snapshot.cards['acp-vis-waiting'].cardAfterAnim).toBe('acp-waiting-ring-pulse');
             expect(snapshot.cards['acp-vis-waiting'].pillText).toMatch(/待审批|Confirm/);
 
             expect(snapshot.cards['acp-vis-unread'].status).toBe('done');
@@ -289,20 +295,26 @@ describe('Issue #262: ACP Multi-Status Visuals, Unread State, Inline Rename & Pr
             // 3. Verify 0 FPS motion gating when window is hidden (data-window-hidden="true")
             const hiddenMotion = await page.evalJson<{
               runningBarAnim: string;
+              runningBarAfterAnim: string;
               waitingCardAnim: string;
+              waitingCardAfterAnim: string;
             }>(`(() => {
               document.documentElement.setAttribute('data-window-hidden', 'true');
               const runBar = document.querySelector('[data-session-id="acp-vis-running"] [data-testid="acp-status-bar"]');
               const waitCard = document.querySelector('[data-session-id="acp-vis-waiting"]');
               const res = {
                 runningBarAnim: runBar ? getComputedStyle(runBar).animationName : '',
+                runningBarAfterAnim: runBar ? getComputedStyle(runBar, '::after').animationName : '',
                 waitingCardAnim: waitCard ? getComputedStyle(waitCard).animationName : '',
+                waitingCardAfterAnim: waitCard ? getComputedStyle(waitCard, '::after').animationName : '',
               };
               document.documentElement.removeAttribute('data-window-hidden');
               return res;
             })()`);
             expect(hiddenMotion.runningBarAnim).toBe('none');
+            expect(hiddenMotion.runningBarAfterAnim).toBe('none');
             expect(hiddenMotion.waitingCardAnim).toBe('none');
+            expect(hiddenMotion.waitingCardAfterAnim).toBe('none');
 
             // 4. Click unread card -> clears unread state immediately & updates minimap to neutral
             const afterClickUnread = await page.evalJson<{

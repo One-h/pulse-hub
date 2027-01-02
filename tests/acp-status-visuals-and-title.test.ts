@@ -223,12 +223,21 @@ describe('Issue #262: ACP multi-status visuals, unread lifecycle & inline title 
       'utf8',
     );
     expect(cardCss).toContain('.acp-status-bar.status-running');
+    expect(cardCss).toContain('.acp-status-bar.status-running::after');
+    expect(cardCss).toContain('.acp-session-card.acp-status-waiting::after');
     expect(cardCss).toContain('@keyframes acp-running-shimmer');
     expect(cardCss).toContain('@keyframes acp-waiting-ring-pulse');
-    expect(cardCss).toContain("[data-window-hidden='true'] .acp-status-bar.status-running");
-    expect(cardCss).toContain('.paused .acp-status-bar.status-running');
-    expect(cardCss).toContain("[data-window-hidden='true'] .acp-session-card.acp-status-waiting");
-    expect(cardCss).toContain('.acp-session-card.paused.acp-status-waiting');
+    expect(cardCss).toContain('translate3d(');
+    expect(cardCss).toContain("[data-window-hidden='true'] .acp-status-bar.status-running::after");
+    expect(cardCss).toContain("[data-low-power='true'] .acp-status-bar.status-running::after");
+    expect(cardCss).toContain('.paused .acp-status-bar.status-running::after');
+    expect(cardCss).toContain(
+      "[data-window-hidden='true'] .acp-session-card.acp-status-waiting::after",
+    );
+    expect(cardCss).toContain(
+      "[data-low-power='true'] .acp-session-card.acp-status-waiting::after",
+    );
+    expect(cardCss).toContain('.acp-session-card.paused.acp-status-waiting::after');
     expect(cardCss).toContain('@media (prefers-reduced-motion: reduce)');
     expect(cardCss).toContain('.acp-session-card.acp-status-done.acp-status-done-unread');
 

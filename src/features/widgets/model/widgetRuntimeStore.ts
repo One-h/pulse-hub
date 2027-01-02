@@ -63,6 +63,21 @@ export class WidgetRuntimeStore {
     return this.store.delete(widgetId);
   }
 
+  /**
+   * Remove runtime state entries for widgets no longer present in `validWidgetIds`
+   * so deleted/uninstalled cards never leak in long-running sessions.
+   */
+  pruneNotIn(validWidgetIds: ReadonlySet<string>): string[] {
+    const snapshot = this.store.getSnapshot();
+    const staleIds: string[] = [];
+    for (const widgetId of Object.keys(snapshot)) {
+      if (!validWidgetIds.has(widgetId)) {
+        staleIds.push(widgetId);
+      }
+    }
+    return staleIds.length > 0 ? this.store.deleteMany(staleIds) : [];
+  }
+
   replaceAll(nextStates: Readonly<WidgetStateMap>): string[] {
     return this.store.replaceAll(nextStates);
   }
