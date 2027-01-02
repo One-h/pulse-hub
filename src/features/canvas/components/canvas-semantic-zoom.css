@@ -1,8 +1,16 @@
 /* Semantic Zoom LOD (L1 Detail / L2 Summary / L3 Bird's-Eye Overview) */
 
 .widget-frame[data-zoom-lod='summary'],
-.widget-frame[data-zoom-lod='overview'] {
+.widget-frame[data-zoom-lod='summary']::before,
+.widget-frame[data-zoom-lod='summary']::after,
+.widget-frame[data-zoom-lod='overview'],
+.widget-frame[data-zoom-lod='overview']::before,
+.widget-frame[data-zoom-lod='overview']::after {
   animation: none !important;
+}
+
+.widget-frame[data-zoom-lod='summary'],
+.widget-frame[data-zoom-lod='overview'] {
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;

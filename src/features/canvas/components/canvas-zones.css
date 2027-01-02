@@ -506,6 +506,8 @@
 
 .widget-frame[data-zone-collapsed='true'] .acp-status-dot,
 .widget-frame[data-zone-collapsed='true'] .acp-status-bar.status-running,
+.widget-frame[data-zone-collapsed='true'] .acp-status-bar.status-running::after,
+.widget-frame[data-zone-collapsed='true'].acp-status-waiting::after,
 .widget-frame[data-zone-collapsed='true'] .artifact-live-dot.is-pulsing::after,
 .widget-frame[data-zone-collapsed='true'] .widget-action-spinner {
   animation: none !important;

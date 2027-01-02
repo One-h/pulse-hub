@@ -6,7 +6,10 @@ import {
   type BusEvent,
 } from '@contracts';
 import { getDictionary, resolveWidgetName } from '@shared/i18n';
-import { createAcpRuntimeStore } from '../model/acpRuntimeStore';
+import {
+  compactInactiveSessionRecord,
+  createAcpRuntimeStore,
+} from '../model/acpRuntimeStore';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -304,6 +307,7 @@ export function useAcpSessions({
     drawerPermOverriddenRef,
     drawerAutoDeliverOverriddenRef,
     runtimeRef,
+    focusSessionIdRef,
     acpRuntimeStore,
     loadSessionsRef,
     setSessions,
@@ -386,6 +390,36 @@ export function useAcpSessions({
 
   useAcpCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
     activeCanvasIdRef.current = nextCanvasId;
+    const focusedId = focusSessionIdRef.current;
+    const activeIds = new Set<string>([ACP_DRAWER_SESSION_ID]);
+    if (focusedId) activeIds.add(focusedId);
+    for (const rec of sessionsRef.current) {
+      if (rec.visible && rec.archivedAt == null && rec.canvasId === nextCanvasId) {
+        activeIds.add(rec.sessionId);
+      }
+    }
+    const trimmedIds = acpRuntimeStore.trimInactiveSessions(activeIds);
+    if (trimmedIds.length > 0) {
+      runtimeRef.current = { ...acpRuntimeStore.getSnapshot() };
+      loader.forgetHydratedSessions(trimmedIds);
+    }
+    setSessions((prev) => {
+      let changed = false;
+      const next = prev.map((rec) => {
+        if (activeIds.has(rec.sessionId) || !rec.visible || rec.archivedAt != null) {
+          return rec;
+        }
+        const compacted = compactInactiveSessionRecord(rec);
+        if (compacted !== rec) {
+          changed = true;
+        }
+        return compacted;
+      });
+      if (changed) {
+        sessionsRef.current = next;
+      }
+      return changed ? next : prev;
+    });
   });
 
   useAcpCoordinatorEvent(coordinator, 'canvasDeleted', ({ canvasId }) => {

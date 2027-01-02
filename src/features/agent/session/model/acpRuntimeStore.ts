@@ -1,11 +1,129 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
-import type { AcpSessionRuntimeState } from '../../timeline/model/acpSessionTimeline';
+import type { AcpSessionCardRecord, AcpTimelineItem } from '@contracts';
+import type {
+  AcpRuntimeTimelineItem,
+  AcpSessionRuntimeState,
+} from '../../timeline/model/acpSessionTimeline';
 import { KeyedExternalStore, useKeyedStoreValue } from '@shared/lib/keyedExternalStore';
 
 export type AcpRuntimeMap = Record<string, AcpSessionRuntimeState>;
 
+/**
+ * Maximum number of recent timeline items kept in memory for visible sessions
+ * belonging to non-active canvases (unresolved permissions are always preserved).
+ */
+export const ACP_INACTIVE_TIMELINE_KEEP_ITEMS = 8;
+
 const NOOP_SUBSCRIBE = () => () => {};
 const ZERO_VERSION = () => 0;
+
+/**
+ * Trim timeline items for inactive (non-active-canvas) sessions while retaining
+ * all unresolved permission prompts plus the trailing `maxItems` entries in order
+ * so HUD attention badges and last-message previews stay accurate.
+ */
+export function trimTimelineItemsForInactive<
+  T extends AcpRuntimeTimelineItem | AcpTimelineItem,
+>(items: T[], maxItems = ACP_INACTIVE_TIMELINE_KEEP_ITEMS): T[] {
+  const safeMax = Math.max(0, Math.floor(maxItems));
+  if (items.length <= safeMax) {
+    return items;
+  }
+  const keepIndices = new Set<number>();
+  const tailStart = Math.max(0, items.length - safeMax);
+  for (let i = tailStart; i < items.length; i += 1) {
+    keepIndices.add(i);
+  }
+  for (let i = 0; i < tailStart; i += 1) {
+    const item = items[i];
+    if (item && item.kind === 'permission' && !item.resolution) {
+      keepIndices.add(i);
+    }
+  }
+  if (keepIndices.size === items.length) {
+    return items;
+  }
+  const kept: T[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (keepIndices.has(i)) {
+      kept.push(items[i] as T);
+    }
+  }
+  return kept;
+}
+
+/**
+ * Trim an ACP session's in-memory runtime timeline for an inactive canvas.
+ * Preserves status, unread flag, error summary, queued prompts, pending permissions,
+ * and trailing preview items while releasing older entries (re-hydrated from storage
+ * when the user switches back to that canvas).
+ */
+export function trimAcpRuntimeForInactive(
+  runtime: AcpSessionRuntimeState,
+  maxItems = ACP_INACTIVE_TIMELINE_KEEP_ITEMS,
+): AcpSessionRuntimeState {
+  const trimmed = trimTimelineItemsForInactive(runtime.items, maxItems);
+  if (trimmed === runtime.items) {
+    return runtime;
+  }
+  return {
+    ...runtime,
+    items: trimmed,
+    hydratedSeq: undefined,
+    totalTimelineCount: Math.max(runtime.totalTimelineCount ?? 0, runtime.items.length),
+    hasMoreHistory: true,
+    oldestTimelineSeq: null,
+    loadingEarlierHistory: false,
+  };
+}
+
+/**
+ * Drop the full timeline array from an archived session record held in React state
+ * while preserving `totalTimelineCount` so message counts stay accurate.
+ */
+export function compactArchivedSessionRecord(
+  record: AcpSessionCardRecord,
+  fallbackTimelineLength = 0,
+): AcpSessionCardRecord {
+  const existingLen = record.timeline?.length ?? 0;
+  const totalCount = Math.max(record.totalTimelineCount ?? 0, existingLen, fallbackTimelineLength);
+  if (existingLen === 0 && record.totalTimelineCount === totalCount) {
+    return record;
+  }
+  return {
+    ...record,
+    timeline: [],
+    totalTimelineCount: totalCount,
+    ...(totalCount > 0 ? { hasMoreHistory: true } : {}),
+    oldestTimelineSeq: null,
+  };
+}
+
+/**
+ * Trim timeline items stored on non-active-canvas `AcpSessionCardRecord` snapshots
+ * while preserving pending permissions, tail previews, and `totalTimelineCount`.
+ */
+export function compactInactiveSessionRecord(
+  record: AcpSessionCardRecord,
+  maxItems = ACP_INACTIVE_TIMELINE_KEEP_ITEMS,
+): AcpSessionCardRecord {
+  const items = record.timeline;
+  if (!items || items.length <= maxItems) {
+    return record;
+  }
+  const trimmed = trimTimelineItemsForInactive(items, maxItems);
+  if (trimmed === items) {
+    return record;
+  }
+  const totalCount = Math.max(record.totalTimelineCount ?? 0, items.length);
+  return {
+    ...record,
+    timeline: trimmed,
+    totalTimelineCount: totalCount,
+    hasMoreHistory: true,
+    oldestTimelineSeq: null,
+  };
+}
 
 /**
  * External per-session ACP runtime store.
@@ -97,6 +215,46 @@ export class AcpRuntimeStore {
       this.bumpStatusVersion();
     }
     return removed;
+  }
+
+  /**
+   * Remove any session runtime whose ID is no longer present in `validSessionIds`
+   * (e.g. archived, hidden, or deleted sessions).
+   */
+  pruneNotIn(validSessionIds: ReadonlySet<string>): string[] {
+    const snapshot = this.store.getSnapshot();
+    const staleIds: string[] = [];
+    for (const sid of Object.keys(snapshot)) {
+      if (!validSessionIds.has(sid)) {
+        staleIds.push(sid);
+      }
+    }
+    return staleIds.length > 0 ? this.deleteMany(staleIds) : [];
+  }
+
+  /**
+   * Trim in-memory timelines for sessions not in `activeSessionIds` while keeping
+   * lightweight status, unread state, queued prompts, pending permissions, and tail items.
+   * Returns the IDs that were trimmed so callers can invalidate hydration flags.
+   */
+  trimInactiveSessions(
+    activeSessionIds: ReadonlySet<string>,
+    maxItems = ACP_INACTIVE_TIMELINE_KEEP_ITEMS,
+  ): string[] {
+    const snapshot = this.store.getSnapshot();
+    const trimmedEntries: Array<[string, AcpSessionRuntimeState]> = [];
+    for (const [sid, runtime] of Object.entries(snapshot)) {
+      if (activeSessionIds.has(sid)) continue;
+      const next = trimAcpRuntimeForInactive(runtime, maxItems);
+      if (next !== runtime) {
+        trimmedEntries.push([sid, next]);
+      }
+    }
+    if (trimmedEntries.length === 0) {
+      return [];
+    }
+    this.store.batchSet(trimmedEntries);
+    return trimmedEntries.map(([sid]) => sid);
   }
 
   replaceAll(next: Readonly<AcpRuntimeMap>): string[] {

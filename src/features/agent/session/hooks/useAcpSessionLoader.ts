@@ -24,7 +24,12 @@ import {
   type AcpSessionRuntimeState,
 } from '../../timeline/model/acpSessionTimeline';
 import { getDictionary } from '@shared/i18n';
-import type { AcpRuntimeStore } from '../model/acpRuntimeStore';
+import {
+  compactArchivedSessionRecord,
+  compactInactiveSessionRecord,
+  trimAcpRuntimeForInactive,
+  type AcpRuntimeStore,
+} from '../model/acpRuntimeStore';
 
 export function shouldApplyHydratedSnapshot(
   cur: AcpSessionRuntimeState | undefined,
@@ -58,6 +63,7 @@ export interface UseAcpSessionLoaderParams {
   drawerPermOverriddenRef: React.MutableRefObject<boolean>;
   drawerAutoDeliverOverriddenRef: React.MutableRefObject<boolean>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
+  focusSessionIdRef?: React.MutableRefObject<string | null>;
   acpRuntimeStore: AcpRuntimeStore;
   loadSessionsRef: React.MutableRefObject<(canvasId?: string) => Promise<void>>;
   setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
@@ -82,6 +88,7 @@ export function useAcpSessionLoader({
   drawerPermOverriddenRef,
   drawerAutoDeliverOverriddenRef,
   runtimeRef,
+  focusSessionIdRef,
   acpRuntimeStore,
   loadSessionsRef,
   setSessions,
@@ -95,6 +102,12 @@ export function useAcpSessionLoader({
   const prevDefaultAutoDeliverRef = useRef<boolean>(defaultAutoDeliverArtifacts);
   const wasSettingsHydratedRef = useRef<boolean>(settingsHydrated);
   const loadSeqRef = useRef<number>(0);
+
+  const forgetHydratedSessions = useCallback((sessionIds: Iterable<string>) => {
+    for (const id of sessionIds) {
+      hydratedOnceRef.current.delete(id);
+    }
+  }, []);
 
   const notifyAutoResumed = useCallback(
     (sessionIds: readonly string[]) => {
@@ -142,9 +155,33 @@ export function useAcpSessionLoader({
       if (reqSeq !== loadSeqRef.current) {
         return;
       }
-      const visibleNonObserverRecords = records.filter(
-        (rec) => !isAcpObserverSessionId(rec.sessionId),
-      );
+      const focusedId = focusSessionIdRef?.current ?? null;
+      const validKnownIds = new Set<string>([ACP_DRAWER_SESSION_ID]);
+      for (const rec of records) {
+        validKnownIds.add(rec.sessionId);
+      }
+      for (const id of Array.from(hydratedOnceRef.current)) {
+        if (!validKnownIds.has(id)) {
+          hydratedOnceRef.current.delete(id);
+        }
+      }
+      for (const id of Array.from(notifiedAutoResumeIdsRef.current)) {
+        if (!validKnownIds.has(id)) {
+          notifiedAutoResumeIdsRef.current.delete(id);
+        }
+      }
+
+      const visibleNonObserverRecords = records
+        .filter((rec) => !isAcpObserverSessionId(rec.sessionId))
+        .map((rec) => {
+          if (!rec.visible || rec.archivedAt != null) {
+            return compactArchivedSessionRecord(rec);
+          }
+          if (rec.canvasId !== resolvedCanvasId && rec.sessionId !== focusedId) {
+            return compactInactiveSessionRecord(rec);
+          }
+          return rec;
+        });
       if (cwd) setDefaultCwd(cwd);
       setRecentCwds(recents);
       sessionsRef.current = visibleNonObserverRecords;
@@ -194,17 +231,23 @@ export function useAcpSessionLoader({
         nextRuntime[ACP_DRAWER_SESSION_ID] = prevRuntime[ACP_DRAWER_SESSION_ID];
       }
       for (const rec of records) {
-        if (!rec.visible || rec.archivedAt != null) continue;
+        if (!rec.visible || rec.archivedAt != null) {
+          hydratedOnceRef.current.delete(rec.sessionId);
+          continue;
+        }
+        const isActiveCanvasSession =
+          rec.canvasId === resolvedCanvasId || rec.sessionId === focusedId;
         const existing = prevRuntime[rec.sessionId];
+        let resolvedRuntime: AcpSessionRuntimeState;
         if (existing) {
           const nextError = rec.lastError ?? existing.lastError;
           const nextStatus = rec.status ?? existing.status;
-          nextRuntime[rec.sessionId] =
+          resolvedRuntime =
             existing.status === nextStatus && existing.lastError === nextError
               ? existing
               : { ...existing, status: nextStatus, lastError: nextError };
         } else {
-          nextRuntime[rec.sessionId] = createInitialAcpRuntimeState(
+          resolvedRuntime = createInitialAcpRuntimeState(
             rec.status,
             rec.lastError ?? null,
             rec.timeline ?? [],
@@ -215,11 +258,27 @@ export function useAcpSessionLoader({
             },
           );
         }
+        if (!isActiveCanvasSession) {
+          const trimmed = trimAcpRuntimeForInactive(resolvedRuntime);
+          if (trimmed !== resolvedRuntime) {
+            hydratedOnceRef.current.delete(rec.sessionId);
+            resolvedRuntime = trimmed;
+          }
+        }
+        nextRuntime[rec.sessionId] = resolvedRuntime;
       }
       runtimeRef.current = nextRuntime;
       acpRuntimeStore.replaceAll(nextRuntime);
 
-      const hydrateTargets = [...records, ...(resolvedDrawer ? [resolvedDrawer] : [])];
+      const hydrateTargets = [
+        ...records.filter(
+          (rec) =>
+            rec.visible &&
+            rec.archivedAt == null &&
+            (rec.canvasId === resolvedCanvasId || rec.sessionId === focusedId),
+        ),
+        ...(resolvedDrawer ? [resolvedDrawer] : []),
+      ];
       const needHydrate = hydrateTargets.filter((rec) => {
         if (!hydratedOnceRef.current.has(rec.sessionId)) return true;
         const cur = runtimeRef.current[rec.sessionId];
@@ -271,6 +330,7 @@ export function useAcpSessionLoader({
     drawerPermOverriddenRef,
     drawerAutoDeliverOverriddenRef,
     drawerSessionRef,
+    focusSessionIdRef,
     notifyAutoResumed,
     runtimeRef,
     sessionsRef,
@@ -389,6 +449,7 @@ export function useAcpSessionLoader({
 
   return {
     notifyAutoResumed,
+    forgetHydratedSessions,
     loadSessions,
     loadEarlierHistory,
   };

@@ -10,14 +10,17 @@ mod webhooks;
 
 pub use brokers::{SandboxContextBroker, SandboxVerifyBroker};
 pub use hub_contracts::notifications::TopicSummary;
-pub use sources::effective_poll_interval;
+pub use sources::{
+    effective_agent_monitor_poll_interval, effective_poll_interval,
+    AGENT_MONITOR_HIDDEN_MIN_INTERVAL,
+};
 pub use system_sampler::{
     CpuMetricsSnapshot, MemoryMetricsSnapshot, SystemMetricsSampler, SystemMetricsSnapshot,
     DEFAULT_SYSTEM_METRICS_CACHE_TTL,
 };
 pub use test_push::{build_test_push_payloads, TestPushSampleValues, TEST_PUSH_SOURCE};
 
-use crate::agent_monitor::{AgentMonitorRegistry, ProbeRoots, AGENT_PUSH_TOPIC};
+use crate::agent_monitor::{AgentMonitorRegistry, ProbeRoots, ProbeRootsCache, AGENT_PUSH_TOPIC};
 use crate::command_path::LocalCommandEnv;
 use crate::error::BusError;
 use crate::hub_analytics::AnalyticsProvider;
@@ -53,6 +56,7 @@ pub(crate) struct SourceScheduler {
     pub(crate) agent_process_system: Arc<StdMutex<System>>,
     pub(crate) system_metrics_sampler: Arc<SystemMetricsSampler>,
     pub(crate) agent_notify: Arc<Notify>,
+    pub(crate) probe_roots_cache: Arc<StdMutex<ProbeRootsCache>>,
     pub(crate) probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
     pub(crate) local_command_env_override: Arc<RwLock<Option<LocalCommandEnv>>>,
     pub(crate) local_command_timeout_override: Arc<RwLock<Option<Duration>>>,
@@ -129,6 +133,7 @@ impl EventBus {
                 agent_process_system: Arc::new(StdMutex::new(System::new())),
                 system_metrics_sampler: Arc::new(SystemMetricsSampler::new()),
                 agent_notify: Arc::new(Notify::new()),
+                probe_roots_cache: Arc::new(StdMutex::new(ProbeRootsCache::new())),
                 probe_roots_override: Arc::new(RwLock::new(None)),
                 local_command_env_override: Arc::new(RwLock::new(None)),
                 local_command_timeout_override: Arc::new(RwLock::new(None)),

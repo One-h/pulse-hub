@@ -14,26 +14,20 @@
 
 @keyframes acp-running-shimmer {
   0% {
-    background-position: 200% 0;
+    transform: translate3d(-100%, 0, 0);
   }
   100% {
-    background-position: -200% 0;
+    transform: translate3d(100%, 0, 0);
   }
 }
 
 @keyframes acp-waiting-ring-pulse {
   0%,
   100% {
-    box-shadow:
-      0 0 0 1.5px var(--ph-warning),
-      0 0 0 4px color-mix(in srgb, var(--ph-warning) 20%, transparent),
-      var(--ph-shadow-card);
+    opacity: 0.28;
   }
   50% {
-    box-shadow:
-      0 0 0 2px var(--ph-warning),
-      0 0 0 7px color-mix(in srgb, var(--ph-warning) 36%, transparent),
-      var(--ph-shadow-card);
+    opacity: 1;
   }
 }
 
@@ -69,6 +63,19 @@
     0 0 0 1.5px var(--ph-warning),
     0 0 0 4px color-mix(in srgb, var(--ph-warning) 22%, transparent),
     var(--ph-shadow-card);
+}
+
+.acp-session-card.acp-status-waiting::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 10;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--ph-warning) 76%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--ph-warning) 22%, transparent);
+  opacity: 0.28;
   animation: acp-waiting-ring-pulse 2.2s ease-in-out infinite;
 }
 
@@ -119,6 +126,12 @@
     var(--ph-shadow-card);
 }
 
+.acp-session-card.widget-frame-selected.acp-status-waiting::after {
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--ph-warning) 86%, transparent),
+    inset 0 0 16px color-mix(in srgb, var(--ph-warning) 28%, transparent);
+}
+
 /* 0.5-Second Glanceable Header + Top 3px Semantic Status Strip */
 .acp-card-header {
   position: relative;
@@ -136,6 +149,8 @@
   left: 0;
   right: 0;
   height: 3px;
+  overflow: hidden;
+  contain: layout paint;
   pointer-events: none;
   z-index: 9;
   background: color-mix(in srgb, var(--ph-text-muted) 26%, transparent);
@@ -143,15 +158,23 @@
 
 .acp-status-bar.status-running {
   background-color: var(--ph-accent);
-  background-image: linear-gradient(
+}
+
+.acp-status-bar.status-running::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background: linear-gradient(
     90deg,
-    var(--ph-accent) 0%,
-    color-mix(in srgb, var(--ph-accent) 52%, #ffffff) 32%,
-    color-mix(in srgb, var(--ph-accent) 82%, #38bdf8) 50%,
-    var(--ph-accent) 68%,
-    var(--ph-accent) 100%
+    transparent 0%,
+    color-mix(in srgb, var(--ph-accent) 42%, #ffffff) 38%,
+    color-mix(in srgb, var(--ph-accent) 78%, #38bdf8) 54%,
+    transparent 100%
   );
-  background-size: 200% 100%;
+  transform: translate3d(-100%, 0, 0);
   animation: acp-running-shimmer 2s linear infinite;
 }
 
@@ -222,32 +245,68 @@
 }
 
 [data-window-hidden='true'] .acp-status-dot,
+[data-low-power='true'] .acp-status-dot,
+[data-offscreen-culled='true'] .acp-status-dot,
+[data-zone-collapsed='true'] .acp-status-dot,
 .paused .acp-status-dot,
 [data-window-hidden='true'] .acp-status-bar.status-running,
+[data-low-power='true'] .acp-status-bar.status-running,
+[data-offscreen-culled='true'] .acp-status-bar.status-running,
+[data-zone-collapsed='true'] .acp-status-bar.status-running,
 .paused .acp-status-bar.status-running,
+[data-window-hidden='true'] .acp-status-bar.status-running::after,
+[data-low-power='true'] .acp-status-bar.status-running::after,
+[data-offscreen-culled='true'] .acp-status-bar.status-running::after,
+[data-zone-collapsed='true'] .acp-status-bar.status-running::after,
+.paused .acp-status-bar.status-running::after,
 [data-window-hidden='true'] .acp-session-card.acp-status-waiting,
-.acp-session-card.paused.acp-status-waiting {
-  animation: none;
+[data-low-power='true'] .acp-session-card.acp-status-waiting,
+.acp-session-card[data-offscreen-culled='true'].acp-status-waiting,
+.acp-session-card[data-zone-collapsed='true'].acp-status-waiting,
+.acp-session-card.paused.acp-status-waiting,
+[data-window-hidden='true'] .acp-session-card.acp-status-waiting::after,
+[data-low-power='true'] .acp-session-card.acp-status-waiting::after,
+.acp-session-card[data-offscreen-culled='true'].acp-status-waiting::after,
+.acp-session-card[data-zone-collapsed='true'].acp-status-waiting::after,
+.acp-session-card.paused.acp-status-waiting::after {
+  animation: none !important;
 }
 
-[data-window-hidden='true'] .acp-status-bar.status-running,
-.paused .acp-status-bar.status-running {
-  background-image: none;
+[data-window-hidden='true'] .acp-status-bar.status-running::after,
+[data-low-power='true'] .acp-status-bar.status-running::after,
+[data-offscreen-culled='true'] .acp-status-bar.status-running::after,
+[data-zone-collapsed='true'] .acp-status-bar.status-running::after,
+.paused .acp-status-bar.status-running::after {
+  display: none;
+}
+
+[data-window-hidden='true'] .acp-session-card.acp-status-waiting::after,
+[data-low-power='true'] .acp-session-card.acp-status-waiting::after,
+.acp-session-card[data-offscreen-culled='true'].acp-status-waiting::after,
+.acp-session-card[data-zone-collapsed='true'].acp-status-waiting::after,
+.acp-session-card.paused.acp-status-waiting::after {
+  opacity: 0.45;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .acp-status-dot,
   .acp-status-bar.status-running,
+  .acp-status-bar.status-running::after,
   .acp-session-card,
   .acp-session-card.acp-status-waiting,
+  .acp-session-card.acp-status-waiting::after,
   .acp-load-earlier-btn,
   .acp-scroll-bottom-btn {
-    animation: none;
+    animation: none !important;
     transition: none;
   }
 
-  .acp-status-bar.status-running {
-    background-image: none;
+  .acp-status-bar.status-running::after {
+    display: none;
+  }
+
+  .acp-session-card.acp-status-waiting::after {
+    opacity: 0.45;
   }
 }
 

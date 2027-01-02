@@ -60,6 +60,8 @@ export type AppCoordinatorCommandName = keyof AppCoordinatorCommandMap;
 
 type AnyEventListener = (payload: unknown) => void;
 
+const MAX_RECENT_TOPIC_EVENTS = 256;
+
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -247,7 +249,26 @@ export class AppCoordinator {
   }
 
   setRecentTopicEvent(topic: string, event: BusEvent): void {
+    if (this.recentTopicEvents.has(topic)) {
+      this.recentTopicEvents.delete(topic);
+    } else if (this.recentTopicEvents.size >= MAX_RECENT_TOPIC_EVENTS) {
+      const oldestKey = this.recentTopicEvents.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.recentTopicEvents.delete(oldestKey);
+      }
+    }
     this.recentTopicEvents.set(topic, event);
+  }
+
+  pruneWidgets(validWidgetIds: ReadonlySet<string>): number {
+    let removed = 0;
+    for (const widgetId of Array.from(this.lastWidgetEvents.keys())) {
+      if (!validWidgetIds.has(widgetId)) {
+        this.lastWidgetEvents.delete(widgetId);
+        removed += 1;
+      }
+    }
+    return removed;
   }
 
   getAllRecentTopicEvents(): BusEvent[] {

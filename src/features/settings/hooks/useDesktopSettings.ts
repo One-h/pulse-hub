@@ -130,6 +130,32 @@ export function useDesktopSettings({
   }, [coordinator, windowHidden]);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (windowHidden) {
+      root.setAttribute('data-window-hidden', 'true');
+    } else {
+      root.removeAttribute('data-window-hidden');
+    }
+    return () => {
+      root.removeAttribute('data-window-hidden');
+    };
+  }, [windowHidden]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (lowPower) {
+      root.setAttribute('data-low-power', 'true');
+    } else {
+      root.removeAttribute('data-low-power');
+    }
+    return () => {
+      root.removeAttribute('data-low-power');
+    };
+  }, [lowPower]);
+
+  useEffect(() => {
     widgetSandbox.globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes ?? 4);
   }, [desktopSettings.maxActiveHtmlSandboxes]);
 
