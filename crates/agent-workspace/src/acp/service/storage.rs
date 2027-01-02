@@ -1,48 +1,37 @@
 use super::{AcpSessionError, AcpSessionService};
-use crate::acp::types::compact_tool_payload_for_storage;
-use hub_contracts::acp::{
-    truncate_tool_detail_for_storage, AcpTimelineEntry, AcpTimelineMessageKind,
-    DEFAULT_TOOL_DETAIL_MAX_BYTES,
+use crate::acp::types::{deep_compact_tool_entry_in_place, enforce_tool_entry_storage_budget};
+use core_bus::EventBus;
+use hub_contracts::acp::{AcpTimelineEntry, AcpTimelineMessageKind, DEFAULT_TOOL_DETAIL_MAX_BYTES};
+use hub_contracts::desktop::{
+    StorageCompactMode, StorageCompactOptionsDto, StorageCompactResultDto, StorageStatsDto,
+    DEFAULT_TOOL_DEEP_COMPACT_DETAIL_MAX_BYTES, DEFAULT_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS,
+    MAX_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS,
 };
-use hub_contracts::desktop::{StorageCompactResultDto, StorageStatsDto};
 
 const COMPACT_BATCH_SIZE: usize = 200;
+const MS_PER_DAY: i64 = 86_400_000;
 
-fn compact_tool_entry_in_place(entry: &mut AcpTimelineEntry, max_bytes: usize) -> bool {
-    if entry.kind != AcpTimelineMessageKind::Tool {
-        return false;
-    }
-    let mut changed = false;
+fn normalize_archive_older_than_days(raw: Option<u32>) -> u32 {
+    raw.unwrap_or(DEFAULT_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS)
+        .clamp(1, MAX_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS)
+}
 
-    if let Some(detail) = entry.detail.as_deref() {
-        if let Some(trimmed) = truncate_tool_detail_for_storage(detail, max_bytes) {
-            entry.detail = Some(trimmed);
-            changed = true;
-        }
-    }
-
-    if let Some(raw_input) = entry.raw_input.take() {
-        let (next, was_changed) = compact_tool_payload_for_storage(raw_input, max_bytes);
-        entry.raw_input = Some(next);
-        changed |= was_changed;
-    }
-
-    if let Some(raw_output) = entry.raw_output.take() {
-        let (next, was_changed) = compact_tool_payload_for_storage(raw_output, max_bytes);
-        entry.raw_output = Some(next);
-        changed |= was_changed;
-    }
-
-    changed
+fn cutoff_ts_for_days(now_ms: i64, days: u32) -> i64 {
+    now_ms.saturating_sub(i64::from(days).saturating_mul(MS_PER_DAY))
 }
 
 impl AcpSessionService {
-    /// Inspect local database + WAL sizes and estimate space reclaimable from oversized `tool` timeline rows.
+    /// Inspect local database + WAL sizes and estimate space reclaimable under both
+    /// standard (`> 16 KB` cap + dedup) and deep archival compaction modes.
     pub fn get_storage_stats(&self) -> Result<StorageStatsDto, AcpSessionError> {
         let (db_bytes, wal_bytes) = self.store.db_file_sizes();
-        let raw = self
-            .store
-            .query_tool_timeline_raw_stats(DEFAULT_TOOL_DETAIL_MAX_BYTES)?;
+        let archive_older_than_days = DEFAULT_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS;
+        let cutoff_ts_ms = cutoff_ts_for_days(EventBus::now_ms(), archive_older_than_days);
+        let raw = self.store.query_tool_timeline_raw_stats(
+            DEFAULT_TOOL_DETAIL_MAX_BYTES,
+            DEFAULT_TOOL_DEEP_COMPACT_DETAIL_MAX_BYTES,
+            cutoff_ts_ms,
+        )?;
         Ok(StorageStatsDto {
             db_bytes,
             wal_bytes,
@@ -50,12 +39,29 @@ impl AcpSessionService {
             tool_item_count: raw.tool_item_count,
             oversized_tool_item_count: raw.oversized_tool_item_count,
             estimated_reclaimable_bytes: raw.oversized_excess_bytes,
+            deep_compact_tool_item_count: raw.deep_compact_tool_item_count,
+            deep_estimated_reclaimable_bytes: raw.deep_estimated_reclaimable_bytes,
+            archive_older_than_days,
         })
     }
 
     /// Safely trim oversized historical `tool` timeline payloads in place without deleting sessions or
     /// modifying `user`/`assistant`/`thought`/`permission`/`error` rows, then checkpoint WAL and `VACUUM`.
     pub fn compact_tool_history(&self) -> Result<StorageCompactResultDto, AcpSessionError> {
+        self.compact_tool_history_with_options(StorageCompactOptionsDto::default())
+    }
+
+    /// Compact historical `tool` timeline rows using either `oversized_only` (default, strict 16 KB cap
+    /// plus deduplication) or `deep_archived` (also trims archived sessions and tool logs older than
+    /// `archive_older_than_days` down to `<= 1 KB` detail while preserving all dialogs and artifact links).
+    pub fn compact_tool_history_with_options(
+        &self,
+        options: StorageCompactOptionsDto,
+    ) -> Result<StorageCompactResultDto, AcpSessionError> {
+        let mode = options.mode;
+        let days = normalize_archive_older_than_days(options.archive_older_than_days);
+        let cutoff_ts_ms = cutoff_ts_for_days(EventBus::now_ms(), days);
+
         let (db_before, wal_before) = self.store.db_file_sizes();
         let before_bytes = db_before.saturating_add(wal_before);
 
@@ -64,11 +70,24 @@ impl AcpSessionService {
 
         loop {
             let after_ref = cursor.as_ref().map(|(sid, seq)| (sid.as_str(), *seq));
-            let rows = self.store.list_oversized_tool_timeline_rows_batch(
-                DEFAULT_TOOL_DETAIL_MAX_BYTES,
-                after_ref,
-                COMPACT_BATCH_SIZE,
-            )?;
+            let rows = match mode {
+                StorageCompactMode::OversizedOnly => {
+                    self.store.list_oversized_tool_timeline_rows_batch(
+                        DEFAULT_TOOL_DETAIL_MAX_BYTES,
+                        after_ref,
+                        COMPACT_BATCH_SIZE,
+                    )?
+                }
+                StorageCompactMode::DeepArchived => {
+                    self.store.list_deep_compact_tool_timeline_rows_batch(
+                        DEFAULT_TOOL_DETAIL_MAX_BYTES,
+                        DEFAULT_TOOL_DEEP_COMPACT_DETAIL_MAX_BYTES,
+                        cutoff_ts_ms,
+                        after_ref,
+                        COMPACT_BATCH_SIZE,
+                    )?
+                }
+            };
             if rows.is_empty() {
                 break;
             }
@@ -81,7 +100,19 @@ impl AcpSessionService {
                 if entry.kind != AcpTimelineMessageKind::Tool {
                     continue;
                 }
-                if !compact_tool_entry_in_place(&mut entry, DEFAULT_TOOL_DETAIL_MAX_BYTES) {
+                let changed = match mode {
+                    StorageCompactMode::DeepArchived if row.is_archive_or_old => {
+                        deep_compact_tool_entry_in_place(
+                            &mut entry,
+                            DEFAULT_TOOL_DEEP_COMPACT_DETAIL_MAX_BYTES,
+                            DEFAULT_TOOL_DETAIL_MAX_BYTES,
+                        )
+                    }
+                    _ => {
+                        enforce_tool_entry_storage_budget(&mut entry, DEFAULT_TOOL_DETAIL_MAX_BYTES)
+                    }
+                };
+                if !changed {
                     continue;
                 }
                 let Ok(next_json) = serde_json::to_string(&entry) else {
@@ -107,6 +138,7 @@ impl AcpSessionService {
             before_bytes,
             after_bytes,
             reclaimed_bytes: before_bytes.saturating_sub(after_bytes),
+            mode,
         })
     }
 }

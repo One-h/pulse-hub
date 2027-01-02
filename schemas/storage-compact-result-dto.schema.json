@@ -19,6 +19,14 @@
       "format": "uint64",
       "minimum": 0.0
     },
+    "mode": {
+      "default": "oversized_only",
+      "allOf": [
+        {
+          "$ref": "#/definitions/StorageCompactMode"
+        }
+      ]
+    },
     "reclaimedBytes": {
       "type": "integer",
       "format": "uint64",
@@ -28,6 +36,15 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "StorageCompactMode": {
+      "type": "string",
+      "enum": [
+        "oversized_only",
+        "deep_archived"
+      ]
     }
   }
 }

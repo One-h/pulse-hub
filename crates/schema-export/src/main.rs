@@ -29,10 +29,10 @@ use hub_contracts::canvas::{
 };
 use hub_contracts::desktop::{
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, DesktopSettings,
-    ResolvedLocale, StorageCompactResultDto, StorageStatsDto, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
-    DEFAULT_MAX_CONCURRENT_ACP_SESSIONS, DEFAULT_QUICK_CAPTURE_HOTKEY, EDGE_SIZE_PERCENT_MAX,
-    EDGE_SIZE_PERCENT_MIN, QUICK_CAPTURE_WINDOW_HEIGHT, QUICK_CAPTURE_WINDOW_LABEL,
-    QUICK_CAPTURE_WINDOW_WIDTH,
+    ResolvedLocale, StorageCompactMode, StorageCompactOptionsDto, StorageCompactResultDto,
+    StorageStatsDto, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES, DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+    DEFAULT_QUICK_CAPTURE_HOTKEY, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+    QUICK_CAPTURE_WINDOW_HEIGHT, QUICK_CAPTURE_WINDOW_LABEL, QUICK_CAPTURE_WINDOW_WIDTH,
 };
 use hub_contracts::events::{
     HubAcpDispatchedPayload, HubAcpUpdatedPayload, HubCanvasUpdatedPayload, HubEvent,
@@ -336,6 +336,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "app-update-state.schema.json",
             serde_json::to_string_pretty(&schema_for!(AppUpdateState))?,
+        ),
+        (
+            "storage-compact-mode.schema.json",
+            serde_json::to_string_pretty(&schema_for!(StorageCompactMode))?,
+        ),
+        (
+            "storage-compact-options-dto.schema.json",
+            serde_json::to_string_pretty(&schema_for!(StorageCompactOptionsDto))?,
         ),
         (
             "storage-stats-dto.schema.json",

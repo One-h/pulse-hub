@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StorageCompactOptionsDto",
+  "type": "object",
+  "properties": {
+    "archiveOlderThanDays": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "mode": {
+      "default": "oversized_only",
+      "allOf": [
+        {
+          "$ref": "#/definitions/StorageCompactMode"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "StorageCompactMode": {
+      "type": "string",
+      "enum": [
+        "oversized_only",
+        "deep_archived"
+      ]
+    }
+  }
+}

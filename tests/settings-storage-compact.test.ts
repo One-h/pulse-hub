@@ -11,6 +11,7 @@ import { formatStorageBytes } from '../src/features/settings/model/storageFormat
 import {
   previewCompactToolHistory,
   previewGetStorageStats,
+  resetPreviewStorageStats,
 } from '../src/platform/preview/previewStorageHandlers';
 
 const FORBIDDEN_DEFAULT_JARGON = [
@@ -21,6 +22,8 @@ const FORBIDDEN_DEFAULT_JARGON = [
   /acp_timeline_items/i,
   /item_json/i,
   /\bcheckpoint\b/i,
+  /\brawOutput\b/i,
+  /\brawInput\b/i,
 ];
 
 function createProps(overrides: Partial<SettingsModalProps> = {}): SettingsModalProps {
@@ -94,18 +97,29 @@ describe('L1: Settings Data & Storage Compact Section (Issue #462)', () => {
         st.loadingText,
         st.loadErrorSummary,
         st.compactErrorSummary,
-        st.reclaimableHint('95 MB'),
+        st.reclaimableHint('15 MB'),
         st.allCleanHint,
+        st.oversizedTitle,
         st.oversizedCountHint(128),
+        st.oversizedCleanHint,
         st.cleanBtn,
         st.cleaningBtn,
+        st.deepTitle,
+        st.deepReclaimableHint('96 MB'),
+        st.deepCountHint(3620, 7),
+        st.deepCleanHint,
+        st.deepCleanBtn,
         st.refreshBtn,
         st.confirmTitle,
         st.confirmMessage,
-        st.confirmDetail(128, '95 MB'),
+        st.confirmDetail(128, '15 MB'),
         st.confirmAction,
         st.confirmBusy,
-        st.toastReclaimed('95 MB', 128),
+        st.deepConfirmTitle,
+        st.deepConfirmMessage(7),
+        st.deepConfirmDetail(3620, '96 MB'),
+        st.deepConfirmAction,
+        st.toastReclaimed('96 MB', 3620),
         st.toastCleanNoChange(0),
       ].join('\n');
 
@@ -116,7 +130,6 @@ describe('L1: Settings Data & Storage Compact Section (Issue #462)', () => {
       const html = renderSettings(locale, false);
       expect(html).toContain('data-testid="settings-storage-section"');
       expect(html).toContain(st.sectionTitle.replace(/&/g, '&amp;'));
-      expect(html).toContain(st.cleanBtn);
       expect(html).not.toContain('data-testid="storage-dev-metrics"');
       for (const pattern of FORBIDDEN_DEFAULT_JARGON) {
         expect(html, `${locale} rendered HTML leaked ${pattern}`).not.toMatch(pattern);
@@ -124,26 +137,57 @@ describe('L1: Settings Data & Storage Compact Section (Issue #462)', () => {
     }
   });
 
-  it('updates preview mock stats cleanly and stays idempotent on second compact', () => {
+  it('updates preview mock stats cleanly across oversized_only and deep_archived tiers', () => {
+    resetPreviewStorageStats();
     const before = previewGetStorageStats();
     expect(before.totalBytes).toBeGreaterThan(0);
     expect(before.oversizedToolItemCount).toBeGreaterThan(0);
     expect(before.estimatedReclaimableBytes).toBeGreaterThan(0);
+    expect(before.deepCompactToolItemCount).toBeGreaterThan(0);
+    expect(before.deepEstimatedReclaimableBytes).toBeGreaterThan(
+      before.estimatedReclaimableBytes,
+    );
+    expect(before.archiveOlderThanDays).toBe(7);
 
-    const first = previewCompactToolHistory();
+    // Tier 1: oversized_only leaves deep archival savings available
+    const first = previewCompactToolHistory({ mode: 'oversized_only' });
+    expect(first.mode).toBe('oversized_only');
     expect(first.trimmedToolItems).toBe(before.oversizedToolItemCount);
     expect(first.afterBytes).toBeLessThan(first.beforeBytes);
     expect(first.reclaimedBytes).toBe(first.beforeBytes - first.afterBytes);
 
-    const after = previewGetStorageStats();
-    expect(after.totalBytes).toBe(first.afterBytes);
-    expect(after.walBytes).toBe(0);
-    expect(after.oversizedToolItemCount).toBe(0);
-    expect(after.estimatedReclaimableBytes).toBe(0);
+    const afterOversized = previewGetStorageStats();
+    expect(afterOversized.totalBytes).toBe(first.afterBytes);
+    expect(afterOversized.walBytes).toBe(0);
+    expect(afterOversized.oversizedToolItemCount).toBe(0);
+    expect(afterOversized.estimatedReclaimableBytes).toBe(0);
+    expect(afterOversized.deepCompactToolItemCount).toBeGreaterThan(0);
+    expect(afterOversized.deepEstimatedReclaimableBytes).toBeGreaterThan(0);
 
-    const second = previewCompactToolHistory();
-    expect(second.trimmedToolItems).toBe(0);
-    expect(second.reclaimedBytes).toBe(0);
-    expect(second.afterBytes).toBe(second.beforeBytes);
+    // Tier 1 second run is a safe no-op
+    const secondOversized = previewCompactToolHistory({ mode: 'oversized_only' });
+    expect(secondOversized.trimmedToolItems).toBe(0);
+    expect(secondOversized.reclaimedBytes).toBe(0);
+    expect(secondOversized.afterBytes).toBe(secondOversized.beforeBytes);
+
+    // Tier 2: deep_archived clears remaining archived/old tool logs
+    const deep = previewCompactToolHistory({ mode: 'deep_archived', archiveOlderThanDays: 7 });
+    expect(deep.mode).toBe('deep_archived');
+    expect(deep.trimmedToolItems).toBe(afterOversized.deepCompactToolItemCount);
+    expect(deep.afterBytes).toBeLessThan(deep.beforeBytes);
+    expect(deep.reclaimedBytes).toBe(deep.beforeBytes - deep.afterBytes);
+
+    const afterDeep = previewGetStorageStats();
+    expect(afterDeep.oversizedToolItemCount).toBe(0);
+    expect(afterDeep.estimatedReclaimableBytes).toBe(0);
+    expect(afterDeep.deepCompactToolItemCount).toBe(0);
+    expect(afterDeep.deepEstimatedReclaimableBytes).toBe(0);
+
+    const secondDeep = previewCompactToolHistory({ mode: 'deep_archived' });
+    expect(secondDeep.trimmedToolItems).toBe(0);
+    expect(secondDeep.reclaimedBytes).toBe(0);
+    expect(secondDeep.afterBytes).toBe(secondDeep.beforeBytes);
+
+    resetPreviewStorageStats();
   });
 });

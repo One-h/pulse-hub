@@ -109,6 +109,29 @@ pub struct AppUpdateState {
     pub endpoint: String,
 }
 
+/// Maximum bytes retained for `tool.detail` during deep archival compaction (1 KB).
+pub const DEFAULT_TOOL_DEEP_COMPACT_DETAIL_MAX_BYTES: usize = 1024;
+/// Default age threshold (days) for deep archival compaction of unarchived historical tool logs.
+pub const DEFAULT_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS: u32 = 7;
+/// Maximum allowed age threshold (days) for deep archival compaction.
+pub const MAX_TOOL_DEEP_COMPACT_OLDER_THAN_DAYS: u32 = 3650;
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageCompactMode {
+    #[default]
+    OversizedOnly,
+    DeepArchived,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StorageCompactOptionsDto {
+    pub mode: StorageCompactMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_older_than_days: Option<u32>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageStatsDto {
@@ -118,6 +141,12 @@ pub struct StorageStatsDto {
     pub tool_item_count: u64,
     pub oversized_tool_item_count: u64,
     pub estimated_reclaimable_bytes: u64,
+    #[serde(default)]
+    pub deep_compact_tool_item_count: u64,
+    #[serde(default)]
+    pub deep_estimated_reclaimable_bytes: u64,
+    #[serde(default)]
+    pub archive_older_than_days: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -127,6 +156,8 @@ pub struct StorageCompactResultDto {
     pub before_bytes: u64,
     pub after_bytes: u64,
     pub reclaimed_bytes: u64,
+    #[serde(default)]
+    pub mode: StorageCompactMode,
 }
 
 fn normalize_app_version_field(raw: &str) -> String {

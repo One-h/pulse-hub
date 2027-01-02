@@ -149,6 +149,8 @@ const SCHEMA_FILE_TO_DOMAIN = Object.freeze({
   'quick-capture-save-note-outcome.schema.json': 'acp',
   'resolved-locale.schema.json': 'desktop',
   'runtime-info.schema.json': 'desktop',
+  'storage-compact-mode.schema.json': 'desktop',
+  'storage-compact-options-dto.schema.json': 'desktop',
   'storage-compact-result-dto.schema.json': 'desktop',
   'storage-stats-dto.schema.json': 'desktop',
 
