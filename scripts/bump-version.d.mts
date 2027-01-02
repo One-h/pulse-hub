@@ -1,4 +1,5 @@
 export declare const BUMP_KEYWORDS: readonly ['patch', 'minor', 'major'];
+export declare const CURRENT_KEYWORD: 'current';
 export declare const SEMVER_RE: RegExp;
 
 export type GitRunner = (args: string[], cwd: string) => string;
@@ -46,6 +47,8 @@ export interface BumpVersionOptions {
   cwd?: string;
   gitRunner?: GitRunner;
   skipTagCheck?: boolean;
+  allowCurrent?: boolean;
+  dryRun?: boolean;
 }
 
 export interface BumpVersionResult {
@@ -54,6 +57,11 @@ export interface BumpVersionResult {
   tagName: string;
   updatedFiles: string[];
   verified: boolean;
+  needsBump: boolean;
+}
+
+export interface TagVersionCheckResult extends VersionConsistencyResult {
+  tagName: string;
 }
 
 export declare function parseSemver(rawVersion: string): ParsedSemver | null;
@@ -99,9 +107,13 @@ export declare function gitTagExists(
 export declare function checkVersionConsistency(options?: {
   cwd?: string;
 }): VersionConsistencyResult;
+export declare function checkTagMatchesVersion(
+  tagName: string,
+  options?: { cwd?: string },
+): TagVersionCheckResult;
 export declare function bumpVersion(options: BumpVersionOptions): BumpVersionResult;
 export declare function runBumpVersionCli(
   argv?: string[],
   cwd?: string,
   gitRunner?: GitRunner,
-): VersionConsistencyResult | BumpVersionResult;
+): VersionConsistencyResult | TagVersionCheckResult | BumpVersionResult;

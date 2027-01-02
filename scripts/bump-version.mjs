@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const BUMP_KEYWORDS = Object.freeze(['patch', 'minor', 'major']);
+export const CURRENT_KEYWORD = 'current';
 
 export const SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
@@ -820,19 +821,97 @@ export function checkVersionConsistency({ cwd = process.cwd() } = {}) {
   };
 }
 
+function formatConsistencyFailure(result) {
+  return [
+    `Version consistency check failed (package.json = ${result.version}):`,
+    ...result.errors.map((e) => `  - ERROR: ${e}`),
+    ...result.mismatches.map(
+      (m) => `  - MISMATCH ${m.target}: expected ${m.expected}, found ${m.actual}`,
+    ),
+  ].join('\n');
+}
+
+function assertVersionConsistency(cwd) {
+  const result = checkVersionConsistency({ cwd });
+  if (!result.ok) {
+    throw new Error(formatConsistencyFailure(result));
+  }
+  return result;
+}
+
 /**
- * Atomically bump all version declarations and local workspace entries in `Cargo.lock`.
+ * Validate that a git tag strictly follows `v<semver>` (lowercase `v`, no whitespace or build
+ * metadata) and matches every version declaration across the workspace.
+ */
+export function checkTagMatchesVersion(tagName, { cwd = process.cwd() } = {}) {
+  if (typeof tagName !== 'string' || tagName.length === 0) {
+    throw new Error('Tag name must be a non-empty string (expected vX.Y.Z).');
+  }
+  if (!tagName.startsWith('v') || !SEMVER_RE.test(tagName.slice(1))) {
+    throw new Error(
+      `Invalid release tag "${tagName}". Expected strict semver tag with lowercase "v" prefix (e.g. v0.1.28).`,
+    );
+  }
+  const consistency = assertVersionConsistency(cwd);
+  const tagVersion = tagName.slice(1);
+  if (tagVersion !== consistency.version) {
+    throw new Error(
+      `Tag "${tagName}" does not match repository version "${consistency.version}" (expected "v${consistency.version}").`,
+    );
+  }
+  return {
+    ...consistency,
+    tagName,
+  };
+}
+
+/**
+ * Atomically bump all version declarations and local workspace entries in `Cargo.lock`,
+ * or validate and resolve the current version without modifying files when `target === "current"`
+ * (or when `allowCurrent` is true and an explicit semver equals the current version).
  */
 export function bumpVersion({
   target,
   cwd = process.cwd(),
   gitRunner = defaultGitRunner,
   skipTagCheck = false,
+  allowCurrent = false,
+  dryRun = false,
 } = {}) {
   const state = loadRepoVersionState(cwd);
   const previousVersion = state.packageJson.version;
-  const nextVersion = resolveNextVersion(previousVersion, target);
+  const rawTarget = typeof target === 'string' ? target.trim() : '';
+
+  const isCurrentTarget = rawTarget === CURRENT_KEYWORD;
+  const currentParsed = parseSemver(previousVersion);
+  const explicitParsed =
+    allowCurrent &&
+    !isCurrentTarget &&
+    !BUMP_KEYWORDS.includes(rawTarget)
+      ? parseSemver(rawTarget)
+      : null;
+  const matchesCurrent =
+    Boolean(currentParsed && explicitParsed) &&
+    compareSemver(explicitParsed, currentParsed) === 0;
+
+  if (isCurrentTarget || matchesCurrent) {
+    const consistency = assertVersionConsistency(cwd);
+    return {
+      previousVersion: consistency.version,
+      version: consistency.version,
+      tagName: `v${consistency.version}`,
+      updatedFiles: [],
+      verified: true,
+      needsBump: false,
+    };
+  }
+
+  const nextVersion = resolveNextVersion(previousVersion, rawTarget);
   const tagName = `v${nextVersion}`;
+
+  if (dryRun) {
+    assertVersionConsistency(cwd);
+  }
 
   if (!skipTagCheck && gitTagExists(tagName, cwd, gitRunner)) {
     throw new Error(`Git tag "${tagName}" already exists.`);
@@ -938,6 +1017,17 @@ export function bumpVersion({
     });
   }
 
+  if (dryRun) {
+    return {
+      previousVersion,
+      version: nextVersion,
+      tagName,
+      updatedFiles: [],
+      verified: true,
+      needsBump: true,
+    };
+  }
+
   // Apply writes atomically with rollback on failure
   const written = [];
   try {
@@ -975,12 +1065,16 @@ export function bumpVersion({
     tagName,
     updatedFiles: written.map((plan) => plan.relPath),
     verified: true,
+    needsBump: true,
   };
 }
 
 function parseCliArgs(argv) {
   const opts = {
     check: false,
+    checkTag: '',
+    allowCurrent: false,
+    dryRun: false,
     target: '',
     cwd: '',
     skipTagCheck: false,
@@ -992,6 +1086,13 @@ function parseCliArgs(argv) {
     const arg = argv[i];
     if (arg === '--check') {
       opts.check = true;
+    } else if (arg === '--check-tag') {
+      opts.checkTag = argv[++i] ?? '';
+      if (!opts.checkTag) throw new Error('--check-tag requires a tag name (e.g. v0.1.28).');
+    } else if (arg === '--allow-current') {
+      opts.allowCurrent = true;
+    } else if (arg === '--dry-run') {
+      opts.dryRun = true;
     } else if (arg === '--skip-tag-check') {
       opts.skipTagCheck = true;
     } else if (arg === '--json') {
@@ -1022,21 +1123,15 @@ export function runBumpVersionCli(
   const opts = parseCliArgs(argv);
   const effectiveCwd = opts.cwd ? path.resolve(cwd, opts.cwd) : cwd;
 
+  if (opts.check && opts.checkTag) {
+    throw new Error('Cannot combine --check with --check-tag.');
+  }
+
   if (opts.check) {
     if (opts.target) {
       throw new Error('Cannot combine --check with a target version argument.');
     }
-    const result = checkVersionConsistency({ cwd: effectiveCwd });
-    if (!result.ok) {
-      const lines = [
-        `Version consistency check failed (package.json = ${result.version}):`,
-        ...result.errors.map((e) => `  - ERROR: ${e}`),
-        ...result.mismatches.map(
-          (m) => `  - MISMATCH ${m.target}: expected ${m.expected}, found ${m.actual}`,
-        ),
-      ];
-      throw new Error(lines.join('\n'));
-    }
+    const result = assertVersionConsistency(effectiveCwd);
     if (opts.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -1047,9 +1142,24 @@ export function runBumpVersionCli(
     return result;
   }
 
+  if (opts.checkTag) {
+    if (opts.target) {
+      throw new Error('Cannot combine --check-tag with a target version argument.');
+    }
+    const result = checkTagMatchesVersion(opts.checkTag, { cwd: effectiveCwd });
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(
+        `Tag version consistency OK: ${result.tagName} (${result.entries.length} targets verified).`,
+      );
+    }
+    return result;
+  }
+
   if (!opts.target) {
     throw new Error(
-      'Usage: node scripts/bump-version.mjs <patch|minor|major|X.Y.Z|vX.Y.Z> [--cwd <dir>] [--github-output <path>]\n       node scripts/bump-version.mjs --check [--cwd <dir>]',
+      'Usage: node scripts/bump-version.mjs <current|patch|minor|major|X.Y.Z|vX.Y.Z> [--allow-current] [--dry-run] [--cwd <dir>] [--github-output <path>]\n       node scripts/bump-version.mjs --check [--cwd <dir>]\n       node scripts/bump-version.mjs --check-tag <vX.Y.Z> [--cwd <dir>]',
     );
   }
 
@@ -1058,6 +1168,8 @@ export function runBumpVersionCli(
     cwd: effectiveCwd,
     gitRunner,
     skipTagCheck: opts.skipTagCheck,
+    allowCurrent: opts.allowCurrent,
+    dryRun: opts.dryRun,
   });
 
   if (opts.githubOutput) {
@@ -1065,12 +1177,19 @@ export function runBumpVersionCli(
       `previous_version=${result.previousVersion}`,
       `version=${result.version}`,
       `tag_name=${result.tagName}`,
+      `needs_bump=${result.needsBump ? 'true' : 'false'}`,
     ];
     fs.appendFileSync(opts.githubOutput, `${lines.join('\n')}\n`, 'utf8');
   }
 
   if (opts.json) {
     console.log(JSON.stringify(result, null, 2));
+  } else if (!result.needsBump) {
+    console.log(`Current version OK: ${result.version} (${result.tagName}); no files modified.`);
+  } else if (opts.dryRun) {
+    console.log(
+      `Dry run bump: ${result.previousVersion} -> ${result.version} (${result.tagName}); no files modified.`,
+    );
   } else {
     console.log(
       `Bumped version: ${result.previousVersion} -> ${result.version} (${result.tagName}); updated ${result.updatedFiles.join(', ')}.`,

@@ -447,16 +447,16 @@ Desktop packaging and release publication are handled by [`.github/workflows/rel
        git tag "$tag" && git push origin "$tag"
        ```
        The workflow publishes signed `.app.tar.gz.sig` / `-setup.exe.sig` artifacts alongside `latest.json`.
-- **One-click GitHub Actions release (recommended)**: Trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) directly on `main` with `release_version` (`patch`, `minor`, `major`, or a new explicit semver):
-  ```bash
-  # Auto-verify green main CI, bump all manifests + Cargo.lock, tag, build, and publish Release in one run (~6 min)
-  gh workflow run release.yml --ref main -f release_version=patch
-  # Or specify minor / major / an explicit version (add -f skip_ci_check=true only if intentionally bypassing the main CI gate)
-  gh workflow run release.yml --ref main -f release_version=minor
-  ```
-  The `prepare-release` job checks that `main` HEAD has a green `CI` run, updates `package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`, and `Cargo.lock` atomically via [`scripts/bump-version.mjs`](./scripts/bump-version.mjs), commits with `[skip ci]`, pushes the annotated `v<version>` tag, and continues straight into the 3-platform build and GitHub Release publication within the same workflow run.
+- **Recommended release flow (Ruleset-compatible, no extra secret required)**: Direct pushes to protected `refs/heads/main` are disabled to preserve the required `ci-gate` ruleset, and `verify-ci` always requires a green `ci.yml` push run on `main` HEAD:
+  1. Bump version on a branch via [`scripts/bump-version.mjs`](./scripts/bump-version.mjs) (`node scripts/bump-version.mjs patch && node scripts/bump-version.mjs --check`), open a PR, pass `ci-gate`, and merge to `main`.
+  2. Once the push `CI` run on `main` HEAD is green, trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) with `release_version=current` (or an explicit semver matching `main` HEAD):
+     ```bash
+     gh workflow run release.yml --ref main -f release_version=current
+     ```
+     The `prepare-release` job verifies all version manifests + `Cargo.lock`, confirms the remote tag does not exist yet, pushes only the annotated `v<version>` tag (never `refs/heads/main`), and continues into the 3-platform build and GitHub Release publication within the same workflow run.
+  - When `release_version` requires a bump (`patch`, `minor`, `major`, or a higher semver), the workflow never pushes to `main`: if optional `secrets.RELEASE_TOKEN` is configured, it opens a `chore/release-v<version>` bump PR (skipping build/release); otherwise it prints a two-step release guide in the job summary and exits with an error.
 - **Manual preview builds (`workflow_dispatch`)**: Run **Release Build** with `release_version` left empty (or `gh workflow run release.yml`) for downloadable Actions Artifacts; set `create_release=true` to publish a preview GitHub Release.
-- **Manual tag push (compatible fallback)**: You can still bump locally with `node scripts/bump-version.mjs patch && node scripts/bump-version.mjs --check`, merge to `main`, and push a `v*` tag matching the new version as shown above.
+- **Manual tag push (compatible fallback)**: After merging a verified version bump PR to `main` and waiting for `main` CI to turn green, push an annotated `v*` tag matching `package.json`; `verify-ci` runs `node scripts/bump-version.mjs --check-tag <tag>` to reject mismatched tags before building.
 
 ---
 

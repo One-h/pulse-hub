@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: 'Target release version: patch, minor, major, or explicit semver (e.g. 0.1.10). Leave empty for manual test/preview build.'
+        description: 'Target release version: current (tag main HEAD as-is), explicit semver matching main HEAD, or patch/minor/major/higher semver (opens bump PR with RELEASE_TOKEN or prints 2-step guide). Leave empty for manual test/preview build.'
         required: false
         default: ''
         type: string
@@ -56,18 +56,43 @@ jobs:
             '
           echo "Verified ci.yml for main HEAD $head_sha"
 
+      - name: Checkout tagged commit
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js for tag verification
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Verify tag matches version declarations
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node scripts/bump-version.mjs --check-tag "${TAG_NAME}"
+
   prepare-release:
     needs: [verify-ci]
-    name: Prepare Release (Bump & Tag)
+    name: Prepare Release (Tag or Bump PR)
     if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
     outputs:
       version: ${{ steps.bump.outputs.version }}
       tag_name: ${{ steps.bump.outputs.tag_name }}
-      commit_sha: ${{ steps.commit.outputs.commit_sha }}
+      commit_sha: ${{ steps.tag.outputs.commit_sha }}
+      tag_pushed: ${{ steps.tag.outputs.tag_pushed || 'false' }}
     steps:
       - name: Validate target branch ref and input
         shell: bash
@@ -96,7 +121,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Bump version and verify consistency
+      - name: Check version consistency and resolve release plan
         id: bump
         shell: bash
         env:
@@ -104,15 +129,12 @@ jobs:
         run: |
           set -euo pipefail
           target_version="$(printf '%s' "${RELEASE_VERSION}" | xargs)"
-          node scripts/bump-version.mjs "${target_version}" --github-output "$GITHUB_OUTPUT"
           node scripts/bump-version.mjs --check
+          node scripts/bump-version.mjs "${target_version}" --allow-current --dry-run --github-output "$GITHUB_OUTPUT"
 
-      - name: Commit version bump, create annotated tag, and push
-        id: commit
+      - name: Verify remote tag does not exist
         shell: bash
         env:
-          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
-          VERSION: ${{ steps.bump.outputs.version }}
           TAG_NAME: ${{ steps.bump.outputs.tag_name }}
         run: |
           set -euo pipefail
@@ -121,32 +143,181 @@ jobs:
             exit 1
           fi
 
+      - name: Create annotated tag and push tag only
+        id: tag
+        if: steps.bump.outputs.needs_bump == 'false'
+        shell: bash
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+          TAG_NAME: ${{ steps.bump.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Working tree is unexpectedly dirty before tagging."
+            exit 1
+          fi
+          commit_sha="$(git rev-parse HEAD)"
+          if [ "${commit_sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::Checked-out HEAD (${commit_sha}) does not match verified GITHUB_SHA (${GITHUB_SHA})."
+            exit 1
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git status --short
-          git add -u
-          git commit -m "chore(release): bump version to ${TAG_NAME}"
           git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
+          git push origin "refs/tags/${TAG_NAME}"
 
-          commit_sha="$(git rev-parse HEAD)"
-          git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${TAG_NAME}"
-
-          echo "commit_sha=${commit_sha}" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_sha=${commit_sha}"
+            echo "tag_pushed=true"
+          } >> "$GITHUB_OUTPUT"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
-              echo "### One-Click Release Prepared"
-              echo "- **Version**: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
+              echo "### One-Click Release Tagged (No Push to \`main\`)"
+              echo "- **Version**: \`${VERSION}\`"
               echo "- **Tag**: \`${TAG_NAME}\`"
               echo "- **Commit**: \`${commit_sha}\`"
+              echo "- **Version Check**: \`passed\`"
               echo "- **CI Gate**: \`verified green\`"
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
 
+      - name: Create version bump PR (when RELEASE_TOKEN is configured)
+        id: bump_pr
+        if: steps.bump.outputs.needs_bump == 'true' && env.HAS_RELEASE_TOKEN == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          TAG_NAME: ${{ steps.bump.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          target_version="$(printf '%s' "${RELEASE_VERSION}" | xargs)"
+          bump_branch="chore/release-${TAG_NAME}"
+
+          existing_pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${bump_branch}" --base main --state open --json url --jq '.[0].url // empty')"
+          if [ -n "${existing_pr}" ]; then
+            echo "::notice::An open version bump PR already exists for ${TAG_NAME}: ${existing_pr}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Version Bump PR Already Open"
+                echo "- **Version**: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
+                echo "- **Branch**: \`${bump_branch}\`"
+                echo "- **PR**: ${existing_pr}"
+                echo ""
+                echo "Merge this PR after \`ci-gate\` passes and \`main\` CI turns green, then run:"
+                echo '```bash'
+                echo "gh workflow run release.yml --ref main -f release_version=current"
+                echo '```'
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --heads origin "refs/heads/${bump_branch}" >/dev/null 2>&1; then
+            echo "::error::Remote branch ${bump_branch} already exists without an open PR. Inspect or remove it before retrying."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "${bump_branch}"
+          node scripts/bump-version.mjs "${target_version}"
+          node scripts/bump-version.mjs --check
+
+          git status --short
+          git add -u
+          git commit -m "chore(release): bump version to ${TAG_NAME}"
+
+          server_host="${GITHUB_SERVER_URL#https://}"
+          server_host="${server_host%/}"
+          git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader" || true
+          gh auth setup-git --hostname "${server_host}"
+          git push origin "HEAD:refs/heads/${bump_branch}"
+
+          pr_body_file="$(mktemp)"
+          trap 'rm -f "${pr_body_file}"' EXIT
+          {
+            echo "## Summary"
+            echo "- Automated version bump for **${TAG_NAME}** (\`${PREVIOUS_VERSION}\` -> \`${VERSION}\`) triggered from workflow run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+            echo "- Updated version manifests and local workspace entries in \`Cargo.lock\` via \`node scripts/bump-version.mjs ${target_version}\` and verified with \`node scripts/bump-version.mjs --check\`."
+            echo "- Direct pushes to protected \`refs/heads/main\` are intentionally disabled to preserve the required \`ci-gate\` ruleset."
+            echo ""
+            echo "## Next Step After Merge"
+            echo "Wait for the push \`CI\` run on \`main\` HEAD to turn green, then trigger the tag-only release:"
+            echo '```bash'
+            echo "gh workflow run release.yml --ref main -f release_version=current"
+            echo '```'
+          } > "${pr_body_file}"
+
+          pr_url="$(gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${bump_branch}" --title "chore(release): bump version to ${TAG_NAME}" --body-file "${pr_body_file}")"
+          echo "::notice::Opened version bump PR: ${pr_url}. Build and release are skipped until this PR is merged and main CI is green."
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Version Bump PR Opened (No Direct Push to \`main\`)"
+              echo "- **Version**: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
+              echo "- **Branch**: \`${bump_branch}\`"
+              echo "- **PR**: ${pr_url}"
+              echo ""
+              echo "Downstream \`build\` / \`release\` jobs are skipped for this run."
+              echo "After \`ci-gate\` passes, merge the PR, wait for \`main\` CI to turn green, and run:"
+              echo '```bash'
+              echo "gh workflow run release.yml --ref main -f release_version=current"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Print two-step release guide (no RELEASE_TOKEN configured)
+        id: guide
+        if: steps.bump.outputs.needs_bump == 'true' && env.HAS_RELEASE_TOKEN != 'true'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          TAG_NAME: ${{ steps.bump.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          target_version="$(printf '%s' "${RELEASE_VERSION}" | xargs)"
+          bump_branch="chore/release-${TAG_NAME}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Action Required: Bump \`main\` to \`${VERSION}\` via PR First"
+              echo "Direct pushes to protected \`refs/heads/main\` are disabled because the repository ruleset requires \`ci-gate\` (avoiding \`GH013\`), and \`secrets.RELEASE_TOKEN\` is not configured."
+              echo ""
+              echo "- **Current \`main\` version**: \`${PREVIOUS_VERSION}\`"
+              echo "- **Target version**: \`${VERSION}\` (\`${TAG_NAME}\`)"
+              echo ""
+              echo "#### Step 1: Open a version bump PR and merge after \`ci-gate\` passes"
+              echo '```bash'
+              echo "git fetch origin main && git checkout -b ${bump_branch} origin/main"
+              echo "node scripts/bump-version.mjs ${target_version} && node scripts/bump-version.mjs --check"
+              echo "git add -u && git commit -m \"chore(release): bump version to ${TAG_NAME}\""
+              echo "git push -u origin ${bump_branch}"
+              echo "gh pr create --base main --head ${bump_branch} --title \"chore(release): bump version to ${TAG_NAME}\""
+              echo '```'
+              echo ""
+              echo "#### Step 2: Once \`main\` HEAD push \`CI\` is green, trigger tag-only release"
+              echo '```bash'
+              echo "gh workflow run release.yml --ref main -f release_version=current"
+              echo "# Or push the matching annotated tag directly:"
+              echo "git fetch origin main && git tag -a ${TAG_NAME} -m \"Release ${TAG_NAME}\" origin/main && git push origin refs/tags/${TAG_NAME}"
+              echo '```'
+              echo ""
+              echo "_Optional_: Configure repository secret \`RELEASE_TOKEN\` (PAT/GitHub App with \`contents: write\` and \`pull-requests: write\` that triggers \`pull_request\` CI) to let this workflow open the bump PR automatically."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          echo "::error::main is still at ${PREVIOUS_VERSION} (target ${VERSION}). Direct push to protected main is disabled to avoid GH013, and secrets.RELEASE_TOKEN is not configured. Open a bump PR for ${TAG_NAME} first, merge after ci-gate passes and main CI is green, then rerun release.yml with release_version=current."
+          exit 1
+
   build:
     name: Build Installer (${{ matrix.label }})
     needs: [verify-ci, prepare-release]
-    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
+    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'skipped' || (needs.prepare-release.result == 'success' && needs.prepare-release.outputs.tag_pushed == 'true'))
     strategy:
       fail-fast: false
       matrix:
@@ -437,7 +608,7 @@ jobs:
       tag: ${{ steps.meta.outputs.tag_name }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
     needs: [verify-ci, prepare-release, build]
-    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
+    if: always() && !cancelled() && needs.verify-ci.result == 'success' && (needs.prepare-release.result == 'skipped' || (needs.prepare-release.result == 'success' && needs.prepare-release.outputs.tag_pushed == 'true')) && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
     runs-on: ubuntu-latest
     permissions:
       contents: write
