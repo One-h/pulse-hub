@@ -471,7 +471,27 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
     expect(inputs).not.toHaveProperty('skip_ci_check');
   });
 
-  it('configures prepare-release job with main ref guard, CI green gate, bump/check, commit, annotated tag, and atomic push', () => {
+  it('configures verify-ci with main HEAD CI gate and tag consistency verification on v* pushes', () => {
+    const verify = asObject(jobs['verify-ci'], 'release.jobs.verify-ci');
+    expect(verify.if).toBeUndefined();
+    expect(asObject(verify.permissions, 'verify.permissions').actions).toBe('read');
+
+    const verifySteps = getSteps(verify, 'verify-ci');
+    const check = verifySteps.find((s) => s.name === 'Verify main HEAD CI status');
+    expect(check?.if).toBeUndefined();
+    expect(check?.run).toContain('actions/workflows/ci.yml/runs');
+
+    const tagCheckout = findStepByUsesPrefix(verifySteps, 'actions/checkout@');
+    expect(tagCheckout.if).toBe("startsWith(github.ref, 'refs/tags/')");
+    expect(tagCheckout.with?.['persist-credentials']).toBe(false);
+
+    const tagCheck = verifySteps.find((s) => s.name === 'Verify tag matches version declarations');
+    expect(tagCheck?.if).toBe("startsWith(github.ref, 'refs/tags/')");
+    expect(tagCheck?.env?.TAG_NAME).toBe('${{ github.ref_name }}');
+    expect(tagCheck?.run).toContain('node scripts/bump-version.mjs --check-tag "${TAG_NAME}"');
+  });
+
+  it('configures prepare-release for ruleset-safe tag-only current release and bump PR / guide fallback (no direct main push)', () => {
     const prepareJob = asObject(jobs['prepare-release'], 'release.jobs.prepare-release');
     expect(prepareJob.if).toBe("github.event_name == 'workflow_dispatch' && inputs.release_version != ''");
     expect(prepareJob['runs-on']).toBe('ubuntu-latest');
@@ -480,40 +500,60 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
     expect(perms.contents).toBe('write');
     expect(prepareJob.needs).toEqual(['verify-ci']);
 
+    const env = asObject(prepareJob.env, 'prepare-release.env');
+    expect(env.HAS_RELEASE_TOKEN).toBe("${{ secrets.RELEASE_TOKEN != '' }}");
+
     const outputs = asObject(prepareJob.outputs, 'prepare-release.outputs');
     expect(outputs.version).toBe('${{ steps.bump.outputs.version }}');
     expect(outputs.tag_name).toBe('${{ steps.bump.outputs.tag_name }}');
-    expect(outputs.commit_sha).toBe('${{ steps.commit.outputs.commit_sha }}');
+    expect(outputs.commit_sha).toBe('${{ steps.tag.outputs.commit_sha }}');
+    expect(outputs.tag_pushed).toBe("${{ steps.tag.outputs.tag_pushed || 'false' }}");
 
     const steps = getSteps(prepareJob, 'prepare-release');
     const checkout = findStepByUsesPrefix(steps, 'actions/checkout@');
     expect(checkout.with?.['fetch-depth']).toBe(0);
     expect(checkout.with?.['fetch-tags']).toBe(true);
 
-    const verify = asObject(jobs['verify-ci'], 'release.jobs.verify-ci');
-    expect(verify.if).toBeUndefined();
-    expect(asObject(verify.permissions, 'verify.permissions').actions).toBe('read');
-    const check = getSteps(verify, 'verify-ci').find((s) => s.name === 'Verify main HEAD CI status');
-    expect(check?.if).toBeUndefined();
-    expect(check?.run).toContain('actions/workflows/ci.yml/runs');
-
     const bumpStep = steps.find((s) => s.id === 'bump');
-    expect(bumpStep?.run).toContain('node scripts/bump-version.mjs');
     expect(bumpStep?.run).toContain('node scripts/bump-version.mjs --check');
+    expect(bumpStep?.run).toContain('--allow-current --dry-run --github-output "$GITHUB_OUTPUT"');
 
-    const commitStep = steps.find((s) => s.id === 'commit');
-    expect(commitStep?.run).toContain('git ls-remote --exit-code --tags origin');
-    expect(commitStep?.run).toContain('chore(release): bump version to ${TAG_NAME}');
-    expect(commitStep?.run).not.toContain('[skip ci]');
-    expect(commitStep?.run).toContain('git tag -a "${TAG_NAME}"');
-    expect(commitStep?.run).toContain('git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${TAG_NAME}"');
+    const remoteTagCheck = steps.find((s) => s.name === 'Verify remote tag does not exist');
+    expect(remoteTagCheck?.run).toContain('git ls-remote --exit-code --tags origin');
+
+    const tagStep = steps.find((s) => s.id === 'tag');
+    expect(tagStep?.if).toBe("steps.bump.outputs.needs_bump == 'false'");
+    expect(tagStep?.run).toContain('git tag -a "${TAG_NAME}"');
+    expect(tagStep?.run).toContain('git push origin "refs/tags/${TAG_NAME}"');
+    expect(tagStep?.run).toContain('tag_pushed=true');
+
+    const bumpPrStep = steps.find((s) => s.id === 'bump_pr');
+    expect(bumpPrStep?.if).toBe("steps.bump.outputs.needs_bump == 'true' && env.HAS_RELEASE_TOKEN == 'true'");
+    expect(bumpPrStep?.env?.GH_TOKEN).toBe('${{ secrets.RELEASE_TOKEN }}');
+    expect(bumpPrStep?.run).toContain('chore/release-${TAG_NAME}');
+    expect(bumpPrStep?.run).toContain('chore(release): bump version to ${TAG_NAME}');
+    expect(bumpPrStep?.run).not.toContain('[skip ci]');
+    expect(bumpPrStep?.run).toContain('gh pr create');
+
+    const guideStep = steps.find((s) => s.id === 'guide');
+    expect(guideStep?.if).toBe("steps.bump.outputs.needs_bump == 'true' && env.HAS_RELEASE_TOKEN != 'true'");
+    expect(guideStep?.run).toContain('release_version=current');
+    expect(guideStep?.run).toContain('GH013');
+    expect(guideStep?.run).toContain('exit 1');
+
+    // Ensure no step ever pushes directly to refs/heads/main
+    for (const step of steps) {
+      expect(step.run ?? '').not.toContain('HEAD:refs/heads/main');
+      expect(step.run ?? '').not.toContain('--atomic');
+    }
   });
 
-  it('wires build and release jobs with safe prepare-release needs conditions and pinned commit checkout/metadata passthrough', () => {
+  it('wires build and release jobs with safe prepare-release tag_pushed conditions and pinned commit checkout/metadata passthrough', () => {
     const buildJob = asObject(jobs.build, 'release.jobs.build');
     expect(buildJob.needs).toEqual(['verify-ci', 'prepare-release']);
     expect(String(buildJob.if)).toContain("needs.verify-ci.result == 'success'");
     expect(String(buildJob.if)).toContain("needs.prepare-release.result == 'success'");
+    expect(String(buildJob.if)).toContain("needs.prepare-release.outputs.tag_pushed == 'true'");
     expect(String(buildJob.if)).toContain("needs.prepare-release.result == 'skipped'");
     expect(String(buildJob.if)).toContain('!cancelled()');
 
@@ -522,9 +562,10 @@ describe('L1: .github/workflows/release.yml one-click release pipeline structure
 
     const releaseJob = asObject(jobs.release, 'release.jobs.release');
     expect(releaseJob.needs).toEqual(['verify-ci', 'prepare-release', 'build']);
-    expect(String(releaseJob.if)).toContain("needs.verify-ci.result == 'success'");
     const releaseIf = String(releaseJob.if);
+    expect(releaseIf).toContain("needs.verify-ci.result == 'success'");
     expect(releaseIf).toContain("needs.prepare-release.result == 'success'");
+    expect(releaseIf).toContain("needs.prepare-release.outputs.tag_pushed == 'true'");
     expect(releaseIf).toContain("needs.prepare-release.result == 'skipped'");
     expect(releaseIf).toContain("needs.build.result == 'success'");
     expect(releaseIf).toContain("startsWith(github.ref, 'refs/tags/v')");
