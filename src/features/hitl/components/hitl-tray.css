@@ -488,10 +488,22 @@ select.hitl-input {
   padding: 6px 14px;
 }
 
+[data-window-hidden='true'] .hitl-hud-pulse-dot,
+[data-low-power='true'] .hitl-hud-pulse-dot,
+.paused .hitl-hud-pulse-dot,
+[data-window-hidden='true'] .hitl-tray-dot.is-attention,
+[data-low-power='true'] .hitl-tray-dot.is-attention,
+.paused .hitl-tray-dot.is-attention,
+[data-window-hidden='true'] .hitl-attention-dot,
+[data-low-power='true'] .hitl-attention-dot,
+.paused .hitl-attention-dot {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hitl-hud-pulse-dot,
   .hitl-tray-dot.is-attention,
   .hitl-attention-dot {
-    animation: none;
+    animation: none !important;
   }
 }

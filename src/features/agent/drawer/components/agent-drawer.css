@@ -105,6 +105,19 @@
   }
 }
 
+[data-window-hidden='true'] .status-dot.connecting,
+[data-low-power='true'] .status-dot.connecting,
+[data-offscreen-culled='true'] .status-dot.connecting,
+.paused .status-dot.connecting {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot.connecting {
+    animation: none !important;
+  }
+}
+
 .acp-state-tag {
   font-size: var(--ph-text-xs);
   color: var(--ph-text-muted);

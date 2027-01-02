@@ -187,12 +187,12 @@
   left: 0;
   transform-origin: 0 0;
   transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform;
 }
 
 .artifact-graph-viewport-layer.is-panning,
 .artifact-graph-viewport-layer.is-gesturing {
   transition: none;
+  will-change: transform;
 }
 
 .artifact-graph-viewport-layer.is-panning .artifact-graph-group,

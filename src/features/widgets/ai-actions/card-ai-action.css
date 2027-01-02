@@ -255,8 +255,16 @@
   color: var(--ph-danger);
 }
 
+[data-window-hidden='true'] .widget-action-spinner,
+[data-low-power='true'] .widget-action-spinner,
+[data-offscreen-culled='true'] .widget-action-spinner,
+[data-zone-collapsed='true'] .widget-action-spinner,
+.paused .widget-action-spinner {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .widget-action-spinner {
-    animation: none;
+    animation: none !important;
   }
 }

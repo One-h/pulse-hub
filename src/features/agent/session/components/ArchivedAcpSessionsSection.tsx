@@ -49,7 +49,7 @@ export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProp
         <div className="acp-archived-list" data-testid="acp-archived-list">
           {archivedSessions.map((rec) => {
             const engineMeta = getAcpEngineMeta(rec.engine, resolvedLocale);
-            const msgCount = rec.timeline?.length ?? 0;
+            const msgCount = Math.max(rec.totalTimelineCount ?? 0, rec.timeline?.length ?? 0);
             const permMode = rec.permissionMode ?? 'ask';
             const permLabel = s.permissionModes[permMode].shortLabel;
             const linkedCount = linkedArtifactCountBySessionId?.[rec.sessionId] ?? 0;

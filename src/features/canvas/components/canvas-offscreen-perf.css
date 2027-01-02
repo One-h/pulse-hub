@@ -25,17 +25,30 @@
   contain-intrinsic-size: auto var(--ph-card-intrinsic-w, 340px) auto var(--ph-card-intrinsic-h, 240px);
 }
 
-/* Pause non-essential offscreen animations so culled cards stay 0 FPS */
+/* Pause non-essential offscreen animations & release compositor layers so culled cards stay 0 FPS */
 .widget-frame[data-offscreen-culled='true'],
 .widget-frame[data-offscreen-culled='true'] .acp-status-dot,
 .widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running,
+.widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running::after,
+.widget-frame[data-offscreen-culled='true'].acp-status-waiting::after,
 .widget-frame[data-offscreen-culled='true'] .artifact-live-dot.is-pulsing::after,
 .widget-frame[data-offscreen-culled='true'] .widget-action-spinner {
-  animation: none;
+  animation: none !important;
 }
 
-.widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running {
-  background-image: none;
+.widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running::after {
+  display: none;
+}
+
+.widget-frame[data-offscreen-culled='true'],
+.widget-frame[data-offscreen-culled='true'] *,
+.widget-frame[data-offscreen-culled='true'] *::before,
+.widget-frame[data-offscreen-culled='true'] *::after,
+.widget-frame[data-zone-collapsed='true'],
+.widget-frame[data-zone-collapsed='true'] *,
+.widget-frame[data-zone-collapsed='true'] *::before,
+.widget-frame[data-zone-collapsed='true'] *::after {
+  will-change: auto !important;
 }
 
 /* 3. Active Pan / Zoom / Space-Pan / Wheel Interaction: Degrade heavy HUD/Dock/Minimap backdrop blur */

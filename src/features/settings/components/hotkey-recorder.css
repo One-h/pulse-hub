@@ -52,8 +52,14 @@
   }
 }
 
+[data-window-hidden='true'] .hotkey-recording-dot,
+[data-low-power='true'] .hotkey-recording-dot,
+.paused .hotkey-recording-dot {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hotkey-recording-dot {
-    animation: none;
+    animation: none !important;
   }
 }
