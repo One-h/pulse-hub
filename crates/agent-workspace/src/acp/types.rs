@@ -210,6 +210,18 @@ pub struct AcpAutoResumeCandidate {
     pub updated_at: i64,
 }
 
+fn truncate_compact_artifact_title(val: Value) -> Value {
+    const MAX_COMPACT_TITLE_BYTES: usize = 256;
+    if let Value::String(ref s) = val {
+        if let Some(trimmed) =
+            hub_contracts::acp::truncate_tool_detail_for_storage(s, MAX_COMPACT_TITLE_BYTES)
+        {
+            return Value::String(trimmed);
+        }
+    }
+    val
+}
+
 fn extract_compact_artifact_fields(obj: &serde_json::Map<String, Value>) -> Option<Value> {
     const ARTIFACT_KEYS: &[&str] = &[
         "ok",
@@ -224,32 +236,460 @@ fn extract_compact_artifact_fields(obj: &serde_json::Map<String, Value>) -> Opti
         "branchId",
         "endSeq",
         "layout",
+        "appliedOps",
+        "blockCount",
     ];
     let mut picked = serde_json::Map::new();
     for key in ARTIFACT_KEYS {
         if let Some(v) = obj.get(*key) {
-            picked.insert((*key).to_string(), v.clone());
+            let next_v = if *key == "title" {
+                truncate_compact_artifact_title(v.clone())
+            } else {
+                v.clone()
+            };
+            picked.insert((*key).to_string(), next_v);
         }
     }
-    if let Some(sc) = obj.get("structuredContent").and_then(Value::as_object) {
-        if let Some(compact_sc) = extract_compact_artifact_fields(sc) {
-            picked.insert("structuredContent".into(), compact_sc);
-        }
-    }
-    if let Some(args) = obj
-        .get("arguments")
-        .or_else(|| obj.get("input"))
-        .and_then(Value::as_object)
-    {
-        if let Some(compact_args) = extract_compact_artifact_fields(args) {
-            picked.insert("arguments".into(), compact_args);
+    for wrapper_key in [
+        "structuredContent",
+        "arguments",
+        "input",
+        "result",
+        "output",
+    ] {
+        if let Some(nested) = obj.get(wrapper_key).and_then(Value::as_object) {
+            if let Some(compact_nested) = extract_compact_artifact_fields(nested) {
+                let target_key = if wrapper_key == "input" {
+                    "arguments"
+                } else {
+                    wrapper_key
+                };
+                if !picked.contains_key(target_key) {
+                    picked.insert(target_key.into(), compact_nested);
+                }
+            }
         }
     }
     let has_artifact_id = picked.contains_key("widgetId")
         || picked.contains_key("artifactId")
         || picked.contains_key("structuredContent")
-        || picked.contains_key("arguments");
+        || picked.contains_key("arguments")
+        || picked.contains_key("result")
+        || picked.contains_key("output");
     has_artifact_id.then_some(Value::Object(picked))
+}
+
+fn extract_compact_artifact_value(val: &Value) -> Option<Value> {
+    val.as_object().and_then(extract_compact_artifact_fields)
+}
+
+fn utf8_floor(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+fn utf8_ceil(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i < s.len() && !s.is_char_boundary(i) {
+        i += 1;
+    }
+    i
+}
+
+fn text_covered_by_detail(detail: &str, raw_text: &str) -> bool {
+    let clean = raw_text.trim();
+    if clean.is_empty() {
+        return true;
+    }
+    if detail.contains(clean) {
+        return true;
+    }
+    // When `detail` was previously head/tail truncated by `format_tool_detail`,
+    // match trimmed head and tail anchors on UTF-8 char boundaries.
+    if clean.len() >= 256 && detail.contains("已省略中间") {
+        let head_end = utf8_floor(clean, 128);
+        let tail_start = utf8_ceil(clean, clean.len().saturating_sub(128));
+        if head_end > 0 && tail_start < clean.len() {
+            let head = &clean[..head_end];
+            let tail = &clean[tail_start..];
+            return detail.contains(head) && detail.contains(tail);
+        }
+    }
+    false
+}
+
+/// Returns true when `detail` already carries the content of `payload`, making a
+/// separate copy of `payload` redundant for storage (excluding artifact metadata
+/// which callers preserve separately via `extract_compact_artifact_value`).
+fn raw_payload_covered_by_detail(detail: &str, payload: &Value) -> bool {
+    if detail.trim().is_empty() {
+        return false;
+    }
+    if let Some(s) = payload.as_str() {
+        return text_covered_by_detail(detail, s);
+    }
+    if let Ok(pretty) = serde_json::to_string_pretty(payload) {
+        if pretty == "{}" || pretty == "[]" || text_covered_by_detail(detail, &pretty) {
+            return true;
+        }
+    }
+    if let Ok(compact) = serde_json::to_string(payload) {
+        if text_covered_by_detail(detail, &compact) {
+            return true;
+        }
+    }
+    // Recognize dominant text wrappers (e.g. `{ "stdout": "..." }` or MCP `{ "content": [{ "type": "text", "text": "..." }] }`)
+    // only when every field is a known text wrapper and all non-empty text slices are covered by `detail`.
+    if let Some(obj) = payload.as_object() {
+        if obj.is_empty() {
+            return true;
+        }
+        const TEXT_KEYS: &[&str] = &[
+            "stdout", "stderr", "output", "content", "text", "result", "data",
+        ];
+        if obj.keys().all(|k| TEXT_KEYS.contains(&k.as_str())) {
+            let mut saw_text = false;
+            for (k, v) in obj {
+                if k == "content" {
+                    if let Some(arr) = v.as_array() {
+                        for block in arr {
+                            let Some(txt) = block
+                                .pointer("/content/text")
+                                .or_else(|| block.get("text"))
+                                .and_then(Value::as_str)
+                            else {
+                                return false;
+                            };
+                            saw_text = true;
+                            if !text_covered_by_detail(detail, txt) {
+                                return false;
+                            }
+                        }
+                        continue;
+                    }
+                }
+                let Some(s) = v.as_str() else {
+                    return false;
+                };
+                saw_text = true;
+                if !text_covered_by_detail(detail, s) {
+                    return false;
+                }
+            }
+            return saw_text;
+        }
+    }
+    false
+}
+
+fn json_byte_len(entry: &AcpTimelineEntry) -> usize {
+    serde_json::to_string(entry).map(|s| s.len()).unwrap_or(0)
+}
+
+fn truncate_entry_detail_to_total_budget(entry: &mut AcpTimelineEntry, max_bytes: usize) -> bool {
+    let Some(original) = entry.detail.clone() else {
+        return false;
+    };
+    let cur_total = json_byte_len(entry);
+    if cur_total <= max_bytes {
+        return false;
+    }
+    let excess = cur_total - max_bytes;
+    let mut budget = original.len().saturating_sub(excess);
+    loop {
+        let next = hub_contracts::acp::truncate_tool_detail_for_storage(&original, budget)
+            .unwrap_or_else(|| original.clone());
+        entry.detail = if next.is_empty() && budget == 0 {
+            None
+        } else {
+            Some(next)
+        };
+        let next_total = json_byte_len(entry);
+        if next_total <= max_bytes {
+            return true;
+        }
+        if budget == 0 {
+            entry.detail = None;
+            return true;
+        }
+        let remaining_excess = next_total - max_bytes;
+        budget = budget.saturating_sub(remaining_excess.max(1));
+    }
+}
+
+fn shrink_payload_field_to_remaining_budget(
+    entry: &mut AcpTimelineEntry,
+    is_output: bool,
+    max_bytes: usize,
+) -> bool {
+    let original = if is_output {
+        entry.raw_output.take()
+    } else {
+        entry.raw_input.take()
+    };
+    let Some(val) = original else {
+        return false;
+    };
+    let base_len = json_byte_len(entry);
+    let field_overhead = 16; // key + quotes + colon + comma
+    if base_len + field_overhead + 16 >= max_bytes {
+        return true;
+    }
+    let mut budget = max_bytes - base_len - field_overhead;
+    loop {
+        let (candidate, _) = compact_tool_payload_for_storage(val.clone(), budget);
+        if is_output {
+            entry.raw_output = Some(candidate);
+        } else {
+            entry.raw_input = Some(candidate);
+        }
+        let total = json_byte_len(entry);
+        if total <= max_bytes {
+            return true;
+        }
+        if budget <= 16 {
+            if is_output {
+                entry.raw_output = None;
+            } else {
+                entry.raw_input = None;
+            }
+            return true;
+        }
+        let excess = total - max_bytes;
+        budget = budget.saturating_sub(excess.max(1));
+    }
+}
+
+/// Deduplicate redundant `raw_output` / `raw_input` against `detail` and strictly bound
+/// the serialized JSON byte size of a `kind == Tool` timeline entry to `<= max_bytes`.
+///
+/// Preservation priority:
+/// 1. Core metadata (`id`, `seq`, `kind`, `ts`, `toolCallId`, `title`, `status`, `toolKind`, `locations`)
+/// 2. Compact artifact link metadata (`artifactId` / `widgetId` via `extract_compact_artifact_fields`)
+/// 3. Head/tail truncated `detail`
+/// 4. Non-redundant `raw_input` / `raw_output` (compacted to remaining budget or dropped if tight)
+pub(super) fn enforce_tool_entry_storage_budget(
+    entry: &mut AcpTimelineEntry,
+    max_bytes: usize,
+) -> bool {
+    if entry.kind != AcpTimelineMessageKind::Tool {
+        return false;
+    }
+    const LARGE_DUP_RAW_INPUT_BYTES: usize = 1024;
+    let mut changed = false;
+
+    // 1. Deduplicate raw_output when `detail` already carries its content (preserving artifact link fields).
+    let raw_output_has_artifact = entry
+        .raw_output
+        .as_ref()
+        .and_then(extract_compact_artifact_value)
+        .is_some();
+    if let Some(raw_out) = entry.raw_output.clone() {
+        let compact_artifact = extract_compact_artifact_value(&raw_out);
+        let covered = entry
+            .detail
+            .as_deref()
+            .is_some_and(|d| raw_payload_covered_by_detail(d, &raw_out));
+        let raw_out_len = serde_json::to_string(&raw_out)
+            .map(|s| s.len())
+            .unwrap_or(0);
+        if covered {
+            if entry.raw_output != compact_artifact {
+                entry.raw_output = compact_artifact;
+                changed = true;
+            }
+        } else if raw_out_len > max_bytes {
+            if let Some(compact) = compact_artifact {
+                if serde_json::to_string(&compact).is_ok_and(|s| s.len() <= max_bytes) {
+                    entry.raw_output = Some(compact);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    // 2. Deduplicate oversized raw_input when `detail` already carries it (preserving artifact link fields).
+    let raw_input_has_artifact = entry
+        .raw_input
+        .as_ref()
+        .and_then(extract_compact_artifact_value)
+        .is_some();
+    if let Some(raw_in) = entry.raw_input.clone() {
+        let compact_artifact = extract_compact_artifact_value(&raw_in);
+        let raw_in_len = serde_json::to_string(&raw_in).map(|s| s.len()).unwrap_or(0);
+        let covered_large = raw_in_len > LARGE_DUP_RAW_INPUT_BYTES
+            && entry
+                .detail
+                .as_deref()
+                .is_some_and(|d| raw_payload_covered_by_detail(d, &raw_in));
+        if covered_large {
+            if entry.raw_input != compact_artifact {
+                entry.raw_input = compact_artifact;
+                changed = true;
+            }
+        } else if raw_in_len > max_bytes {
+            if let Some(compact) = compact_artifact {
+                if serde_json::to_string(&compact).is_ok_and(|s| s.len() <= max_bytes) {
+                    entry.raw_input = Some(compact);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+
+    // 3. Total entry JSON still exceeds `max_bytes`: compact artifact payloads first,
+    // then shed non-artifact large payloads and truncate `detail` to fit strictly.
+    if let Some(ref raw_out) = entry.raw_output {
+        if let Some(compact) = extract_compact_artifact_value(raw_out) {
+            if entry.raw_output.as_ref() != Some(&compact) {
+                entry.raw_output = Some(compact);
+                changed = true;
+            }
+        }
+    }
+    if let Some(ref raw_in) = entry.raw_input {
+        if let Some(compact) = extract_compact_artifact_value(raw_in) {
+            if entry.raw_input.as_ref() != Some(&compact) {
+                entry.raw_input = Some(compact);
+                changed = true;
+            }
+        }
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+
+    // Drop/shrink non-artifact raw_input before truncating detail (priority: metadata/artifact -> detail -> raw_input).
+    if !raw_input_has_artifact && entry.raw_input.is_some() {
+        let raw_in_len = entry
+            .raw_input
+            .as_ref()
+            .and_then(|v| serde_json::to_string(v).ok())
+            .map(|s| s.len())
+            .unwrap_or(0);
+        if raw_in_len > 512 || entry.detail.as_deref().is_some_and(|d| d.len() > 2048) {
+            entry.raw_input = None;
+            changed = true;
+        }
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+
+    // Handle non-artifact raw_output: when detail is small (e.g. "short summary"), keep head/tail of raw_output
+    // within the remaining budget; when detail is substantial, prioritize detail and drop non-artifact raw_output.
+    if !raw_output_has_artifact && entry.raw_output.is_some() {
+        let detail_len = entry.detail.as_deref().map_or(0, str::len);
+        if detail_len <= max_bytes / 4 {
+            changed |= shrink_payload_field_to_remaining_budget(entry, true, max_bytes);
+        } else {
+            entry.raw_output = None;
+            changed = true;
+        }
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+
+    // Trim detail against actual JSON byte length (accounting for JSON escaping overhead).
+    changed |= truncate_entry_detail_to_total_budget(entry, max_bytes);
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+
+    // Final safety passes for extreme cases (oversized non-artifact raw_input, locations, title, or artifact payloads).
+    if !raw_input_has_artifact && entry.raw_input.take().is_some() {
+        changed = true;
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+    if !raw_output_has_artifact && entry.raw_output.take().is_some() {
+        changed = true;
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+    while !entry.locations.is_empty() && json_byte_len(entry) > max_bytes {
+        entry.locations.pop();
+        changed = true;
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+    if entry.raw_input.take().is_some() {
+        changed = true;
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+    if entry.raw_output.take().is_some() {
+        changed = true;
+    }
+    if json_byte_len(entry) <= max_bytes {
+        return changed;
+    }
+    if let Some(title) = entry.title.take() {
+        if let Some(trimmed) =
+            hub_contracts::acp::truncate_tool_detail_for_storage(&title, max_bytes / 4)
+        {
+            entry.title = Some(trimmed);
+            changed = true;
+        } else {
+            entry.title = Some(title);
+        }
+    }
+    changed
+}
+
+/// Deep archival compaction for a `kind == Tool` row in an archived session or older than the
+/// configured retention window. Truncates `detail` to `<= deep_detail_max_bytes` (default 1 KB),
+/// strips redundant `raw_input` / `raw_output` while keeping compact artifact jump metadata
+/// (`artifactId` / `widgetId`), and guarantees total JSON stays within `hard_max_bytes`.
+pub(super) fn deep_compact_tool_entry_in_place(
+    entry: &mut AcpTimelineEntry,
+    deep_detail_max_bytes: usize,
+    hard_max_bytes: usize,
+) -> bool {
+    if entry.kind != AcpTimelineMessageKind::Tool {
+        return false;
+    }
+    let mut changed = false;
+
+    if let Some(detail) = entry.detail.as_deref() {
+        if let Some(trimmed) =
+            hub_contracts::acp::truncate_tool_detail_for_storage(detail, deep_detail_max_bytes)
+        {
+            entry.detail = Some(trimmed);
+            changed = true;
+        }
+    }
+
+    if let Some(raw_in) = entry.raw_input.take() {
+        let next = extract_compact_artifact_value(&raw_in);
+        if next.as_ref() != Some(&raw_in) {
+            changed = true;
+        }
+        entry.raw_input = next;
+    }
+
+    if let Some(raw_out) = entry.raw_output.take() {
+        let next = extract_compact_artifact_value(&raw_out);
+        if next.as_ref() != Some(&raw_out) {
+            changed = true;
+        }
+        entry.raw_output = next;
+    }
+
+    changed |= enforce_tool_entry_storage_budget(entry, hard_max_bytes);
+    changed
 }
 
 fn compact_tool_snapshot_payload(raw: Option<Value>) -> Option<Value> {

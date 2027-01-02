@@ -99,6 +99,7 @@ import type {
   SharedResolverTestResult,
   StartWidgetAiActionArgs,
   StartWidgetAiActionOutcome,
+  StorageCompactOptionsDto,
   StorageCompactResultDto,
   StorageStatsDto,
   TopicSummary,
@@ -223,7 +224,10 @@ export interface CommandSpecMap {
   set_window_hidden: { args: { hidden: boolean }; result: void };
   open_external_url: { args: { url: string }; result: void };
   get_storage_stats: { args: undefined; result: StorageStatsDto };
-  compact_tool_history: { args: undefined; result: StorageCompactResultDto };
+  compact_tool_history: {
+    args: { options?: StorageCompactOptionsDto | null } | undefined;
+    result: StorageCompactResultDto;
+  };
 
   // Quick Capture
   quick_capture_summon: { args: undefined; result: void };

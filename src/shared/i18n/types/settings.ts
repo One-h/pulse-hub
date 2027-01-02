@@ -311,15 +311,26 @@ export interface SettingsLocaleMessages {
     compactErrorSummary: string;
     reclaimableHint: (size: string) => string;
     allCleanHint: string;
+    oversizedTitle: string;
     oversizedCountHint: (count: number) => string;
+    oversizedCleanHint: string;
     cleanBtn: string;
     cleaningBtn: string;
+    deepTitle: string;
+    deepReclaimableHint: (size: string) => string;
+    deepCountHint: (count: number, days: number) => string;
+    deepCleanHint: string;
+    deepCleanBtn: string;
     refreshBtn: string;
     confirmTitle: string;
     confirmMessage: string;
     confirmDetail: (count: number, size: string) => string;
     confirmAction: string;
     confirmBusy: string;
+    deepConfirmTitle: string;
+    deepConfirmMessage: (days: number) => string;
+    deepConfirmDetail: (count: number, size: string) => string;
+    deepConfirmAction: string;
     toastReclaimed: (size: string, count: number) => string;
     toastCleanNoChange: (count: number) => string;
     devDetailsSummary: string;
@@ -327,5 +338,7 @@ export interface SettingsLocaleMessages {
     devWalSizeLabel: string;
     devToolCountLabel: string;
     devOversizedCountLabel: string;
+    devDeepCountLabel: (days: number) => string;
+    devDeepReclaimableLabel: string;
   };
 }

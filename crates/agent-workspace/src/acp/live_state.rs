@@ -1,8 +1,8 @@
-use super::types::compact_tool_payload_for_storage;
+use super::types::enforce_tool_entry_storage_budget;
 use core_bus::BusError;
 use hub_contracts::acp::{
-    truncate_tool_detail_for_storage, AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode,
-    AcpPermissionOption, AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
+    AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
     AcpTimelineMessageKind, AcpTimelinePage, DEFAULT_TOOL_DETAIL_MAX_BYTES,
 };
 use hub_store::{AcpTimelineSummary, StateStore};
@@ -525,38 +525,23 @@ impl AcpLiveStore {
                     existing.tool_kind = delta.tool_kind;
                 }
                 if let Some(d) = delta.detail {
-                    existing.detail = Some(
-                        truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
-                            .unwrap_or(d),
-                    );
+                    existing.detail = Some(d);
                 }
                 if let Some(raw_in) = delta.raw_input {
-                    existing.raw_input = Some(
-                        compact_tool_payload_for_storage(raw_in, DEFAULT_TOOL_DETAIL_MAX_BYTES).0,
-                    );
+                    existing.raw_input = Some(raw_in);
                 }
                 if let Some(raw_out) = delta.raw_output {
-                    existing.raw_output = Some(
-                        compact_tool_payload_for_storage(raw_out, DEFAULT_TOOL_DETAIL_MAX_BYTES).0,
-                    );
+                    existing.raw_output = Some(raw_out);
                 }
                 if !delta.locations.is_empty() {
                     existing.locations = delta.locations;
                 }
                 existing.ts = ts;
+                enforce_tool_entry_storage_budget(existing, DEFAULT_TOOL_DETAIL_MAX_BYTES);
                 existing.clone()
             } else {
                 let seq = entries.last().map_or(1, |e| e.seq.saturating_add(1));
-                let bounded_detail = delta.detail.map(|d| {
-                    truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES).unwrap_or(d)
-                });
-                let bounded_raw_input = delta.raw_input.map(|raw_in| {
-                    compact_tool_payload_for_storage(raw_in, DEFAULT_TOOL_DETAIL_MAX_BYTES).0
-                });
-                let bounded_raw_output = delta.raw_output.map(|raw_out| {
-                    compact_tool_payload_for_storage(raw_out, DEFAULT_TOOL_DETAIL_MAX_BYTES).0
-                });
-                let created = AcpTimelineEntry {
+                let mut created = AcpTimelineEntry {
                     id: format!("tc-{seq}"),
                     seq,
                     kind: AcpTimelineMessageKind::Tool,
@@ -565,9 +550,9 @@ impl AcpLiveStore {
                     title: Some(delta.title),
                     status: Some(delta.status),
                     tool_kind: delta.tool_kind,
-                    detail: bounded_detail,
-                    raw_input: bounded_raw_input,
-                    raw_output: bounded_raw_output,
+                    detail: delta.detail,
+                    raw_input: delta.raw_input,
+                    raw_output: delta.raw_output,
                     locations: delta.locations,
                     request_id: None,
                     options: Vec::new(),
@@ -578,6 +563,7 @@ impl AcpLiveStore {
                     attachments: Vec::new(),
                     ts,
                 };
+                enforce_tool_entry_storage_budget(&mut created, DEFAULT_TOOL_DETAIL_MAX_BYTES);
                 entries.push(created.clone());
                 Self::trim_cached_tail(entries, None);
                 created
@@ -797,12 +783,7 @@ impl AcpLiveStore {
             let seq = (idx + 1) as u64;
             let mut candidate = AcpTimelineEntry::from_timeline_item(seq, item);
             if candidate.kind == AcpTimelineMessageKind::Tool {
-                if let Some(d) = candidate.detail.take() {
-                    candidate.detail = Some(
-                        truncate_tool_detail_for_storage(&d, DEFAULT_TOOL_DETAIL_MAX_BYTES)
-                            .unwrap_or(d),
-                    );
-                }
+                enforce_tool_entry_storage_budget(&mut candidate, DEFAULT_TOOL_DETAIL_MAX_BYTES);
             }
             let normalized_item = candidate.to_timeline_item();
             let is_unchanged = existing_by_seq

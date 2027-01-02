@@ -131,15 +131,26 @@ export interface RuntimeInfo {
   wsUrl: string;
 }
 
+export type StorageCompactMode = 'oversized_only' | 'deep_archived';
+
+export interface StorageCompactOptionsDto {
+  archiveOlderThanDays?: number | null;
+  mode?: StorageCompactMode;
+}
+
 export interface StorageCompactResultDto {
   afterBytes: number;
   beforeBytes: number;
+  mode?: StorageCompactMode;
   reclaimedBytes: number;
   trimmedToolItems: number;
 }
 
 export interface StorageStatsDto {
+  archiveOlderThanDays?: number;
   dbBytes: number;
+  deepCompactToolItemCount?: number;
+  deepEstimatedReclaimableBytes?: number;
   estimatedReclaimableBytes: number;
   oversizedToolItemCount: number;
   toolItemCount: number;

@@ -222,8 +222,10 @@ async function dispatchPreviewCommand<C extends CommandName>(
     }
     case TAURI_COMMANDS.getStorageStats:
       return previewGetStorageStats() as CommandResult<C>;
-    case TAURI_COMMANDS.compactToolHistory:
-      return previewCompactToolHistory() as CommandResult<C>;
+    case TAURI_COMMANDS.compactToolHistory: {
+      const a = args as CommandArgs<'compact_tool_history'>;
+      return previewCompactToolHistory(a?.options ?? undefined) as CommandResult<C>;
+    }
 
     // Quick Capture
     case TAURI_COMMANDS.quickCaptureSummon:

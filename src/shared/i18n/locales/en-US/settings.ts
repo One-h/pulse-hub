@@ -355,19 +355,34 @@ export const enUSSettings: SettingsLocaleMessages = {
     loadingText: 'Checking local storage…',
     loadErrorSummary: 'Unable to read storage usage',
     compactErrorSummary: 'Failed to clean tool logs',
-    reclaimableHint: (size) => `About ${size} of redundant tool logs can be cleaned`,
+    reclaimableHint: (size) => `Free ~${size}`,
     allCleanHint: 'Everything is tidy — no redundant logs to clean.',
-    oversizedCountHint: (count) => `${count} oversized tool outputs`,
-    cleanBtn: 'Clean Tool Logs',
+    oversizedTitle: 'Oversized outputs',
+    oversizedCountHint: (count) =>
+      `Trims ${count} oversized outputs and duplicates without touching recent items`,
+    oversizedCleanHint: 'No oversized outputs',
+    cleanBtn: 'Clean Oversized',
     cleaningBtn: 'Cleaning…',
+    deepTitle: 'Archived & old logs',
+    deepReclaimableHint: (size) => `Free ~${size}`,
+    deepCountHint: (count, days) =>
+      `Shortens ${count} archived or >${days}-day logs to brief summaries while keeping chats`,
+    deepCleanHint: 'No archived or old logs to compact',
+    deepCleanBtn: 'Deep Clean',
     refreshBtn: 'Refresh',
-    confirmTitle: 'Clean Redundant Tool Logs',
+    confirmTitle: 'Clean Oversized Tool Logs',
     confirmMessage:
-      'Only trims oversized raw tool outputs. All conversations and cards are preserved.',
+      'Only trims oversized outputs and duplicate content. All conversations and cards stay intact.',
     confirmDetail: (count, size) =>
-      `Will trim about ${count} oversized outputs and free roughly ${size}.`,
+      `Will trim about ${count} oversized records and free roughly ${size}.`,
     confirmAction: 'Clean Now',
     confirmBusy: 'Cleaning…',
+    deepConfirmTitle: 'Deep Clean Historical Tool Logs',
+    deepConfirmMessage: (days) =>
+      `Shortens archived and >${days}-day tool outputs to brief summaries. All chats and artifact links stay intact.`,
+    deepConfirmDetail: (count, size) =>
+      `Will compact about ${count} historical tool records and free roughly ${size}.`,
+    deepConfirmAction: 'Deep Clean Now',
     toastReclaimed: (size, count) =>
       count > 0
         ? `Trimmed ${count} records and freed ${size}`
@@ -381,5 +396,7 @@ export const enUSSettings: SettingsLocaleMessages = {
     devWalSizeLabel: 'WAL journal file',
     devToolCountLabel: 'Tool timeline rows',
     devOversizedCountLabel: 'Oversized rows (>16 KB)',
+    devDeepCountLabel: (days) => `Deep-compact rows (archived / >${days}d)`,
+    devDeepReclaimableLabel: 'Deep reclaimable est.',
   },
 };

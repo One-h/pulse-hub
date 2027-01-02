@@ -339,18 +339,31 @@ export const zhCNSettings: SettingsLocaleMessages = {
     loadingText: '正在统计本地数据占用…',
     loadErrorSummary: '无法读取存储占用',
     compactErrorSummary: '清理工具日志失败',
-    reclaimableHint: (size) => `可清理冗余工具日志约 ${size}`,
+    reclaimableHint: (size) => `可释放约 ${size}`,
     allCleanHint: '当前状态良好，暂无可清理的冗余日志。',
-    oversizedCountHint: (count) => `含 ${count} 条超长工具输出`,
-    cleanBtn: '清理冗余工具日志',
+    oversizedTitle: '超长工具输出',
+    oversizedCountHint: (count) => `精简 ${count} 条超长输出与重复内容，不影响近期记录`,
+    oversizedCleanHint: '无超长工具输出',
+    cleanBtn: '常规清理',
     cleaningBtn: '正在清理…',
+    deepTitle: '归档与旧工具日志',
+    deepReclaimableHint: (size) => `可释放约 ${size}`,
+    deepCountHint: (count, days) =>
+      `将已归档及超过 ${days} 天的 ${count} 条记录转为短摘要，保留全部对话`,
+    deepCleanHint: '暂无待精简的归档或旧记录',
+    deepCleanBtn: '深度精简',
     refreshBtn: '刷新统计',
-    confirmTitle: '清理冗余工具日志',
-    confirmMessage: '仅精简超长工具原始输出，完整保留所有对话内容与卡片。',
-    confirmDetail: (count, size) =>
-      `预计精简 ${count} 条过长输出，释放约 ${size} 磁盘空间。`,
+    confirmTitle: '清理超长工具输出',
+    confirmMessage: '仅精简超长工具输出与重复内容，完整保留所有对话内容与卡片。',
+    confirmDetail: (count, size) => `预计精简 ${count} 条超长记录，释放约 ${size} 磁盘空间。`,
     confirmAction: '确认清理',
     confirmBusy: '正在清理…',
+    deepConfirmTitle: '深度精简历史工具日志',
+    deepConfirmMessage: (days) =>
+      `将已归档及 ${days} 天前的工具输出转为短摘要，完整保留全部对话与产物链接。`,
+    deepConfirmDetail: (count, size) =>
+      `预计精简 ${count} 条历史工具记录，释放约 ${size} 磁盘空间。`,
+    deepConfirmAction: '确认深度精简',
     toastReclaimed: (size, count) =>
       count > 0 ? `已精简 ${count} 条记录，释放 ${size} 空间` : `已完成空间整理，释放 ${size} 空间`,
     toastCleanNoChange: (count) =>
@@ -360,5 +373,7 @@ export const zhCNSettings: SettingsLocaleMessages = {
     devWalSizeLabel: 'WAL 预写日志',
     devToolCountLabel: '工具时间线条目数',
     devOversizedCountLabel: '超限条目数（>16 KB）',
+    devDeepCountLabel: (days) => `深度精简条目数（归档 / >${days} 天）`,
+    devDeepReclaimableLabel: '深度可释放估算',
   },
 };

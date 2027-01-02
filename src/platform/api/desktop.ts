@@ -5,6 +5,7 @@ import type {
   EdgeDirection,
   EdgeDrawerResizeDto,
   RuntimeInfo,
+  StorageCompactOptionsDto,
   StorageCompactResultDto,
   StorageStatsDto,
 } from '@contracts';
@@ -55,6 +56,11 @@ export function getStorageStats(): Promise<StorageStatsDto> {
   return invokeTransport(TAURI_COMMANDS.getStorageStats);
 }
 
-export function compactToolHistory(): Promise<StorageCompactResultDto> {
-  return invokeTransport(TAURI_COMMANDS.compactToolHistory);
+export function compactToolHistory(
+  options?: StorageCompactOptionsDto,
+): Promise<StorageCompactResultDto> {
+  return invokeTransport(
+    TAURI_COMMANDS.compactToolHistory,
+    options ? { options } : undefined,
+  );
 }
